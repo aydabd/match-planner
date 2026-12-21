@@ -16,16 +16,21 @@ MAX_BYTES = 20 * 1024 * 1024
 def stage(site: Path, pr: str, commit: str | None, archive: Path | None) -> None:
     if not re.fullmatch(r"[1-9][0-9]*", pr):
         raise ValueError("Invalid pull request number")
-    root = site / f"pr-{pr}"
-    if root.is_symlink() or (root.exists() and not root.is_dir()):
-        raise ValueError("Preview path must be a directory")
+    root = site
+    for component in ("match-planner", "pulls", pr):
+        root /= component
+        if root.is_symlink() or (root.exists() and not root.is_dir()):
+            raise ValueError("Preview path must be a directory, not a symlink")
     if commit is None:
         if root.exists():
             shutil.rmtree(root)
         return
     if not re.fullmatch(r"[0-9a-f]{40}", commit) or archive is None:
         raise ValueError("Expected the full Git SHA and its artifact")
-    target = root / commit
+    commits = root / "commits"
+    if commits.is_symlink() or (commits.exists() and not commits.is_dir()):
+        raise ValueError("Commit parent must be a directory, not a symlink")
+    target = commits / f"sha-{commit}"
     if target.is_symlink():
         raise ValueError("Commit path must not be a symlink")
     if target.exists():
@@ -58,7 +63,7 @@ def stage(site: Path, pr: str, commit: str | None, archive: Path | None) -> None
         if not (staged / "index.html").is_file() or (staged / "sw.js").exists():
             raise ValueError("Expected a web preview with offline caching disabled")
         (staged / "preview-version.json").write_text(json.dumps({"commit": commit}))
-        root.mkdir(exist_ok=True)
+        commits.mkdir(parents=True, exist_ok=True)
         staged.rename(target)
     (site / ".nojekyll").touch()
 

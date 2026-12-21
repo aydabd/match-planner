@@ -19,6 +19,7 @@ class PreviewTest(unittest.TestCase):
         self.site = self.root / "site"
         self.site.mkdir()
         self.archive = self.root / "preview.zip"
+        self.pulls = self.site / "match-planner" / "pulls"
 
     def write_zip(self, entries):
         with ZipFile(self.archive, "w") as archive:
@@ -32,11 +33,11 @@ class PreviewTest(unittest.TestCase):
         stage_preview.stage(self.site, "12", "a" * 40, self.archive)
         stage_preview.stage(self.site, "12", "b" * 40, self.archive)
         stage_preview.stage(self.site, "13", "b" * 40, self.archive)
-        self.assertEqual((self.site / "pr-12" / ("a" * 40) / "index.html").read_text(), "first")
-        self.assertEqual((self.site / "pr-12" / ("b" * 40) / "index.html").read_text(), "second")
+        self.assertEqual((self.pulls / "12" / "commits" / ("sha-" + "a" * 40) / "index.html").read_text(), "first")
+        self.assertEqual((self.pulls / "12" / "commits" / ("sha-" + "b" * 40) / "index.html").read_text(), "second")
         stage_preview.stage(self.site, "12", None, None)
-        self.assertFalse((self.site / "pr-12").exists())
-        self.assertTrue((self.site / "pr-13" / ("b" * 40) / "index.html").exists())
+        self.assertFalse((self.pulls / "12").exists())
+        self.assertTrue((self.pulls / "13" / "commits" / ("sha-" + "b" * 40) / "index.html").exists())
 
     def test_invalid_archive_never_creates_a_live_preview(self):
         for name in ("../outside", ".git/config", "sw.js"):
@@ -44,7 +45,7 @@ class PreviewTest(unittest.TestCase):
                 self.write_zip({"index.html": "preview", name: "invalid"})
                 with self.assertRaises(ValueError):
                     stage_preview.stage(self.site, "12", "a" * 40, self.archive)
-                self.assertFalse((self.site / "pr-12").exists())
+                self.assertFalse((self.pulls / "12").exists())
 
     def test_bad_pr_number_is_never_used_for_cleanup(self):
         with self.assertRaises(ValueError):

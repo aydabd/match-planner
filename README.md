@@ -106,7 +106,7 @@ statisk - ingen backend, inga hemligheter, ingen databas.
 ## Preview på en PR
 
 Efter godkänd CI kan PR:er från en gren i detta repo få en fast testlänk:
-`https://<ägare>.github.io/match-planner-sandbox/pr-<nummer>/<full-commit-sha>/`.
+`https://<ägare>.github.io/match-planner-sandbox/match-planner/pulls/<nummer>/commits/sha-<full-commit-sha>/`.
 En ny commit skriver inte över någon tidigare preview. När PR:n stängs eller mergas
 rensas bara dess katalog. Förhandsvisningarna är publika: använd fiktiva spelare,
 inga lösenord eller riktiga exporter. Testdata är flikscopad och åtskild per preview.

@@ -101,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           owner="${PREVIEW_REPOSITORY%/*}"
-          url="https://${owner,,}.github.io/match-planner-sandbox/pr-$PR_NUMBER/$RUN_SHA/"
+          url="https://${owner,,}.github.io/match-planner-sandbox/match-planner/pulls/$PR_NUMBER/commits/sha-$RUN_SHA/"
           for _ in {1..18}; do
             if curl -fsS --max-time 10 "${url}preview-version.json" | jq -e --arg sha "$RUN_SHA" '.commit == $sha' >/dev/null; then
               echo "[Open preview for PR #$PR_NUMBER · ${RUN_SHA:0:12}]($url)" >> "$GITHUB_STEP_SUMMARY"

@@ -168,12 +168,12 @@ jobs:
       - run: npm ci
       - name: Build exact PR head without production storage or offline support
         env:
-          BASE_PATH: /match-planner-sandbox/pr-${{ github.event.pull_request.number }}/${{ github.event.pull_request.head.sha }}/
+          BASE_PATH: /match-planner-sandbox/match-planner/pulls/${{ github.event.pull_request.number }}/commits/sha-${{ github.event.pull_request.head.sha }}/
           VITE_MATCHPLANNER_PREVIEW: "1"
         run: npm run build
       - name: Verify the preview in a mobile browser
         env:
-          BASE_PATH: /match-planner-sandbox/pr-${{ github.event.pull_request.number }}/${{ github.event.pull_request.head.sha }}/
+          BASE_PATH: /match-planner-sandbox/match-planner/pulls/${{ github.event.pull_request.number }}/commits/sha-${{ github.event.pull_request.head.sha }}/
           VITE_MATCHPLANNER_PREVIEW: "1"
           E2E_USE_EXISTING_BUILD: "1"
         run: |
