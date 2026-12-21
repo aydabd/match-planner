@@ -103,6 +103,40 @@ Node-versionen styrs av `mise.toml` (används både lokalt och i CI). Renovate
 Setup: Repo Settings → Pages → Source: **GitHub Actions**. Appen är helt
 statisk - ingen backend, inga hemligheter, ingen databas.
 
+## Preview på en PR
+
+Efter godkänd CI kan PR:er från en gren i detta repo få en fast testlänk:
+`https://<ägare>.github.io/match-planner-sandbox/pr-<nummer>/<full-commit-sha>/`.
+En ny commit skriver inte över någon tidigare preview. När PR:n stängs eller mergas
+rensas bara dess katalog. Förhandsvisningarna är publika: använd fiktiva spelare,
+inga lösenord eller riktiga exporter. Testdata är flikscopad och åtskild per preview.
+Google Drive och PWA:ns offlinecache är avstängda i preview, inte i release.
+
+Engångsinställning, först när sandboxen ska aktiveras:
+
+1. Skapa ett publikt `match-planner-sandbox` med README på `main`. Aktivera
+   **Settings → Pages → Deploy from a branch → main / (root)** där. Föredra en
+   annan ägare än källrepot (t.ex. `leniva-ab`) för separat origin även i
+   samma webbläsare. Samma ägare skiljer publicering och nycklar, men
+   är inte en säkerhetsgräns mellan sidorna.
+2. Skapa GitHub Actions-miljön `matchplanner-preview` i källrepot och
+   begränsa den till den skyddade standardgrenen **`main`** innan en
+   hemlighet läggs till. Använd en separat, tidsbegränsad fine-grained GitHub-token
+   med **Contents: read and write endast för sandbox-repot**, aldrig källrepot.
+   Lägg den som miljöhemlighet `PREVIEW_REPO_TOKEN`. Dela den inte i en PR.
+3. Sätt repovariabeln `PREVIEW_REPOSITORY` i källrepot, t.ex.
+   `leniva-ab/match-planner-sandbox`. Utan variabeln publiceras inget.
+   Uppdatera en befintlig PR från `main` för att få den nya workflowversionen.
+4. Kontrollera första länken: öppna den på mobilen, prova två olika
+   commit-länkar, stäng PR:n och kontrollera att dess länkar försvinner
+   medan produktion och andra PR-länkar fungerar som tidigare.
+   GitHub Pages kan behöva lite tid för att publicera ändringen.
+
+Inga token används när PR-koden byggs utöver GitHubs normalt begränsade
+byggbehörighet. Publiceraren hämtar bara statiska filer från rätt lyckade
+CI-körning och kör aldrig innehållet. Det befintliga GitHub Pages-releaset
+fortsätter att skötas av `release.yml`.
+
 ## Dela trupper mellan tränare
 
 **Spara trupp** på startsidan skapar en `.json`-fil (schemaversionerad, se

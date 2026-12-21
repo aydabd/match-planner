@@ -23,6 +23,7 @@ if (!licenseLine?.trim()) {
 	);
 }
 const copyright = licenseLine.trim();
+const previewBuild = process.env.VITE_MATCHPLANNER_PREVIEW === "1";
 
 // The app's real URLs (issue #93; #119 added two under statistics/). Each has
 // its own index.html and Vite entry; "" is the root page. Kept in one place so the build input and the
@@ -92,7 +93,10 @@ function contentSecurityPolicy(): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-	plugins: [serviceWorker(version), contentSecurityPolicy()],
+	plugins: [
+		...(previewBuild ? [] : [serviceWorker(version)]),
+		contentSecurityPolicy(),
+	],
 	base: process.env.BASE_PATH ?? "/",
 	// Shown in the UI footer; comes from package.json, which release-please bumps.
 	define: {
