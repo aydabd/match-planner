@@ -38,6 +38,13 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
 	if (event.request.method !== "GET") return;
+	// Preview pages share the production scope but must never use its cache.
+	if (
+		event.request.url.startsWith(
+			new URL("pulls/", self.registration.scope).href,
+		)
+	)
+		return;
 	event.respondWith(
 		caches.match(event.request).then((cached) => {
 			const network = fetch(event.request)

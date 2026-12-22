@@ -3,6 +3,14 @@
 All notable changes to this project are documented here, automatically, by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.27.2](https://github.com/aydabd/match-planner/compare/matchplanner-v0.27.1...matchplanner-v0.27.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **pwa:** isolate previews on existing Pages site ([7aeff7c](https://github.com/aydabd/match-planner/commit/7aeff7c5f20b5b00ce98c9d1ebbd76849973f974))
+* **pwa:** publish isolated previews on existing Pages site ([#192](https://github.com/aydabd/match-planner/issues/192)) ([7aeff7c](https://github.com/aydabd/match-planner/commit/7aeff7c5f20b5b00ce98c9d1ebbd76849973f974))
+
 ## [0.27.1](https://github.com/aydabd/match-planner/compare/matchplanner-v0.27.0...matchplanner-v0.27.1) (2026-10-09)
 
 

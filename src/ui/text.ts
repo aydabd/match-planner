@@ -61,6 +61,8 @@ function clock(seconds: number): string {
 }
 
 export const TEXT = {
+	previewNotice:
+		"Förhandsvisning – använd endast fiktiva spelare. Testdata sparas i den här fliken, inte i den vanliga appen.",
 	/** Labels for the shared cross-page nav (src/ui/page.ts). */
 	nav: {
 		start: "Start",
