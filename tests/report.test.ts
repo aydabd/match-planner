@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { POLICY } from "../src/core/policy.js";
 import {
 	buildReport,
 	isStoredReport,
@@ -13,6 +12,7 @@ import {
 	secondsPlayedByPeriod,
 	type TimelineEvent,
 } from "../src/core/timeline.js";
+import { POLICY } from "../src/sports/football/policy.js";
 
 const PLAYERS = ["a", "b", "c", "d", "k"].map((id) => ({
 	id,

@@ -2,7 +2,6 @@ import type { TeamRecords } from "../application/ports/teamRecords.js";
 import { getFormat, outfieldCount, teamSizeOf } from "../core/formations.js";
 import type { PackageFile } from "../core/importUnlock.js";
 import { LIMITS, numberWithin, rotationSecondsFrom } from "../core/limits.js";
-import { REGIONS, type RegionId } from "../core/policy.js";
 import { readSquadFile, squadFromPackage } from "../core/squadImport.js";
 import {
 	newRoster,
@@ -11,6 +10,7 @@ import {
 	squadFile,
 } from "../core/storage.js";
 import type { Player } from "../core/types.js";
+import { REGIONS, type RegionId } from "../sports/football/policy.js";
 import { loadCoachName, saveCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { emptyDraft, loadDraft, saveDraft } from "./draftStorage.js";
@@ -72,7 +72,7 @@ export function createRosterView(
 	const startingKeeperField = byId<HTMLElement>("startingKeeperField");
 	const startingKeeperSelect = byId<HTMLSelectElement>("startingKeeperSelect");
 
-	// The region list comes from core/policy.ts, never written in the HTML.
+	// The region list comes from sports/football/policy.ts, never written in the HTML.
 	regionSelect.replaceChildren(
 		...Object.entries(REGIONS).map(([id, region]) => {
 			const option = document.createElement("option");

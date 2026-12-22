@@ -42,7 +42,6 @@ import {
 	newMatchFile,
 	parseMatchFile,
 } from "../core/matchFile.js";
-import { applies } from "../core/policy.js";
 import {
 	buildReport,
 	type DeviationRule,
@@ -77,6 +76,7 @@ import type {
 	RotationAssignment,
 	SchedulerState,
 } from "../core/types.js";
+import { applies } from "../sports/football/policy.js";
 import { loadCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { keepMatchFiles } from "./matchFileStorage.js";

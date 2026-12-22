@@ -86,7 +86,7 @@ or `task.yml` for everything else, from a one-line fix to a multi-PR slice of wo
 
 ## Rules for the code
 
-- Every numeric limit is in `src/core/limits.ts`; every rotation rule is in `src/core/policy.ts`,
+- Every numeric limit is in `src/core/limits.ts`; every rotation rule is in `src/sports/football/policy.ts`,
   with its source or a "decision" label. Do not duplicate either. Never attribute a rule to RF, SvFF
   or Skånebollen without quoting the current document.
 - No module-level mutable state in `src/` (a test enforces it).

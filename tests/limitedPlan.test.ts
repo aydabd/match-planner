@@ -8,8 +8,8 @@ import {
 	planMatch,
 	replan,
 } from "../src/core/limitedPlan.js";
-import { POLICY } from "../src/core/policy.js";
 import type { TimelineEvent } from "../src/core/timeline.js";
+import { POLICY } from "../src/sports/football/policy.js";
 
 const ERSATTARE: LimitedRules = {
 	kind: "limited",

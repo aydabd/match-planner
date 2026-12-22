@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getFormat } from "../src/core/formations.js";
 import { resetPlayers } from "../src/core/match.js";
-import { POLICY } from "../src/core/policy.js";
 import {
 	applyElapsed,
 	createSchedulerState,
@@ -10,6 +9,7 @@ import {
 	resetLoadInARow,
 } from "../src/core/scheduler.js";
 import type { SchedulerState } from "../src/core/types.js";
+import { POLICY } from "../src/sports/football/policy.js";
 
 const FORMAT = getFormat("7v7");
 

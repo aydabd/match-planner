@@ -1,6 +1,10 @@
+import {
+	policyFor,
+	REGIONS,
+	type RegionId,
+} from "../sports/football/policy.js";
 import { getFormat, TEAM_SIZES, teamSizeOf } from "./formations.js";
 import { LIMITS } from "./limits.js";
-import { policyFor, REGIONS, type RegionId } from "./policy.js";
 import {
 	DEFAULT_FAIRNESS,
 	type FairnessPeriod,
@@ -15,7 +19,7 @@ import type { Player } from "./types.js";
  * The squad file: a team setup a coach saves and shares with another coach,
  * who loads it and can start a match at once. It holds the match plan
  * (periods), match details, goalkeepers, the region whose policy the squad
- * was built under (src/core/policy.ts), the team's substitution rules and
+ * was built under (src/sports/football/policy.ts), the team's substitution rules and
  * the period fairness is measured over (#171), and an audit record. Every
  * field except match details and the audit is required: a file without one
  * is refused, never filled in with a guess.
@@ -400,7 +404,7 @@ export function parseRosterFile(
 
 /**
  * Which of the roster's own match-plan values differ from the region's
- * policy for its team size (src/core/policy.ts) — a coach's deliberate
+ * policy for its team size (src/sports/football/policy.ts) — a coach's deliberate
  * override, shown to keep it visibly distinct from the recommended default.
  * Nothing is stored to compute this: it is always derived, so it can never
  * drift from the truth the way a stored "isOverride" flag could.

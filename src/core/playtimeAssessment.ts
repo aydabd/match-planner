@@ -1,6 +1,6 @@
+import { POLICY } from "../sports/football/policy.js";
 import { teamSizeOf } from "./formations.js";
 import type { MatchFile } from "./matchFile.js";
-import { POLICY } from "./policy.js";
 import { secondsPlayed } from "./timeline.js";
 
 export type PlaytimeAssessment =
