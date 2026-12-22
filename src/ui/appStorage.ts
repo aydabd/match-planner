@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 /**
  * The only module that touches the browser's localStorage. It lists every key
  * the app saves, so "clear all saved data" can never miss one, and it absorbs
@@ -76,10 +78,23 @@ export function moveTeamScopedData(oldId: string, newId: string): void {
 	}
 }
 
+/** Preview data survives navigation in this tab, never in the release's storage. */
+export function isPreview(): boolean {
+	return import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1";
+}
+
+function storedKey(key: string): string {
+	return isPreview() ? `preview:${import.meta.env.BASE_URL}:${key}` : key;
+}
+
+function storage(): Storage {
+	return isPreview() ? sessionStorage : localStorage;
+}
+
 /** The saved value, or null if there is none or storage is unavailable. */
 export function readItem(key: string): string | null {
 	try {
-		return localStorage.getItem(key);
+		return storage().getItem(storedKey(key));
 	} catch {
 		return null;
 	}
@@ -87,7 +102,7 @@ export function readItem(key: string): string | null {
 
 export function writeItem(key: string, value: string): void {
 	try {
-		localStorage.setItem(key, value);
+		storage().setItem(storedKey(key), value);
 	} catch {
 		// Not fatal: the in-memory state still works for this tab.
 	}
@@ -95,7 +110,7 @@ export function writeItem(key: string, value: string): void {
 
 export function removeItem(key: string): void {
 	try {
-		localStorage.removeItem(key);
+		storage().removeItem(storedKey(key));
 	} catch {
 		// Nothing saved, or storage unavailable: either way it is gone.
 	}

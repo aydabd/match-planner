@@ -10,7 +10,13 @@ import {
 	SecurePackageError,
 	securePackageToJson,
 } from "../core/securePackage.js";
-import { readItem, STORAGE_KEYS, teamScoped, writeItem } from "./appStorage.js";
+import {
+	isPreview,
+	readItem,
+	STORAGE_KEYS,
+	teamScoped,
+	writeItem,
+} from "./appStorage.js";
 import { byId, downloadJson } from "./domHelpers.js";
 import { loadDraft } from "./draftStorage.js";
 import { createDriveAuth } from "./driveAuth.js";
@@ -50,6 +56,10 @@ function setUpDriveBackup(callbacks: {
 	teamChanged: () => void;
 }): { syncTeam: () => void } {
 	const card = byId("historyBackupCard");
+	if (isPreview()) {
+		card.remove();
+		return { syncTeam: () => {} };
+	}
 	if (DRIVE_CLIENT_ID === "") return { syncTeam: () => {} };
 	card.hidden = false;
 

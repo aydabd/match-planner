@@ -1,4 +1,5 @@
 import { LIMITS } from "../core/limits.js";
+import { isPreview } from "./appStorage.js";
 import {
 	activeTeamId,
 	createTeam,
@@ -171,7 +172,7 @@ export function renderTeamSwitcher(): void {
 }
 
 function registerServiceWorker(): void {
-	if (!("serviceWorker" in navigator)) return;
+	if (isPreview() || !("serviceWorker" in navigator)) return;
 	window.addEventListener("load", () => {
 		navigator.serviceWorker
 			.register(`${import.meta.env.BASE_URL}sw.js`)
@@ -193,6 +194,12 @@ export function initPage(
 ): void {
 	stampVersion();
 	stampCopyright();
+	if (isPreview()) {
+		const notice = document.createElement("p");
+		notice.className = "hint";
+		notice.textContent = TEXT.previewNotice;
+		document.getElementById("app")?.prepend(notice);
+	}
 	renderLinks("pageNav", "page-nav-link", PAGES, current);
 	// The secondary strip exists only in the three statistics pages' HTML (#119).
 	if (statisticsPage) {

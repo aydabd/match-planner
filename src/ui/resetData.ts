@@ -1,4 +1,4 @@
-import { clearAppData, isOwnCache } from "./appStorage.js";
+import { clearAppData, isOwnCache, isPreview } from "./appStorage.js";
 import { listTeams } from "./teamStorage.js";
 
 /**
@@ -9,6 +9,7 @@ import { listTeams } from "./teamStorage.js";
  */
 export async function clearAllSavedData(appUrl: URL): Promise<void> {
 	clearAppData(listTeams().map((t) => t.id));
+	if (isPreview()) return;
 	if ("caches" in globalThis) {
 		for (const name of await caches.keys()) {
 			if (isOwnCache(name)) await caches.delete(name);

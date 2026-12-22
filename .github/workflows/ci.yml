@@ -41,6 +41,9 @@ jobs:
       - name: Static checks
         run: npm run check
 
+      - name: Preview publishing unit tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -142,3 +145,43 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+
+  preview:
+    name: Build preview artifact
+    needs: [test, e2e, changes]
+    if: >-
+      ${{ !cancelled() && needs.test.result == 'success' &&
+          (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') &&
+          github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Read Node version
+        id: node
+        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+      - run: npm ci
+      - name: Build exact PR head without production storage or offline support
+        env:
+          BASE_PATH: /match-planner-sandbox/match-planner/pulls/${{ github.event.pull_request.number }}/commits/sha-${{ github.event.pull_request.head.sha }}/
+          VITE_MATCHPLANNER_PREVIEW: "1"
+        run: npm run build
+      - name: Verify the preview in a mobile browser
+        env:
+          BASE_PATH: /match-planner-sandbox/match-planner/pulls/${{ github.event.pull_request.number }}/commits/sha-${{ github.event.pull_request.head.sha }}/
+          VITE_MATCHPLANNER_PREVIEW: "1"
+          E2E_USE_EXISTING_BUILD: "1"
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e -- e2e/specs/preview.spec.ts --project=phone
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: preview-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
