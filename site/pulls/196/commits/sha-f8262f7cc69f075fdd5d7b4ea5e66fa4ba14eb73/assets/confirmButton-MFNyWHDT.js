@@ -1,0 +1,1 @@
+import{T as e}from"./page-DtR8kleO.js";function t(t,n){let r=t.textContent??``,i=null;function a(){i!==null&&clearTimeout(i),i=null,t.textContent=r,t.classList.remove(`confirming`)}t.addEventListener(`click`,()=>{if(i===null){t.textContent=n.confirmLabel,t.classList.add(`confirming`),i=setTimeout(a,e.resetConfirmSeconds*1e3);return}a(),n.onConfirm()})}export{t};
