@@ -31,8 +31,38 @@ test.describe("Report page", () => {
 		await page.goto("report/?matchId=does-not-exist");
 		await expect(report.root).toBeVisible();
 		await expect(report.playtimeRows).toHaveCount(8);
+		await expect(
+			page.getByRole("region", { name: "SvFF:s speltidsrekommendation" }),
+		).toContainText(
+			"Speltidsrekommendationen kunde inte bedömas: fullständigt matchunderlag saknas.",
+		);
 		// The empty state must not also render behind the shown report.
 		await expect(page.locator("#reportEmptyState")).toBeHidden();
+	});
+
+	test("shows the sourced recommendation after a complete 7v7 match", async ({
+		startedMatch: match,
+		page,
+	}) => {
+		await match.startClock();
+		for (let period = 1; period <= 3; period++) {
+			// A single callback catches up the period, as after a screen lock.
+			await page.clock.fastForward(20 * 60_000);
+			if (period < 3) await match.nextPeriodButton.click();
+		}
+		await page.goto("report/");
+		const assessment = page.getByRole("region", {
+			name: "SvFF:s speltidsrekommendation",
+		});
+		await expect(assessment).toContainText(
+			/SvFF:s rekommendation om speltid: \d av 8 bedömbara spelare nådde 40:00/,
+		);
+		await expect(
+			assessment.getByRole("link", { name: "SvFF:s rekommendation (PDF)" }),
+		).toHaveAttribute("href", /7mot7-2025\.pdf$/);
+		await expect(page.locator("#reportFeedback")).not.toContainText(
+			"SvFF:s rekommendation om speltid",
+		);
 	});
 
 	test("shows the shared nav with Matchrapport marked current", async ({

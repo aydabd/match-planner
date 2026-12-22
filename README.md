@@ -201,6 +201,8 @@ startsidan och matchmenyn. Dokumenten:
 **Svenska Fotbollförbundet (SvFF)**
 - [Barn- och ungdomsfotboll](https://aktiva.svenskfotboll.se/spelare/spela/barn-och-ungdom/)
 - [Spelformer: speltid och byten](https://aktiva.svenskfotboll.se/tranare/spelformer/)
+- [Nationella spelformer: 7 mot 7 (PDF)](https://aktiva.svenskfotboll.se/4916ed/globalassets/svff/dokumentdokumentblock/nationella-spelformer/7mot7-2025.pdf)
+- [Nationella spelformer: 9 mot 9 (PDF)](https://aktiva.svenskfotboll.se/4916ff/globalassets/svff/dokumentdokumentblock/nationella-spelformer/9mot9-2025.pdf)
 - [Tävlingsbestämmelser för barn- och ungdomsfotboll (PDF)](https://www.svenskfotboll.se/4aefde/globalassets/svff/dokumentdokumentblock/tavling/tavlingsforeskrifter/tb-barn--och-ungdomsfotboll.pdf)
 - [Tävlingsbestämmelser 2026 (PDF)](https://www.svenskfotboll.se/49e87f/globalassets/svff/dokumentdokumentblock/tavling/tavlingsforeskrifter/2026/tb-2026-v2-202603242.pdf)
 - [Svensk fotbolls spelarutbildningsplan](https://aktiva.svenskfotboll.se/tranare/spelarutbildning/spelarutbildningsplan/)

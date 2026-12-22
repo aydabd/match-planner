@@ -50,6 +50,16 @@ export const SOURCES = {
 		title: "Spelformer: speltid och byten",
 		url: "https://aktiva.svenskfotboll.se/tranare/spelformer/",
 	},
+	svff7v7: {
+		publisher: "Svenska Fotbollförbundet (SvFF)",
+		title: "Nationella spelformer: 7 mot 7 (PDF)",
+		url: "https://aktiva.svenskfotboll.se/4916ed/globalassets/svff/dokumentdokumentblock/nationella-spelformer/7mot7-2025.pdf",
+	},
+	svff9v9: {
+		publisher: "Svenska Fotbollförbundet (SvFF)",
+		title: "Nationella spelformer: 9 mot 9 (PDF)",
+		url: "https://aktiva.svenskfotboll.se/4916ff/globalassets/svff/dokumentdokumentblock/nationella-spelformer/9mot9-2025.pdf",
+	},
 	svffPlayerDevelopment: {
 		publisher: "Svenska Fotbollförbundet (SvFF)",
 		title: "Svensk fotbolls spelarutbildningsplan",
@@ -153,6 +163,8 @@ export const POLICY = {
 	 * who has run the most in a row. A decision.
 	 */
 	samePlaytimeSeconds: 60,
+	/** SvFF’s recommendation for standard 7v7 and 9v9. */
+	minimumPlaytime: { numerator: 2, denominator: 3 },
 	/** A player this far below the team average (seconds) is pointed out. */
 	playtimeGapSeconds: 120,
 } as const;
@@ -333,6 +345,28 @@ export const RULES = [
 		origin: "decision",
 		appliesTo: ["limited"],
 		sources: ["rfGuidelines", "svffCompetitionRules"],
+	},
+	{
+		id: "minimumPlaytime",
+		origin: "policy",
+		appliesTo: ["free"],
+		sources: ["svff7v7", "svff9v9"],
+		citations: [
+			{
+				source: "svff7v7",
+				quotes: ["Alla spelar minst 2/3 av speltiden"],
+				checked: "2026-12-21",
+				documentVersion:
+					"Nationella spelformer, rekommendationer för 7 mot 7 (2025)",
+			},
+			{
+				source: "svff9v9",
+				quotes: ["Alla spelar minst 2/3 av speltiden"],
+				checked: "2026-12-21",
+				documentVersion:
+					"Nationella spelformer, rekommendationer för 9 mot 9 (2025)",
+			},
+		],
 	},
 	{
 		id: "equalPlaytime",

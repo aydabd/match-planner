@@ -439,6 +439,10 @@ export const TEXT = {
 				title: "Rättvist över tid",
 				text: "Med begränsade byten kan inte alla spela lika mycket i varje match. Därför räknar appen speltiden över en period som du väljer, till exempel de senaste matcherna eller hela säsongen. De som har spelat minst börjar, och de som har spelat mest får ibland sitta över. En match där en spelare har stått i mål räknas inte för den spelaren, eftersom målvaktens tid inte är något bytena jämnar ut. Det är ett eget val som bygger på tanken att alla ska få vara med, inte ett krav i något dokument.",
 			},
+			minimumPlaytime: {
+				title: "Minst två tredjedelar i 7 mot 7 och 9 mot 9",
+				text: "SvFF rekommenderar att alla spelar minst två tredjedelar i dessa spelformer. Rapporten jämför registrerad speltid, skilt från hur jämnt tiden fördelades.",
+			},
 			equalPlaytime: {
 				title: "Så lika speltid som möjligt",
 				text: "Vem som vilar väljs utifrån hur mycket varje spelare har spelat hittills. Det är ett eget val som bygger på tanken att alla ska få vara med, inte ett krav i något dokument.",
@@ -467,6 +471,20 @@ export const TEXT = {
 	},
 
 	report: {
+		playtimeRecommendation: (
+			reached: number,
+			eligible: number,
+			target: string,
+			excluded: number,
+		) =>
+			`SvFF:s rekommendation om speltid: ${reached} av ${eligible} bedömbara spelare nådde ${target} (två tredjedelar).${excluded > 0 ? ` ${excluded} spelare med ändrad tillgänglighet bedömdes inte.` : ""}`,
+		playtimeRecommendationSource: "SvFF:s rekommendation (PDF)",
+		playtimeRecommendationBelow: (name: string, minutes: string) =>
+			`${name}: ${minutes}, under rekommendationen.`,
+		playtimeRecommendationMissing:
+			"Speltidsrekommendationen kunde inte bedömas: fullständigt matchunderlag saknas.",
+		playtimeRecommendationUnsupported:
+			"Speltidsrekommendationen i två tredjedelar bedöms bara för 7 mot 7 och 9 mot 9 med ordinarie matchtid och fria byten.",
 		subtitle: (parts: readonly string[]) => parts.join(" · "),
 		// Deviations from limited substitution rules (#171)
 		deviationsSummary: (rules: SubstitutionRules, count: number) =>
