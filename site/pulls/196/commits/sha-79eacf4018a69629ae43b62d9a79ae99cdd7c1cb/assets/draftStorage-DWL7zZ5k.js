@@ -1,0 +1,1 @@
+import{C as e,_ as t,d as n,w as r,x as i}from"./page-BR44ebQp.js";import{A as a,D as o,I as s,O as c}from"./matchFileStorage-DD1hL4-g.js";function l(){return o({formatId:s.id})}function u(){let r=i(e(t.draft,n()));if(r)try{return c(JSON.parse(r),{allowEmptySquad:!0})}catch{}return l()}function d(i){r(e(t.draft,n()),a(i))}export{u as n,d as r,l as t};
