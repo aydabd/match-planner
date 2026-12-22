@@ -10,10 +10,12 @@ import {
 	assignKeeper,
 	changeKeeper,
 	cloneAssignment,
+	exchangeAssignmentPlayers,
 	formatTime,
 	generateRotationSafe,
 	lineupChanges,
 	resetPlayers,
+	swapPitchPositions,
 	swapWithBench,
 	takeOutForMatch,
 	tickTempSwaps,
@@ -119,6 +121,9 @@ interface Els {
 	newTeamBtn: HTMLButtonElement;
 	pitch: HTMLElement;
 	previewBody: HTMLElement;
+	editNextBtn: HTMLButtonElement;
+	nextEditor: HTMLElement;
+	livePositionHint: HTMLElement;
 	benchList: HTMLElement;
 	swapPanel: HTMLElement;
 	undoBtn: HTMLButtonElement;
@@ -133,6 +138,7 @@ interface Els {
 	clockNotice: HTMLElement;
 	reportBtn: HTMLButtonElement;
 	limitedStatus: HTMLElement;
+	kickoffHint: HTMLElement;
 	tempSwapHint: HTMLElement;
 }
 
@@ -165,6 +171,9 @@ function getEls(): Els {
 		newTeamBtn: byId("newTeamBtn"),
 		pitch: byId("pitch"),
 		previewBody: byId("previewBody"),
+		editNextBtn: byId("editNextBtn"),
+		nextEditor: byId("nextEditor"),
+		livePositionHint: byId("livePositionHint"),
 		benchList: byId("benchList"),
 		swapPanel: byId("swapPanel"),
 		undoBtn: byId("undoBtn"),
@@ -179,6 +188,7 @@ function getEls(): Els {
 		clockNotice: byId("clockNotice"),
 		reportBtn: byId("reportBtn"),
 		limitedStatus: byId("limitedStatus"),
+		kickoffHint: byId("kickoffHint"),
 		tempSwapHint: byId("tempSwapHint"),
 	};
 }
@@ -253,6 +263,8 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 	const els = getEls();
 	let live: LiveMatch | null = null;
 	let caughtUpTimer: ReturnType<typeof setTimeout> | null = null;
+	let editing: PendingSwap | null = null;
+	let draftSelection: string | null = null;
 	let restCache: { key: string; rests: Record<string, Rest[]> } | null = null;
 
 	function nameOf(id: string): string {
@@ -333,6 +345,15 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 				(d) => d.eventId === id,
 			)?.rules ?? []
 		);
+	}
+
+	/** A draft edited now must be usable in the current period. */
+	function editableOccasion(): Occasion | undefined {
+		if (!live) return undefined;
+		const occasion = nextInPlayOccasion();
+		return occasion && occasion.at < live.clock.period * live.plan.periodSeconds
+			? occasion
+			: undefined;
 	}
 
 	/** Swap status for the clock: the swap timer, or the next planned occasion. */
@@ -742,20 +763,25 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 				render();
 				return;
 			}
+			const beforeKickoff = live.clock.phase === "beforeKickoff";
 			const limited = live.limited !== null;
 			els.swapPanel.appendChild(
 				sentence([
 					{ bold: nameOf(inId) },
 					TEXT.match.goesInFor,
 					{ bold: nameOf(outId) },
-					limited ? TEXT.match.forGood : TEXT.match.howLong,
+					beforeKickoff
+						? "."
+						: limited
+							? TEXT.match.forGood
+							: TEXT.match.howLong,
 				]),
 			);
 			const row = document.createElement("div");
 			row.className = "row";
 			// With limited swaps a swap is for the rest of the match: no
 			// temporary swaps (a replaced player could not come back anyway).
-			const durations = limited ? [] : LIMITS.tempSwapSeconds;
+			const durations = limited || beforeKickoff ? [] : LIMITS.tempSwapSeconds;
 			durations.forEach((secs) => {
 				const b = document.createElement("button");
 				b.type = "button";
@@ -767,9 +793,11 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 			const untilNext = document.createElement("button");
 			untilNext.type = "button";
 			untilNext.className = "btn-chip";
-			untilNext.textContent = limited
-				? TEXT.match.swapNowLimited
-				: TEXT.match.untilNextSwap;
+			untilNext.textContent = beforeKickoff
+				? TEXT.match.confirmStartingChange
+				: limited
+					? TEXT.match.swapNowLimited
+					: TEXT.match.untilNextSwap;
 			untilNext.addEventListener("click", () => commitTempSwap(null));
 			row.appendChild(untilNext);
 			const cancelBtn = document.createElement("button");
@@ -872,7 +900,12 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		if (!live?.pendingSwap) return;
 		const { remainingSeconds, due } = swapStatus(live);
 		const chains = pendingChains();
-		const rowsKey = JSON.stringify(chains);
+		const rowsKey = JSON.stringify([
+			chains,
+			changedSuggestion(live.pendingSwap),
+			live.pendingSwap.unavailable,
+			live.pendingSwap.next,
+		]);
 
 		let status = els.previewBody.querySelector<HTMLElement>(
 			".swap-warning-status",
@@ -883,6 +916,40 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 			status = document.createElement("p");
 			status.className = "swap-warning-status";
 			els.previewBody.append(status, swapRows(chains));
+			if (live.pendingSwap.unavailable) {
+				const problem = document.createElement("p");
+				problem.className = "hint";
+				problem.textContent = TEXT.match.noSafeAutomatic;
+				els.previewBody.append(problem);
+			}
+			if (changedSuggestion(live.pendingSwap)) {
+				const hint = document.createElement("p");
+				hint.className = "hint";
+				hint.textContent = TEXT.match.editedNext;
+				els.previewBody.append(hint);
+				const list = document.createElement("ul");
+				for (const zone of [...live.format.zones].reverse()) {
+					const li = document.createElement("li");
+					li.textContent = `${TEXT.match.zoneName(zone.id)}: ${(live.pendingSwap.next.zones[zone.id] ?? []).map(nameOf).join(", ")}`;
+					list.append(li);
+				}
+				const bench = document.createElement("li");
+				bench.textContent = `${TEXT.match.benchLine}: ${live.pendingSwap.next.bench.map(nameOf).join(", ")}`;
+				list.append(bench);
+				els.previewBody.append(list);
+				if (chains.length === 0) {
+					const done = document.createElement("button");
+					done.type = "button";
+					done.className = "btn btn-primary";
+					done.textContent = TEXT.match.confirmPositions;
+					done.addEventListener("click", () => {
+						finishSwap();
+						refreshClock();
+						render();
+					});
+					els.previewBody.append(done);
+				}
+			}
 		}
 		status.textContent = due
 			? TEXT.match.swapNow
@@ -950,8 +1017,107 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		return list;
 	}
 
+	function changedSuggestion(swap: PendingSwap): boolean {
+		return (
+			swap.automatic !== undefined &&
+			JSON.stringify(swap.automatic) !== JSON.stringify(swap.next)
+		);
+	}
+
+	function closeNextEditor(): void {
+		editing = null;
+		draftSelection = null;
+	}
+
+	function renderNextEditor(): void {
+		if (!live) return;
+		const pending = live.pendingSwap;
+		if (editing !== pending || pending === null || pending.confirmed)
+			closeNextEditor();
+		const open = editing !== null;
+		els.editNextBtn.hidden =
+			open ||
+			live.clock.phase !== "playing" ||
+			pending?.confirmed === true ||
+			(live.limited !== null && !pending && !editableOccasion());
+		els.nextEditor.hidden = !open;
+		els.previewBody.hidden = open;
+		if (!open || !pending) return;
+		const key = JSON.stringify([pending.next, draftSelection]);
+		if (els.nextEditor.dataset.key === key) return;
+		els.nextEditor.dataset.key = key;
+		const group = document.createElement("div");
+		group.setAttribute("role", "group");
+		group.setAttribute("aria-label", TEXT.match.nextEditorTitle);
+		const hint = document.createElement("p");
+		hint.className = "hint";
+		hint.textContent = TEXT.match.nextEditorHint;
+		group.append(hint);
+		function row(label: string, ids: readonly string[]): void {
+			const line = document.createElement("div");
+			line.className = "preview-line";
+			const tag = document.createElement("span");
+			tag.className = "zone-tag";
+			tag.textContent = label;
+			line.append(tag);
+			for (const id of ids) {
+				const button = document.createElement("button");
+				button.type = "button";
+				button.className = "btn-chip";
+				button.textContent = nameOf(id);
+				button.setAttribute("aria-pressed", String(draftSelection === id));
+				button.addEventListener("click", () => {
+					if (!pending || live?.pendingSwap !== pending || editing !== pending)
+						return;
+					if (draftSelection === id) draftSelection = null;
+					else if (draftSelection === null) draftSelection = id;
+					else {
+						exchangeAssignmentPlayers(pending.next, draftSelection, id);
+						draftSelection = null;
+					}
+					render();
+					// Restore keyboard focus after replacing the editor buttons.
+					[...els.nextEditor.querySelectorAll("button")]
+						.find((b) => b.textContent === button.textContent)
+						?.focus();
+				});
+				line.append(button);
+			}
+			group.append(line);
+		}
+		for (const zone of [...live.format.zones].reverse())
+			row(TEXT.match.zoneName(zone.id), pending.next.zones[zone.id] ?? []);
+		row(TEXT.match.benchLine, pending.next.bench);
+		const controls = document.createElement("div");
+		controls.className = "row";
+		const reset = document.createElement("button");
+		reset.type = "button";
+		reset.className = "btn-chip";
+		reset.textContent = TEXT.match.resetNext;
+		reset.addEventListener("click", () => {
+			if (live?.pendingSwap !== pending || !pending.automatic) return;
+			pending.next = cloneAssignment(pending.automatic);
+			draftSelection = null;
+			render();
+		});
+		const done = document.createElement("button");
+		done.type = "button";
+		done.className = "btn btn-primary";
+		done.textContent = TEXT.match.doneEditing;
+		done.addEventListener("click", () => {
+			closeNextEditor();
+			refreshClock();
+			render();
+			els.editNextBtn.focus();
+		});
+		controls.append(reset, done);
+		group.append(controls);
+		els.nextEditor.replaceChildren(group);
+	}
+
 	function renderPreview(): void {
 		if (!live) return;
+		renderNextEditor();
 		els.previewBody.parentElement?.classList.toggle(
 			"heads-up",
 			live.pendingSwap !== null,
@@ -1124,8 +1290,11 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		)
 			? TEXT.match.fairness(formatTime(fairnessSpread(live.schedulerState)))
 			: "";
-		els.undoBtn.hidden = live.limited !== null;
-		els.tempSwapHint.hidden = live.limited !== null;
+		const beforeKickoff = live.clock.phase === "beforeKickoff";
+		els.kickoffHint.hidden = !beforeKickoff;
+		els.livePositionHint.hidden = live.clock.phase !== "playing";
+		els.undoBtn.hidden = beforeKickoff || live.limited !== null;
+		els.tempSwapHint.hidden = beforeKickoff || live.limited !== null;
 		renderLimitedStatus();
 		renderPitch();
 		renderBreakKeeper();
@@ -1141,13 +1310,46 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 
 	function onPitchClick(zoneId: string, idx: number): void {
 		if (!live) return;
-		if (
-			live.selected &&
-			live.selected.zoneId === zoneId &&
-			live.selected.idx === idx
-		)
+		const selected = live.selected;
+		if (selected?.zoneId === zoneId && selected.idx === idx) {
 			live.selected = null;
-		else live.selected = { zoneId, idx };
+		} else if (
+			selected &&
+			live.pendingBenchIdx === null &&
+			(live.clock.phase === "beforeKickoff" || live.clock.phase === "playing")
+		) {
+			// A second explicitly selected position is a lineup edit, not a swap
+			// event. After kickoff the actual position change is recorded.
+			if (
+				swapPitchPositions(live.currentAssignment, selected, { zoneId, idx })
+			) {
+				if (live.clock.phase === "playing") {
+					live.timeline.push({
+						type: "coachChange",
+						kind: "position",
+						at: now(),
+						period: live.clock.period,
+					});
+					// Keep a timed rest attached to the player when their cover changes position.
+					for (const swap of live.tempSwaps) {
+						for (const [zone, ids] of Object.entries(
+							live.currentAssignment.zones,
+						)) {
+							const seat = ids.indexOf(swap.inId);
+							if (seat >= 0) {
+								swap.zoneId = zone;
+								swap.idx = seat;
+							}
+						}
+					}
+					noteLineup();
+				}
+				replanLimited();
+			}
+			live.selected = null;
+		} else {
+			live.selected = { zoneId, idx };
+		}
 		live.pendingBenchIdx = null;
 		render();
 	}
@@ -1163,6 +1365,20 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		const { zoneId, idx } = live.selected;
 		const outId = live.currentAssignment.zones[zoneId]?.[idx];
 		const inId = live.currentAssignment.bench[live.pendingBenchIdx];
+		const planned = live.pendingSwap;
+		const followsSuggestion =
+			planned &&
+			substitutionChains(
+				live.currentAssignment,
+				planned.automatic ?? planned.next,
+			).some(
+				(c) =>
+					c.inId === inId &&
+					c.outId === outId &&
+					c.zoneId === zoneId &&
+					c.moves.length === 0,
+			) &&
+			durationSeconds === null;
 		const swap = swapWithBench(
 			live.currentAssignment,
 			zoneId,
@@ -1172,7 +1388,12 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		);
 		if (swap === undefined) return;
 		if (swap) live.tempSwaps.push(swap);
-		if (live.limited && inId !== undefined && outId !== undefined) {
+		if (
+			(live.limited || live.pendingSwap) &&
+			live.clock.phase !== "beforeKickoff" &&
+			inId !== undefined &&
+			outId !== undefined
+		) {
 			// A swap off the plan is made at once; the rest is planned again.
 			const broken = recordSwap(
 				inId,
@@ -1180,8 +1401,22 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 				zoneId,
 				live.pendingSwap?.plannedAt ?? now(),
 			);
-			live.limited.notice = broken.length > 0 ? broken : null;
+			if (live.limited) live.limited.notice = broken.length > 0 ? broken : null;
+			if (
+				live.pendingSwap &&
+				live.clock.phase === "playing" &&
+				!followsSuggestion
+			)
+				recordRotationOverride(live.pendingSwap);
 			live.pendingSwap = null;
+			closeNextEditor();
+		} else if (live.clock.phase === "playing") {
+			live.timeline.push({
+				type: "coachChange",
+				kind: "manual",
+				at: now(),
+				period: live.clock.period,
+			});
 		}
 		live.selected = null;
 		live.pendingBenchIdx = null;
@@ -1304,11 +1539,16 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		const result = tickClock(live.clock, live.plan);
 		live.clock = result.clock;
 		// A rest that ended changed the lineup; record it from this second.
-		if (restEnded) noteLineup();
+		if (restEnded) {
+			live.selected = null;
+			live.pendingBenchIdx = null;
+			noteLineup();
+		}
 		let matchEnded = false;
 		for (const event of result.events) {
 			if (event.type === "matchEnded") matchEnded = true;
 			if (event.type === "periodEnded") {
+				noteMissedRotation();
 				live.timeline.push({
 					type: "periodEnd",
 					at: now(),
@@ -1420,6 +1660,7 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		if (phase !== "playing" && phase !== "periodBreak") return;
 		if (phase === "playing") {
 			stopTimer();
+			noteMissedRotation();
 			live.timeline.push({ type: "periodEnd", at: now(), period });
 		}
 		live.pendingSwap = null;
@@ -1441,9 +1682,9 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 			live.pendingSwap === null &&
 			nextInPlayOccasion() === undefined;
 
-		els.timerDisplay.textContent = live.limited
-			? formatTime(rotation.remainingSeconds)
-			: formatTime(clock.rotationElapsed);
+		// Match time never restarts with a lineup change. The swap countdown
+		// below remains independent and uses the next planned swap.
+		els.timerDisplay.textContent = formatTime(matchSecond(clock, plan));
 		els.timerDisplay.classList.toggle("done", due);
 		els.clockCard.classList.toggle("is-due", due);
 		els.timerProgress.style.width = `${rotation.progress * 100}%`;
@@ -1477,7 +1718,7 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 				? TEXT.match.kickoff
 				: TEXT.match.continueClock;
 		els.pauseBtn.disabled = !live.running;
-		els.newTeamBtn.classList.toggle("show", due);
+		els.newTeamBtn.classList.toggle("show", due && editing === null);
 		els.endMatchBtn.disabled =
 			clock.phase === "beforeKickoff" || clock.phase === "finished";
 		els.reportBtn.hidden = clock.phase !== "finished";
@@ -1493,12 +1734,15 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		if (kickingOff) {
 			live.timeline.push({ type: "periodStart", at: now(), period: 1 });
 			noteLineup();
+			live.selected = null;
+			live.pendingBenchIdx = null;
 		}
 		live.running = true;
 		live.lastTickMs = Date.now();
 		live.timerHandle = setInterval(tick, 1000);
 		refreshClock();
-		persist();
+		if (kickingOff) render();
+		else persist();
 	}
 
 	function stopTimer(): void {
@@ -1599,12 +1843,13 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 	 * From LIMITS.headsUpSeconds before a swap is due, fix the next lineup so
 	 * the coach can call players over and make the swaps one at a time.
 	 */
-	function prepareSwapWarning(): void {
+	function prepareSwapWarning(force = false): void {
 		if (!live || live.pendingSwap || live.clock.phase !== "playing") return;
 		if (live.limited) {
 			// The next planned occasion, from the heads-up on.
-			const occasion = nextInPlayOccasion();
-			if (!occasion || occasion.at - now() > LIMITS.headsUpSeconds) return;
+			const occasion = force ? editableOccasion() : nextInPlayOccasion();
+			if (!occasion || (!force && occasion.at - now() > LIMITS.headsUpSeconds))
+				return;
 			const next = cloneAssignment(live.currentAssignment);
 			for (const swap of occasion.swaps) {
 				const seat = next.zones[swap.zoneId]?.indexOf(swap.outId) ?? -1;
@@ -1616,10 +1861,20 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 			return;
 		}
 		const { remainingSeconds } = rotationStatus(live.clock, live.plan);
-		if (remainingSeconds > LIMITS.headsUpSeconds) return;
+		if (!force && remainingSeconds > LIMITS.headsUpSeconds) return;
+		let next: MutableAssignment;
+		let unavailable = false;
+		try {
+			next = cloneAssignment(generateRotation(live.schedulerState));
+		} catch (error) {
+			if (!(error instanceof SchedulingError)) throw error;
+			next = cloneAssignment(live.currentAssignment);
+			unavailable = true;
+		}
 		live.pendingSwap = {
 			plannedAt: swapDueAt(live.clock, live.plan),
-			next: cloneAssignment(generateRotationSafe(live.schedulerState)),
+			next,
+			...(unavailable ? { unavailable: true } : {}),
 		};
 	}
 
@@ -1630,8 +1885,22 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 
 	/** Make one substitution now; minutes change hands from this second. */
 	function confirmChain(chain: SubstitutionChain): void {
-		if (!live?.pendingSwap) return;
+		if (!live?.pendingSwap || editing !== null) return;
+		const pending = live.pendingSwap;
+		if (
+			changedSuggestion(pending) &&
+			!pending.overrideRecorded &&
+			pending.automatic &&
+			!substitutionChains(live.currentAssignment, pending.automatic).some(
+				(c) => JSON.stringify(c) === JSON.stringify(chain),
+			)
+		) {
+			recordRotationOverride(pending);
+		}
+		pending.confirmed = true;
 		applyChain(live.currentAssignment, chain);
+		live.selected = null;
+		live.pendingBenchIdx = null;
 		live.timeline.push({
 			type: "substitution",
 			id: newId(),
@@ -1645,8 +1914,37 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 	}
 
 	/** All substitutions made: the planned lineup is on, swap timer restarts. */
+	function recordRotationOverride(pending: PendingSwap): void {
+		if (!live || pending.overrideRecorded) return;
+		live.timeline.push({
+			type: "coachChange",
+			kind: "rotation",
+			at: now(),
+			period: live.clock.period,
+		});
+		pending.overrideRecorded = true;
+	}
+
+	function noteMissedRotation(): void {
+		if (
+			!live?.pendingSwap ||
+			live.pendingSwap.plannedAt >= now() ||
+			(pendingChains().length === 0 && !changedSuggestion(live.pendingSwap))
+		)
+			return;
+		live.timeline.push({
+			type: "coachChange",
+			kind: "missed",
+			at: now(),
+			period: live.clock.period,
+			plannedAt: live.pendingSwap.plannedAt,
+		});
+	}
+
 	function finishSwap(): void {
-		if (!live?.pendingSwap) return;
+		if (!live?.pendingSwap || editing !== null) return;
+		if (changedSuggestion(live.pendingSwap))
+			recordRotationOverride(live.pendingSwap);
 		live.currentAssignment = cloneAssignment(live.pendingSwap.next);
 		live.rotationIndex += 1;
 		live.tempSwaps = [];
@@ -1660,7 +1958,7 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 	}
 
 	function advanceRotation(): void {
-		if (!live) return;
+		if (!live || editing !== null) return;
 		const swap = () => {
 			if (!live) return;
 			prepareSwapWarning();
@@ -1721,6 +2019,20 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 
 	/** Wire every button; runs once, when the view is created. */
 	function wire(): void {
+		els.kickoffHint.textContent = TEXT.match.startingLineupHint;
+		els.livePositionHint.textContent = TEXT.match.livePositionHint;
+		els.editNextBtn.textContent = TEXT.match.editNext;
+		els.editNextBtn.addEventListener("click", () => {
+			prepareSwapWarning(true);
+			if (!live?.pendingSwap || live.pendingSwap.confirmed) return;
+			const pending = live.pendingSwap;
+			pending.automatic ??= cloneAssignment(pending.next);
+			editing = pending;
+			draftSelection = null;
+			delete els.nextEditor.dataset.key;
+			refreshClock();
+			render();
+		});
 		// Close the match menu after any action except reset, which needs a
 		// second tap to confirm.
 		for (const item of els.matchMenu.querySelectorAll<HTMLButtonElement>(
@@ -1851,6 +2163,7 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 
 	function loadLive(next: LiveMatch): void {
 		live = next;
+		closeNextEditor();
 		restCache = null;
 		els.formatLabel.textContent = live.limited
 			? TEXT.match.limitedLabel(live.format.label)

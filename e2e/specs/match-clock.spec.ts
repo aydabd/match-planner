@@ -72,19 +72,21 @@ test.describe("Running the match clock", () => {
 		await expect(match.playtime("Alva")).toHaveText("10:30");
 	});
 
-	test("swapping puts the next team on and restarts the swap timer", async ({
+	test("swapping puts the next team on without restarting match time", async ({
 		startedMatch: match,
 	}) => {
 		await match.playRotationAndSwap();
 
 		await expect(match.periodAndSwap).toHaveText("Period 1 av 3, byte 2");
-		await expect(match.time).toHaveText("00:00");
+		await expect(match.time).toHaveText("10:00");
+		await expect(match.timeLeft).toHaveText("10:00 kvar till nästa byte");
 		await expect(match.clock).not.toHaveClass(/is-due/);
 		await expect(match.pitchPlayers).toHaveText(SECOND_SWAP.pitch);
 		await expect(match.benchPlayers).toHaveText(SECOND_SWAP.bench);
 
 		await match.play(1);
-		await expect(match.time).toHaveText("01:00");
+		await expect(match.time).toHaveText("11:00");
+		await expect(match.timeLeft).toHaveText("09:00 kvar till nästa byte");
 		await expect(match.periodTimeLeft).toHaveText("09:00 kvar av perioden");
 	});
 
@@ -104,9 +106,9 @@ test.describe("Running the match clock", () => {
 
 		await expect(match.periodAndSwap).toHaveText("Period 2 av 3, byte 3");
 		await expect(match.periodTimeLeft).toHaveText("20:00 kvar av perioden");
-		await expect(match.time).toHaveText("00:00");
+		await expect(match.time).toHaveText("20:00");
 		await match.play(1);
-		await expect(match.time).toHaveText("01:00");
+		await expect(match.time).toHaveText("21:00");
 	});
 
 	test("after the last period the match is over and the report opens by itself", async ({

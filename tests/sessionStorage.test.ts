@@ -71,6 +71,29 @@ describe("match session storage", () => {
 		expect(loadSession()).toEqual(session());
 	});
 
+	it("restores the original and edited next assignment independently", () => {
+		const saved = session({
+			pendingSwap: {
+				plannedAt: 1800,
+				next: { zones: { mid: ["p1"] }, bench: [] },
+				automatic: { zones: { mid: ["p1"] }, bench: [] },
+			},
+		});
+		saveSession(saved);
+		expect(loadSession()).toEqual(saved);
+	});
+	it("discards a damaged proposal but preserves the actual match", () => {
+		const saved = session({
+			pendingSwap: {
+				plannedAt: 1800,
+				next: { zones: { mid: ["p1"] }, bench: ["p1"] },
+				automatic: { zones: { mid: ["p1"] }, bench: [] },
+			},
+		});
+		saveSession(saved);
+		expect(loadSession()).toEqual({ ...saved, pendingSwap: null });
+	});
+
 	it("restores a match with limited swaps and its plan", () => {
 		const limited = session({
 			substitutions: {

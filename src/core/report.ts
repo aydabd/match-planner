@@ -5,6 +5,7 @@ import {
 	type SubstitutionRules,
 } from "./substitutionRules.js";
 import {
+	type CoachChange,
 	GOAL,
 	restsOf,
 	secondsPlayed,
@@ -184,6 +185,8 @@ export interface MatchReport {
 		spreadSeconds: number;
 	};
 	feedback: Feedback[];
+	/** Explicit actions; absent in legacy saved reports. */
+	coachChanges?: CoachChange[];
 	/** The rules the match was played under and what was used of them (#171). */
 	substitutions: { rules: SubstitutionRules } & SubstitutionUsage;
 }
@@ -311,6 +314,9 @@ export function buildReport(input: ReportInput): MatchReport {
 		swaps,
 		swapSummary,
 		playtime: { averageSeconds, spreadSeconds },
+		coachChanges: timeline.filter(
+			(event): event is CoachChange => event.type === "coachChange",
+		),
 		feedback: feedbackFor(
 			swapSummary,
 			compared,
@@ -437,6 +443,21 @@ export function isStoredReport(value: unknown): value is StoredReport {
 	return (
 		isNumber(report.playedSeconds) &&
 		isNumber(report.periods) &&
+		(report.coachChanges === undefined ||
+			(Array.isArray(report.coachChanges) &&
+				report.coachChanges.every(
+					(event) =>
+						isRecord(event) &&
+						event.type === "coachChange" &&
+						isNumber(event.at) &&
+						isNumber(event.period) &&
+						(event.kind === "position" ||
+							event.kind === "rotation" ||
+							event.kind === "manual" ||
+							(event.kind === "missed" &&
+								isNumber(event.plannedAt) &&
+								event.plannedAt < event.at)),
+				))) &&
 		Array.isArray(players) &&
 		players.every(
 			(p) =>

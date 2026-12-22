@@ -44,7 +44,15 @@ export function reportAsText(stored: StoredReport): string {
 	return TEXT.report.textReport({
 		title: TEXT.report.subtitle(reportDetails(stored)),
 		details: [],
-		feedback: report.feedback.map((f) => TEXT.report.feedback(f, nameOf)),
+		feedback: [
+			...report.feedback.map((f) =>
+				f.code === "noSwaps" &&
+				report.coachChanges?.some((e) => e.kind === "manual")
+					? TEXT.report.noScheduledSwaps
+					: TEXT.report.feedback(f, nameOf),
+			),
+			...(report.coachChanges ?? []).map(TEXT.report.coachChange),
+		],
 		players: report.players.map((p) => {
 			const note = TEXT.report.status(p.status);
 			const periods = p.periodSeconds
@@ -52,9 +60,13 @@ export function reportAsText(stored: StoredReport): string {
 				.join(", ");
 			return `${p.name}: ${formatTime(p.totalSeconds)} (${periods})${note ? `, ${note}` : ""}. ${restSummary(p.rests)}`;
 		}),
-		swaps: report.swaps.map(
-			(s) =>
-				`${formatTime(s.at)} ${TEXT.match.substitution(s.inName, s.outName)}, planerat ${formatTime(s.plannedAt)}: ${TEXT.report.delay(s.delaySeconds)}${s.inRestedSeconds === null ? "" : `, ${s.inName} hade vilat ${formatTime(s.inRestedSeconds)}`}`,
-		),
+		swaps:
+			report.swaps.length === 0 &&
+			report.coachChanges?.some((e) => e.kind === "manual")
+				? [TEXT.report.noScheduledSwaps]
+				: report.swaps.map(
+						(s) =>
+							`${formatTime(s.at)} ${TEXT.match.substitution(s.inName, s.outName)}, planerat ${formatTime(s.plannedAt)}: ${TEXT.report.delay(s.delaySeconds)}${s.inRestedSeconds === null ? "" : `, ${s.inName} hade vilat ${formatTime(s.inRestedSeconds)}`}`,
+					),
 	});
 }

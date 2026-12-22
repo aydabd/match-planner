@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import { getFormat } from "../src/core/formations.js";
 import {
 	cloneAssignment,
+	exchangeAssignmentPlayers,
 	formatTime,
 	generateRotationSafe,
 	lineupChanges,
 	resetPlayers,
 	revertTempSwap,
+	swapPitchPositions,
 	swapWithBench,
 	takeOutForMatch,
 	tickTempSwaps,
@@ -102,6 +104,36 @@ describe("lineupChanges", () => {
 			comingIn: [],
 			goingOut: [],
 		});
+	});
+});
+
+describe("swapPitchPositions", () => {
+	it("exchanges two outfield positions while preserving the bench", () => {
+		const assignment = lineup();
+		expect(
+			swapPitchPositions(
+				assignment,
+				{ zoneId: "back", idx: 1 },
+				{ zoneId: "fwd", idx: 0 },
+			),
+		).toBe(true);
+		expect(assignment).toEqual({
+			zones: { back: ["b1", "f1"], mid: ["m1", "m2", "m3"], fwd: ["b2"] },
+			bench: ["x1", "x2"],
+		});
+	});
+
+	it("does not mutate the lineup when a position is missing or the same", () => {
+		const assignment = lineup();
+		const seat = { zoneId: "back", idx: 0 };
+		expect(swapPitchPositions(assignment, seat, seat)).toBe(false);
+		expect(
+			swapPitchPositions(assignment, seat, { zoneId: "fwd", idx: 9 }),
+		).toBe(false);
+		expect(
+			swapPitchPositions(assignment, { zoneId: "absent", idx: 0 }, seat),
+		).toBe(false);
+		expect(assignment).toEqual(lineup());
 	});
 });
 
@@ -289,5 +321,24 @@ describe("resetPlayers", () => {
 				unavailable: false,
 			});
 		}
+	});
+});
+
+describe("exchangeAssignmentPlayers", () => {
+	it("exchanges positions or bench seats by player without duplicate players", () => {
+		const a = lineup();
+		expect(exchangeAssignmentPlayers(a, "x1", "f1")).toBe(true);
+		expect(a.zones.fwd).toEqual(["x1"]);
+		expect(a.bench).toEqual(["f1", "x2"]);
+		expect(exchangeAssignmentPlayers(a, "x1", "b1")).toBe(true);
+		expect(a.zones.fwd).toEqual(["b1"]);
+		expect(a.zones.back).toEqual(["x1", "b2"]);
+	});
+	it("rejects unknown, identical and bench-only exchanges", () => {
+		const a = lineup();
+		expect(exchangeAssignmentPlayers(a, "x1", "x2")).toBe(false);
+		expect(exchangeAssignmentPlayers(a, "b1", "b1")).toBe(false);
+		expect(exchangeAssignmentPlayers(a, "missing", "b1")).toBe(false);
+		expect(a).toEqual(lineup());
 	});
 });

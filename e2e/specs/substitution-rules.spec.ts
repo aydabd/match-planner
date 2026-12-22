@@ -110,6 +110,29 @@ test.describe("Substitution rules on the setup screen", () => {
 const EIGHT = SQUAD.slice(0, 8);
 
 test.describe("A match with ersättare", () => {
+	test("an explicit lineup change before kickoff does not spend a substitute", async ({
+		setup,
+		match,
+	}) => {
+		await setup.open();
+		await setup.addPlayers(EIGHT);
+		await setup.chooseTeamRules("Ersättare");
+		await setup.startMatch();
+		await match.pitchPlayer("Alva").click();
+		await match.benchPlayer("Greta").click();
+		await expect(match.pitchPlayer("Alva")).toBeVisible();
+		await match.swapPanel
+			.getByRole("button", { name: "Ändra startuppställning" })
+			.click();
+		await expect(match.pitchPlayer("Greta")).toBeVisible();
+		await expect(match.benchPlayer("Alva")).toBeVisible();
+		await match.startClock();
+		await expect(match.pitchPlayer("Greta")).toBeVisible();
+		await expect(match.limitedStatus).toHaveText(
+			"Byten kvar 5/5 · Tillfällen kvar 3/3",
+		);
+	});
+
 	test("is played to the plan, a swap off the rules goes through, and the coach explains it in the report", async ({
 		setup,
 		match,
@@ -139,9 +162,12 @@ test.describe("A match with ersättare", () => {
 		await match.nextPeriodButton.click();
 		// The heads-up comes before the occasion at 30:00.
 		await match.play(9.5);
+		await expect(match.time).toHaveText("29:30");
+		await expect(match.timeLeft).toHaveText("00:30 kvar till nästa byte");
 		await expect(match.swapRows).toHaveCount(2);
 		await match.confirmSwap("Greta");
 		await match.confirmSwap("Hugo");
+		await expect(match.time).toHaveText("29:30");
 		await expect(match.limitedStatus).toHaveText(
 			"Byten kvar 3/5 · Tillfällen kvar 2/3",
 		);
@@ -225,4 +251,37 @@ test.describe("A match with ersättare", () => {
 		);
 		await expect(match.plannedSwaps).toHaveCount(0);
 	});
+});
+
+test("a live position change in a limited-substitution match does not spend a substitute", async ({
+	setup,
+	match,
+	page,
+}) => {
+	await setup.open();
+	await setup.addPlayers(EIGHT);
+	await setup.chooseTeamRules("Ersättare");
+	await setup.startMatch();
+	await match.startClock();
+	const before = await match.pitchPlayers.allTextContents();
+	const [first, second] = before;
+	if (!first || !second) throw new Error("two starters required");
+	await match.pitchPlayer(first).click();
+	await match.pitchPlayer(second).click();
+	await expect(match.pitchPlayers).toHaveText([
+		second,
+		first,
+		...before.slice(2),
+	]);
+	await expect(match.limitedStatus).toHaveText(
+		"Byten kvar 5/5 · Tillfällen kvar 3/3",
+	);
+	await expect(
+		page.getByRole("button", { name: "Ändra nästa uppställning" }),
+	).toBeHidden();
+	await match.endMatch();
+	await expect(page.locator("#reportCoachChangeList")).toContainText(
+		"Tränaren ändrade positioner",
+	);
+	await expect(page.locator("#matchFileSaveBtn")).toBeEnabled();
 });

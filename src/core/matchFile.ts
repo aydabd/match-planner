@@ -427,6 +427,28 @@ function parseTimeline(
 					outId: event.outId,
 				} as const;
 			}
+			case "coachChange": {
+				if (!isPeriod(event.period) || openPeriod?.period !== event.period)
+					throw bad("period");
+				const base = { type: "coachChange", at, period: event.period } as const;
+				if (
+					event.kind === "position" ||
+					event.kind === "rotation" ||
+					event.kind === "manual"
+				)
+					return { ...base, kind: event.kind } as const;
+				if (
+					event.kind === "missed" &&
+					isSeconds(event.plannedAt) &&
+					event.plannedAt < at
+				)
+					return {
+						...base,
+						kind: "missed",
+						plannedAt: event.plannedAt,
+					} as const;
+				throw bad("unknown");
+			}
 			case "keeperChange": {
 				const fromId = event.fromId ?? null;
 				if (

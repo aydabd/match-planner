@@ -7,7 +7,17 @@ import type { MutableAssignment } from "./types.js";
  * truth for minutes per player and per line; the other events explain the
  * match to the coach (post-match report #13, season history #38).
  */
+export type CoachChange = {
+	type: "coachChange";
+	at: number;
+	period: number;
+} & (
+	| { kind: "position" | "rotation" | "manual" }
+	| { kind: "missed"; plannedAt: number }
+);
+
 export type TimelineEvent =
+	| CoachChange
 	| { type: "periodStart"; at: number; period: number }
 	| { type: "periodEnd"; at: number; period: number }
 	| {

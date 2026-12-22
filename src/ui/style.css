@@ -1582,3 +1582,15 @@ button:disabled {
 .report-deviation textarea {
 	width: 100%;
 }
+
+#editNextBtn[hidden],
+#nextEditor[hidden],
+#previewBody[hidden],
+#livePositionHint[hidden],
+#reportCoachChanges[hidden] {
+	display: none;
+}
+#nextEditor button[aria-pressed="true"] {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
