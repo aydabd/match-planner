@@ -140,7 +140,8 @@ aktuell version och aktiva previews i **en** Pages-artefakt. Preview ändrar int
 produktionsfiler, och en normal release behåller tidigare preview-filer.
 En avbruten publicering kan köras om från det sparade tillståndet. Previews
 blockeras om en ny produktion ännu inte kunde publiceras. Kör om just det
-misslyckade release-deploy-jobbet för att slutföra det. En gammal
+misslyckade release-deploy-jobbet eller låt nästa merge till main återpublicera
+den redan taggade, sparade releasen utan ny version. En gammal
 release-körning får inte ersätta en nyare version. Kör inte om gamla
 release-workflows från före det gemensamma flödet; de saknar den garantin.
 Ingen kod från PR-artefakter körs i publiceraren. Om en publicering misslyckas,

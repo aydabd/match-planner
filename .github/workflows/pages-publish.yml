@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     permissions:
       contents: write
       actions: read
@@ -61,13 +61,47 @@ jobs:
           HEAD_BRANCH: ${{ inputs.head-branch }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: bash scripts/publish-pages.sh
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - id: upload
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: steps.state.outputs.deploy == 'true'
         with:
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/matchplanner-pages/site
+      # GitHub's artifact listing is eventually consistent (deploy-pages #451).
+      # Poll the exact uploaded ID/name, then give the deploy API time to catch up.
+      - name: Wait for the Pages artifact to become discoverable
+        if: steps.state.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+          ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          for _ in {1..18}; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+              | jq -e --arg id "$ARTIFACT_ID" --arg name "$ARTIFACT_NAME" \
+                '.artifacts | any((.id | tostring) == $id and .name == $name and .expired == false)' >/dev/null; then
+              sleep 10
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Pages artifact did not become discoverable; retry this job."
+          exit 1
       - id: deployment
         if: steps.state.outputs.deploy == 'true'
+        continue-on-error: true
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Wait before one retry of the same immutable artifact
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - id: retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Confirm production release publication
         if: steps.state.outputs.release == 'true'
         env:
@@ -88,7 +122,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.state.outputs.pr }}
           RUN_SHA: ${{ inputs.commit }}
-          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
         run: |
           set -euo pipefail
           url="${PAGE_URL%/}/pulls/$PR_NUMBER/commits/sha-$RUN_SHA/"
