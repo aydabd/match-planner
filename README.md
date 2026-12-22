@@ -105,37 +105,48 @@ statisk - ingen backend, inga hemligheter, ingen databas.
 
 ## Preview på en PR
 
-Efter godkänd CI kan PR:er från en gren i detta repo få en fast testlänk:
-`https://<ägare>.github.io/match-planner-sandbox/match-planner/pulls/<nummer>/commits/sha-<full-commit-sha>/`.
-En ny commit skriver inte över någon tidigare preview. När PR:n stängs eller mergas
-rensas bara dess katalog. Förhandsvisningarna är publika: använd fiktiva spelare,
-inga lösenord eller riktiga exporter. Testdata är flikscopad och åtskild per preview.
-Google Drive och PWA:ns offlinecache är avstängda i preview, inte i release.
+Varje commit i en PR från en betrodd gren i detta repo mot `main` kan få en
+oföränderlig testlänk på samma Pages-sajt:
+`https://aydabd.github.io/match-planner/pulls/<nummer>/commits/sha-<full-commit-sha>/`.
+Preview-bygget och dess mobiltest körs automatiskt och oberoende av ordinarie
+Check/E2E, som fortfarande måste bli gröna före merge. En ny commit skriver
+inte över en tidigare preview. När PR:n stängs eller mergas rensas dess katalog.
 
-Engångsinställning, först när sandboxen ska aktiveras:
+**Använd endast fiktiva spelare.** Länkarna är publika; sökvägar på samma origin
+är inte en säkerhetsgräns. Bara betrodda grenar i samma repo får publiceras.
+Testdata är flikscopad per preview, Drive och PWA-offlinecache är avstängda där.
+En uppdaterad produktions-service worker ignorerar preview-sökvägar. En äldre
+installerad worker kan fortfarande cacha dem tills produktionsappen uppdaterats.
 
-1. Skapa ett publikt `match-planner-sandbox` med README på `main`. Aktivera
-   **Settings → Pages → Deploy from a branch → main / (root)** där. Föredra en
-   annan ägare än källrepot (t.ex. `leniva-ab`) för separat origin även i
-   samma webbläsare. Samma ägare skiljer publicering och nycklar, men
-   är inte en säkerhetsgräns mellan sidorna.
-2. Skapa GitHub Actions-miljön `matchplanner-preview` i källrepot och
-   begränsa den till den skyddade standardgrenen **`main`** innan en
-   hemlighet läggs till. Använd en separat, tidsbegränsad fine-grained GitHub-token
-   med **Contents: read and write endast för sandbox-repot**, aldrig källrepot.
-   Lägg den som miljöhemlighet `PREVIEW_REPO_TOKEN`. Dela den inte i en PR.
-3. Sätt repovariabeln `PREVIEW_REPOSITORY` i källrepot, t.ex.
-   `leniva-ab/match-planner-sandbox`. Utan variabeln publiceras inget.
-   Uppdatera en befintlig PR från `main` för att få den nya workflowversionen.
-4. Kontrollera första länken: öppna den på mobilen, prova två olika
-   commit-länkar, stäng PR:n och kontrollera att dess länkar försvinner
-   medan produktion och andra PR-länkar fungerar som tidigare.
-   GitHub Pages kan behöva lite tid för att publicera ändringen.
+Engångsaktivering efter merge:
 
-Inga token används när PR-koden byggs utöver GitHubs normalt begränsade
-byggbehörighet. Publiceraren hämtar bara statiska filer från rätt lyckade
-CI-körning och kör aldrig innehållet. Det befintliga GitHub Pages-releaset
-fortsätter att skötas av `release.yml`.
+1. Behåll **Settings → Pages → Source: GitHub Actions**. Miljön `github-pages`
+   ska endast tillåta `main`. Ingen separat sandbox, PAT eller ny hemlighet.
+2. Merga nästa ordinarie release-please-PR först. Den bygger exakt release,
+   taggar den och sätter upp den genererade grenen `pages-state` i samma repo.
+   Innan den första releasen kan previews byggas men inte publiceras; de får
+   aldrig ersätta den befintliga produktionssajten som första publicering.
+   Om repo-regler hindrar boten från att skriva till denna genererade gren,
+   granska den avgränsade behörigheten för **endast** `pages-state`; ändra inte
+   skyddet för `main` eller release-taggar.
+3. Öppna produktionssidan online så att den nya workern aktiveras. Uppdatera
+   feature-PR:er mot `main` för att få den nya Preview build-workflowen och
+   testa länken som boten postar i respektive PR. Skapa två commits och
+   kontrollera att båda länkarna finns, att produktionen fortfarande fungerar,
+   och att stängning tar bort bara den egna PR:ns länkar.
+
+`pages-state` är byggdata, inte källkod. En gemensam köad publicerare lägger
+aktuell version och aktiva previews i **en** Pages-artefakt. Preview ändrar inte
+produktionsfiler, och en normal release behåller tidigare preview-filer.
+En avbruten publicering kan köras om från det sparade tillståndet. Previews
+blockeras om en ny produktion ännu inte kunde publiceras. Kör om just det
+misslyckade release-deploy-jobbet för att slutföra det. En gammal
+release-körning får inte ersätta en nyare version. Kör inte om gamla
+release-workflows från före det gemensamma flödet; de saknar den garantin.
+Ingen kod från PR-artefakter körs i publiceraren. Om en publicering misslyckas,
+kontrollera Actions-loggen och kör om det aktuella jobbet; ta inte bort grenen
+`pages-state` som en vanlig feature-gren. Sidan återställs via en ny granskad
+ordinarie release, inte genom att manuellt skriva till produktionsroten.
 
 ## Dela trupper mellan tränare
 
