@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { TEAM_SIZES } from "../src/core/formations.js";
 import { LIMITS } from "../src/core/limits.js";
 import {
 	kickoff,
@@ -14,6 +13,7 @@ import {
 	swapDueAt,
 	tick,
 } from "../src/core/matchClock.js";
+import { TEAM_SIZES } from "../src/sports/football/formations.js";
 
 /** 2 x 20 min with a swap every 10 min. */
 const PLAN: MatchPlan = {

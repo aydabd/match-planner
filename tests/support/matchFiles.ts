@@ -1,10 +1,10 @@
-import { getFormat } from "../../src/core/formations.js";
 import { type MatchFile, startersOf } from "../../src/core/matchFile.js";
 import {
 	buildPlayerIdMap,
 	type PlayerIdMap,
 } from "../../src/core/playerIdentity.js";
 import type { TimelineEvent } from "../../src/core/timeline.js";
+import { getFormat } from "../../src/sports/football/formations.js";
 
 /** A small deterministic random number generator, so failures can be replayed. */
 export function seeded(seed: number): () => number {

@@ -1,5 +1,4 @@
 import type { TeamRecords } from "../application/ports/teamRecords.js";
-import { getFormat } from "../core/formations.js";
 import {
 	everOnPitch,
 	type LimitedRules,
@@ -77,6 +76,7 @@ import type {
 	SchedulerState,
 } from "../core/types.js";
 import { applies } from "../sports/football/policy.js";
+import { FOOTBALL_PROFILE } from "../sports/football/profile.js";
 import { loadCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { keepMatchFiles } from "./matchFileStorage.js";
@@ -2184,7 +2184,7 @@ export function createMatchView(
 		roster: RosterFile,
 		setup: MatchSetupChoices,
 	): Promise<void> {
-		const format = getFormat(roster.formatId);
+		const format = FOOTBALL_PROFILE.getFormat(roster.formatId);
 		const substitutions = rulesForMatch(roster, setup);
 		// With limited swaps the match starts from the proposal the coach saw
 		// on the setup screen, worked out again from the same records.
@@ -2243,7 +2243,7 @@ export function createMatchView(
 	function resume(): boolean {
 		const session = loadSession();
 		if (!session) return false;
-		const format = getFormat(session.formatId);
+		const format = FOOTBALL_PROFILE.getFormat(session.formatId);
 		const schedulerState: SchedulerState = {
 			format,
 			rotationSeconds: session.plan.rotationSeconds,

@@ -1,5 +1,5 @@
-import { POLICY } from "../sports/football/policy.js";
-import type { FormatConfig, ZoneConfig } from "./types.js";
+import type { FormatConfig, ZoneConfig } from "../../core/types.js";
+import { POLICY } from "./policy.js";
 
 /**
  * A format is a team size plus a formation. A formation is just its lines
@@ -228,9 +228,4 @@ export function formatChoice(id: string): FormatChoice {
 	const [size, formation] = getFormat(id).id.split(":") as [TeamSizeId, string];
 	const presets: readonly string[] = TEAM_SIZES[size].presets;
 	return { size, formation, custom: !presets.includes(formation) };
-}
-
-/** Total number of outfield players on the pitch at once for a format. */
-export function outfieldCount(format: FormatConfig): number {
-	return format.zones.reduce((sum, z) => sum + z.count, 0);
 }

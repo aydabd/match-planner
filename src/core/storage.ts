@@ -1,9 +1,13 @@
 import {
+	getFormat,
+	TEAM_SIZES,
+	teamSizeOf,
+} from "../sports/football/formations.js";
+import {
 	policyFor,
 	REGIONS,
 	type RegionId,
 } from "../sports/football/policy.js";
-import { getFormat, TEAM_SIZES, teamSizeOf } from "./formations.js";
 import { LIMITS } from "./limits.js";
 import {
 	DEFAULT_FAIRNESS,

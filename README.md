@@ -4,7 +4,7 @@ En rättvis byteshanterare för ungdomsfotboll. Statisk PWA, inga runtime-beroen
 hostas gratis på GitHub Pages.
 
 **Live-status:** v1 stödjer 7v7. 5v5/9v9/11v11 är förberedda i arkitekturen men
-väntar på riktiga zon-konfigurationer (se `src/core/formations.ts`).
+väntar på riktiga zon-konfigurationer (se `src/sports/football/formations.ts`).
 
 ## Varför den här stacken
 

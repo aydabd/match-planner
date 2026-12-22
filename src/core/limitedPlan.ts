@@ -1,4 +1,4 @@
-import { outfieldCount } from "./formations.js";
+import { outfieldCount } from "./format.js";
 import { substitutionUsage } from "./report.js";
 import type { SubstitutionRules } from "./substitutionRules.js";
 import type { TimelineEvent } from "./timeline.js";

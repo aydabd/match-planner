@@ -1,10 +1,10 @@
-import { DEFAULT_FORMAT } from "../core/formations.js";
 import {
 	newRoster,
 	parseRosterFile,
 	type RosterFile,
 	rosterToJson,
 } from "../core/storage.js";
+import { DEFAULT_FORMAT } from "../sports/football/formations.js";
 import { readItem, STORAGE_KEYS, teamScoped, writeItem } from "./appStorage.js";
 import { activeTeamId } from "./teamStorage.js";
 

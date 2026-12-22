@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getFormat, outfieldCount } from "../src/core/formations.js";
+import { outfieldCount } from "../src/core/format.js";
 import {
 	type LimitedPlan,
 	type LimitedRules,
@@ -9,6 +9,7 @@ import {
 	replan,
 } from "../src/core/limitedPlan.js";
 import type { TimelineEvent } from "../src/core/timeline.js";
+import { getFormat } from "../src/sports/football/formations.js";
 import { POLICY } from "../src/sports/football/policy.js";
 
 const ERSATTARE: LimitedRules = {

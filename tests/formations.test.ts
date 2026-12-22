@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { outfieldCount } from "../src/core/format.js";
 import {
 	buildFormat,
 	DEFAULT_FORMAT,
@@ -7,12 +8,12 @@ import {
 	FormatError,
 	formatChoice,
 	getFormat,
-	outfieldCount,
 	parseFormation,
 	TEAM_SIZES,
 	type TeamSizeId,
 	teamSizeOf,
-} from "../src/core/formations.js";
+} from "../src/sports/football/formations.js";
+import { FOOTBALL_PROFILE } from "../src/sports/football/profile.js";
 
 describe("team sizes", () => {
 	it.each([
@@ -205,5 +206,33 @@ describe("teamSizeOf", () => {
 		["7v7", "7v7"],
 	])("%s is a %s team", (id, size) => {
 		expect(teamSizeOf(id)).toBe(size);
+	});
+});
+
+describe("the football sport profile", () => {
+	it("retains the v0.28.0 football format IDs and defaults", () => {
+		expect(FOOTBALL_PROFILE.id).toBe("football");
+		expect(FOOTBALL_PROFILE.progression).toBe("running-clock");
+		expect(FOOTBALL_PROFILE.defaultFormat.id).toBe("7v7:2-3-1");
+		expect(Object.keys(FORMATS)).toEqual([
+			"5v5:1-2-1",
+			"5v5:2-1-1",
+			"5v5:2-2",
+			"7v7:2-3-1",
+			"7v7:3-2-1",
+			"7v7:2-1-2-1",
+			"9v9:3-3-2",
+			"9v9:3-2-3",
+			"9v9:3-4-1",
+			"11v11:4-4-2",
+			"11v11:4-3-3",
+			"11v11:4-2-3-1",
+		]);
+		for (const [id, format] of Object.entries(FORMATS))
+			expect(FOOTBALL_PROFILE.getFormat(id)).toEqual(format);
+		expect(FOOTBALL_PROFILE.getFormat("7v7")).toEqual(
+			FOOTBALL_PROFILE.defaultFormat,
+		);
+		expect(FOOTBALL_PROFILE.teamSizes).toBe(TEAM_SIZES);
 	});
 });

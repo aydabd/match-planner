@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORMATS, getFormat, outfieldCount } from "../src/core/formations.js";
+import { outfieldCount } from "../src/core/format.js";
 import {
 	addPlayer,
 	applyElapsed,
@@ -11,6 +11,7 @@ import {
 	setUnavailable,
 } from "../src/core/scheduler.js";
 import type { FormatConfig, SchedulerState } from "../src/core/types.js";
+import { FORMATS, getFormat } from "../src/sports/football/formations.js";
 
 const FORMAT_7V7 = getFormat("7v7");
 
