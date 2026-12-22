@@ -30,6 +30,7 @@ jobs:
     outputs:
       release: ${{ steps.plan.outputs.release }}
       version: ${{ steps.plan.outputs.version }}
+      recover: ${{ steps.plan.outputs.recover }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -44,7 +45,18 @@ jobs:
           tag=$(git ls-remote --tags origin "refs/tags/matchplanner-v$version")
           if [ -n "$tag" ]; then
             echo "release=false" >> "$GITHUB_OUTPUT"
-            echo "v$version is already released: only the release PR is updated."
+            echo "v$version is already tagged."
+            # A previous release may have built/tagged successfully but failed
+            # during the Pages deployment. Only retry its exact saved snapshot.
+            state=$(git ls-remote --heads origin refs/heads/pages-state)
+            if [[ -n "$state" ]]; then
+              git fetch --quiet --depth=1 origin refs/heads/pages-state
+              if git show FETCH_HEAD:release.json | jq -e --arg version "$version" \
+                '.version == $version and .published == false' >/dev/null; then
+                echo "recover=true" >> "$GITHUB_OUTPUT"
+                echo "Retrying pending Pages publication for v$version."
+              fi
+            fi
           else
             echo "release=true" >> "$GITHUB_OUTPUT"
             echo "Releasing v$version"
@@ -118,7 +130,9 @@ jobs:
   deploy:
     name: Publish release and active previews
     needs: [plan, build, release]
-    if: needs.plan.outputs.release == 'true'
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.release.result == 'success' &&
+          (needs.plan.outputs.release == 'true' || needs.plan.outputs.recover == 'true') }}
     permissions:
       contents: write
       actions: read
@@ -127,7 +141,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/pages-publish.yml
     with:
-      operation: release
+      operation: ${{ needs.plan.outputs.release == 'true' && 'release' || 'recover' }}
       run-id: ${{ format('{0}', github.run_id) }}
       commit: ${{ github.sha }}
       version: ${{ needs.plan.outputs.version }}

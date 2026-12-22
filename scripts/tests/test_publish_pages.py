@@ -73,7 +73,7 @@ else: raise AssertionError(args)
             "GIT_CONFIG_KEY_0": f"url.{self.remote.as_uri()}.insteadOf",
             "GIT_CONFIG_VALUE_0": f"https://github.com/{REMOTE}.git",
             "GITHUB_REPOSITORY": REMOTE,
-            "GITHUB_EVENT_NAME": "push" if operation == "release" else "workflow_run",
+            "GITHUB_EVENT_NAME": "push" if operation in ("release", "recover") else "workflow_run",
             "GITHUB_REF": "refs/heads/main", "GITHUB_SHA": self.sha,
             "GITHUB_RUN_ID": "42", "RUN_ID": "42", "RUN_SHA": sha or self.sha,
             "PR_NUMBER": "" if operation == "preview" else str(number), "RELEASE_VERSION": "1.0.0", "OPERATION": operation,
@@ -89,6 +89,19 @@ else: raise AssertionError(args)
 
     def content(self, path):
         return self.git("--git-dir", str(self.remote), "show", f"pages-state:{path}")
+
+    def test_recover_exact_pending_tagged_release_without_rebuild(self):
+        self.assertIn("release=true", self.publish("release"))
+        original = self.content("site/index.html")
+        release_sha = self.sha
+        self.git("-C", str(self.source), "commit", "--allow-empty", "-m", "recovery workflow fix")
+        self.sha = self.git("-C", str(self.source), "rev-parse", "HEAD").strip()
+        self.git("-C", str(self.source), "push", str(self.remote), "main")
+        self.assertNotEqual(self.sha, release_sha)
+        self.assertIn("release=true", self.publish("recover"))
+        self.assertEqual(json.loads(self.content("release.json"))["commit"], release_sha)
+        self.assertEqual(self.content("site/index.html"), original)
+        self.assertFalse(json.loads(self.content("release.json"))["published"])
 
     def test_seed_release_then_publish_and_cleanup(self):
         self.assertEqual(self.publish("preview", sha="a" * 40), "")

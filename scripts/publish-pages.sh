@@ -8,15 +8,19 @@ remote="https://github.com/$GITHUB_REPOSITORY.git"
 branch=pages-state
 
 case "$OPERATION" in
-  release)
+  release|recover)
     [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]
     [[ "$RUN_SHA" == "$GITHUB_SHA" && "$RUN_ID" == "$GITHUB_RUN_ID" ]]
     [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
     # The release-please job must have created the exact release tag first.
     tag="refs/tags/matchplanner-v$RELEASE_VERSION"
     tags=$(git ls-remote "$remote" "$tag" "$tag^{}")
-    [[ "$(awk 'END { print $1 }' <<< "$tags")" == "$RUN_SHA" ]]
-    artifact_name="release-site-$RUN_SHA"
+    tagged_sha=$(awk 'END { print $1 }' <<< "$tags")
+    [[ "$tagged_sha" =~ ^[a-f0-9]{40}$ ]]
+    if [[ "$OPERATION" == release ]]; then
+      [[ "$tagged_sha" == "$RUN_SHA" ]]
+      artifact_name="release-site-$RUN_SHA"
+    fi
     ;;
   preview|cleanup)
     if [[ "$OPERATION" == preview ]]; then
@@ -62,6 +66,8 @@ git -C "$state" remote add origin "$remote"
 if [[ -n "$existing" ]]; then
   git -C "$state" fetch --quiet --depth=1 origin "refs/heads/$branch"
   git -C "$state" reset --quiet --hard FETCH_HEAD
+elif [[ "$OPERATION" == recover ]]; then
+  echo "No saved release state to recover."; exit 1
 elif [[ "$OPERATION" != release ]]; then
   echo "Preview publication needs the first normal production release to seed Pages." >> "$GITHUB_STEP_SUMMARY"
   exit 0
@@ -69,12 +75,12 @@ fi
 
 # Do not let a preview activate production from a release whose deployment
 # failed. A release-only retry can finish it and unblock previews.
-if [[ "$OPERATION" != release ]] && ! jq -e '.published == true' "$state/release.json" >/dev/null; then
+if [[ "$OPERATION" != release && "$OPERATION" != recover ]] && ! jq -e '.published == true' "$state/release.json" >/dev/null; then
   echo "Production publication is pending; retry its failed release deployment first." >> "$GITHUB_STEP_SUMMARY"
   exit 1
 fi
 
-if [[ "$OPERATION" != cleanup ]]; then
+if [[ "$OPERATION" == release || "$OPERATION" == preview ]]; then
   [[ "$RUN_ID" =~ ^[0-9]+$ && "$RUN_SHA" =~ ^[a-f0-9]{40}$ ]]
   artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" \
     --jq ".artifacts[] | select(.name == \"$artifact_name\" and .expired == false) | .id")
@@ -90,6 +96,17 @@ case "$OPERATION" in
       exit 0
     fi
     [[ "$result" == deploy ]]
+    ;;
+  recover)
+    # The previously approved tag and saved root must match; never build the
+    # current main commit or promote an unapproved version during recovery.
+    if jq -e --arg version "$RELEASE_VERSION" --arg commit "$tagged_sha" \
+      '.version == $version and .commit == $commit and .published == true' \
+      "$state/release.json" >/dev/null; then exit 0; fi
+    jq -e --arg version "$RELEASE_VERSION" --arg commit "$tagged_sha" \
+      '.version == $version and .commit == $commit and .published == false' \
+      "$state/release.json" >/dev/null
+    [[ -f "$state/site/index.html" && -f "$state/site/sw.js" ]]
     ;;
   preview) python3 scripts/stage-preview.py preview "$state/site" "$PR_NUMBER" "$RUN_SHA" "$archive" ;;
   cleanup) python3 scripts/stage-preview.py preview "$state/site" "$PR_NUMBER" ;;
@@ -124,4 +141,4 @@ if [[ "$OPERATION" == preview && -f "$state/site/pulls/$PR_NUMBER/commits/sha-$R
   echo "preview=true" >> "$GITHUB_OUTPUT"
   echo "pr=$PR_NUMBER" >> "$GITHUB_OUTPUT"
 fi
-if [[ "$OPERATION" == release ]]; then echo "release=true" >> "$GITHUB_OUTPUT"; fi
+if [[ "$OPERATION" == release || "$OPERATION" == recover ]]; then echo "release=true" >> "$GITHUB_OUTPUT"; fi
