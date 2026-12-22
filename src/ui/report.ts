@@ -114,10 +114,22 @@ export function createReportView(): ReportView {
 		feedback.replaceChildren();
 		for (const item of report.feedback) {
 			const li = document.createElement("li");
-			li.textContent = TEXT.report.feedback(item, nameOf);
+			li.textContent =
+				item.code === "noSwaps" &&
+				report.coachChanges?.some((e) => e.kind === "manual")
+					? TEXT.report.noScheduledSwaps
+					: TEXT.report.feedback(item, nameOf);
 			feedback.append(li);
 		}
 
+		const changes = byId("reportCoachChangeList");
+		changes.replaceChildren();
+		for (const event of report.coachChanges ?? []) {
+			const li = document.createElement("li");
+			li.textContent = TEXT.report.coachChange(event);
+			changes.append(li);
+		}
+		byId("reportCoachChanges").hidden = changes.childElementCount === 0;
 		byId("reportPlaytimeSummary").textContent = TEXT.report.playtimeSummary(
 			formatTime(report.playtime.averageSeconds),
 			formatTime(report.playtime.spreadSeconds),
@@ -147,7 +159,9 @@ export function createReportView(): ReportView {
 		const { swapSummary } = report;
 		byId("reportSwapSummary").textContent =
 			swapSummary.count === 0
-				? TEXT.report.noSwaps
+				? report.coachChanges?.some((e) => e.kind === "manual")
+					? TEXT.report.noScheduledSwaps
+					: TEXT.report.noSwaps
 				: TEXT.report.swapSummary(
 						swapSummary.count,
 						swapSummary.averageDelaySeconds,

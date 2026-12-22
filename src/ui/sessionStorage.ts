@@ -29,6 +29,14 @@ export interface PendingSwap {
 	/** When the swap is due, in seconds since kickoff. */
 	plannedAt: number;
 	next: MutableAssignment;
+	/** Original suggestion, kept only while the coach edits it. */
+	automatic?: MutableAssignment;
+	/** Some substitutions have already been confirmed. */
+	confirmed?: boolean;
+	/** No valid automatic proposal was possible; preserve the real lineup. */
+	unavailable?: boolean;
+	/** The changed suggestion has actually been applied. */
+	overrideRecorded?: boolean;
 }
 
 /**
@@ -126,6 +134,40 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isCount = (value: unknown): boolean =>
 	typeof value === "number" && Number.isInteger(value) && value >= 0;
 
+/** A proposal carries exactly the same players once, without affecting the live assignment. */
+function assignmentIds(value: unknown): string[] | null {
+	if (!isRecord(value) || !isRecord(value.zones) || !Array.isArray(value.bench))
+		return null;
+	const rows = [...Object.values(value.zones), value.bench];
+	if (
+		!rows.every(
+			(row) =>
+				Array.isArray(row) &&
+				row.every((id) => typeof id === "string" && id.length > 0),
+		)
+	)
+		return null;
+	const ids = rows.flat() as string[];
+	return new Set(ids).size === ids.length ? ids.sort() : null;
+}
+
+function isPendingSwap(value: unknown, current: unknown): boolean {
+	if (value === undefined || value === null) return true;
+	if (!isRecord(value) || !isCount(value.plannedAt)) return false;
+	const next = assignmentIds(value.next);
+	const liveIds = assignmentIds(current);
+	if (!next || !liveIds || JSON.stringify(next) !== JSON.stringify(liveIds))
+		return false;
+	if (
+		value.automatic !== undefined &&
+		JSON.stringify(assignmentIds(value.automatic)) !== JSON.stringify(next)
+	)
+		return false;
+	return [value.confirmed, value.overrideRecorded, value.unavailable].every(
+		(flag) => flag === undefined || typeof flag === "boolean",
+	);
+}
+
 /**
  * Whether a saved version 2 match has everything resume() reads. A damaged
  * one, or one saved before a field it needs existed, is dropped (the coach
@@ -185,11 +227,16 @@ export function loadSession(): MatchSession | null {
 	try {
 		const parsed = JSON.parse(raw) as unknown;
 		if (typeof parsed !== "object" || parsed === null) return null;
-		return withLoadInARow(
+		const session = withLoadInARow(
 			isResumable(parsed as Record<string, unknown>)
 				? (parsed as MatchSession)
 				: null,
 		);
+		if (!session) return null;
+		// A proposal can be recomputed; never discard recorded play just because a draft is damaged.
+		if (!isPendingSwap(session.pendingSwap, session.currentAssignment))
+			session.pendingSwap = null;
+		return session;
 	} catch {
 		return null;
 	}

@@ -96,3 +96,29 @@ test.describe("Making substitutions during play", () => {
 		await expect(match.outOfMatch).toBeHidden();
 	});
 });
+
+test("coach exchanges two live positions without changing total play time", async ({
+	startedMatch: match,
+	page,
+}) => {
+	await match.startClock();
+	await match.play(1);
+	await match.pitchPlayer("Cleo").click();
+	await match.pitchPlayer("Alva").click();
+	await expect(match.pitchPlayers).toHaveText([
+		"Alva",
+		"Bo",
+		"Ebba",
+		"Filip",
+		"Cleo",
+		"Dino",
+	]);
+	await match.play(1);
+	await expect(match.playtime("Alva")).toHaveText("02:00");
+	await expect(match.playtime("Cleo")).toHaveText("02:00");
+	await match.endMatch();
+	await expect(page.locator("#reportCoachChangeList")).toContainText(
+		"Tränaren ändrade positioner",
+	);
+	await expect(page.locator("#matchFileSaveBtn")).toBeEnabled();
+});

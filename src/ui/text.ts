@@ -501,7 +501,20 @@ export const TEXT = {
 		},
 		playtimeSummary: (average: string, spread: string) =>
 			`Snitt ${average}, skillnad mellan mest och minst ${spread}. Räknat på de som kunde spela hela matchen.`,
+		coachChange: (event: import("../core/timeline.js").CoachChange) => {
+			switch (event.kind) {
+				case "position":
+					return `Period ${event.period}, ${clock(event.at)}: Tränaren ändrade positioner.`;
+				case "manual":
+					return `Period ${event.period}, ${clock(event.at)}: Tränaren gjorde ett manuellt byte utan schemalagd tid.`;
+				case "rotation":
+					return `Period ${event.period}, ${clock(event.at)}: Tränaren frångick automatiskt förslag.`;
+				case "missed":
+					return `Period ${event.period}, ${clock(event.at)}: Planerat byte ${clock(event.plannedAt)} blev inte helt bekräftat.`;
+			}
+		},
 		noSwaps: "Inga byten gjordes.",
+		noScheduledSwaps: "Inga schemalagda byten registrerades.",
 		swapSummary: (
 			count: number,
 			average: number,
@@ -1011,6 +1024,18 @@ export const TEXT = {
 		swapNowLimited: "Byt",
 		startingLineupHint:
 			"Startuppställning: tryck på två spelare på planen för att byta deras platser, eller välj en spelare på bänken och bekräfta.",
+		livePositionHint: "Byt position direkt: tryck på två spelare på planen.",
+		editNext: "Ändra nästa uppställning",
+		nextEditorTitle: "Nästa uppställning",
+		nextEditorHint:
+			"Tryck på två spelare för att byta platser. Du ändrar bara förslaget, inte laget på planen.",
+		resetNext: "Återställ automatiskt förslag",
+		doneEditing: "Klar med ändringar",
+		noSafeAutomatic:
+			"Inget automatiskt förslag är möjligt enligt positionsreglerna. Nuvarande uppställning behålls om du inte ändrar den.",
+		editedNext:
+			"Tränarens ändrade förslag. Bekräfta först när ändringen är gjord.",
+		confirmPositions: "Bekräfta uppställning",
 		confirmStartingChange: "Ändra startuppställning",
 		forGood: ". Bytet gäller resten av matchen.",
 		sittingOut: "sitter över",

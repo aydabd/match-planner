@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getFormat } from "../src/core/formations.js";
 import {
 	cloneAssignment,
+	exchangeAssignmentPlayers,
 	formatTime,
 	generateRotationSafe,
 	lineupChanges,
@@ -320,5 +321,24 @@ describe("resetPlayers", () => {
 				unavailable: false,
 			});
 		}
+	});
+});
+
+describe("exchangeAssignmentPlayers", () => {
+	it("exchanges positions or bench seats by player without duplicate players", () => {
+		const a = lineup();
+		expect(exchangeAssignmentPlayers(a, "x1", "f1")).toBe(true);
+		expect(a.zones.fwd).toEqual(["x1"]);
+		expect(a.bench).toEqual(["f1", "x2"]);
+		expect(exchangeAssignmentPlayers(a, "x1", "b1")).toBe(true);
+		expect(a.zones.fwd).toEqual(["b1"]);
+		expect(a.zones.back).toEqual(["x1", "b2"]);
+	});
+	it("rejects unknown, identical and bench-only exchanges", () => {
+		const a = lineup();
+		expect(exchangeAssignmentPlayers(a, "x1", "x2")).toBe(false);
+		expect(exchangeAssignmentPlayers(a, "b1", "b1")).toBe(false);
+		expect(exchangeAssignmentPlayers(a, "missing", "b1")).toBe(false);
+		expect(a).toEqual(lineup());
 	});
 });

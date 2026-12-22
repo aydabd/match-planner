@@ -249,3 +249,36 @@ test.describe("A match with ersättare", () => {
 		await expect(match.plannedSwaps).toHaveCount(0);
 	});
 });
+
+test("a live position change in a limited-substitution match does not spend a substitute", async ({
+	setup,
+	match,
+	page,
+}) => {
+	await setup.open();
+	await setup.addPlayers(EIGHT);
+	await setup.chooseTeamRules("Ersättare");
+	await setup.startMatch();
+	await match.startClock();
+	const before = await match.pitchPlayers.allTextContents();
+	const [first, second] = before;
+	if (!first || !second) throw new Error("two starters required");
+	await match.pitchPlayer(first).click();
+	await match.pitchPlayer(second).click();
+	await expect(match.pitchPlayers).toHaveText([
+		second,
+		first,
+		...before.slice(2),
+	]);
+	await expect(match.limitedStatus).toHaveText(
+		"Byten kvar 5/5 · Tillfällen kvar 3/3",
+	);
+	await expect(
+		page.getByRole("button", { name: "Ändra nästa uppställning" }),
+	).toBeHidden();
+	await match.endMatch();
+	await expect(page.locator("#reportCoachChangeList")).toContainText(
+		"Tränaren ändrade positioner",
+	);
+	await expect(page.locator("#matchFileSaveBtn")).toBeEnabled();
+});

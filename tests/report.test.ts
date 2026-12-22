@@ -355,6 +355,42 @@ describe("kept reports", () => {
 		expect(isStoredReport(value)).toBe(false);
 	});
 
+	it("validates stored coach actions but accepts reports from before the feature", () => {
+		const current = stored("m1");
+		current.report.coachChanges = [
+			{ type: "coachChange", kind: "position", at: 100, period: 1 },
+			{ type: "coachChange", kind: "manual", at: 120, period: 1 },
+			{ type: "coachChange", kind: "rotation", at: 130, period: 1 },
+			{
+				type: "coachChange",
+				kind: "missed",
+				at: 200,
+				period: 1,
+				plannedAt: 180,
+			},
+		];
+		expect(isStoredReport(current)).toBe(true);
+		expect(
+			isStoredReport({
+				...current,
+				report: {
+					...current.report,
+					coachChanges: [
+						{
+							type: "coachChange",
+							kind: "missed",
+							at: 200,
+							period: 1,
+							plannedAt: 300,
+						},
+					],
+				},
+			}),
+		).toBe(false);
+		delete current.report.coachChanges;
+		expect(isStoredReport(current)).toBe(true);
+	});
+
 	it("still loads a report saved with the old rest flags", () => {
 		const old = structuredClone(stored("m1"));
 		const player = old.report.players[0];
@@ -618,4 +654,19 @@ describe("substitutionUsage: limited swaps counted from the timeline", () => {
 			deviations: [],
 		});
 	});
+});
+
+it("reports actual coach changes and an unfinished due rotation separately from substitution counts", () => {
+	const r = report({ first: 0, second: 0 }, [
+		{ type: "coachChange", at: 100, period: 1, kind: "position" },
+		{ type: "coachChange", at: 320, period: 1, kind: "rotation" },
+		{ type: "coachChange", at: 600, period: 1, kind: "missed", plannedAt: 550 },
+	]);
+	expect(r.coachChanges).toEqual([
+		{ type: "coachChange", at: 100, period: 1, kind: "position" },
+		{ type: "coachChange", at: 320, period: 1, kind: "rotation" },
+		{ type: "coachChange", at: 600, period: 1, kind: "missed", plannedAt: 550 },
+	]);
+	expect(r.swapSummary.count).toBe(2);
+	expect(report().coachChanges).toEqual([]);
 });

@@ -93,6 +93,27 @@ export function swapPitchPositions(
 	return true;
 }
 
+/** Exchange two planned players, preserving every occupied seat and roster membership. */
+export function exchangeAssignmentPlayers(
+	assignment: MutableAssignment,
+	first: string,
+	second: string,
+): boolean {
+	if (first === second) return false;
+	const slots = Object.values(assignment.zones);
+	const firstZone = slots.find((ids) => ids.includes(first));
+	const secondZone = slots.find((ids) => ids.includes(second));
+	if (!firstZone && !secondZone) return false;
+	const a = firstZone ?? assignment.bench;
+	const b = secondZone ?? assignment.bench;
+	const i = a.indexOf(first);
+	const j = b.indexOf(second);
+	if (i < 0 || j < 0) return false;
+	a[i] = second;
+	b[j] = first;
+	return true;
+}
+
 /**
  * Swap a pitch player with a bench player. With a duration the swap is
  * temporary and returned so the clock can undo it later; `null` means it

@@ -250,6 +250,15 @@ describe("every kind of event in a match file", () => {
 			},
 			{ type: "keeperChange", at: 594, period: 1, fromId: keeper, toId: a },
 			{ type: "outForMatch", at: 596, period: 1, playerId: a },
+			{ type: "coachChange", at: 597, period: 1, kind: "position" },
+			{ type: "coachChange", at: 598, period: 1, kind: "rotation" },
+			{
+				type: "coachChange",
+				at: 599,
+				period: 1,
+				kind: "missed",
+				plannedAt: 550,
+			},
 		);
 		return file;
 	}

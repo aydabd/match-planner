@@ -175,3 +175,82 @@ test.describe("The match timeline", () => {
 		]);
 	});
 });
+
+test("coach edits the next lineup without applying it until confirmation", async ({
+	startedMatch: match,
+	page,
+}) => {
+	await match.startClock();
+	await match.play(1);
+	await page.getByRole("button", { name: "Ändra nästa uppställning" }).click();
+	const editor = page.getByRole("group", { name: "Nästa uppställning" });
+	await editor.getByRole("button", { name: "Hugo", exact: true }).click();
+	await editor.getByRole("button", { name: "Greta", exact: true }).click();
+	await expect(match.benchPlayer("Hugo")).toBeVisible();
+	await expect(match.benchPlayer("Greta")).toBeVisible();
+	await page.getByRole("button", { name: "Klar med ändringar" }).click();
+	await match.play(9.5);
+	await match.swapInNewTeamButton.click();
+	await expect(match.pitchPlayer("Hugo")).toBeVisible();
+	await expect(match.pitchPlayer("Greta")).toBeVisible();
+	const saved = await savedMatch(page);
+	const idOf = (name: string) =>
+		Object.entries(saved.playerNames).find(([, n]) => n === name)?.[0];
+	expect(saved.currentAssignment?.zones.fwd).toContain(idOf("Greta"));
+	expect(swapDelays(saved.timeline).map((d) => d.delaySeconds)).toEqual([
+		30, 30,
+	]);
+});
+
+test("coach reset restores the original proposal and never changes the live lineup", async ({
+	startedMatch: match,
+	page,
+}) => {
+	await match.startClock();
+	await match.play(9.5);
+	await page.getByRole("button", { name: "Ändra nästa uppställning" }).click();
+	const editor = page.getByRole("group", { name: "Nästa uppställning" });
+	await editor.getByRole("button", { name: "Hugo", exact: true }).click();
+	await editor.getByRole("button", { name: "Ebba", exact: true }).click();
+	await editor
+		.getByRole("button", { name: "Återställ automatiskt förslag" })
+		.click();
+	await editor.getByRole("button", { name: "Klar med ändringar" }).click();
+	await expect(match.swapRows.locator(".swap-title")).toHaveText(
+		SECOND_SWAP.substitutions,
+	);
+	await expect(match.benchPlayer("Hugo")).toBeVisible();
+	await match.play(1);
+	await match.endMatch();
+	await expect(page.locator("#reportCoachChangeList")).toContainText(
+		"Planerat byte 10:00 blev inte helt bekräftat",
+	);
+	await expect(page.locator("#matchFileSaveBtn")).toBeEnabled();
+});
+
+test("coach chooses a different bench player and retains the edited plan after reload", async ({
+	startedMatch: match,
+	page,
+}) => {
+	await match.startClock();
+	await match.play(9.5);
+	await page.getByRole("button", { name: "Ändra nästa uppställning" }).click();
+	const editor = page.getByRole("group", { name: "Nästa uppställning" });
+	await editor.getByRole("button", { name: "Hugo", exact: true }).click();
+	await editor.getByRole("button", { name: "Ebba", exact: true }).click();
+	await editor.getByRole("button", { name: "Klar med ändringar" }).click();
+	await page.reload();
+	await expect(match.benchPlayer("Hugo")).toBeVisible();
+	await expect(match.pitchPlayer("Ebba")).toBeVisible();
+	await match.play(1);
+	await match.swapInNewTeamButton.click();
+	await expect(match.pitchPlayer("Greta")).toBeVisible();
+	await expect(match.benchPlayer("Hugo")).toBeVisible();
+	await expect(match.pitchPlayer("Ebba")).toBeVisible();
+	await expect(match.pitchPlayers).toHaveCount(6);
+	await match.endMatch();
+	await expect(page.locator("#reportCoachChangeList")).toContainText(
+		"Tränaren frångick automatiskt förslag",
+	);
+	await expect(page.locator("#matchFileSaveBtn")).toBeEnabled();
+});
