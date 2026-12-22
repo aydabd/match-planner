@@ -70,6 +70,29 @@ export function lineupChanges(
 	};
 }
 
+/** Exchange two occupied outfield positions without touching the bench. */
+export function swapPitchPositions(
+	assignment: MutableAssignment,
+	first: { readonly zoneId: string; readonly idx: number },
+	second: { readonly zoneId: string; readonly idx: number },
+): boolean {
+	const firstZone = assignment.zones[first.zoneId];
+	const secondZone = assignment.zones[second.zoneId];
+	const firstId = firstZone?.[first.idx];
+	const secondId = secondZone?.[second.idx];
+	if (
+		!firstZone ||
+		!secondZone ||
+		firstId === undefined ||
+		secondId === undefined ||
+		firstId === secondId
+	)
+		return false;
+	firstZone[first.idx] = secondId;
+	secondZone[second.idx] = firstId;
+	return true;
+}
+
 /**
  * Swap a pitch player with a bench player. With a duration the swap is
  * temporary and returned so the clock can undo it later; `null` means it

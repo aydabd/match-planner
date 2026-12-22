@@ -7,6 +7,7 @@ import {
 	lineupChanges,
 	resetPlayers,
 	revertTempSwap,
+	swapPitchPositions,
 	swapWithBench,
 	takeOutForMatch,
 	tickTempSwaps,
@@ -102,6 +103,36 @@ describe("lineupChanges", () => {
 			comingIn: [],
 			goingOut: [],
 		});
+	});
+});
+
+describe("swapPitchPositions", () => {
+	it("exchanges two outfield positions while preserving the bench", () => {
+		const assignment = lineup();
+		expect(
+			swapPitchPositions(
+				assignment,
+				{ zoneId: "back", idx: 1 },
+				{ zoneId: "fwd", idx: 0 },
+			),
+		).toBe(true);
+		expect(assignment).toEqual({
+			zones: { back: ["b1", "f1"], mid: ["m1", "m2", "m3"], fwd: ["b2"] },
+			bench: ["x1", "x2"],
+		});
+	});
+
+	it("does not mutate the lineup when a position is missing or the same", () => {
+		const assignment = lineup();
+		const seat = { zoneId: "back", idx: 0 };
+		expect(swapPitchPositions(assignment, seat, seat)).toBe(false);
+		expect(
+			swapPitchPositions(assignment, seat, { zoneId: "fwd", idx: 9 }),
+		).toBe(false);
+		expect(
+			swapPitchPositions(assignment, { zoneId: "absent", idx: 0 }, seat),
+		).toBe(false);
+		expect(assignment).toEqual(lineup());
 	});
 });
 

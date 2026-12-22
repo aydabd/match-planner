@@ -14,6 +14,7 @@ import {
 	generateRotationSafe,
 	lineupChanges,
 	resetPlayers,
+	swapPitchPositions,
 	swapWithBench,
 	takeOutForMatch,
 	tickTempSwaps,
@@ -133,6 +134,7 @@ interface Els {
 	clockNotice: HTMLElement;
 	reportBtn: HTMLButtonElement;
 	limitedStatus: HTMLElement;
+	kickoffHint: HTMLElement;
 	tempSwapHint: HTMLElement;
 }
 
@@ -179,6 +181,7 @@ function getEls(): Els {
 		clockNotice: byId("clockNotice"),
 		reportBtn: byId("reportBtn"),
 		limitedStatus: byId("limitedStatus"),
+		kickoffHint: byId("kickoffHint"),
 		tempSwapHint: byId("tempSwapHint"),
 	};
 }
@@ -742,20 +745,25 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 				render();
 				return;
 			}
+			const beforeKickoff = live.clock.phase === "beforeKickoff";
 			const limited = live.limited !== null;
 			els.swapPanel.appendChild(
 				sentence([
 					{ bold: nameOf(inId) },
 					TEXT.match.goesInFor,
 					{ bold: nameOf(outId) },
-					limited ? TEXT.match.forGood : TEXT.match.howLong,
+					beforeKickoff
+						? "."
+						: limited
+							? TEXT.match.forGood
+							: TEXT.match.howLong,
 				]),
 			);
 			const row = document.createElement("div");
 			row.className = "row";
 			// With limited swaps a swap is for the rest of the match: no
 			// temporary swaps (a replaced player could not come back anyway).
-			const durations = limited ? [] : LIMITS.tempSwapSeconds;
+			const durations = limited || beforeKickoff ? [] : LIMITS.tempSwapSeconds;
 			durations.forEach((secs) => {
 				const b = document.createElement("button");
 				b.type = "button";
@@ -767,9 +775,11 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 			const untilNext = document.createElement("button");
 			untilNext.type = "button";
 			untilNext.className = "btn-chip";
-			untilNext.textContent = limited
-				? TEXT.match.swapNowLimited
-				: TEXT.match.untilNextSwap;
+			untilNext.textContent = beforeKickoff
+				? TEXT.match.confirmStartingChange
+				: limited
+					? TEXT.match.swapNowLimited
+					: TEXT.match.untilNextSwap;
 			untilNext.addEventListener("click", () => commitTempSwap(null));
 			row.appendChild(untilNext);
 			const cancelBtn = document.createElement("button");
@@ -1124,8 +1134,10 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		)
 			? TEXT.match.fairness(formatTime(fairnessSpread(live.schedulerState)))
 			: "";
-		els.undoBtn.hidden = live.limited !== null;
-		els.tempSwapHint.hidden = live.limited !== null;
+		const beforeKickoff = live.clock.phase === "beforeKickoff";
+		els.kickoffHint.hidden = !beforeKickoff;
+		els.undoBtn.hidden = beforeKickoff || live.limited !== null;
+		els.tempSwapHint.hidden = beforeKickoff || live.limited !== null;
 		renderLimitedStatus();
 		renderPitch();
 		renderBreakKeeper();
@@ -1141,13 +1153,22 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 
 	function onPitchClick(zoneId: string, idx: number): void {
 		if (!live) return;
-		if (
-			live.selected &&
-			live.selected.zoneId === zoneId &&
-			live.selected.idx === idx
-		)
+		const selected = live.selected;
+		if (selected?.zoneId === zoneId && selected.idx === idx) {
 			live.selected = null;
-		else live.selected = { zoneId, idx };
+		} else if (
+			selected &&
+			live.pendingBenchIdx === null &&
+			live.clock.phase === "beforeKickoff"
+		) {
+			// A second explicitly selected position is a lineup edit, not a swap
+			// event. Only the starting lineup is put in the match timeline.
+			if (swapPitchPositions(live.currentAssignment, selected, { zoneId, idx }))
+				replanLimited();
+			live.selected = null;
+		} else {
+			live.selected = { zoneId, idx };
+		}
 		live.pendingBenchIdx = null;
 		render();
 	}
@@ -1172,7 +1193,12 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		);
 		if (swap === undefined) return;
 		if (swap) live.tempSwaps.push(swap);
-		if (live.limited && inId !== undefined && outId !== undefined) {
+		if (
+			live.limited &&
+			live.clock.phase !== "beforeKickoff" &&
+			inId !== undefined &&
+			outId !== undefined
+		) {
 			// A swap off the plan is made at once; the rest is planned again.
 			const broken = recordSwap(
 				inId,
@@ -1493,12 +1519,15 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		if (kickingOff) {
 			live.timeline.push({ type: "periodStart", at: now(), period: 1 });
 			noteLineup();
+			live.selected = null;
+			live.pendingBenchIdx = null;
 		}
 		live.running = true;
 		live.lastTickMs = Date.now();
 		live.timerHandle = setInterval(tick, 1000);
 		refreshClock();
-		persist();
+		if (kickingOff) render();
+		else persist();
 	}
 
 	function stopTimer(): void {
@@ -1721,6 +1750,7 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 
 	/** Wire every button; runs once, when the view is created. */
 	function wire(): void {
+		els.kickoffHint.textContent = TEXT.match.startingLineupHint;
 		// Close the match menu after any action except reset, which needs a
 		// second tap to confirm.
 		for (const item of els.matchMenu.querySelectorAll<HTMLButtonElement>(

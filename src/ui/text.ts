@@ -1007,6 +1007,9 @@ export const TEXT = {
 		// Limited swaps (#171)
 		limitedLabel: (format: string) => `${format}, begränsade byten`,
 		swapNowLimited: "Byt",
+		startingLineupHint:
+			"Startuppställning: tryck på två spelare på planen för att byta deras platser, eller välj en spelare på bänken och bekräfta.",
+		confirmStartingChange: "Ändra startuppställning",
 		forGood: ". Bytet gäller resten av matchen.",
 		sittingOut: "sitter över",
 		limitsLeft(rules: SubstitutionRules, usage: SubstitutionUsage): string {

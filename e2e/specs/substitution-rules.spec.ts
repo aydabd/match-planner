@@ -110,6 +110,29 @@ test.describe("Substitution rules on the setup screen", () => {
 const EIGHT = SQUAD.slice(0, 8);
 
 test.describe("A match with ersättare", () => {
+	test("an explicit lineup change before kickoff does not spend a substitute", async ({
+		setup,
+		match,
+	}) => {
+		await setup.open();
+		await setup.addPlayers(EIGHT);
+		await setup.chooseTeamRules("Ersättare");
+		await setup.startMatch();
+		await match.pitchPlayer("Alva").click();
+		await match.benchPlayer("Greta").click();
+		await expect(match.pitchPlayer("Alva")).toBeVisible();
+		await match.swapPanel
+			.getByRole("button", { name: "Ändra startuppställning" })
+			.click();
+		await expect(match.pitchPlayer("Greta")).toBeVisible();
+		await expect(match.benchPlayer("Alva")).toBeVisible();
+		await match.startClock();
+		await expect(match.pitchPlayer("Greta")).toBeVisible();
+		await expect(match.limitedStatus).toHaveText(
+			"Byten kvar 5/5 · Tillfällen kvar 3/3",
+		);
+	});
+
 	test("is played to the plan, a swap off the rules goes through, and the coach explains it in the report", async ({
 		setup,
 		match,
