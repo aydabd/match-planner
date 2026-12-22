@@ -216,6 +216,11 @@ test.describe("A match with ersättare", () => {
 		).toHaveValue("Greta skadade sig och ingen annan fanns kvar.");
 		// The report does not judge playtime per match with limited swaps.
 		await expect(report.summary).toHaveCount(0);
+		await expect(
+			page.getByRole("region", { name: "SvFF:s speltidsrekommendation" }),
+		).toContainText(
+			"Speltidsrekommendationen i två tredjedelar bedöms bara för 7 mot 7 och 9 mot 9 med ordinarie matchtid och fria byten.",
+		);
 
 		// Statistics show where each player stands over the team's period.
 		await history.goto();

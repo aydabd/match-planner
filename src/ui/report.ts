@@ -1,6 +1,8 @@
 import { LIMITS } from "../core/limits.js";
 import { formatTime } from "../core/match.js";
 import { matchFileName, matchFileToJson } from "../core/matchFile.js";
+import { assessPlaytime } from "../core/playtimeAssessment.js";
+import { SOURCES } from "../core/policy.js";
 import type { StoredReport } from "../core/report.js";
 import { loadMatchFiles } from "./matchFileStorage.js";
 import { loadReports } from "./reportStorage.js";
@@ -100,8 +102,10 @@ export function createReportView(): ReportView {
 	function show(stored: StoredReport): void {
 		shown = stored;
 		status.textContent = "";
-		(byId("matchFileSaveBtn") as HTMLButtonElement).disabled =
-			!loadMatchFiles().some((f) => f.audit.matchId === stored.matchId);
+		const matchFile = loadMatchFiles().find(
+			(f) => f.audit.matchId === stored.matchId,
+		);
+		(byId("matchFileSaveBtn") as HTMLButtonElement).disabled = !matchFile;
 		const { report } = stored;
 		const nameOf = (id: string) =>
 			report.players.find((p) => p.id === id)?.name ?? id;
@@ -121,6 +125,41 @@ export function createReportView(): ReportView {
 					: TEXT.report.feedback(item, nameOf);
 			feedback.append(li);
 		}
+		const assessment = assessPlaytime(matchFile);
+		const recommendation = document.createElement("li");
+		if (assessment.status === "assessed") {
+			recommendation.textContent = TEXT.report.playtimeRecommendation(
+				assessment.reached,
+				assessment.eligible,
+				formatTime(assessment.targetSeconds),
+				assessment.excluded,
+			);
+			const source = document.createElement("a");
+			source.href =
+				SOURCES[assessment.size === "7v7" ? "svff7v7" : "svff9v9"].url;
+			source.textContent = TEXT.report.playtimeRecommendationSource;
+			recommendation.append(" ", source);
+			if (assessment.below.length > 0) {
+				const below = document.createElement("ul");
+				for (const player of assessment.below) {
+					const item = document.createElement("li");
+					item.textContent = TEXT.report.playtimeRecommendationBelow(
+						player.name,
+						formatTime(player.seconds),
+					);
+					below.append(item);
+				}
+				recommendation.append(below);
+			}
+		} else {
+			recommendation.textContent =
+				assessment.status === "missing"
+					? TEXT.report.playtimeRecommendationMissing
+					: TEXT.report.playtimeRecommendationUnsupported;
+		}
+		// A recommendation is an independent assessment, not ordinary
+		// match feedback or a judgement of limited substitution playtime.
+		byId("reportRecommendation").replaceChildren(recommendation);
 
 		const changes = byId("reportCoachChangeList");
 		changes.replaceChildren();
