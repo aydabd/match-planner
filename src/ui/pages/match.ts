@@ -1,3 +1,4 @@
+import { deviceTeamRecords } from "../../composition/deviceTeamRecords.js";
 import "../style.css";
 import { loadDraft } from "../draftStorage.js";
 import { createMatchView } from "../match.js";
@@ -17,16 +18,19 @@ if (hasSession || startsNewMatch) {
 	if (emptyState) emptyState.hidden = true;
 	if (matchSection) matchSection.hidden = false;
 
-	const match = createMatchView({
-		onExitToSetup: () => {
-			clearSession();
-			location.href = import.meta.env.BASE_URL;
+	const match = createMatchView(
+		{
+			onExitToSetup: () => {
+				clearSession();
+				location.href = import.meta.env.BASE_URL;
+			},
+			onShowReport: (stored) => {
+				// Already saved by createMatchView before this callback fires.
+				location.href = `${import.meta.env.BASE_URL}report/?matchId=${encodeURIComponent(stored.matchId)}&from=match`;
+			},
 		},
-		onShowReport: (stored) => {
-			// Already saved by createMatchView before this callback fires.
-			location.href = `${import.meta.env.BASE_URL}report/?matchId=${encodeURIComponent(stored.matchId)}&from=match`;
-		},
-	});
+		deviceTeamRecords,
+	);
 	// The squad was just saved as the draft on Start (see src/main.ts); a
 	// resumed session (if one exists) always wins over starting fresh, so
 	// reloading /match/?start=1 never restarts an in-progress match.

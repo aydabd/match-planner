@@ -1,3 +1,4 @@
+import type { TeamRecords } from "../application/ports/teamRecords.js";
 import type { PlayerHistory, SeasonHistory } from "../core/history.js";
 import { LIMITS } from "../core/limits.js";
 import { standing } from "../core/standing.js";
@@ -9,7 +10,6 @@ import { byId, card, table } from "./domHelpers.js";
 import { loadDraft } from "./draftStorage.js";
 import { loadSeasonData } from "./historyData.js";
 import { lineName } from "./reportText.js";
-import { deviceTeamRecords } from "./teamRecords.js";
 import { activeTeamId } from "./teamStorage.js";
 import { TEXT } from "./text.js";
 
@@ -139,7 +139,9 @@ function buildVisualizationCard(history: SeasonHistory): HTMLElement {
  * which computes it from the match files' timelines. (The season report and
  * per-player notes have their own pages, #119.)
  */
-export function createStatisticsView(): { refresh: () => void } {
+export function createStatisticsView(records: TeamRecords): {
+	refresh: () => void;
+} {
 	// refresh() is async and called again by every import, restore and the
 	// first render; only the newest call may draw, or a slow earlier one
 	// (started before an import) would overwrite the fresh result.
@@ -202,7 +204,7 @@ export function createStatisticsView(): { refresh: () => void } {
 
 		const team = loadDraft();
 		if (team.substitutions.kind === "limited") {
-			const summaries = await deviceTeamRecords.matchSummaries(
+			const summaries = await records.matchSummaries(
 				activeTeamId(),
 				team.fairness,
 			);

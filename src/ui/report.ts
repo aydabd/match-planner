@@ -1,3 +1,4 @@
+import type { TeamRecords } from "../application/ports/teamRecords.js";
 import { LIMITS } from "../core/limits.js";
 import { formatTime } from "../core/match.js";
 import { matchFileName, matchFileToJson } from "../core/matchFile.js";
@@ -12,7 +13,6 @@ import {
 	restSummary,
 	zoneBreakdown,
 } from "./reportText.js";
-import { deviceTeamRecords } from "./teamRecords.js";
 import { activeTeamId } from "./teamStorage.js";
 import { TEXT } from "./text.js";
 
@@ -95,7 +95,7 @@ export function createReportList(callbacks: {
  * The match report screen: shows one report and lets the coach copy or
  * save it. Every number comes from the report; nothing is calculated here.
  */
-export function createReportView(): ReportView {
+export function createReportView(records: TeamRecords): ReportView {
 	let shown: StoredReport | null = null;
 	const status = byId("reportShareStatus");
 
@@ -294,15 +294,12 @@ export function createReportView(): ReportView {
 						message.textContent = TEXT.report.deviationNoteEmpty;
 						return;
 					}
-					const saved = await deviceTeamRecords.saveDeviationNote(
-						activeTeamId(),
-						{
-							matchId: stored.matchId,
-							eventId: d.eventId,
-							note,
-							writtenAt: new Date().toISOString(),
-						},
-					);
+					const saved = await records.saveDeviationNote(activeTeamId(), {
+						matchId: stored.matchId,
+						eventId: d.eventId,
+						note,
+						writtenAt: new Date().toISOString(),
+					});
 					message.textContent = saved
 						? TEXT.report.deviationNoteSaved
 						: TEXT.report.deviationNoteNotKept;

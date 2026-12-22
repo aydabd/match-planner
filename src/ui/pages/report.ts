@@ -1,3 +1,4 @@
+import { deviceTeamRecords } from "../../composition/deviceTeamRecords.js";
 import type { StoredReport } from "../../core/report.js";
 import "../style.css";
 import { initPage } from "../page.js";
@@ -39,7 +40,7 @@ const reportSection = document.getElementById("reportView");
 if (stored) {
 	if (emptyState) emptyState.hidden = true;
 	if (reportSection) reportSection.hidden = false;
-	createReportView().show(stored);
+	createReportView(deviceTeamRecords).show(stored);
 	reportSection?.querySelector("h1")?.focus();
 } else {
 	if (reportSection) reportSection.hidden = true;

@@ -1,3 +1,4 @@
+import { deviceTeamRecords } from "./composition/deviceTeamRecords.js";
 import "./ui/style.css";
 import { initPage } from "./ui/page.js";
 import { createReportList } from "./ui/report.js";
@@ -15,14 +16,17 @@ const reportList = createReportList({
 });
 reportList.refreshList();
 
-createRosterView({
-	// The squad is already saved as the draft (src/ui/draftStorage.ts) as
-	// the coach edits it; /match/ reads it from there to start the match,
-	// since only that page has the match screen's DOM.
-	onStartMatch: () => {
-		location.href = `${import.meta.env.BASE_URL}match/?start=1`;
+createRosterView(
+	{
+		// The squad is already saved as the draft (src/ui/draftStorage.ts) as
+		// the coach edits it; /match/ reads it from there to start the match,
+		// since only that page has the match screen's DOM.
+		onStartMatch: () => {
+			location.href = `${import.meta.env.BASE_URL}match/?start=1`;
+		},
 	},
-});
+	deviceTeamRecords,
+);
 
 // If a match is already in progress, go straight there instead of showing
 // setup - matches the pre-#93 behavior of resuming automatically.

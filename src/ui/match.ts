@@ -1,3 +1,4 @@
+import type { TeamRecords } from "../application/ports/teamRecords.js";
 import { getFormat } from "../core/formations.js";
 import {
 	everOnPitch,
@@ -259,7 +260,10 @@ export interface MatchView {
  * the match in progress lives in this closure, so starting a new match only
  * replaces `live` and never re-attaches handlers.
  */
-export function createMatchView(callbacks: MatchCallbacks): MatchView {
+export function createMatchView(
+	callbacks: MatchCallbacks,
+	records: TeamRecords,
+): MatchView {
 	const els = getEls();
 	let live: LiveMatch | null = null;
 	let caughtUpTimer: ReturnType<typeof setTimeout> | null = null;
@@ -2186,7 +2190,7 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 		// on the setup screen, worked out again from the same records.
 		const ahead =
 			substitutions.kind === "limited"
-				? await aheadOfSquad(activeTeamId(), roster)
+				? await aheadOfSquad(activeTeamId(), roster, records)
 				: {};
 		const plan = proposalFor(roster, setup, ahead);
 		const playerNames = new Map(

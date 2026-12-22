@@ -1,3 +1,4 @@
+import type { TeamRecords } from "../application/ports/teamRecords.js";
 import { getFormat, outfieldCount, teamSizeOf } from "../core/formations.js";
 import type { PackageFile } from "../core/importUnlock.js";
 import { LIMITS, numberWithin, rotationSecondsFrom } from "../core/limits.js";
@@ -27,7 +28,10 @@ export interface RosterViewCallbacks {
  * The setup screen. The squad being set up lives in this closure and is
  * loaded when the view is created, not when the module is imported.
  */
-export function createRosterView(callbacks: RosterViewCallbacks): void {
+export function createRosterView(
+	callbacks: RosterViewCallbacks,
+	records: TeamRecords,
+): void {
 	let draft: RosterFile = loadDraft();
 	let nextIdCounter = 1;
 
@@ -145,6 +149,7 @@ export function createRosterView(callbacks: RosterViewCallbacks): void {
 			draft = { ...draft, ...change };
 			persist();
 		},
+		records,
 	);
 
 	function render(): void {

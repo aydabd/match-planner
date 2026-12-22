@@ -1,3 +1,4 @@
+import type { TeamRecords } from "../application/ports/teamRecords.js";
 import { getFormat } from "../core/formations.js";
 import { type LimitedPlan, planMatch } from "../core/limitedPlan.js";
 import { buildPlayerIdMap, playerId } from "../core/playerIdentity.js";
@@ -5,7 +6,6 @@ import { standing } from "../core/standing.js";
 import type { RosterFile } from "../core/storage.js";
 import type { SubstitutionRules } from "../core/substitutionRules.js";
 import type { MatchSetupChoices } from "./matchSetupStorage.js";
-import { deviceTeamRecords, type TeamRecords } from "./teamRecords.js";
 
 /** The rules the next match is played under: its own, or the team's. */
 export function rulesForMatch(
@@ -23,7 +23,7 @@ export function rulesForMatch(
 export async function aheadOfSquad(
 	teamId: string,
 	draft: RosterFile,
-	records: TeamRecords = deviceTeamRecords,
+	records: TeamRecords,
 ): Promise<Record<string, number>> {
 	const summaries = await records.matchSummaries(teamId, draft.fairness);
 	const byIdentity = new Map(

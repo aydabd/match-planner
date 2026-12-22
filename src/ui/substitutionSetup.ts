@@ -1,3 +1,4 @@
+import type { TeamRecords } from "../application/ports/teamRecords.js";
 import type { LimitedPlan, PlayerChoice } from "../core/limitedPlan.js";
 import { LIMITS, numberWithin } from "../core/limits.js";
 import type { RosterFile } from "../core/storage.js";
@@ -292,6 +293,7 @@ export function createSubstitutionSetup(
 		substitutions?: SubstitutionRules;
 		fairness?: FairnessPeriod;
 	}) => void,
+	records: TeamRecords,
 ): SubstitutionSetup {
 	let setup: MatchSetupChoices = loadMatchSetup();
 	let draft: RosterFile | null = null;
@@ -377,7 +379,7 @@ export function createSubstitutionSetup(
 		if (loading === key) return;
 		loading = key;
 		proposal.replaceChildren(el("p", "hint", TEXT.rules.proposalLoading));
-		void aheadOfSquad(activeTeamId(), next).then((values) => {
+		void aheadOfSquad(activeTeamId(), next, records).then((values) => {
 			if (loading !== key) return;
 			loading = null;
 			ahead = { key, values };
