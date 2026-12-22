@@ -3,6 +3,15 @@
 All notable changes to this project are documented here, automatically, by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.28.0](https://github.com/aydabd/match-planner/compare/matchplanner-v0.27.2...matchplanner-v0.28.0) (2026-12-22)
+
+
+### Features
+
+* assess recorded playtime against SvFF guidance ([#188](https://github.com/aydabd/match-planner/issues/188)) ([a4631cd](https://github.com/aydabd/match-planner/commit/a4631cd80779f047cae9f7d0db13b34fc5e26f6f))
+* assess recorded playtime separately against SvFF guidance ([a4631cd](https://github.com/aydabd/match-planner/commit/a4631cd80779f047cae9f7d0db13b34fc5e26f6f))
+* coach-controlled live positions and next rotation ([#196](https://github.com/aydabd/match-planner/issues/196)) ([cdd6ae2](https://github.com/aydabd/match-planner/commit/cdd6ae2da2b83c1ebc43f8670eac757f541991ef))
+
 ## [0.27.2](https://github.com/aydabd/match-planner/compare/matchplanner-v0.27.1...matchplanner-v0.27.2) (2026-12-22)
 
 
