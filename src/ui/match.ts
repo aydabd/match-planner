@@ -1682,9 +1682,9 @@ export function createMatchView(callbacks: MatchCallbacks): MatchView {
 			live.pendingSwap === null &&
 			nextInPlayOccasion() === undefined;
 
-		els.timerDisplay.textContent = live.limited
-			? formatTime(rotation.remainingSeconds)
-			: formatTime(clock.rotationElapsed);
+		// Match time never restarts with a lineup change. The swap countdown
+		// below remains independent and uses the next planned swap.
+		els.timerDisplay.textContent = formatTime(matchSecond(clock, plan));
 		els.timerDisplay.classList.toggle("done", due);
 		els.clockCard.classList.toggle("is-due", due);
 		els.timerProgress.style.width = `${rotation.progress * 100}%`;

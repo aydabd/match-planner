@@ -29,13 +29,13 @@ test.describe("Resuming after the page reloads", () => {
 
 		await expect(match.root).toBeVisible();
 		await expect(match.periodAndSwap).toHaveText("Period 1 av 3, byte 2");
-		await expect(match.time).toHaveText("04:00");
+		await expect(match.time).toHaveText("14:00");
 		await expect(match.periodTimeLeft).toHaveText("06:00 kvar av perioden");
 		await expect(match.pitchPlayers).toHaveText(SECOND_SWAP.pitch);
 		// Still running: no need to press start again.
 		await expect(match.pauseButton).toBeVisible();
 		await match.play(1);
-		await expect(match.time).toHaveText("05:00");
+		await expect(match.time).toHaveText("15:00");
 	});
 
 	test("a match the coach paused stays paused, whatever time passes", async ({

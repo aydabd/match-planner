@@ -63,7 +63,8 @@
             <span class="clock-period" role="status" aria-live="polite" aria-atomic="true"><span id="periodLabel"></span>, byte <strong id="rotationLabel">1</strong></span>
             <span id="periodTime" class="clock-fairness"></span>
           </div>
-          <div class="timer" id="timerDisplay">00:00</div>
+          <p class="clock-remaining" id="matchTimeLabel">Matchtid</p>
+          <div class="timer" id="timerDisplay" role="timer" aria-labelledby="matchTimeLabel">00:00</div>
           <div class="progress" aria-hidden="true"><div class="progress-fill" id="timerProgress"></div></div>
           <p class="clock-remaining" id="timerRemaining"></p>
           <p class="hint" id="clockNotice" role="status"></p>

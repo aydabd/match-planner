@@ -162,9 +162,12 @@ test.describe("A match with ersättare", () => {
 		await match.nextPeriodButton.click();
 		// The heads-up comes before the occasion at 30:00.
 		await match.play(9.5);
+		await expect(match.time).toHaveText("29:30");
+		await expect(match.timeLeft).toHaveText("00:30 kvar till nästa byte");
 		await expect(match.swapRows).toHaveCount(2);
 		await match.confirmSwap("Greta");
 		await match.confirmSwap("Hugo");
+		await expect(match.time).toHaveText("29:30");
 		await expect(match.limitedStatus).toHaveText(
 			"Byten kvar 3/5 · Tillfällen kvar 2/3",
 		);

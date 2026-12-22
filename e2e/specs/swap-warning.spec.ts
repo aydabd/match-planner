@@ -95,7 +95,7 @@ test.describe("Substituting one player at a time", () => {
 		await match.confirmSwap("Hugo");
 
 		await expect(match.periodAndSwap).toHaveText("Period 1 av 3, byte 2");
-		await expect(match.time).toHaveText("00:00");
+		await expect(match.time).toHaveText("11:00");
 		await expect(match.swapRows).toHaveCount(0);
 		await expect(match.pitchPlayers).toHaveText(SECOND_SWAP.pitch);
 		await expect(match.playtime("Greta")).toHaveText("00:40");
@@ -106,15 +106,30 @@ test.describe("Substituting one player at a time", () => {
 
 	test("a swap can be made early, while the warning is showing", async ({
 		startedMatch: match,
+		page,
 	}) => {
 		await match.startClock();
 		await match.play(9.75);
+		await expect(match.time).toHaveText("09:45");
 
 		await match.confirmSwap("Greta");
 		await match.confirmSwap("Hugo");
 
 		await expect(match.periodAndSwap).toHaveText("Period 1 av 3, byte 2");
 		await expect(match.playtime("Ebba")).toHaveText("09:45");
+		await expect(match.time).toHaveText("09:45");
+		await expect(match.timeLeft).toHaveText("10:00 kvar till nästa byte");
+		await match.play(0.25);
+		await expect(match.time).toHaveText("10:00");
+		await expect(match.timeLeft).toHaveText("09:45 kvar till nästa byte");
+		const saved = await savedMatch(page);
+		expect(swapDelays(saved.timeline).map((d) => [d.plannedAt, d.at])).toEqual([
+			[600, 585],
+			[600, 585],
+		]);
+		await page.reload();
+		await expect(match.time).toHaveText("10:00");
+		await expect(match.timeLeft).toHaveText("09:45 kvar till nästa byte");
 	});
 
 	test('"Byt in nya laget" makes the remaining swaps at once', async ({
