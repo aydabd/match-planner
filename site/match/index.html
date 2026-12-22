@@ -14,15 +14,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MatchPlan" />
-  <script type="module" crossorigin src="/match-planner/assets/match-BM40wwRg.js"></script>
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/page-BEgjxdsB.js">
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/matchFileStorage-CNq21FuU.js">
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/teamRecords-w295SnCU.js">
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/reportStorage-D-iQ2reL.js">
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/matchSetupStorage-CrX2ivK1.js">
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/confirmButton-BFV2GvUk.js">
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/draftStorage-K_W_RsT7.js">
-  <link rel="stylesheet" crossorigin href="/match-planner/assets/page-CzQ5rHrV.css">
+  <script type="module" crossorigin src="/match-planner/assets/match-1fnVqYKa.js"></script>
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/page-di9C5mn-.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/matchFileStorage-9YXY0b66.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/teamRecords-CfmBGVHN.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/reportStorage-C7XFJ4k6.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/matchSetupStorage-BRnwsVyk.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/confirmButton-DHRIcnpk.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/draftStorage-D-9JuExy.js">
+  <link rel="stylesheet" crossorigin href="/match-planner/assets/page-D6501yVX.css">
 </head>
 <body>
   <div class="app" id="app">
@@ -73,7 +73,8 @@
             <span class="clock-period" role="status" aria-live="polite" aria-atomic="true"><span id="periodLabel"></span>, byte <strong id="rotationLabel">1</strong></span>
             <span id="periodTime" class="clock-fairness"></span>
           </div>
-          <div class="timer" id="timerDisplay">00:00</div>
+          <p class="clock-remaining" id="matchTimeLabel">Matchtid</p>
+          <div class="timer" id="timerDisplay" role="timer" aria-labelledby="matchTimeLabel">00:00</div>
           <div class="progress" aria-hidden="true"><div class="progress-fill" id="timerProgress"></div></div>
           <p class="clock-remaining" id="timerRemaining"></p>
           <p class="hint" id="clockNotice" role="status"></p>
@@ -117,6 +118,8 @@
           </div>
           <div class="bench-list" id="benchList"></div>
           <div class="swap-panel" id="swapPanel" aria-live="polite"></div>
+          <p class="hint" id="kickoffHint" hidden></p>
+          <p class="hint" id="livePositionHint" hidden></p>
           <p class="hint" id="tempSwapHint"><strong>Tillfälligt byte:</strong> tryck på en spelare på planen, sedan på en bänkspelare, och välj hur länge. Vid allvarlig skada väljer du <strong>Ute resten av matchen</strong>.</p>
         </section>
 
@@ -127,6 +130,8 @@
           <!-- Announces the swap warning once, not the countdown every second -->
           <p class="visually-hidden" id="swapAnnouncer" role="status" aria-live="polite" aria-atomic="true"></p>
           <p class="limited-status" id="limitedStatus" role="status" hidden></p>
+          <button type="button" class="btn-chip" id="editNextBtn" hidden></button>
+          <div id="nextEditor" hidden></div>
           <div id="previewBody"></div>
         </section>
 

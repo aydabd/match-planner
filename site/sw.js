@@ -1,7 +1,7 @@
 // Minimal cache-first service worker. The build (vite.config.ts) writes this
 // file to sw.js with the cache named after the app version, so every release
 // installs a fresh cache and the activate step removes the old one.
-const CACHE_NAME = "matchplanner-v0.27.2";
+const CACHE_NAME = "matchplanner-v0.28.0";
 // Every aydabd.github.io site shares one origin, so only this app's caches may
 // be deleted. Same rule as isOwnCache in src/ui/appStorage.ts (values injected).
 const CACHE_PREFIX = "matchplanner-v";

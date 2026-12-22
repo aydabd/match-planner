@@ -14,14 +14,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MatchPlan" />
-  <script type="module" crossorigin src="/match-planner/assets/report-B04iDt2o.js"></script>
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/page-BEgjxdsB.js">
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/matchFileStorage-CNq21FuU.js">
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/teamRecords-w295SnCU.js">
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/reportStorage-D-iQ2reL.js">
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/reportText-DT8qmVef.js">
-  <link rel="modulepreload" crossorigin href="/match-planner/assets/report-5RZie64G.js">
-  <link rel="stylesheet" crossorigin href="/match-planner/assets/page-CzQ5rHrV.css">
+  <script type="module" crossorigin src="/match-planner/assets/report-BXzHVYdN.js"></script>
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/page-di9C5mn-.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/matchFileStorage-9YXY0b66.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/teamRecords-CfmBGVHN.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/reportStorage-C7XFJ4k6.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/reportText-CAl1g9pq.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/assets/report-D8YDIWZ1.js">
+  <link rel="stylesheet" crossorigin href="/match-planner/assets/page-D6501yVX.css">
 </head>
 <body>
   <div class="app" id="app">
@@ -52,11 +52,19 @@
       <section class="card" aria-labelledby="reportFeedbackTitle">
         <h2 id="reportFeedbackTitle">Sammanfattning</h2>
         <ul id="reportFeedback" class="report-feedback"></ul>
+        <section id="reportCoachChanges" hidden aria-labelledby="reportCoachChangesTitle">
+          <h3 id="reportCoachChangesTitle">Tränarens val och uteblivna byten</h3>
+          <ul id="reportCoachChangeList"></ul>
+        </section>
       </section>
       <section class="card" aria-labelledby="reportPlaytimeTitle">
         <h2 id="reportPlaytimeTitle">Speltid</h2>
         <p class="hint" id="reportPlaytimeSummary"></p>
         <table id="reportPlaytime" class="report-table"></table>
+      </section>
+      <section class="card" aria-labelledby="reportRecommendationTitle">
+        <h2 id="reportRecommendationTitle">SvFF:s speltidsrekommendation</h2>
+        <ul id="reportRecommendation" class="report-feedback"></ul>
       </section>
       <section class="card" aria-labelledby="reportSwapsTitle">
         <h2 id="reportSwapsTitle">Byten: planerat mot gjort</h2>
