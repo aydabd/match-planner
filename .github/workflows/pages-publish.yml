@@ -1,0 +1,104 @@
+name: Publish complete Pages site
+
+on:
+  workflow_call:
+    inputs:
+      operation:
+        type: string
+        required: true
+      run-id:
+        type: string
+        default: ''
+      commit:
+        type: string
+        default: ''
+      pr:
+        type: string
+        default: ''
+      head-branch:
+        type: string
+        default: ''
+      version:
+        type: string
+        default: ''
+
+# One shared writer, including the actual Pages deployment. Do not cancel a
+# pending cleanup or release when another PR finishes building.
+concurrency:
+  group: matchplanner-pages-publisher
+  queue: max
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+      pages: write
+      id-token: write
+    steps:
+      # github.sha is the trusted main commit for all supported callers.
+      # Never checkout the PR or execute its artifact in this workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Assemble complete site from release and preview state
+        id: state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation }}
+          RUN_ID: ${{ inputs.run-id }}
+          RUN_SHA: ${{ inputs.commit }}
+          PR_NUMBER: ${{ inputs.pr }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          HEAD_BRANCH: ${{ inputs.head-branch }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash scripts/publish-pages.sh
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: steps.state.outputs.deploy == 'true'
+        with:
+          path: ${{ runner.temp }}/matchplanner-pages/site
+      - id: deployment
+        if: steps.state.outputs.deploy == 'true'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Confirm production release publication
+        if: steps.state.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          state="$RUNNER_TEMP/matchplanner-pages"
+          jq '.published = true' "$state/release.json" > "$state/release.tmp"
+          mv "$state/release.tmp" "$state/release.json"
+          git -C "$state" add release.json
+          if ! git -C "$state" diff --cached --quiet; then
+            git -C "$state" commit --quiet -m "chore: confirm Pages release deployment"
+            git -C "$state" push --quiet origin HEAD:refs/heads/pages-state
+          fi
+      - name: Verify the deployed preview and post its link
+        if: steps.state.outputs.preview == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.state.outputs.pr }}
+          RUN_SHA: ${{ inputs.commit }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          url="${PAGE_URL%/}/pulls/$PR_NUMBER/commits/sha-$RUN_SHA/"
+          for _ in {1..18}; do
+            if curl -fsS --max-time 10 "${url}preview-version.json" | jq -e --arg sha "$RUN_SHA" '.commit == $sha' >/dev/null; then
+              echo "[Open preview for PR #$PR_NUMBER · ${RUN_SHA:0:12}]($url)" >> "$GITHUB_STEP_SUMMARY"
+              gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "[Testa preview · \`${RUN_SHA:0:12}\`]($url) · Använd endast fiktiva spelare."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "GitHub Pages has not served the expected preview yet."
+          exit 1

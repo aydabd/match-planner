@@ -29,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -38,6 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           # A failing ls-remote (network/auth) aborts the step; only empty output means "no tag".
           tag=$(git ls-remote --tags origin "refs/tags/matchplanner-v$version")
           if [ -n "$tag" ]; then
@@ -77,9 +79,12 @@ jobs:
           BASE_PATH: /${{ github.event.repository.name }}/
         run: npm run build
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          path: dist
+          name: release-site-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
 
   release:
     name: Tag and release
@@ -111,16 +116,18 @@ jobs:
           skip-github-release: true
 
   deploy:
-    name: Deploy to GitHub Pages
+    name: Publish release and active previews
     needs: [plan, build, release]
     if: needs.plan.outputs.release == 'true'
-    runs-on: ubuntu-latest
     permissions:
+      contents: write
+      actions: read
+      pull-requests: write
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+    uses: ./.github/workflows/pages-publish.yml
+    with:
+      operation: release
+      run-id: ${{ format('{0}', github.run_id) }}
+      commit: ${{ github.sha }}
+      version: ${{ needs.plan.outputs.version }}
