@@ -1,1 +1,0 @@
-import{C as e,T as t,_ as n,d as r,w as i,x as a}from"./page-BR44ebQp.js";import{i as o,s}from"./teamRecords-DNR02TUJ.js";function c(){let t=a(e(n.reports,r()));if(!t)return[];try{let e=JSON.parse(t);return Array.isArray(e)?e.filter(o):[]}catch{return[]}}function l(a){i(e(n.reports,r()),JSON.stringify(s(c(),a,t.storedReports)))}export{l as n,c as t};
