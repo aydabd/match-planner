@@ -1,0 +1,1 @@
+import{v as e}from"./page-DcsCb8HV.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
