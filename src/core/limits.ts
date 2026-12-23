@@ -28,6 +28,9 @@ export const LIMITS = {
 	timelineEvents: 5000,
 	/** Maximum length of a legacy match/slot identifier used in local identity mapping. */
 	localIdentityKeyLength: 100,
+	/** Transport safety bounds, not sport-specific period rules. */
+	factsSegments: 12,
+	factsPeriodSeconds: 3600,
 	/** Most match files kept on this device. */
 	storedMatches: 200,
 	/** "Has started 2 of the last N matches" looks back this many matches. */
