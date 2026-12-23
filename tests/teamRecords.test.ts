@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createDeviceTeamRecords } from "../src/adapters/device/teamRecords.js";
+import { deviceTeamRecords } from "../src/composition/deviceTeamRecords.js";
+import type { MatchFile } from "../src/core/matchFile.js";
 import { keepMatchFiles, loadMatchFiles } from "../src/ui/matchFileStorage.js";
-import { deviceTeamRecords } from "../src/ui/teamRecords.js";
 import { activeTeamId, createTeam, switchTeam } from "../src/ui/teamStorage.js";
 import { makeMatchFile, withSwap } from "./support/matchFiles.js";
 import { useMemoryStorage } from "./support/memoryStorage.js";
@@ -99,5 +101,51 @@ describe("deviceTeamRecords.saveDeviationNote", () => {
 				writtenAt: "2026-09-05T13:00:00.000Z",
 			}),
 		).toBe(false);
+	});
+});
+
+describe("TeamRecords adapter against a supplied file store", () => {
+	it("reads and writes only the requested team without browser storage", async () => {
+		const match = withSwap(makeMatchFile({ matchId: "shared" }));
+		const byTeam = new Map<string, MatchFile[]>([
+			["alpha", [match]],
+			["beta", [match]],
+		]);
+		const records = createDeviceTeamRecords({
+			loadMatchFiles: (teamId) => byTeam.get(teamId) ?? [],
+			replaceMatchFile: (teamId, updated) => {
+				const files = byTeam.get(teamId);
+				if (!files?.some((f) => f.audit.matchId === updated.audit.matchId))
+					return false;
+				byTeam.set(
+					teamId,
+					files.map((f) =>
+						f.audit.matchId === updated.audit.matchId ? updated : f,
+					),
+				);
+				return true;
+			},
+		});
+		const note = {
+			matchId: "shared",
+			eventId: "swap-1",
+			note: "Test note",
+			writtenAt: "2026-09-05T13:00:00.000Z",
+		};
+		expect(await records.saveDeviationNote("alpha", note)).toBe(true);
+		expect(byTeam.get("alpha")?.[0]?.deviationNotes).toEqual([note]);
+		expect(byTeam.get("beta")?.[0]?.deviationNotes).toEqual([]);
+		const summaries = await records.matchSummaries("beta", {
+			kind: "recentMatches",
+			count: 8,
+		});
+		expect(summaries.length).toBeGreaterThan(0);
+		expect(summaries.every((summary) => summary.teamId === "beta")).toBe(true);
+		expect(
+			await records.matchSummaries("missing", {
+				kind: "recentMatches",
+				count: 8,
+			}),
+		).toEqual([]);
 	});
 });

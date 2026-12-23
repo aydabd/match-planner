@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -11,6 +11,38 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("architecture", () => {
+	it("keeps the team records port separate from the device adapter", () => {
+		const port = "src/application/ports/teamRecords.ts";
+		const adapter = "src/adapters/device/teamRecords.ts";
+		const composition = "src/composition/deviceTeamRecords.ts";
+		expect(
+			[port, adapter, composition].filter((file) => !existsSync(file)),
+		).toEqual([]);
+		expect(existsSync("src/ui/teamRecords.ts")).toBe(false);
+		expect(readFileSync(port, "utf8")).not.toMatch(
+			/localStorage|sessionStorage|document|deviceTeamRecords|matchFileStorage/,
+		);
+		expect(readFileSync(adapter, "utf8")).not.toMatch(/from ["'][^"']*\/ui\//);
+	});
+
+	it("only composition entry points choose the device team records implementation", () => {
+		const entryPoints = new Set([
+			"src/main.ts",
+			"src/ui/pages/match.ts",
+			"src/ui/pages/report.ts",
+			"src/ui/pages/statistics.ts",
+			"src/composition/deviceTeamRecords.ts",
+		]);
+		const offenders = sourceFiles("src").filter(
+			(file) =>
+				!entryPoints.has(file) &&
+				/\bdeviceTeamRecords\b|from ["'][^"']*adapters\/device\/teamRecords\.js["']/.test(
+					readFileSync(file, "utf8"),
+				),
+		);
+		expect(offenders).toEqual([]);
+	});
+
 	it("has no mutable state at module level in src/", () => {
 		// Module-level `let`/`var` means state shared by everything that imports
 		// the module. Views keep their state inside their factory instead.

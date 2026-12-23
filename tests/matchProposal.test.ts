@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { TeamRecords } from "../src/application/ports/teamRecords.js";
 import { buildPlayerIdMap, playerId } from "../src/core/playerIdentity.js";
 import type { PlayerMatchSummary } from "../src/core/standing.js";
 import { newRoster } from "../src/core/storage.js";
@@ -7,7 +8,6 @@ import {
 	proposalFor,
 	rulesForMatch,
 } from "../src/ui/matchProposal.js";
-import type { TeamRecords } from "../src/ui/teamRecords.js";
 
 const ERSATTARE = {
 	kind: "limited",
