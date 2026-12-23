@@ -14,7 +14,10 @@ documentation paths and genuine release PRs with verified version-only metadata
 may skip E2E (see `scripts/ci_changes.py`). Changes to workflows, build inputs,
 shared test fixtures and unknown paths always run E2E. Static, unit, coverage
 and build checks run on every PR, including release PRs. Superseded CI runs for
-the same PR are cancelled; preview publishing is independent.
+the same PR are cancelled; preview publishing is independent. Phone and tablet
+run in parallel on separate CI runners. The required **E2E** gate accepts
+only two passing device jobs (or both explicitly skipped by successful
+classification). Failure reports are uploaded separately per device.
 
 E2E runs only on pull requests. It is not repeated after merging or at
 release: the `main` ruleset requires branches to be up to date, so `main`

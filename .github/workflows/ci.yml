@@ -78,43 +78,38 @@ jobs:
             && github.event.pull_request.head.repo.full_name == github.repository }}
         run: python3 scripts/ci_changes.py
 
+  # Separate device jobs retain the complete Playwright project inventories.
+  # Their reports are independent; the stable required E2E check is below.
+  e2e_phone:
+    name: E2E phone
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.e2e != 'false' }}
+    uses: ./.github/workflows/e2e-device.yml
+    with:
+      project: phone
+
+  e2e_tablet:
+    name: E2E tablet
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.e2e != 'false' }}
+    uses: ./.github/workflows/e2e-device.yml
+    with:
+      project: tablet
+
   e2e:
     name: E2E
-    needs: changes
-    # Skip only on an explicit "false"; if Detect changes fails, E2E still runs.
-    if: ${{ !cancelled() && needs.changes.outputs.e2e != 'false' }}
+    needs: [changes, e2e_phone, e2e_tablet]
+    # The required gate cannot be silently skipped after a child fails.
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Read Node version
-        id: node
-        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          cache: "npm"
-
-      - run: npm ci
-
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
-      # Same base path as GitHub Pages, so PRs test the configuration that ships.
-      - name: End-to-end tests
+      - name: Require both device results or an explicit safe skip
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/
-        run: npm run test:e2e
-
-      - name: Upload report on failure
-        if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: playwright-report
-          path: |
-            playwright-report/
-            test-results/
-          retention-days: 14
+          DETECTION: ${{ needs.changes.result }}
+          DECISION: ${{ needs.changes.outputs.e2e }}
+          PHONE: ${{ needs.e2e_phone.result }}
+          TABLET: ${{ needs.e2e_tablet.result }}
+        run: python3 scripts/ci_e2e_gate.py
