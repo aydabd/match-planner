@@ -11,6 +11,20 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("architecture", () => {
+	it("keeps completion and history use cases behind explicit ports", () => {
+		expect(existsSync("src/application/ports/matchRecords.ts")).toBe(true);
+		expect(existsSync("src/adapters/device/matchRecords.ts")).toBe(true);
+		expect(readFileSync("src/ui/match.ts", "utf8")).not.toMatch(
+			/from ["'][^"']*(matchFileStorage|reportStorage)\.js["']/,
+		);
+		expect(readFileSync("src/ui/historyData.ts", "utf8")).not.toMatch(
+			/from ["'][^"']*matchFileStorage\.js["']/,
+		);
+		expect(readFileSync("src/ui/playerNotesView.ts", "utf8")).not.toMatch(
+			/from ["'][^"']*matchFileStorage\.js["']/,
+		);
+	});
+
 	it("keeps football formations and profile in the football sport module", () => {
 		expect(existsSync("src/sports/football/formations.ts")).toBe(true);
 		expect(existsSync("src/sports/football/profile.ts")).toBe(true);

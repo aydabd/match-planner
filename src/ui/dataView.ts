@@ -1,3 +1,4 @@
+import type { MatchHistory } from "../application/ports/matchRecords.js";
 import {
 	EXPORT_BUNDLE_VERSION,
 	type ExportBundle,
@@ -319,7 +320,9 @@ function setUpSecureExport(): void {
  * The Data page (#154): one place to bring data in, send it out and keep it
  * in Google Drive. The statistics page keeps only statistics.
  */
-export function createDataView(): { refresh: () => void } {
+export function createDataView(historyRecords: MatchHistory): {
+	refresh: () => void;
+} {
 	/** The team switcher and the Drive card show the active team; redraw them. */
 	function teamChanged(): void {
 		renderTeamSwitcher();
@@ -330,7 +333,7 @@ export function createDataView(): { refresh: () => void } {
 	let latestRender = 0;
 	async function refresh(): Promise<void> {
 		const thisRender = ++latestRender;
-		const { history } = await loadSeasonData();
+		const { history } = await loadSeasonData(historyRecords, activeTeamId());
 		if (thisRender !== latestRender) return;
 		byId("historyCount").textContent =
 			history.matches === 0

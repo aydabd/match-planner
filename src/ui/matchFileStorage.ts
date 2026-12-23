@@ -40,15 +40,18 @@ export function loadMatchFiles(teamId: string = activeTeamId()): MatchFile[] {
  * Keep match files on this device. A match that is already kept is not added
  * again (mergeMatchFiles). Returns how many were new.
  */
-export function keepMatchFiles(added: readonly MatchFile[]): {
+export function keepMatchFiles(
+	added: readonly MatchFile[],
+	teamId = activeTeamId(),
+): {
 	newMatches: number;
 	alreadyKnown: number;
 } {
 	const { files, newMatches, alreadyKnown } = mergeMatchFiles(
-		loadMatchFiles(),
+		loadMatchFiles(teamId),
 		added,
 	);
-	writeMatchFiles(activeTeamId(), files);
+	writeMatchFiles(teamId, files);
 	return { newMatches, alreadyKnown };
 }
 

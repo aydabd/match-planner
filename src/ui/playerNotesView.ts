@@ -1,3 +1,4 @@
+import type { MatchHistory } from "../application/ports/matchRecords.js";
 import {
 	DEVELOPMENT_AREAS as AREAS,
 	currentLevel,
@@ -8,6 +9,7 @@ import {
 	type SeasonHistory,
 } from "../core/history.js";
 import { LIMITS } from "../core/limits.js";
+import type { MatchFile } from "../core/matchFile.js";
 import type { PlayerIdMap } from "../core/playerIdentity.js";
 import {
 	type AbsenceReason,
@@ -25,8 +27,8 @@ import type { TeamSizeId } from "../sports/football/formations.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { byId, card, field, selectField } from "./domHelpers.js";
 import { loadSeasonData } from "./historyData.js";
-import { loadMatchFiles } from "./matchFileStorage.js";
 import { loadPlayerNotes, savePlayerNotes } from "./playerNotesStorage.js";
+import { activeTeamId } from "./teamStorage.js";
 import { TEXT } from "./text.js";
 
 /** Which of the reason keys TEXT.history.playerNotes.reason declares. */
@@ -58,6 +60,7 @@ function buildAvailabilityField(
 	notes: PlayerNotesFile,
 	player: PlayerHistory,
 	map: PlayerIdMap,
+	files: readonly MatchFile[],
 	onSaved: () => void,
 ): HTMLElement {
 	const t = TEXT.history.playerNotes;
@@ -67,7 +70,7 @@ function buildAvailabilityField(
 	heading.textContent = t.availabilityTitle;
 	section.append(heading);
 
-	const matches = matchesForPlayer(loadMatchFiles(), map, player.key);
+	const matches = matchesForPlayer(files, map, player.key);
 	if (matches.length === 0) {
 		const none = document.createElement("p");
 		none.className = "hint";
@@ -311,6 +314,7 @@ function buildCheckpointField(
 function buildPlayerNotesCard(
 	history: SeasonHistory,
 	map: PlayerIdMap,
+	files: readonly MatchFile[],
 	teamSize: TeamSizeId,
 	selectedKey: string | null,
 	onSelect: (key: string) => void,
@@ -357,7 +361,7 @@ function buildPlayerNotesCard(
 	const player = key ? history.players.find((p) => p.key === key) : undefined;
 	if (player) {
 		section.append(
-			buildAvailabilityField(notes, player, map, onSaved),
+			buildAvailabilityField(notes, player, map, files, onSaved),
 			buildDevelopmentField(notes, player, onSaved),
 			buildCheckpointField(notes, player, teamSize, onSaved),
 		);
@@ -371,11 +375,16 @@ function buildPlayerNotesCard(
  * player's checkpoints are shown - the read-only copy that used to sit in
  * the Översikt card is gone.
  */
-export function createPlayerNotesView(): { refresh: () => void } {
+export function createPlayerNotesView(historyRecords: MatchHistory): {
+	refresh: () => void;
+} {
 	let selectedPlayerKey: string | null = null;
 
 	async function refresh(): Promise<void> {
-		const { history, map, teamSize } = await loadSeasonData();
+		const { history, files, map, teamSize } = await loadSeasonData(
+			historyRecords,
+			activeTeamId(),
+		);
 		byId("historyCount").textContent =
 			history.matches === 0 ? TEXT.history.empty : "";
 		const results = byId("historyResults");
@@ -385,6 +394,7 @@ export function createPlayerNotesView(): { refresh: () => void } {
 			buildPlayerNotesCard(
 				history,
 				map,
+				files,
 				teamSize,
 				selectedPlayerKey,
 				(key) => {

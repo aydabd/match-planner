@@ -1,17 +1,19 @@
+import type { MatchHistory } from "../application/ports/matchRecords.js";
 import {
 	DEVELOPMENT_AREAS as AREAS,
 	currentTeamSize,
 } from "../core/developmentCheckpoints.js";
 import { buildHistory, type SeasonHistory, whenOf } from "../core/history.js";
+import type { MatchFile } from "../core/matchFile.js";
 import { buildPlayerIdMap, type PlayerIdMap } from "../core/playerIdentity.js";
 import type { DevelopmentArea } from "../core/playerNotes.js";
 import type { TeamSizeId } from "../sports/football/formations.js";
-import { loadMatchFiles } from "./matchFileStorage.js";
 import { TEXT } from "./text.js";
 
 /** Everything the statistics-family pages derive from the saved match files. */
 export interface SeasonData {
 	history: SeasonHistory;
+	files: MatchFile[];
 	map: PlayerIdMap;
 	/** The squad's team size right now, from its latest match - stands in for
 	 * an age class (#109), no new setup field needed since SvFF's own match
@@ -23,8 +25,11 @@ export interface SeasonData {
 }
 
 /** Reads the match files fresh and computes the season once, for one page render. */
-export async function loadSeasonData(): Promise<SeasonData> {
-	const files = loadMatchFiles();
+export async function loadSeasonData(
+	records: MatchHistory,
+	teamId: string,
+): Promise<SeasonData> {
+	const files = await records.filesFor(teamId);
 	const map = await buildPlayerIdMap(
 		files.flatMap((f) => f.squad.players.map((p) => p.name)),
 	);
@@ -38,5 +43,5 @@ export async function loadSeasonData(): Promise<SeasonData> {
 			TEXT.history.playerNotes.checkpointLadders[teamSize][area].length,
 		]),
 	) as Record<DevelopmentArea, number>;
-	return { history, map, teamSize, levelCounts };
+	return { history, files, map, teamSize, levelCounts };
 }

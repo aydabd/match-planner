@@ -1,3 +1,4 @@
+import type { MatchHistory } from "../application/ports/matchRecords.js";
 import type { TeamRecords } from "../application/ports/teamRecords.js";
 import type { PlayerHistory, SeasonHistory } from "../core/history.js";
 import { LIMITS } from "../core/limits.js";
@@ -139,7 +140,10 @@ function buildVisualizationCard(history: SeasonHistory): HTMLElement {
  * which computes it from the match files' timelines. (The season report and
  * per-player notes have their own pages, #119.)
  */
-export function createStatisticsView(records: TeamRecords): {
+export function createStatisticsView(
+	records: TeamRecords,
+	historyRecords: MatchHistory,
+): {
 	refresh: () => void;
 } {
 	// refresh() is async and called again by every import, restore and the
@@ -149,7 +153,7 @@ export function createStatisticsView(records: TeamRecords): {
 
 	async function refresh(): Promise<void> {
 		const thisRender = ++latestRender;
-		const { history } = await loadSeasonData();
+		const { history } = await loadSeasonData(historyRecords, activeTeamId());
 		if (thisRender !== latestRender) return;
 		byId("historyCount").textContent =
 			history.matches === 0
