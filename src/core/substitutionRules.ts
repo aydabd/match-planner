@@ -1,5 +1,5 @@
+import { POLICY, type SubstitutionKind } from "../sports/football/policy.js";
 import { LIMITS } from "./limits.js";
-import { POLICY, type SubstitutionKind } from "./policy.js";
 
 /**
  * How substitutions work in one match (#171). "free" is barn- och

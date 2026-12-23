@@ -3,8 +3,8 @@ import { LIMITS } from "../core/limits.js";
 import { formatTime } from "../core/match.js";
 import { matchFileName, matchFileToJson } from "../core/matchFile.js";
 import { assessPlaytime } from "../core/playtimeAssessment.js";
-import { SOURCES } from "../core/policy.js";
 import type { StoredReport } from "../core/report.js";
+import { SOURCES } from "../sports/football/policy.js";
 import { loadMatchFiles } from "./matchFileStorage.js";
 import { loadReports } from "./reportStorage.js";
 import {

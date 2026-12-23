@@ -187,7 +187,7 @@ ingenting.
 
 ## Varför fungerar det så här? Källor för reglerna
 
-Reglerna för vem som spelar, vilar och var de står finns på ett ställe, `src/core/policy.ts`. Varje
+Reglerna för vem som spelar, vilar och var de står finns på ett ställe, `src/sports/football/policy.ts`. Varje
 regel är antingen hämtad ur ett dokument (med citat, datum och länk) eller markerad som
 MatchPlanners eget val. Appen förklarar dem på sidan **Varför fungerar det så här?**, som nås från
 startsidan och matchmenyn. Dokumenten:
@@ -230,4 +230,4 @@ Kontrollera att citaten fortfarande står på sidorna och i PDF:erna (kräver n�
 npm run check:policy
 ```
 
-Ändras en policy: uppdatera `src/core/policy.ts` (länkarna här kontrolleras av ett test).
+Ändras en policy: uppdatera `src/sports/football/policy.ts` (länkarna här kontrolleras av ett test).

@@ -1,4 +1,4 @@
-import { applies, POLICY } from "./policy.js";
+import { applies, POLICY } from "../sports/football/policy.js";
 import type { MatchDetails } from "./storage.js";
 import {
 	parseSubstitutionRules,

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "../src/core/limits.js";
-import { POLICY } from "../src/core/policy.js";
 import {
 	DEFAULT_FAIRNESS,
 	ERSATTARE_RULES,
@@ -12,6 +11,7 @@ import {
 	rulesForPreset,
 	sameRules,
 } from "../src/core/substitutionRules.js";
+import { POLICY } from "../src/sports/football/policy.js";
 
 const limited = (fields: Record<string, unknown> = {}) => ({
 	kind: "limited",

@@ -1,11 +1,11 @@
 /**
- * Checks that every quote in src/core/policy.ts still stands in the document
+ * Checks that every quote in src/sports/football/policy.ts still stands in the document
  * it was taken from, so a changed rule or match length is noticed. Reads web
  * pages and PDFs. Needs network access, so it is not part of `npm test`.
  * Run: npm run check:policy
  */
 import { extractText, getDocumentProxy } from "unpdf";
-import { RULES, SOURCES } from "../src/core/policy.ts";
+import { RULES, SOURCES } from "../src/sports/football/policy.ts";
 
 const ENTITIES: Record<string, string> = {
 	aring: "å",
@@ -76,7 +76,7 @@ for (const rule of RULES) {
 
 if (failures > 0) {
 	console.error(
-		`\n${failures} quote(s) no longer match. Read the document, update src/core/policy.ts (quote, checked date, version) and TEXT.policy.`,
+		`\n${failures} quote(s) no longer match. Read the document, update src/sports/football/policy.ts (quote, checked date, version) and TEXT.policy.`,
 	);
 	process.exit(1);
 }

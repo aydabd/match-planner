@@ -1,4 +1,8 @@
-import { RULES, SOURCES, sourcesByPublisher } from "../core/policy.js";
+import {
+	RULES,
+	SOURCES,
+	sourcesByPublisher,
+} from "../sports/football/policy.js";
 import { TEXT } from "./text.js";
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -27,7 +31,7 @@ function byId(id: string): HTMLElement {
 }
 
 /**
- * "Varför fungerar det så här?": every rule from src/core/policy.ts in plain
+ * "Varför fungerar det så här?": every rule from src/sports/football/policy.ts in plain
  * Swedish, with its source links, and the list of all documents. Static
  * content, so it works offline; only the links need a connection.
  */

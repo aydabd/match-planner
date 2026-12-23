@@ -125,6 +125,7 @@ export default defineConfig(({ mode }) => ({
 			// src/ui/{match,roster}.ts and main.ts is covered by the e2e suite.
 			include: [
 				"src/core/**/*.ts",
+				"src/sports/**/*.ts",
 				"src/ui/draftStorage.ts",
 				"src/ui/sessionStorage.ts",
 			],

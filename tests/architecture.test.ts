@@ -11,6 +11,11 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("architecture", () => {
+	it("keeps the football rule catalogue in the football sport module", () => {
+		expect(existsSync("src/sports/football/policy.ts")).toBe(true);
+		expect(existsSync("src/core/policy.ts")).toBe(false);
+	});
+
 	it("keeps the team records port separate from the device adapter", () => {
 		const port = "src/application/ports/teamRecords.ts";
 		const adapter = "src/adapters/device/teamRecords.ts";

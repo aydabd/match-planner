@@ -1,4 +1,4 @@
-import { POLICY } from "./policy.js";
+import { POLICY } from "../sports/football/policy.js";
 import type { FormatConfig, ZoneConfig } from "./types.js";
 
 /**
@@ -26,7 +26,7 @@ export interface TeamSize {
 
 /**
  * Team sizes with their defaults. Ages and match lengths come from POLICY
- * (src/core/policy.ts), which says which are SvFF rules and which are
+ * (src/sports/football/policy.ts), which says which are SvFF rules and which are
  * MatchPlanner's starting points the coach can change.
  */
 export const TEAM_SIZES = {

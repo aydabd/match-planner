@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { getFormat, TEAM_SIZES } from "../src/core/formations.js";
+import { canAssignZone } from "../src/core/scheduler.js";
+import type { PlayerState } from "../src/core/types.js";
 import {
 	POLICY,
 	POLICY_OVERLAYS,
@@ -10,9 +12,7 @@ import {
 	SOURCES,
 	SUBSTITUTION_KINDS,
 	sourcesByPublisher,
-} from "../src/core/policy.js";
-import { canAssignZone } from "../src/core/scheduler.js";
-import type { PlayerState } from "../src/core/types.js";
+} from "../src/sports/football/policy.js";
 import { TEXT } from "../src/ui/text.js";
 
 const player = (zonesPlayed: string[]): PlayerState => ({

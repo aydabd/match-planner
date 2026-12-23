@@ -3,12 +3,6 @@ import type { FormationProblem, TeamSizeId } from "../core/formations.js";
 import type { PlanWarning, PlayerChoice } from "../core/limitedPlan.js";
 import { LIMITS } from "../core/limits.js";
 import type { MatchFileProblem } from "../core/matchFile.js";
-import {
-	POLICY,
-	type RuleId,
-	SUBSTITUTION_KINDS,
-	type SubstitutionKind,
-} from "../core/policy.js";
 import type {
 	DeviationRule,
 	Feedback,
@@ -22,6 +16,12 @@ import type {
 	RulesPreset,
 	SubstitutionRules,
 } from "../core/substitutionRules.js";
+import {
+	POLICY,
+	type RuleId,
+	SUBSTITUTION_KINDS,
+	type SubstitutionKind,
+} from "../sports/football/policy.js";
 
 /** Zone names by zone id (see ZoneConfig.id); built once, read on every render. */
 const ZONE_NAMES: Readonly<Record<string, string>> = {
