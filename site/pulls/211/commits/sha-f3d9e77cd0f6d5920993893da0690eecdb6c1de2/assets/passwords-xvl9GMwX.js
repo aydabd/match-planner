@@ -1,0 +1,1 @@
+import{v as e}from"./page-D_PBVYo0.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
