@@ -126,6 +126,9 @@ export default defineConfig(({ mode }) => ({
 			include: [
 				"src/core/**/*.ts",
 				"src/sports/**/*.ts",
+				"src/application/identity/**/*.ts",
+				"src/application/facts/**/*.ts",
+				"src/adapters/device/matchRecords.ts",
 				"src/ui/draftStorage.ts",
 				"src/ui/sessionStorage.ts",
 			],

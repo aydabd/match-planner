@@ -128,6 +128,19 @@ describe("minimized match facts", () => {
 		for (const item of bad)
 			expect(() => parseMatchFacts(item)).toThrow("invalid match facts");
 	});
+	it("rejects two goalkeepers in one recorded lineup", () => {
+		const f = factsFor("football-7v7");
+		f.events[1] = {
+			seq: 2,
+			type: "lineup",
+			at: 0,
+			active: [
+				{ id: A, role: "goal" },
+				{ id: B, role: "goal" },
+			],
+		};
+		expect(() => parseMatchFacts(f)).toThrow("invalid match facts");
+	});
 	it("will not call incomplete evidence complete", () => {
 		const f = factsFor("football-7v7");
 		const partial = { ...f, events: f.events.slice(0, -1) };
