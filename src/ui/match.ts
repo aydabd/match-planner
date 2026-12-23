@@ -1,3 +1,4 @@
+import type { MatchCompletion } from "../application/ports/matchRecords.js";
 import type { TeamRecords } from "../application/ports/teamRecords.js";
 import {
 	everOnPitch,
@@ -35,12 +36,7 @@ import {
 	swapDueAt,
 	tick as tickClock,
 } from "../core/matchClock.js";
-import {
-	type MatchFile,
-	matchFileToJson,
-	newMatchFile,
-	parseMatchFile,
-} from "../core/matchFile.js";
+import { type MatchFile, newMatchFile } from "../core/matchFile.js";
 import {
 	buildReport,
 	type DeviationRule,
@@ -79,10 +75,8 @@ import { applies } from "../sports/football/policy.js";
 import { FOOTBALL_PROFILE } from "../sports/football/profile.js";
 import { loadCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
-import { keepMatchFiles } from "./matchFileStorage.js";
 import { aheadOfSquad, proposalFor, rulesForMatch } from "./matchProposal.js";
 import type { MatchSetupChoices } from "./matchSetupStorage.js";
-import { saveReport } from "./reportStorage.js";
 import {
 	clearSession,
 	type LimitedSession,
@@ -263,6 +257,7 @@ export interface MatchView {
 export function createMatchView(
 	callbacks: MatchCallbacks,
 	records: TeamRecords,
+	completion: MatchCompletion,
 ): MatchView {
 	const els = getEls();
 	let live: LiveMatch | null = null;
@@ -1645,15 +1640,7 @@ export function createMatchView(
 	function finishMatch(options: { show: boolean } = { show: true }): void {
 		const stored = currentReport();
 		if (!stored) return;
-		saveReport(stored);
-		const file = currentMatchFile();
-		if (file) {
-			try {
-				keepMatchFiles([parseMatchFile(JSON.parse(matchFileToJson(file)))]);
-			} catch {
-				// Nothing to add to the history from a match that never kicked off.
-			}
-		}
+		completion.keepCompletedMatch(activeTeamId(), stored, currentMatchFile());
 		if (options.show) callbacks.onShowReport(stored);
 	}
 

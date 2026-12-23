@@ -1,3 +1,4 @@
+import type { MatchHistory } from "../application/ports/matchRecords.js";
 import type { SeasonHistory } from "../core/history.js";
 import { LIMITS } from "../core/limits.js";
 import { isAcceptableNewPassword } from "../core/passwords.js";
@@ -7,6 +8,7 @@ import { encryptJson, securePackageToJson } from "../core/securePackage.js";
 import { byId, card, downloadJson, field } from "./domHelpers.js";
 import { loadSeasonData } from "./historyData.js";
 import { loadPlayerNotes } from "./playerNotesStorage.js";
+import { activeTeamId } from "./teamStorage.js";
 import { TEXT } from "./text.js";
 
 function buildSeasonReportCard(
@@ -142,9 +144,14 @@ function buildSeasonReportCard(
  * The season report page (#119): the Säsongsrapport card on its own URL, so
  * building the end-of-season report is not buried under the raw tables.
  */
-export function createSeasonReportView(): { refresh: () => void } {
+export function createSeasonReportView(historyRecords: MatchHistory): {
+	refresh: () => void;
+} {
 	async function refresh(): Promise<void> {
-		const { history, levelCounts } = await loadSeasonData();
+		const { history, levelCounts } = await loadSeasonData(
+			historyRecords,
+			activeTeamId(),
+		);
 		byId("historyCount").textContent =
 			history.matches === 0 ? TEXT.history.empty : "";
 		const results = byId("historyResults");

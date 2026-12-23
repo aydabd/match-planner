@@ -1,3 +1,4 @@
+import { deviceMatchRecords } from "../../composition/deviceMatchRecords.js";
 import { deviceTeamRecords } from "../../composition/deviceTeamRecords.js";
 import "../style.css";
 import { loadDraft } from "../draftStorage.js";
@@ -30,6 +31,7 @@ if (hasSession || startsNewMatch) {
 			},
 		},
 		deviceTeamRecords,
+		deviceMatchRecords,
 	);
 	// The squad was just saved as the draft on Start (see src/main.ts); a
 	// resumed session (if one exists) always wins over starting fresh, so
