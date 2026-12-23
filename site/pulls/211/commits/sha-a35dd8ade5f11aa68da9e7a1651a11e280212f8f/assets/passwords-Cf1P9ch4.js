@@ -1,0 +1,1 @@
+import{v as e}from"./page-1DJaVDn9.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
