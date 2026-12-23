@@ -36,7 +36,8 @@ interface EventBase {
  * All timestamps are accumulated game time, never wall-clock timestamps. */
 export type MatchFactEvent = EventBase &
 	(
-		| { type: "periodStart" | "periodEnd"; period: number }
+		| { type: "periodStart"; period: number }
+		| { type: "periodEnd"; period: number }
 		| { type: "lineup"; active: ActivePlayer[] }
 		| { type: "plan"; plannedAt: number; outcome: "executed" | "missed" }
 	);
@@ -200,6 +201,7 @@ export function parseMatchFacts(value: unknown): MatchFacts {
 			previousEnd = at;
 		} else if (type === "lineup") {
 			const seen = new Set<string>();
+			let keeper = false;
 			for (const item of list(e.active, profile.capacity)) {
 				const p = record(item, ["id", "role"]);
 				if (
@@ -210,6 +212,10 @@ export function parseMatchFacts(value: unknown): MatchFacts {
 					!(roles[profile.sport] as readonly string[]).includes(p.role)
 				)
 					invalid();
+				if (p.role === "goal") {
+					if (keeper) invalid();
+					keeper = true;
+				}
 				seen.add(p.id);
 			}
 			if (!kickoff) {
