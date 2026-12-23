@@ -2,10 +2,10 @@ import {
 	DEVELOPMENT_AREAS as AREAS,
 	currentTeamSize,
 } from "../core/developmentCheckpoints.js";
-import type { TeamSizeId } from "../core/formations.js";
 import { buildHistory, type SeasonHistory, whenOf } from "../core/history.js";
 import { buildPlayerIdMap, type PlayerIdMap } from "../core/playerIdentity.js";
 import type { DevelopmentArea } from "../core/playerNotes.js";
+import type { TeamSizeId } from "../sports/football/formations.js";
 import { loadMatchFiles } from "./matchFileStorage.js";
 import { TEXT } from "./text.js";
 

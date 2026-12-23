@@ -1,5 +1,5 @@
 import { POLICY } from "../sports/football/policy.js";
-import { outfieldCount } from "./formations.js";
+import { outfieldCount } from "./format.js";
 import type {
 	FormatConfig,
 	PlayerState,

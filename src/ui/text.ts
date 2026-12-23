@@ -1,5 +1,4 @@
 import type { DevelopmentArea } from "../core/developmentCheckpoints.js";
-import type { FormationProblem, TeamSizeId } from "../core/formations.js";
 import type { PlanWarning, PlayerChoice } from "../core/limitedPlan.js";
 import { LIMITS } from "../core/limits.js";
 import type { MatchFileProblem } from "../core/matchFile.js";
@@ -16,6 +15,10 @@ import type {
 	RulesPreset,
 	SubstitutionRules,
 } from "../core/substitutionRules.js";
+import type {
+	FormationProblem,
+	TeamSizeId,
+} from "../sports/football/formations.js";
 import {
 	POLICY,
 	type RuleId,

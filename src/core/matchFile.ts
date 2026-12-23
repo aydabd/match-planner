@@ -1,4 +1,4 @@
-import { getFormat } from "./formations.js";
+import { getFormat } from "../sports/football/formations.js";
 import { LIMITS } from "./limits.js";
 import {
 	isMinutesStepWithin,

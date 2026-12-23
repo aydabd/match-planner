@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { getFormat, TEAM_SIZES } from "../src/core/formations.js";
 import { canAssignZone } from "../src/core/scheduler.js";
 import type { PlayerState } from "../src/core/types.js";
+import { getFormat, TEAM_SIZES } from "../src/sports/football/formations.js";
 import {
 	POLICY,
 	POLICY_OVERLAYS,

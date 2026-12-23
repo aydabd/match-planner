@@ -4,7 +4,7 @@ import {
 	parseFormation,
 	TEAM_SIZES,
 	type TeamSizeId,
-} from "../core/formations.js";
+} from "../sports/football/formations.js";
 import { TEXT } from "./text.js";
 
 const CUSTOM = "custom";

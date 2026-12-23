@@ -11,6 +11,12 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("architecture", () => {
+	it("keeps football formations and profile in the football sport module", () => {
+		expect(existsSync("src/sports/football/formations.ts")).toBe(true);
+		expect(existsSync("src/sports/football/profile.ts")).toBe(true);
+		expect(existsSync("src/core/formations.ts")).toBe(false);
+	});
+
 	it("keeps the football rule catalogue in the football sport module", () => {
 		expect(existsSync("src/sports/football/policy.ts")).toBe(true);
 		expect(existsSync("src/core/policy.ts")).toBe(false);

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { getFormat } from "../src/core/formations.js";
 import {
 	cloneAssignment,
 	exchangeAssignmentPlayers,
@@ -21,6 +20,7 @@ import {
 	setUnavailable,
 } from "../src/core/scheduler.js";
 import type { MutableAssignment, SchedulerState } from "../src/core/types.js";
+import { getFormat } from "../src/sports/football/formations.js";
 
 const FORMAT_7V7 = getFormat("7v7");
 

@@ -1,4 +1,3 @@
-import { getFormat } from "../core/formations.js";
 import type { Occasion, PlanWarning } from "../core/limitedPlan.js";
 import type { MatchClock, MatchPlan } from "../core/matchClock.js";
 import type { DeviationRule } from "../core/report.js";
@@ -13,6 +12,7 @@ import type {
 	SchedulerState,
 	TempSwap,
 } from "../core/types.js";
+import { getFormat } from "../sports/football/formations.js";
 import {
 	readItem,
 	removeItem,

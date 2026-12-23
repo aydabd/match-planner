@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { FormationProblem } from "../src/core/formations.js";
 import type { SchedulingProblem } from "../src/core/scheduler.js";
 import type { SquadFileProblem } from "../src/core/storage.js";
+import type { FormationProblem } from "../src/sports/football/formations.js";
 import { TEXT } from "../src/ui/text.js";
 
 describe("formation problems in Swedish", () => {

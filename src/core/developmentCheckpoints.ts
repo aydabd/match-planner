@@ -2,7 +2,7 @@ import {
 	DEFAULT_TEAM_SIZE,
 	type TeamSizeId,
 	teamSizeOf,
-} from "./formations.js";
+} from "../sports/football/formations.js";
 
 /**
  * Fixed, age-banded development checkpoints (#109): a small ladder per

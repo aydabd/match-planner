@@ -1,5 +1,5 @@
 import type { TeamRecords } from "../application/ports/teamRecords.js";
-import { getFormat, outfieldCount, teamSizeOf } from "../core/formations.js";
+import { outfieldCount } from "../core/format.js";
 import type { PackageFile } from "../core/importUnlock.js";
 import { LIMITS, numberWithin, rotationSecondsFrom } from "../core/limits.js";
 import { readSquadFile, squadFromPackage } from "../core/squadImport.js";
@@ -10,6 +10,7 @@ import {
 	squadFile,
 } from "../core/storage.js";
 import type { Player } from "../core/types.js";
+import { getFormat, teamSizeOf } from "../sports/football/formations.js";
 import { REGIONS, type RegionId } from "../sports/football/policy.js";
 import { loadCoachName, saveCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";

@@ -2,7 +2,6 @@ import {
 	DEVELOPMENT_AREAS as AREAS,
 	currentLevel,
 } from "../core/developmentCheckpoints.js";
-import type { TeamSizeId } from "../core/formations.js";
 import {
 	matchesForPlayer,
 	type PlayerHistory,
@@ -22,6 +21,7 @@ import {
 	withCheckpointUndone,
 	withDevelopment,
 } from "../core/playerNotes.js";
+import type { TeamSizeId } from "../sports/football/formations.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { byId, card, field, selectField } from "./domHelpers.js";
 import { loadSeasonData } from "./historyData.js";

@@ -1,5 +1,5 @@
+import { teamSizeOf } from "../sports/football/formations.js";
 import { POLICY } from "../sports/football/policy.js";
-import { teamSizeOf } from "./formations.js";
 import type { MatchFile } from "./matchFile.js";
 import { secondsPlayed } from "./timeline.js";
 
