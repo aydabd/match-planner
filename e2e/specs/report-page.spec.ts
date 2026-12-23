@@ -50,7 +50,9 @@ test.describe("Report page", () => {
 			await page.clock.fastForward(20 * 60_000);
 			if (period < 3) await match.nextPeriodButton.click();
 		}
-		await page.goto("report/");
+		// Match completion already redirects to the saved report. Wait for it
+		// instead of starting a competing navigation.
+		await expect(page).toHaveURL(/\/report\/\?matchId=[^&]+&from=match$/);
 		const assessment = page.getByRole("region", {
 			name: "SvFF:s speltidsrekommendation",
 		});
@@ -72,7 +74,7 @@ test.describe("Report page", () => {
 		await match.startClock();
 		await match.play(3);
 		await match.endMatch();
-		await page.goto("report/");
+		await expect(page).toHaveURL(/\/report\/\?matchId=[^&]+&from=match$/);
 
 		const nav = page.locator("#pageNav");
 		await expect(
