@@ -1,0 +1,1 @@
+import{v as e}from"./page-DHtoF1_o.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
