@@ -103,9 +103,6 @@ jobs:
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - name: Require both device results or an explicit safe skip
         env:
           DETECTION: ${{ needs.changes.result }}
