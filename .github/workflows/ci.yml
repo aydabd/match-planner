@@ -112,4 +112,16 @@ jobs:
           DECISION: ${{ needs.changes.outputs.e2e }}
           PHONE: ${{ needs.e2e_phone.result }}
           TABLET: ${{ needs.e2e_tablet.result }}
-        run: python3 scripts/ci_e2e_gate.py
+        # No checkout or other action is needed to evaluate these statuses.
+        # The script itself is exercised by scripts/tests/test_ci_e2e_gate.py.
+        run: |
+          # BEGIN E2E GATE
+          if [[ "$DETECTION" == success && "$DECISION" == true && "$PHONE" == success && "$TABLET" == success ]]; then
+            echo "Both device suites passed."
+          elif [[ "$DETECTION" == success && "$DECISION" == false && "$PHONE" == skipped && "$TABLET" == skipped ]]; then
+            echo "E2E safely skipped by classification."
+          else
+            echo "E2E gate failed: classification or device checks did not complete as required."
+            exit 1
+          fi
+          # END E2E GATE
