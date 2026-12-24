@@ -102,9 +102,9 @@ class DependencySecurityTest(unittest.TestCase):
             with self.subTest(workflow=path.name):
                 self.assertEqual(security_module().workflow_errors(content), [])
                 if "- run: npm ci" in content:
-                    self.assertIn("- run: python3 scripts/check-dependencies.py", content)
+                    self.assertIn("- run: node scripts/check-dependencies.ts", content)
                     self.assertLess(
-                        content.index("- run: python3 scripts/check-dependencies.py"),
+                        content.index("- run: node scripts/check-dependencies.ts"),
                         content.index("- run: npm ci"),
                     )
                     self.assertIn("- run: npm ci --ignore-scripts", content)
