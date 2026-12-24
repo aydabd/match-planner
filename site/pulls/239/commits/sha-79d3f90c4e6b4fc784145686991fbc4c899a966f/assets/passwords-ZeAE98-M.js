@@ -1,0 +1,1 @@
+import{v as e}from"./page-BOS1_Yeg.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
