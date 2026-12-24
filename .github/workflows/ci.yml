@@ -22,6 +22,22 @@ jobs:
     name: Check
     runs-on: ubuntu-latest
     steps:
+      - name: Refuse direct promotion of a future branch
+        env:
+          SOURCE_BRANCH: ${{ github.head_ref }}
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: |
+          # BEGIN FUTURE BRANCH GUARD
+          set -euo pipefail
+          if [[ -z "$SOURCE_BRANCH" || -z "$BASE_BRANCH" ]]; then
+            echo "Missing branch context."
+            exit 1
+          fi
+          if [[ "$BASE_BRANCH" == main && "${SOURCE_BRANCH,,}" == future/* ]]; then
+            echo "Future branches are compatibility experiments, never promotion sources."
+            exit 1
+          fi
+          # END FUTURE BRANCH GUARD
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
