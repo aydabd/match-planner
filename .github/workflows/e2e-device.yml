@@ -29,7 +29,7 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           cache: "npm"
 
-      - run: python3 scripts/check-dependencies.py
+      - run: node scripts/check-dependencies.ts
       - run: npm ci --ignore-scripts
 
       - name: Install Chromium

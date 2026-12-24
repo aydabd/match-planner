@@ -15,7 +15,8 @@ no runtime dependencies. The UI text is Swedish.
 ## Commands
 
 ```sh
-python3 scripts/check-dependencies.py # lock, immutable refs and all-severity audit
+node scripts/check-dependencies.ts # lock, immutable refs and all-severity audit
+node --test scripts/tests/*.test.ts # native tooling tests, before npm ci
 npm run check       # biome
 npm run typecheck
 npm run test:coverage   # unit tests with the coverage thresholds CI enforces
@@ -33,7 +34,7 @@ Run all of them before you push.
    ```sh
    git fetch
    git worktree add .worktrees/<name> -b <first-branch> origin/main
-   cd .worktrees/<name> && python3 scripts/check-dependencies.py && npm ci --ignore-scripts
+   cd .worktrees/<name> && node scripts/check-dependencies.ts && npm ci --ignore-scripts
    ```
 
 2. **One worktree per stack**, not per branch. Git refuses to rebase a branch that is checked out

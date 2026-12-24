@@ -3,7 +3,8 @@
 ## Local workflow
 
 ```sh
-python3 scripts/check-dependencies.py
+node scripts/check-dependencies.ts
+node --test scripts/tests/*.test.ts # native tooling tests, before npm ci
 npm ci --ignore-scripts
 npm run check
 npm run typecheck
