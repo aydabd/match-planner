@@ -139,6 +139,47 @@ class FutureCandidateTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     module.npm_environment(target)
 
+    def test_authenticated_proxy_is_rejected_before_upstream_requests(self):
+        module = candidate_module()
+        base, _, _, lock = fixture()
+        lock["packages"][""]["devDependencies"] = base["devDependencies"]
+        lock["packages"]["node_modules/tool"].update(version="1.0.0", resolved="https://registry.npmjs.org/tool/-/tool-1.0.0.tgz")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "root"
+            root.mkdir()
+            output = Path(directory) / "output"
+            def committed(_root, _sha, path):
+                return module.json_bytes(base if path == "package.json" else lock)
+            with patch.dict(os.environ, {"PATH": "/bin", "HTTPS_PROXY": "http://user:secret@proxy.example:8080"}, clear=True), patch.object(module, "committed", side_effect=committed), patch.object(fv, "clean_input_head", return_value=SHA), patch.object(fv, "forecast") as forecast, patch.object(module, "official_node_distribution") as checksum:
+                with self.assertRaisesRegex(ValueError, "anonymous"):
+                    module.generate(root, output)
+                forecast.assert_not_called()
+                checksum.assert_not_called()
+            self.assertFalse(output.exists())
+
+    def test_export_rejects_non_candidate_path_without_writing(self):
+        module = candidate_module()
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            with self.assertRaises(ValueError):
+                module.export_candidate(output, {"../outside": b"bad"}, {})
+            self.assertFalse(output.exists())
+            self.assertFalse((Path(directory) / "outside").exists())
+
+    def test_failed_export_does_not_leave_partial_candidate(self):
+        module = candidate_module()
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            original_open = Path.open
+            def fail_second(file, *args, **kwargs):
+                if file.name == "package-lock.json":
+                    raise OSError("simulated write failure")
+                return original_open(file, *args, **kwargs)
+            with patch.object(Path, "open", fail_second):
+                with self.assertRaises(OSError):
+                    module.export_candidate(output, {"package.json": b"{}", "package-lock.json": b"{}"}, {})
+            self.assertFalse(output.exists())
+
     def test_isolated_generation_exports_only_validated_metadata(self):
         module = candidate_module()
         base, forecast, expected, lock = fixture()

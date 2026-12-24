@@ -131,13 +131,14 @@ def npm_environment(directory):
            "NPM_CONFIG_CACHE": str(directory / "cache")}
     # Some isolated runners require an anonymous outbound proxy and a trusted
     # CA bundle. Do not copy npm configuration, tokens, or proxy credentials.
-    for key in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
+    for key in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"):
         if key in os.environ:
             proxy = urllib.parse.urlsplit(os.environ[key])
-            if (proxy.scheme not in ("http", "https") or not proxy.hostname
+            schemes = ("http", "https", "socks5", "socks5h") if key.lower() == "all_proxy" else ("http", "https")
+            if (proxy.scheme not in schemes or not proxy.hostname
                     or proxy.username is not None or proxy.password is not None
                     or proxy.query or proxy.fragment or proxy.path not in ("", "/")):
-                raise ValueError("Only anonymous HTTP(S) transport proxies are supported")
+                raise ValueError("Only anonymous transport proxies are supported")
             env[key] = os.environ[key]
     for key in ("NO_PROXY", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR"):
         if key in os.environ:
@@ -175,6 +176,26 @@ def committed(root, head, path):
     return subprocess.check_output(["git", "show", f"{head}:{path}"], cwd=root)
 
 
+def export_candidate(output, files, evidence):
+    # candidate.json is the completion marker, written last. On I/O failure,
+    # remove only the files created by this invocation, not any preexisting data.
+    if set(files) != {"package.json", "package-lock.json"}:
+        raise ValueError("Only the two candidate dependency manifests may be exported")
+    output.mkdir()
+    created = []
+    try:
+        for name, data in (*files.items(), ("candidate.json", json_bytes(evidence))):
+            path = output / name
+            with path.open("xb") as stream:
+                created.append(path)
+                stream.write(data)
+    except OSError:
+        for path in created:
+            path.unlink(missing_ok=True)
+        output.rmdir()
+        raise
+
+
 def generate(root, output):
     output = output.resolve()
     if output.is_relative_to(root.resolve()) or output.exists():
@@ -185,12 +206,13 @@ def generate(root, output):
     errors = _security.lock_errors(baseline, json.loads(lock_bytes))
     if errors:
         raise ValueError("Invalid stable baseline: " + "; ".join(errors))
-    forecast = fv.forecast(root)
-    manifest = candidate_manifest(baseline, forecast, base)
-    node_proof = official_node_distribution(forecast["node"]["candidate"])
     with tempfile.TemporaryDirectory(prefix="matchplanner-future-") as temp:
         directory = Path(temp)
+        # Reject authenticated proxies before urllib or npm can contact upstream.
         env = npm_environment(directory)
+        forecast = fv.forecast(root)
+        manifest = candidate_manifest(baseline, forecast, base)
+        node_proof = official_node_distribution(forecast["node"]["candidate"])
         def run(args):
             return subprocess.run(args, cwd=directory, env=env, capture_output=True,
                                   text=True, timeout=180, check=False)
@@ -223,10 +245,7 @@ def generate(root, output):
                     "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
                     "audit": counts, "status": "lock-validated-not-tested"}
         # Build everything in isolation. Only validated metadata is exported.
-        output.mkdir()
-        for name, data in files.items():
-            (output / name).write_bytes(data)
-        (output / "candidate.json").write_bytes(json_bytes(evidence))
+        export_candidate(output, files, evidence)
     return evidence
 
 
