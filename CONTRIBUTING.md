@@ -3,7 +3,8 @@
 ## Local workflow
 
 ```sh
-npm ci
+python3 scripts/check-dependencies.py
+npm ci --ignore-scripts
 npm run check
 npm run typecheck
 npm run test:coverage   # unit tests with coverage thresholds

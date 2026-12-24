@@ -1,4 +1,5 @@
 ---
+
 name: stacked-pr-workflow
 description: Use when starting or changing anything in this repo that will become a pull request. Sets up a worktree under .worktrees/ and ships the work as GitHub stacked PRs with gh stack, with plain signed commits and PR text.
 ---

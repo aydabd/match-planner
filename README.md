@@ -8,11 +8,11 @@ väntar på riktiga zon-konfigurationer (se `src/sports/football/formations.ts`)
 
 ## Varför den här stacken
 
-| Alternativ | Varför inte |
-|---|---|
-| Go + WASM | Löser ett prestandaproblem vi inte har. Tyngre toolchain för ingen vinst. |
-| Flutter / native app | Kräver App Store eller Apple Developer-konto (99 USD/år) för iPhone. |
-| React/Vue-ramverk | Onödigt för en app av den här storleken. Fler beroenden = större attackyta. |
+| Alternativ                   | Varför inte                                                                                                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Go + WASM                    | Löser ett prestandaproblem vi inte har. Tyngre toolchain för ingen vinst.                                                   |
+| Flutter / native app         | Kräver App Store eller Apple Developer-konto (99 USD/år) för iPhone.                                                        |
+| React/Vue-ramverk            | Onödigt för en app av den här storleken. Fler beroenden = större attackyta.                                                 |
 | **Vanilla TypeScript + PWA** | **Noll runtime-beroenden, installeras utan publicering (Lägg till på hemskärmen), funkar identiskt på Android och iPhone.** |
 
 ## Arkitektur
@@ -193,12 +193,14 @@ MatchPlanners eget val. Appen förklarar dem på sidan **Varför fungerar det s�
 startsidan och matchmenyn. Dokumenten:
 
 **Riksidrottsförbundet (RF)**
+
 - [Riktlinjer för barn- och ungdomsidrott](https://www.rf.se/rf-arbetar-med/barn--och-ungdomsidrott/riktlinjer-for-barn--och-ungdomsidrott)
 - [Riktlinjerna i sin helhet (PDF)](https://www.rf.se/download/18.407871d3183abb2a6133d5/1665042792026/Riktlinjer%20barn-%20och%20ungdomsidrott.pdf)
 - [Riktlinjerna, kortversion (PDF)](https://www.rf.se/download/18.bb2bb9e1900fe9007258a4/1718272991496/Riktlinjer_barn_ung_utskrift.pdf)
 - [Selektering och nivåindelning](https://www.rf.se/rf-arbetar-med/barn--och-ungdomsidrott/selektering-och-nivaindelning)
 
 **Svenska Fotbollförbundet (SvFF)**
+
 - [Barn- och ungdomsfotboll](https://aktiva.svenskfotboll.se/spelare/spela/barn-och-ungdom/)
 - [Spelformer: speltid och byten](https://aktiva.svenskfotboll.se/tranare/spelformer/)
 - [Nationella spelformer: 7 mot 7 (PDF)](https://aktiva.svenskfotboll.se/4916ed/globalassets/svff/dokumentdokumentblock/nationella-spelformer/7mot7-2025.pdf)
@@ -209,6 +211,7 @@ startsidan och matchmenyn. Dokumenten:
 - [Riktlinjer och utbildningsmaterial](https://aktiva.svenskfotboll.se/spelare/utbildningsmaterial/utbildningsmaterial/)
 
 **Skånes Fotbollförbund (Skånebollen)**
+
 - [Uppdaterade spelregler barn- och ungdomsfotboll 2025](https://www.skaneboll.se/nyheter/2025/april/uppdaterade-spelregler-barn--unga/)
 - [Information kring spelregler 2025–2026 (PDF)](https://www.skaneboll.se/49666a/globalassets/distrikt/skane/dokument/tavling/tavlingsbestammelser/info-kring-spelregler-for-barn--och-ungdomsfotboll-2025-2026.pdf)
 - [Bestämmelser och föreskrifter](https://www.skaneboll.se/tavling/bestammelser/)
