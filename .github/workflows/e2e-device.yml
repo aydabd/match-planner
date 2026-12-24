@@ -33,7 +33,7 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium
 
       # Same base path as GitHub Pages, so PRs test the configuration that ships.
       - name: End-to-end tests

@@ -65,6 +65,9 @@ class DependencySecurityTest(unittest.TestCase):
             ("integrity", None),
             ("integrity", "sha1-deadbeef"),
             ("resolved", "https://untrusted.invalid/tool.tgz"),
+            ("resolved", "https://registry.npmjs.org/other/-/other-1.2.3.tgz"),
+            ("resolved", "https://registry.npmjs.org/tool/-/tool-1.2.4.tgz"),
+            ("version", "1.2.4"),
             ("version", "1.2.3-rc.1"),
         ):
             with self.subTest(field=field, value=value):
@@ -86,6 +89,11 @@ class DependencySecurityTest(unittest.TestCase):
         self.assertTrue(check("      - uses: actions/checkout@v7"))
         self.assertTrue(check("      - uses: actions/checkout@abcdefg"))
         self.assertTrue(check("      - uses: docker://example:latest"))
+        self.assertTrue(check('      - "uses": actions/checkout@v7'))
+        self.assertTrue(check("      - {uses: actions/checkout@v7}"))
+        self.assertTrue(check("      - uses: ./../../outside"))
+        self.assertTrue(check("      - uses: ./.github/workflows/missing.yml"))
+        self.assertTrue(check(r'      - "\u0075ses": actions/checkout@v7'))
 
     def test_each_install_is_preceded_by_the_gate_and_ignores_scripts(self):
         workflow_dir = ROOT / ".github/workflows"
