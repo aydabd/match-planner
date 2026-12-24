@@ -84,6 +84,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Read Node version
+        id: node
+        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
       - name: Classify exact changed paths and release metadata
         id: filter
         env:
@@ -94,7 +103,7 @@ jobs:
             && startsWith(github.head_ref, 'release-please--')
             && github.event.pull_request.user.login == 'github-actions[bot]'
             && github.event.pull_request.head.repo.full_name == github.repository }}
-        run: python3 scripts/ci_changes.py
+        run: node scripts/ci-changes.ts
 
   # Separate device jobs retain the complete Playwright project inventories.
   # Their reports are independent; the stable required E2E check is below.
