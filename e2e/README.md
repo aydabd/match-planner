@@ -17,7 +17,10 @@ and build checks run on every PR, including release PRs. Superseded CI runs for
 the same PR are cancelled; preview publishing is independent. Phone and tablet
 run in parallel on separate CI runners. The required **E2E** gate accepts
 only two passing device jobs (or both explicitly skipped by successful
-classification). Failure reports are uploaded separately per device.
+classification). Failure reports are uploaded separately per device. The CI list
+reporter also records individual test durations in the job logs. Compare
+timings for the same project and test across successful runs before changing
+fixtures or simulated clock behavior.
 
 E2E runs only on pull requests. It is not repeated after merging or at
 release: the `main` ruleset requires branches to be up to date, so `main`
