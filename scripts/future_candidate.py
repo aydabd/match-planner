@@ -196,7 +196,10 @@ def export_candidate(output, files, evidence):
         raise
 
 
-def generate(root, output):
+def generate(root, output, *, diagnostics=None):
+    if diagnostics is None:
+        diagnostics = {}
+    diagnostics["stage"] = "baseline"
     output = output.resolve()
     if output.is_relative_to(root.resolve()) or output.exists():
         raise ValueError("Output must be a new directory outside the checkout")
@@ -210,9 +213,13 @@ def generate(root, output):
         directory = Path(temp)
         # Reject authenticated proxies before urllib or npm can contact upstream.
         env = npm_environment(directory)
+        diagnostics["stage"] = "forecast"
         forecast = fv.forecast(root)
+        diagnostics["forecast"] = forecast
         manifest = candidate_manifest(baseline, forecast, base)
         node_proof = official_node_distribution(forecast["node"]["candidate"])
+        diagnostics["node_distribution"] = node_proof
+        diagnostics["stage"] = "generator"
         def run(args):
             return subprocess.run(args, cwd=directory, env=env, capture_output=True,
                                   text=True, timeout=180, check=False)
@@ -223,6 +230,7 @@ def generate(root, output):
         candidate_bytes = json_bytes(manifest)
         (directory / "package.json").write_bytes(candidate_bytes)
         (directory / "package-lock.json").write_bytes(lock_bytes)
+        diagnostics["stage"] = "resolution"
         resolution = run(npm_args("install"))
         if resolution.returncode:
             raise ValueError(f"Candidate lock resolution failed (exit {resolution.returncode}): "
@@ -230,7 +238,9 @@ def generate(root, output):
         if (directory / "package.json").read_bytes() != candidate_bytes or (directory / "node_modules").exists():
             raise ValueError("Lock resolution modified manifest or installed packages")
         resolved_bytes = (directory / "package-lock.json").read_bytes()
+        diagnostics["stage"] = "lock-validation"
         validate_lock(manifest, json.loads(resolved_bytes), forecast)
+        diagnostics["stage"] = "audit"
         audit = run(npm_args("audit"))
         counts = audit_counts(audit.returncode, audit.stdout)
         if ((directory / "package-lock.json").read_bytes() != resolved_bytes
@@ -245,6 +255,7 @@ def generate(root, output):
                     "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
                     "audit": counts, "status": "lock-validated-not-tested"}
         # Build everything in isolation. Only validated metadata is exported.
+        diagnostics["stage"] = "export"
         export_candidate(output, files, evidence)
     return evidence
 
