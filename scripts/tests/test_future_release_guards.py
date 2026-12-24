@@ -1,6 +1,8 @@
+import json
 import os
 import subprocess
 import textwrap
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -53,6 +55,21 @@ class FutureReleaseGuardTest(unittest.TestCase):
         self.assertIn("branches: [main]", release)
         self.assertLess(release.index("# END STABLE VERSION GUARD"), release.index('echo "version=$version"'))
         self.assertLess(release.index("# END STABLE VERSION GUARD"), release.index("git ls-remote --tags"))
+
+    def test_raw_package_version_is_not_normalized_by_shell_substitution(self):
+        release = (WORKFLOWS / "release.yml").read_text()
+        extraction = next(line.strip() for line in release.splitlines() if line.strip().startswith("version=$(node "))
+        guard = inline_guard("release.yml", "STABLE VERSION GUARD")
+        script = extraction + "\n" + guard
+        with tempfile.TemporaryDirectory() as directory:
+            for version, valid in (("1.2.3", True), ("1.2.3\n", False), ("1.2.3 ", False), (123, False), (None, False)):
+                with self.subTest(version=version):
+                    (Path(directory) / "package.json").write_text(json.dumps({"version": version}))
+                    result = subprocess.run(
+                        ["bash", "-eu", "-c", script],
+                        cwd=directory, capture_output=True, check=False,
+                    )
+                    self.assertEqual(result.returncode == 0, valid)
 
     def test_future_previews_cannot_reach_privileged_publisher(self):
         build = (WORKFLOWS / "preview-build.yml").read_text()
