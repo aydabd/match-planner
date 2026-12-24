@@ -32,12 +32,13 @@ jobs:
         id: node
         run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: "npm"
 
-      - run: npm ci
+      - run: python3 scripts/check-dependencies.py
+      - run: npm ci --ignore-scripts
 
       - name: Static checks
         run: npm run check

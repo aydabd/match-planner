@@ -21,10 +21,11 @@ jobs:
       - name: Read Node version
         id: node
         run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.node.outputs.version }}
-      - run: npm ci
+      - run: python3 scripts/check-dependencies.py
+      - run: npm ci --ignore-scripts
       - name: Build exact PR head without production storage or offline support
         env:
           BASE_PATH: /${{ github.event.repository.name }}/pulls/${{ github.event.pull_request.number }}/commits/sha-${{ github.event.pull_request.head.sha }}/
@@ -36,9 +37,9 @@ jobs:
           VITE_MATCHPLANNER_PREVIEW: "1"
           E2E_USE_EXISTING_BUILD: "1"
         run: |
-          npx playwright install --with-deps chromium
+          ./node_modules/.bin/playwright install --with-deps chromium
           npm run test:e2e -- e2e/specs/preview.spec.ts --project=phone
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: preview-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
           path: dist/

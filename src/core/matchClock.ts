@@ -21,10 +21,7 @@ export interface MatchPlan {
 }
 
 export type MatchPhase =
-	| "beforeKickoff"
-	| "playing"
-	| "periodBreak"
-	| "finished";
+	"beforeKickoff" | "playing" | "periodBreak" | "finished";
 
 export interface MatchClock {
 	phase: MatchPhase;

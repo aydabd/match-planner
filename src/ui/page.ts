@@ -12,12 +12,7 @@ import { TEXT } from "./text.js";
  * One entry per real URL the app serves. Order in PAGES is nav order.
  */
 export type PageId =
-	| "start"
-	| "match"
-	| "report"
-	| "statistics"
-	| "about"
-	| "data";
+	"start" | "match" | "report" | "statistics" | "about" | "data";
 
 /** The three pages that share the "Statistik" entry in the main nav (#119). */
 export type StatisticsPageId = "overview" | "seasonReport" | "notes";

@@ -58,8 +58,7 @@ export function parseTeamFolderName(name: string): string | null {
 }
 
 export type ParsedDriveFileName =
-	| { kind: DriveFileKind; id: string }
-	| { kind: "team"; id: string };
+	{ kind: DriveFileKind; id: string } | { kind: "team"; id: string };
 
 /** What a file name is, or null if this app did not write it. */
 export function parseDriveFileName(name: string): ParsedDriveFileName | null {
