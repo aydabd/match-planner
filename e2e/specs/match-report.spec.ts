@@ -67,15 +67,25 @@ test.describe("The match report", () => {
 	test("the match ends by itself after the last period and shows the report", async ({
 		startedMatch: match,
 		report,
+		page,
 	}) => {
+		// The continuous per-second path is still exercised by match-clock.spec.ts.
+		// Here use the real screen-lock catch-up path at each coach action:
+		// the app counts every game second, without a render for each callback.
+		await match.startClock();
 		for (let period = 1; period <= 3; period++) {
 			if (period > 1) await match.nextPeriodButton.click();
-			await match.playRotationAndSwap();
-			await match.play(10);
+			await page.clock.fastForward(10 * 60_000);
+			await match.swapInNewTeamButton.click();
+			await page.clock.fastForward(10 * 60_000);
 		}
 
 		await expect(report.root).toBeVisible();
 		await expect(report.summary).not.toHaveCount(0);
+		await expect(report.playtimeRows).toHaveCount(8);
+		await expect(report.root.locator("#reportPlaytimeSummary")).toContainText(
+			"Snitt 45:00",
+		);
 	});
 
 	test("shows what was typed about the match and can be copied as text", async ({

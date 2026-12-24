@@ -31,7 +31,9 @@ export default defineConfig({
 	// still fails the run, so flaky tests get fixed instead of ignored.
 	retries: isCI ? 1 : 0,
 	failOnFlakyTests: isCI,
-	reporter: isCI ? [["github"], ["html", { open: "never" }]] : "list",
+	// The list reporter records successful case durations in CI logs, so
+	// optimization is based on measured scenarios, not only failed tests.
+	reporter: isCI ? [["github"], ["list"], ["html", { open: "never" }]] : "list",
 	use: {
 		baseURL: appUrl,
 		locale: "sv-SE",

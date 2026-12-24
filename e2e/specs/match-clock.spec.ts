@@ -124,6 +124,13 @@ test.describe("Running the match clock", () => {
 		// The clock reaching the end of the last period is a real navigation
 		// to /report/ now (#93), not an in-page state to inspect on /match/.
 		await expect(report.root).toBeVisible();
+		// Both continuous play and the catch-up report test must account for
+		// all eight players and the same 6 x 60-minute playing-time total.
+		await expect(report.summary).not.toHaveCount(0);
+		await expect(report.playtimeRows).toHaveCount(8);
+		await expect(report.root.locator("#reportPlaytimeSummary")).toContainText(
+			"Snitt 45:00",
+		);
 	});
 
 	test("playtime counts only for players on the pitch", async ({
