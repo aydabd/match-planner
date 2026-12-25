@@ -78,7 +78,7 @@ test("rejects alternate encodings even when parsing would recover the same value
 	for (const content of [
 		f.canonical.trimEnd(),
 		`${JSON.stringify({ ...rest, schemaVersion })}\n`,
-		f.canonical.replace("\n", "\r\n"),
+		f.canonical.replaceAll("\n", "\r\n"),
 		`${JSON.stringify(f.expected, null, 2)}\n`,
 		`{"schemaVersion":1,${f.canonical.slice(1)}`,
 		`${JSON.stringify({ ...f.expected, digest: "0".repeat(64) })}\n`,
