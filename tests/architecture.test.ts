@@ -52,10 +52,10 @@ describe("architecture", () => {
 
 	it("only composition entry points choose the device team records implementation", () => {
 		const entryPoints = new Set([
-			"src/main.ts",
-			"src/ui/pages/match.ts",
-			"src/ui/pages/report.ts",
-			"src/ui/pages/statistics.ts",
+			"src/sports/football/entrypoints/setup.ts",
+			"src/sports/football/entrypoints/match.ts",
+			"src/sports/football/entrypoints/report.ts",
+			"src/sports/football/entrypoints/statistics.ts",
 			"src/composition/deviceTeamRecords.ts",
 		]);
 		const offenders = sourceFiles("src").filter(
