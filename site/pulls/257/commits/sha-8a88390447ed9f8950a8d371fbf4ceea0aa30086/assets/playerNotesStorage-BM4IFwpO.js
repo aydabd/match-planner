@@ -1,1 +1,0 @@
-import{n,r,t}from"./playerNotes-DYG_gXjc.js";import{_ as e,g as a,i,m as o,u as s}from"./page-BDFXFo-F.js";function c(){let r=o(a(s.playerNotes,i()));if(!r)return t;try{return n(JSON.parse(r))}catch{return t}}function l(n){e(a(s.playerNotes,i()),r(n))}export{l as n,c as t};
