@@ -4,7 +4,12 @@ import {
 	type StoredReport,
 	withReport,
 } from "../core/report.js";
-import { readItem, STORAGE_KEYS, teamScoped, writeItem } from "./appStorage.js";
+import {
+	readItem,
+	STORAGE_KEYS,
+	teamScoped,
+	writeItem,
+} from "../sports/football/appStorage.js";
 import { activeTeamId } from "./teamStorage.js";
 
 /** The kept reports, newest first. Damaged entries are left out. */

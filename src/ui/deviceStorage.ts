@@ -1,4 +1,8 @@
-import { readItem, STORAGE_KEYS, writeItem } from "./appStorage.js";
+import {
+	readItem,
+	STORAGE_KEYS,
+	writeItem,
+} from "../sports/football/appStorage.js";
 
 /** A new id for this device, only used to tell devices' Drive files apart. */
 function newDeviceId(): string {

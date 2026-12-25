@@ -4,7 +4,12 @@ import {
 	matchFileToJson,
 	parseMatchFile,
 } from "../core/matchFile.js";
-import { readItem, STORAGE_KEYS, teamScoped, writeItem } from "./appStorage.js";
+import {
+	readItem,
+	STORAGE_KEYS,
+	teamScoped,
+	writeItem,
+} from "../sports/football/appStorage.js";
 import { activeTeamId } from "./teamStorage.js";
 
 function writeMatchFiles(teamId: string, files: readonly MatchFile[]): void {

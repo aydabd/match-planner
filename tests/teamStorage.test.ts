@@ -4,7 +4,7 @@ import {
 	STORAGE_KEYS,
 	teamScoped,
 	writeItem,
-} from "../src/ui/appStorage.js";
+} from "../src/sports/football/appStorage.js";
 import {
 	activeTeamId,
 	activeTeamName,

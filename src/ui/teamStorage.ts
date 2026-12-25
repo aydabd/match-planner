@@ -15,7 +15,7 @@ import {
 	readItem,
 	STORAGE_KEYS,
 	writeItem,
-} from "./appStorage.js";
+} from "../sports/football/appStorage.js";
 
 const DEFAULT_TEAM_NAME = "Mitt lag";
 /** A team read in from files or Drive that has no name of its own (#154). */

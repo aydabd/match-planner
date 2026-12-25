@@ -66,7 +66,14 @@ test.describe("Clearing all saved data", () => {
 		// Other aydabd.github.io sites share this browser origin.
 		await page.evaluate(async () => {
 			localStorage.setItem("another-app", "keep me");
+			localStorage.setItem(
+				"matchplanner:basketball:matches:v1:t1",
+				"basketball",
+			);
+			localStorage.setItem("matchplanner:handball:matches:v1:t1", "handball");
 			await caches.open("another-app-cache");
+			await caches.open("matchplanner-basketball-v1.0.0");
+			await caches.open("matchplanner-handball-v1.0.0");
 			await caches.open("fotbollsbyten-v1");
 		});
 
@@ -75,10 +82,16 @@ test.describe("Clearing all saved data", () => {
 		await expect(setup.emptySquadMessage).toBeVisible();
 		const left = await page.evaluate(async () => ({
 			other: localStorage.getItem("another-app"),
+			basketball: localStorage.getItem("matchplanner:basketball:matches:v1:t1"),
+			handball: localStorage.getItem("matchplanner:handball:matches:v1:t1"),
 			caches: await caches.keys(),
 		}));
 		expect(left.other).toBe("keep me");
+		expect(left.basketball).toBe("basketball");
+		expect(left.handball).toBe("handball");
 		expect(left.caches).toContain("another-app-cache");
+		expect(left.caches).toContain("matchplanner-basketball-v1.0.0");
+		expect(left.caches).toContain("matchplanner-handball-v1.0.0");
 		expect(left.caches).not.toContain("fotbollsbyten-v1");
 	});
 });

@@ -1,5 +1,9 @@
 import { LIMITS } from "../core/limits.js";
-import { readItem, STORAGE_KEYS, writeItem } from "./appStorage.js";
+import {
+	readItem,
+	STORAGE_KEYS,
+	writeItem,
+} from "../sports/football/appStorage.js";
 
 /**
  * The coach's own name, typed once on this device and recorded as createdBy

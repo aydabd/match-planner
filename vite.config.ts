@@ -2,14 +2,14 @@ import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import { CONTENT_SECURITY_POLICY } from "./src/core/csp.js";
 import {
-	FOOTBALL_BUILD_INPUTS,
-	FOOTBALL_PRECACHE_PATHS,
-} from "./src/sports/football/pages.js";
-import {
 	CACHE_PREFIX,
 	cacheName,
 	LEGACY_CACHE_NAMES,
-} from "./src/ui/appStorage.js";
+} from "./src/sports/football/appStorage.js";
+import {
+	FOOTBALL_BUILD_INPUTS,
+	FOOTBALL_PRECACHE_PATHS,
+} from "./src/sports/football/pages.js";
 
 const { version } = JSON.parse(readFileSync("package.json", "utf8")) as {
 	version: string;

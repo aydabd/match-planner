@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { clearAppData, readItem, STORAGE_KEYS } from "../src/ui/appStorage.js";
+import {
+	clearAppData,
+	readItem,
+	STORAGE_KEYS,
+} from "../src/sports/football/appStorage.js";
 import { deviceId } from "../src/ui/deviceStorage.js";
 import { useMemoryStorage } from "./support/memoryStorage.js";
 

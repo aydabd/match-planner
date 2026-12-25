@@ -4,8 +4,13 @@ import {
 	type RosterFile,
 	rosterToJson,
 } from "../core/storage.js";
+import {
+	readItem,
+	STORAGE_KEYS,
+	teamScoped,
+	writeItem,
+} from "../sports/football/appStorage.js";
 import { DEFAULT_FORMAT } from "../sports/football/formations.js";
-import { readItem, STORAGE_KEYS, teamScoped, writeItem } from "./appStorage.js";
 import { activeTeamId } from "./teamStorage.js";
 
 /** A new squad: no players, the default format and its default minutes. */

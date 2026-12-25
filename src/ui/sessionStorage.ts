@@ -12,14 +12,14 @@ import type {
 	SchedulerState,
 	TempSwap,
 } from "../core/types.js";
-import { getFormat } from "../sports/football/formations.js";
 import {
 	readItem,
 	removeItem,
 	STORAGE_KEYS,
 	teamScoped,
 	writeItem,
-} from "./appStorage.js";
+} from "../sports/football/appStorage.js";
+import { getFormat } from "../sports/football/formations.js";
 import { activeTeamId } from "./teamStorage.js";
 
 export type { MutableAssignment, TempSwap };

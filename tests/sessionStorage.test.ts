@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { STORAGE_KEYS, teamScoped } from "../src/ui/appStorage.js";
+import { STORAGE_KEYS, teamScoped } from "../src/sports/football/appStorage.js";
 import {
 	clearSession,
 	loadSession,
