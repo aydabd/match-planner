@@ -1,0 +1,1 @@
+import{v as e}from"./page-DGX0_gyX.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
