@@ -3,28 +3,30 @@
 This file is read by coding agents (Codex, Copilot, Claude and others). Follow it without being
 reminded. Human contributors: see `CONTRIBUTING.md`.
 
-## Project
+## Project and commands
 
-MatchPlanner is a static PWA for fair substitutions in Swedish youth football. Vanilla TypeScript,
-no runtime dependencies. The UI text is Swedish.
+Read [architecture](docs/ARCHITECTURE.md) for the current technical design and
+[local workflow](CONTRIBUTING.md#local-workflow) for the pinned setup and
+verification commands. Run the required verification before publishing code.
 
-- `src/core/` holds all logic: no DOM, fully unit tested in `tests/`.
-- `src/ui/` renders and wires events. All UI sentences live in `src/ui/text.ts`.
-- `e2e/` holds Playwright tests, only for what a unit test cannot see.
+## Single source of truth
 
-## Commands
-
-```sh
-node scripts/check-dependencies.ts # lock, immutable refs and all-severity audit
-node --test scripts/tests/*.test.ts # native tooling tests, before npm ci
-npm run check       # biome
-npm run typecheck
-npm run test:coverage   # unit tests with the coverage thresholds CI enforces
-npm run build
-npm run test:e2e    # needs: npx playwright install chromium
-```
-
-Run all of them before you push.
+- Each decision, rule, constant, contract, version, command and status has one
+  authoritative owner. Reference it by link or identifier instead of repeating
+  the value or copying a description into another source. Tests may state an
+  independently verified expected value; do not make a test read the same value
+  from the implementation merely to pass.
+- README is the user guide, CONTRIBUTING the contributor entry point and local
+  workflow, architecture the technical design, this file the engineering process
+  and rules, and repository operations the administrative/release runbook.
+  Issues own requirements, plans and status; the versioned source and workflows
+  own behavior, configuration and executable gates. Generated views or required
+  provider mirrors must be derived from or checked against the authoritative
+  definition, not separately maintained.
+- When a change makes a second description stale, update the owner and remove
+  redundant copies; preserve evidence and user-facing explanations through
+  references or derived representations. Do not copy sport policy citations,
+  runtime versions or workflow gate lists into prose.
 
 ## How to work here
 
@@ -109,7 +111,8 @@ or `task.yml` for everything else, from a one-line fix to a multi-PR slice of wo
 ## Commits and pull requests
 
 - Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`), with `git commit -s` (a
-  `Signed-off-by` trailer is required and checked in CI). Commits are SSH-signed.
+  `Signed-off-by` trailer is required and checked in CI). Follow the active repository
+  signing and review rules; never bypass them.
 - Write commits and PR descriptions as the human author. **Do not add** `Co-Authored-By` trailers,
   "Generated with ..." footers or any mention of AI authorship.
 - Use `.github/pull_request_template.md`: explain the user-visible effect and list the validation
@@ -128,9 +131,14 @@ or `task.yml` for everything else, from a one-line fix to a multi-PR slice of wo
   `tests/sportBoundaries.test.ts` enforces these edges across the entire source tree.
   This is a code boundary, not a browser/storage or runtime security boundary.
 
-- Every numeric limit is in `src/core/limits.ts`; every rotation rule is in `src/sports/football/policy.ts`,
-  with its source or a "decision" label. Do not duplicate either. Never attribute a rule to RF, SvFF
-  or Skånebollen without quoting the current document.
+- Football limits and rotation rules have their authoritative definitions in
+  `src/core/limits.ts` and `src/sports/football/policy.ts`; other sports own their own
+  policies. Distinguish application decisions from sourced guidance; require a
+  quotation, checked date and verified applicability before attributing a rule
+  to an external policy.
+- Keep football domain logic free of DOM/UI dependencies. The football UI text
+  catalogue is `src/ui/text.ts`; do not scatter user-facing strings in rendering
+  code. New sports own their corresponding UI text.
 - No module-level mutable state in `src/` (a test enforces it).
 - Files a coach saves or loads are validated strictly; refuse bad input with a clear Swedish
   message instead of guessing.

@@ -1,18 +1,24 @@
-# Repository setup handoff
+# Repository operations
 
-This repository keeps its desired GitHub governance state in `.github/config/` and
-`.github/rulesets/`. Apply those files after pushing the initial commits; normal CI does not mutate
-GitHub administration settings.
+This runbook is for maintainers, not coaches. The configuration in
+[.github/config](../.github/config/) is the desired metadata/security setup;
+[.github/rulesets](../.github/rulesets/) contains versioned baseline ruleset
+payloads. **Do not blindly reapply them to an established repository.** Compare
+with the actual [GitHub rules](https://github.com/aydabd/match-planner/rules)
+and [workflow definitions](../.github/workflows/) first. The live rules govern
+merging; versioned bootstrap payloads must be reconciled in a [separate reviewed change](https://github.com/aydabd/match-planner/issues/285)
+rather than replacing live protections with an older baseline. Never
+bypass or weaken required checks.
 
-## Renovate is the only update bot
-
-`renovate.json` owns npm, mise, GitHub Actions, and Renovate configuration updates. Do not enable
-Dependabot or add `.github/dependabot.yml`; running both systems would create duplicate update
-PRs and conflicting policy ownership.
+The repo About description is defined in
+[repo-settings.json](../.github/config/repo-settings.json) and mirrored by the
+GitHub metadata field. This is a provider projection, not a second source of
+truth. Normal application CI does not apply administrative settings.
 
 ## Apply settings with github-bootstrap
 
-From this repository root, with `gh auth status` passing and the repository already pushed:
+For initial provisioning, after reviewing the versioned desired configuration
+against the actual GitHub settings, run from this repository root with `gh auth status` passing and the repository already pushed:
 
 ```sh
 BOOTSTRAP="$HOME/git/aydabd/github-bootstrap/scripts/github-setup"
@@ -38,45 +44,70 @@ Settings → Actions → General page: enable Actions, require actions to be pin
 commit SHAs, use read-only default workflow permissions, and allow workflows to create/approve
 pull requests only when the repository policy requires it.
 
-## Apply rulesets
+## Rules and dependency maintenance
 
-Run CI and the commit-policy workflow on a pull request once so GitHub has observed the exact
-required check names. Then apply the branch ruleset with the bootstrap helper:
+Use the [ruleset handoff](../.github/rulesets/README.md) for payload details.
+Check job names against [CI](../.github/workflows/ci.yml), [commit policy](../.github/workflows/commit-policy.yml)
+and [preview build](../.github/workflows/preview-build.yml), including required
+CodeQL in the live settings. Keep the active rules and approved desired
+configuration consistent. The [dependency audit](../.github/workflows/dependency-audit.yml)
+and [Renovate configuration](../renovate.json) are the executable maintenance
+configuration; inspect actual provider alerts before release, and do not silently
+add duplicate update jobs or bypass security gates.
 
-```sh
-"$BOOTSTRAP/setup-ruleset.sh" \
-  --owner "$OWNER" --repo "$REPO" \
-  --ruleset-file "$PWD/.github/rulesets/branch-main.json" \
-  --required-status-checks "Check,E2E,Signed-off-by trailers"
+## Releases and Pages
+
+Keep Pages source **GitHub Actions** and the `github-pages` environment restricted
+to `main`. No separate sandbox repo, personal access token or app secret is needed.
+
+[Release](../.github/workflows/release.yml) builds from the exact selected source,
+creates the immutable version tag/release only after successful build, and
+publishes the already built football site through the shared
+[Pages publisher](../.github/workflows/pages-publish.yml). Release Please manages
+the release PR and changelog; keep production release approval separate from
+development auto-merge. The current pipeline emits a separate artifact manifest;
+integration of the raw verifier into the protected publisher is still a separate
+reviewed task (see [architecture](ARCHITECTURE.md)).
+
+## Pull-request previews
+
+Each eligible trusted same-repository PR commit can receive its own immutable
+public URL:
+
+```text
+https://aydabd.github.io/match-planner/pulls/<number>/commits/sha-<full-commit-sha>/
 ```
 
-Apply `.github/rulesets/tags-semver.json` as a second tag-targeting ruleset using the GitHub
-Rulesets API (the bootstrap helper's ruleset validator is branch-target specific):
+[Preview build](../.github/workflows/preview-build.yml) builds and tests each
+commit separately; [PR preview](../.github/workflows/pr-preview.yml) coordinates publication. A new commit does not overwrite an old preview. Closing or
+merging a PR removes only that PR's preview tree. Production remains separate
+in the publisher, but paths on the same origin are not a security boundary.
+Use only fictional players. Preview data is tab-scoped; Drive and PWA offline
+cache are disabled. The current production service worker ignores preview paths;
+older installed workers may cache them until updated.
 
-```sh
-gh api --method POST "repos/$OWNER/$REPO/rulesets" \
-  --input "$PWD/.github/rulesets/tags-semver.json"
-```
+For a new installation, first publish an approved ordinary release so the
+generated `pages-state` branch is initialized. Previews never replace the first
+production publication. If repository rules block writes to the generated branch,
+review the exact narrowly scoped authorization for that branch only; do not
+change protections for `main` or release tags. Open production online so its
+service worker updates. Confirm two preview commit links remain independently
+usable; closing a PR removes only its own preview paths.
 
-Verify that both rulesets are active and that the main-branch ruleset requires signed commits,
-resolved review threads, linear history, squash merges, `Check`, `E2E`, and
-`Signed-off-by trailers`. No approving review is required while the repository has a single
-maintainer, because GitHub does not let authors approve their own pull requests; raise
-`required_approving_review_count` (and turn on code-owner and last-push approval) in
-`branch-main.json` once a second maintainer joins. Keep a maintainer bypass only for repository recovery.
+## Publishing recovery
 
-## GitHub Pages
+`pages-state` is generated build data, not a feature branch. The queued shared
+publisher combines the current release and active previews into one Pages
+artifact without executing code from PR artifacts. Normal releases preserve
+active previews; previews do not replace production files.
 
-In Settings → Pages, select **GitHub Actions** as the source. The existing `deploy.yml` runs the
-reusable CI workflow first, builds with the repository base path, uploads the Pages artifact, and
-deploys through the `github-pages` environment with OIDC. No application secret is required.
-
-## Release Please
-
-Pushes to `main` run release-please with `release-please-config.json` and
-`.release-please-manifest.json`. Conventional Commits create or update the release PR; merging
-that PR creates the version tag and GitHub release. Keep the release workflow's job-scoped write
-permissions and do not add a second release workflow.
+If a publish is interrupted, inspect the exact Actions logs and rerun the
+failed current release-publish job or let the next merge recover the already
+tagged release from saved state. Preview publication blocks while required
+production publication is pending. Do not rebuild a tagged release, delete
+`pages-state`, or rerun obsolete release workflows from before the shared
+publisher. An older release must not replace a newer release. Restore production
+through an approved ordinary release rather than writing to the production root.
 
 ## Future compatibility (diagnostic only)
 
