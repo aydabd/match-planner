@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { exactVersion } from "./versions.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SEVERITIES = [
@@ -35,7 +36,7 @@ function fullMatch(pattern: RegExp, value: unknown): value is string {
 	return typeof value === "string" && pattern.exec(value)?.[0] === value;
 }
 
-function packageName(value: string): boolean {
+export function packageName(value: string): boolean {
 	return (
 		fullMatch(PACKAGE, value) &&
 		value
@@ -52,7 +53,13 @@ export function integrityOk(value: unknown): boolean {
 	return bytes.length === 64 && bytes.toString("base64") === encoded;
 }
 
-function registryOk(path: string, entry: JsonObject): boolean {
+type VersionPolicy = (value: unknown) => value is string;
+
+function registryOk(
+	path: string,
+	entry: JsonObject,
+	acceptsVersion: VersionPolicy,
+): boolean {
 	if (!fullMatch(LOCK_PATH, path)) return false;
 	const names = path.slice("node_modules/".length).split("/node_modules/");
 	const name = names.at(-1);
@@ -62,7 +69,7 @@ function registryOk(path: string, entry: JsonObject): boolean {
 		names.every(packageName) &&
 		(!Object.hasOwn(entry, "name") || entry.name === name) &&
 		(!Object.hasOwn(entry, "link") || entry.link === false) &&
-		fullMatch(STABLE, version) &&
+		acceptsVersion(version) &&
 		entry.resolved ===
 			`https://registry.npmjs.org/${name}/-/${name.split("/").at(-1)}-${version}.tgz`
 	);
@@ -87,7 +94,12 @@ function sameGroup(left: JsonObject, right: JsonObject): boolean {
 	);
 }
 
-export function lockErrors(manifest: unknown, lock: unknown): string[] {
+function validateLock(
+	manifest: unknown,
+	lock: unknown,
+	acceptsVersion: VersionPolicy,
+	policy: string,
+): string[] {
 	if (
 		!record(manifest) ||
 		!record(lock) ||
@@ -114,9 +126,9 @@ export function lockErrors(manifest: unknown, lock: unknown): string[] {
 		}
 		for (const [name, version] of Object.entries(expected)) {
 			const entry = packages[`node_modules/${name}`];
-			if (!packageName(name) || !fullMatch(STABLE, version)) {
+			if (!packageName(name) || !acceptsVersion(version)) {
 				errors.push(
-					`${name}: direct version must be exact and stable with a registry name`,
+					`${name}: direct version must be exact ${policy} with a registry name`,
 				);
 			} else if (!record(entry) || entry.version !== version) {
 				errors.push(`${name}: direct resolved version differs from manifest`);
@@ -129,9 +141,9 @@ export function lockErrors(manifest: unknown, lock: unknown): string[] {
 			errors.push(`${path}: invalid lock entry`);
 			continue;
 		}
-		if (!fullMatch(STABLE, entry.version))
-			errors.push(`${path}: locked version must be stable`);
-		if (!registryOk(path, entry))
+		if (!acceptsVersion(entry.version))
+			errors.push(`${path}: locked version must be ${policy}`);
+		if (!registryOk(path, entry, acceptsVersion))
 			errors.push(
 				`${path}: expected canonical npm registry tarball for name and version`,
 			);
@@ -151,6 +163,38 @@ export function lockErrors(manifest: unknown, lock: unknown): string[] {
 				);
 			}
 		}
+	}
+	return errors;
+}
+
+// Stable CLI always calls this fixed policy, never a flag or environment override.
+export function lockErrors(manifest: unknown, lock: unknown): string[] {
+	return validateLock(
+		manifest,
+		lock,
+		(value): value is string => fullMatch(STABLE, value),
+		"stable",
+	);
+}
+
+/** Candidate-only structural check. Audit and exact forecast provenance are separate. */
+export function futureLockErrors(manifest: unknown, lock: unknown): string[] {
+	const errors = validateLock(manifest, lock, exactVersion, "published SemVer");
+	if (
+		!record(manifest) ||
+		!record(lock) ||
+		!record(lock.packages) ||
+		!record(lock.packages[""])
+	)
+		return errors;
+	const root = lock.packages[""];
+	for (const key of ["name", "version"]) {
+		if (
+			typeof manifest[key] !== "string" ||
+			lock[key] !== manifest[key] ||
+			root[key] !== manifest[key]
+		)
+			errors.push(`Candidate lock ${key} differs from manifest`);
 	}
 	return errors;
 }
