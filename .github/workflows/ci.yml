@@ -144,7 +144,6 @@ jobs:
           PHONE: ${{ needs.e2e_phone.result }}
           TABLET: ${{ needs.e2e_tablet.result }}
         # No checkout or other action is needed to evaluate these statuses.
-        # The script itself is exercised by scripts/tests/test_ci_e2e_gate.py.
         run: |
           # BEGIN E2E GATE
           if [[ "$DETECTION" == success && "$DECISION" == true && "$PHONE" == success && "$TABLET" == success ]]; then
