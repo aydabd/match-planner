@@ -11,7 +11,7 @@ npx playwright test --repeat-each=10   # check for flakiness before pushing
 
 The suite runs by default on pull requests. Only explicitly allowlisted
 documentation paths and genuine release PRs with verified version-only metadata
-may skip E2E (see `scripts/ci_changes.py`). Changes to workflows, build inputs,
+may skip E2E (see `scripts/ci-changes.ts`). Changes to workflows, build inputs,
 shared test fixtures and unknown paths always run E2E. Static, unit, coverage
 and build checks run on every PR, including release PRs. Superseded CI runs for
 the same PR are cancelled; preview publishing is independent. Phone and tablet
