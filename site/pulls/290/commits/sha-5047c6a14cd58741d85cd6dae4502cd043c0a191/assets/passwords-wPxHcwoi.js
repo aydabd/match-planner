@@ -1,0 +1,1 @@
+import{y as e}from"./page-BrVJ50P_.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
