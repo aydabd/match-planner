@@ -1,0 +1,175 @@
+import { createHash } from "node:crypto";
+import { lstatSync, opendirSync, readFileSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+
+export interface SportArtifactIdentity {
+	sport: "football" | "basketball" | "handball";
+	version: string;
+	commit: string;
+	basePath: string;
+}
+
+interface ArtifactFile {
+	path: string;
+	bytes: number;
+	sha256: string;
+}
+
+export interface SportArtifactManifest extends SportArtifactIdentity {
+	schemaVersion: 1;
+	files: ArtifactFile[];
+	digest: string;
+}
+
+// Match the existing Pages staging budgets, without changing its ZIP boundary.
+const MAX_ENTRIES = 500;
+const MAX_BYTES = 20 * 1024 * 1024;
+const SHA = /^[a-f0-9]{40}$/;
+const STABLE_VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
+const SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
+
+function exact(pattern: RegExp, value: unknown): value is string {
+	return typeof value === "string" && pattern.exec(value)?.[0] === value;
+}
+
+function safeSegment(value: string): boolean {
+	return exact(SEGMENT, value) && !value.endsWith(".");
+}
+
+function safeBase(value: unknown): value is string {
+	return (
+		typeof value === "string" &&
+		(value === "/" ||
+			(value.startsWith("/") &&
+				value.endsWith("/") &&
+				value.slice(1, -1).split("/").every(safeSegment)))
+	);
+}
+
+function validateIdentity(
+	identity: SportArtifactIdentity,
+): SportArtifactIdentity {
+	if (
+		!identity ||
+		typeof identity !== "object" ||
+		Object.getPrototypeOf(identity) !== Object.prototype ||
+		!isDeepStrictEqual(Object.keys(identity).sort(), [
+			"basePath",
+			"commit",
+			"sport",
+			"version",
+		]) ||
+		Reflect.ownKeys(identity).length !== 4 ||
+		!["football", "basketball", "handball"].includes(identity.sport) ||
+		!exact(STABLE_VERSION, identity.version) ||
+		!exact(SHA, identity.commit) ||
+		!safeBase(identity.basePath)
+	) {
+		throw new Error("Invalid sport artifact identity");
+	}
+	const { sport, version, commit, basePath } = identity;
+	return { sport, version, commit, basePath };
+}
+
+function sha256(bytes: Buffer | string): string {
+	return createHash("sha256").update(bytes).digest("hex");
+}
+
+/** Read only the caller's stable local build directory. This is not a ZIP
+ * extractor or protection against simultaneous hostile filesystem writers. */
+function inventory(root: string): ArtifactFile[] {
+	if (!root || !lstatSync(resolve(root)).isDirectory()) {
+		throw new Error("Expected a real artifact directory");
+	}
+	const directory = realpathSync(resolve(root));
+	const files: ArtifactFile[] = [];
+	const seen = new Set<string>();
+	let totalBytes = 0;
+
+	function visit(parent: string, prefix: string): void {
+		const dir = opendirSync(parent);
+		try {
+			for (let entry = dir.readSync(); entry; entry = dir.readSync()) {
+				const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+				const folded = path.toLowerCase();
+				if (
+					!safeSegment(entry.name) ||
+					seen.has(folded) ||
+					(!prefix && folded === "pulls") ||
+					entry.name.toLowerCase() === "preview-version.json"
+				) {
+					throw new Error("Invalid or duplicate artifact path");
+				}
+				seen.add(folded);
+				if (seen.size > MAX_ENTRIES)
+					throw new Error("Artifact exceeds entry limit");
+				const absolute = join(parent, entry.name);
+				const stat = lstatSync(absolute);
+				if (
+					stat.isSymbolicLink() ||
+					(!stat.isDirectory() && (!stat.isFile() || stat.nlink !== 1)) ||
+					realpathSync(absolute) !== absolute
+				) {
+					throw new Error("Unexpected artifact entry or link");
+				}
+				if (stat.isDirectory()) {
+					visit(absolute, path);
+					continue;
+				}
+				totalBytes += stat.size;
+				if (totalBytes > MAX_BYTES)
+					throw new Error("Artifact exceeds byte limit");
+				const bytes = readFileSync(absolute);
+				if (bytes.length !== stat.size)
+					throw new Error("Artifact entry changed during inventory");
+				files.push({ path, bytes: bytes.length, sha256: sha256(bytes) });
+			}
+		} finally {
+			dir.closeSync();
+		}
+	}
+
+	visit(directory, "");
+	if (
+		!files.some((f) => f.path === "index.html") ||
+		!files.some((f) => f.path === "sw.js")
+	) {
+		throw new Error("Expected a production-shaped site");
+	}
+	return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/** Digest is out-of-band integrity metadata, not trusted provenance. */
+export function createSportArtifactManifest(
+	root: string,
+	identity: SportArtifactIdentity,
+): SportArtifactManifest {
+	const checked = validateIdentity(identity);
+	const files = inventory(root);
+	const digest = sha256(
+		JSON.stringify([
+			"matchplanner-sport-artifact",
+			1,
+			checked.sport,
+			checked.version,
+			checked.commit,
+			checked.basePath,
+			files.map((f) => [f.path, f.bytes, f.sha256]),
+		]),
+	);
+	return { schemaVersion: 1, ...checked, files, digest };
+}
+
+/** Candidate is parsed JSON data; its file names are never used for reads.
+ * The caller must independently obtain the expected release identity. */
+export function verifySportArtifactManifest(
+	root: string,
+	expected: SportArtifactIdentity,
+	candidate: unknown,
+): SportArtifactManifest {
+	const actual = createSportArtifactManifest(root, expected);
+	if (!isDeepStrictEqual(candidate, actual))
+		throw new Error("Sport artifact manifest mismatch");
+	return actual;
+}
