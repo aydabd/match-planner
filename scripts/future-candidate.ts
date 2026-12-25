@@ -7,6 +7,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	openSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmdirSync,
@@ -22,7 +23,9 @@ import {
 	integrityOk,
 	lockErrors,
 	packageName,
+	workflowErrors,
 } from "./check-dependencies.ts";
+import { actionPins, forecastAction } from "./future-actions.ts";
 import type { Selection } from "./future-npm.ts";
 import { selectNodeTypes, selectNpm, selectPair } from "./future-npm.ts";
 import {
@@ -163,7 +166,7 @@ export function chooseNode(current: string, rows: unknown) {
 
 export function nodeDistribution(version: string, checksums: string) {
 	if (!exactVersion(version)) throw new Error("Invalid Node version");
-	const filename = `node-v${version}-linux-x64.tar.xz`;
+	const filename = `node-v${version}-linux-x64.tar.gz`;
 	const matches = checksums
 		.split(/\r?\n/)
 		.map((line) => line.trim().split(/\s+/))
@@ -226,10 +229,10 @@ export function isolatedEnvironment(
 	return env;
 }
 
-export function npmArguments(action: "install" | "audit"): string[] {
+export function npmArguments(action: "install" | "audit" | "ci"): string[] {
 	return [
 		action,
-		"--package-lock-only",
+		...(action === "ci" ? [] : ["--package-lock-only"]),
 		"--ignore-scripts",
 		"--strict-peer-deps",
 		"--allow-git=none",
@@ -242,9 +245,9 @@ export function npmArguments(action: "install" | "audit"): string[] {
 		"--include=dev",
 		"--include=optional",
 		"--include=peer",
-		...(action === "install"
-			? ["--no-audit", "--no-fund", "--lockfile-version=3"]
-			: ["--audit-level=low", "--json"]),
+		...(action === "audit"
+			? ["--audit-level=low", "--json"]
+			: ["--no-audit", "--no-fund", "--lockfile-version=3"]),
 	];
 }
 
@@ -290,7 +293,7 @@ function git(root: string, ...args: string[]): string {
 		maxBuffer: 8 * 1024 * 1024,
 	});
 }
-function baseCommit(root: string): string {
+export function baseCommit(root: string): string {
 	const head = git(root, "rev-parse", "HEAD").trim();
 	if (
 		!/^[a-f0-9]{40}$/.test(head) ||
@@ -409,13 +412,28 @@ export async function generate(root: string, output: string) {
 			);
 		}
 		const npm = selectNpm("npm", npmCurrent, metadata.get("npm"));
+		const workflows = readdirSync(join(root, ".github/workflows"))
+			.filter((name) => /\.ya?ml$/.test(name))
+			.sort()
+			.map((name) =>
+				readFileSync(join(root, ".github/workflows", name), "utf8"),
+			);
+		if (workflows.some((source) => workflowErrors(source, root).length))
+			throw new Error("Invalid stable workflow pins");
+		const actionResults = new Map<
+			string,
+			Awaited<ReturnType<typeof forecastAction>>
+		>();
+		for (const [repo, pin] of actionPins(workflows))
+			actionResults.set(repo, await forecastAction(repo, pin, officialJson));
+		const actions = Object.fromEntries(actionResults);
 		const forecast = {
 			base_commit: base,
 			node,
 			npm,
 			packages,
 			node_distribution: nodeProof,
-			actions: "not-forecast-in-this-step",
+			actions,
 			generator: { node: nodeCurrent, npm: npmCurrent },
 		};
 		const manifest = candidateMetadata(baseline, packages);

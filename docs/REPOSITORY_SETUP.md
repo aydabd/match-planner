@@ -77,3 +77,23 @@ Pushes to `main` run release-please with `release-please-config.json` and
 `.release-please-manifest.json`. Conventional Commits create or update the release PR; merging
 that PR creates the version tag and GitHub release. Keep the release workflow's job-scoped write
 permissions and do not add a second release workflow.
+
+## Future compatibility (diagnostic only)
+
+The `Future compatibility` workflow runs weekly or on manual dispatch from protected
+`main`. It forecasts official published Node, npm, direct npm dependency and Action
+versions without changing the branch. A strict isolated lock resolution and all-severity
+audit must pass before any candidate is installed; peer conflicts (including #238)
+stop the run and leave only diagnostic evidence. The stable release is not blocked.
+
+On a valid lock, the workflow uses the exact archived source, validates the candidate
+hashes and Node distribution checksum, runs in a pinned official Playwright Linux
+container (non-root, read-only host inputs, private process/IPC namespaces, no
+runner credentials, checkout or Docker socket), then runs native tooling tests and the normal
+static/type/coverage/build and phone/tablet browser commands. Artifacts expire after
+seven days. Candidate Actions and a standalone npm version different from the one
+bundled with Node are forecast-only, not executed. No preview, release or production
+job consumes these artifacts; any future upgrade is a separate reviewed PR. Manual
+dispatch can opt into a container smoke check even when lock resolution is blocked.
+The official Playwright image pin is part of stable toolchain maintenance; its digest
+is not proof that the image has no vulnerabilities.

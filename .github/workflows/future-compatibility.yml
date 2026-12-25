@@ -1,0 +1,107 @@
+name: Future compatibility
+
+# Diagnostic only. Stable release, preview and deployment never consume these artifacts.
+on:
+  schedule:
+    - cron: "35 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      container_smoke:
+        description: Verify the pinned isolated container even if the future lock is blocked
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: future-compatibility
+  cancel-in-progress: false
+
+jobs:
+  future:
+    name: Forecast and test future toolchain
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Confirm exact protected source
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Read stable Node pin
+        id: node
+        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      - name: Initialize diagnostic record
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/future-evidence"
+          node -e 'console.log(JSON.stringify({status:"blocked",reason:"stable-preflight-incomplete",base_commit:process.env.GITHUB_SHA}))' > "$RUNNER_TEMP/future-evidence/report.json"
+
+      - run: node --test scripts/tests/*.test.ts
+      - run: node scripts/check-dependencies.ts
+
+      - name: Verify container isolation on explicit manual request
+        if: github.event_name == 'workflow_dispatch' && inputs.container_smoke
+        run: node scripts/future-execute.ts --smoke
+
+      - name: Resolve and audit exact future lock
+        id: generate
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/future-evidence"
+          status=0
+          node scripts/future-candidate.ts "$evidence/candidate" > "$evidence/report.json" || status=$?
+          if [[ ! -s "$evidence/report.json" ]]; then
+            node -e 'console.log(JSON.stringify({status:"blocked",reason:"metadata-or-validation-unavailable"}))' > "$evidence/report.json"
+          fi
+          cat "$evidence/report.json"
+          exit "$status"
+
+      # Preserve the trusted stable-generator result before running any candidate code.
+      - name: Save diagnostic metadata
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: future-lock-${{ github.sha }}
+          path: ${{ runner.temp }}/future-evidence/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Test verified candidate (no promotion)
+        id: execute
+        if: success() && steps.generate.outcome == 'success'
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/future-execution.json"
+          status=0
+          node scripts/future-execute.ts "$RUNNER_TEMP/future-evidence/candidate" "$GITHUB_SHA" "$output" || status=$?
+          if [[ ! -s "$output" ]]; then
+            node -e 'console.log(JSON.stringify({status:"failed",reason:"candidate-preflight-unavailable"}))' > "$output"
+          fi
+          exit "$status"
+
+      - name: Save execution outcome
+        if: always() && steps.execute.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: future-execution-${{ github.sha }}
+          path: ${{ runner.temp }}/future-execution.json
+          retention-days: 7
+          if-no-files-found: error
