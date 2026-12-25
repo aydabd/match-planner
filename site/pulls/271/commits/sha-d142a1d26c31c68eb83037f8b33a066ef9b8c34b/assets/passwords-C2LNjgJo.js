@@ -1,1 +1,0 @@
-import{v as e}from"./page-Bc_WHcDy.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
