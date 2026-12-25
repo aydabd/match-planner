@@ -1,0 +1,1 @@
+import{v as e}from"./page-TF84SvCk.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
