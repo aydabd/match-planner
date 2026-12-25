@@ -11,6 +11,17 @@ import {
 export { compareVersions } from "./versions.ts";
 
 const REGISTRY = "https://registry.npmjs.org/";
+/** Canonical package metadata URL; package names are checked before encoding. */
+export function registryMetadataUrl(name: string): string {
+	if (!packageName(name)) throw new Error("Invalid package name");
+	return (
+		REGISTRY +
+		(name.startsWith("@")
+			? `@${encodeURIComponent(name.slice(1))}`
+			: encodeURIComponent(name))
+	);
+}
+
 const CHANNEL =
 	/^(?:alpha|beta|rc|next|canary|preview|experimental|nightly)(?:-|$)/;
 
@@ -78,7 +89,7 @@ function proof(name: string, data: unknown, version: string) {
 			`${name}@${version}: deprecated or invalid registry provenance`,
 		);
 	return {
-		source: REGISTRY + encodeURIComponent(name).replace("%40", "@"),
+		source: registryMetadataUrl(name),
 		tarball,
 		integrity: dist.integrity,
 	};

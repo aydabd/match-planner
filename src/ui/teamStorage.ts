@@ -1,4 +1,5 @@
 import { LIMITS } from "../core/limits.js";
+import { randomId } from "../core/randomId.js";
 import {
 	EMPTY_TEAMS_FILE,
 	parseTeamsFile,
@@ -23,10 +24,7 @@ const IMPORTED_TEAM_NAME = "Importerat lag";
 
 /** A new id for a team; unique across devices so teams never clash. */
 function newTeamId(): string {
-	return (
-		globalThis.crypto?.randomUUID?.() ??
-		`t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-	);
+	return randomId();
 }
 
 function loadTeamsFile(): TeamsFile {

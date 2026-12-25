@@ -37,6 +37,7 @@ import {
 	tick as tickClock,
 } from "../core/matchClock.js";
 import { type MatchFile, newMatchFile } from "../core/matchFile.js";
+import { randomId } from "../core/randomId.js";
 import {
 	buildReport,
 	type DeviationRule,
@@ -199,10 +200,7 @@ export interface MatchCallbacks {
  * files and the notes that refer to their events never clash.
  */
 function newId(): string {
-	return (
-		globalThis.crypto?.randomUUID?.() ??
-		`m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-	);
+	return randomId();
 }
 
 /**

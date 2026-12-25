@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	readItem,
 	STORAGE_KEYS,
@@ -25,6 +25,55 @@ describe("teamStorage", () => {
 		const teams = listTeams();
 		expect(teams).toHaveLength(1);
 		expect(activeTeamId()).toBe(teams[0]?.id);
+	});
+
+	it("creates a valid secure UUID when randomUUID is unavailable", () => {
+		const native = globalThis.crypto;
+		vi.stubGlobal("crypto", {
+			getRandomValues: native.getRandomValues.bind(native),
+		});
+		try {
+			const team = listTeams()[0];
+			expect(team?.id).toMatch(
+				/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
+			);
+			expect(createTeam("Second").id).not.toBe(team?.id);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("sets UUID version and variant bits in the secure fallback", () => {
+		vi.stubGlobal("crypto", {
+			getRandomValues: (bytes: Uint8Array) => bytes.fill(255),
+		});
+		try {
+			expect(listTeams()[0]?.id).toBe("ffffffff-ffff-4fff-bfff-ffffffffffff");
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("preserves previously saved team IDs without generating a replacement", () => {
+		const old = activeTeamId();
+		expect(adoptTeamId("legacy-team-id")).toBe(true);
+		expect(old).not.toBe("legacy-team-id");
+		vi.stubGlobal("crypto", undefined);
+		try {
+			expect(activeTeamId()).toBe("legacy-team-id");
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("does not save a new team without secure randomness", () => {
+		vi.stubGlobal("crypto", undefined);
+		try {
+			expect(() => listTeams()).toThrow();
+			expect(readItem(STORAGE_KEYS.teams)).toBeNull();
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it("keeps returning the same default team across calls", () => {

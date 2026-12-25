@@ -27,7 +27,12 @@ import {
 } from "./check-dependencies.ts";
 import { actionPins, forecastAction } from "./future-actions.ts";
 import type { Selection } from "./future-npm.ts";
-import { selectNodeTypes, selectNpm, selectPair } from "./future-npm.ts";
+import {
+	registryMetadataUrl,
+	selectNodeTypes,
+	selectNpm,
+	selectPair,
+} from "./future-npm.ts";
 import {
 	compareVersions,
 	exactVersion,
@@ -52,10 +57,6 @@ function object(value: unknown): JsonObject {
 	if (typeof value !== "object" || value === null || Array.isArray(value))
 		throw new Error("Invalid metadata object");
 	return value as JsonObject;
-}
-function registryUrl(name: string) {
-	if (!packageName(name)) throw new Error("Invalid package name");
-	return REGISTRY + encodeURIComponent(name).replace("%40", "@");
 }
 function direct(manifest: unknown): Map<string, string> {
 	const result = new Map<string, string>();
@@ -91,7 +92,7 @@ export function candidateMetadata(
 			proof.current !== current ||
 			!exactVersion(proof.candidate) ||
 			compareVersions(proof.candidate, current) < 0 ||
-			proof.source !== registryUrl(name) ||
+			proof.source !== registryMetadataUrl(name) ||
 			proof.tarball !==
 				`${REGISTRY}${name}/-/${name.split("/").at(-1)}-${proof.candidate}.tgz` ||
 			!integrityOk(proof.integrity)
@@ -284,7 +285,10 @@ async function officialText(
 const officialJson = async (url: string, accept?: string): Promise<unknown> =>
 	JSON.parse(await officialText(url, 64 * 1024 * 1024, accept));
 const registry = async (name: string) =>
-	officialJson(registryUrl(name), "application/vnd.npm.install-v1+json");
+	officialJson(
+		registryMetadataUrl(name),
+		"application/vnd.npm.install-v1+json",
+	);
 
 function git(root: string, ...args: string[]): string {
 	return execFileSync("git", ["-C", root, ...args], {

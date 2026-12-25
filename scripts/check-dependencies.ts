@@ -213,7 +213,9 @@ export function workflowErrors(source: string, root: string = ROOT): string[] {
 	const errors: string[] = [];
 	for (const line of source.split(/\r?\n/)) {
 		if (
-			/(?:^\s*(?:-\s*)?|[{,]\s*)["'](?:\\.|[^"'])*["']\s*:/.test(line) ||
+			/(?:^\s*(?:-\s*)?|[{,]\s*)(?:"(?:\\.|[^"\\])*"|'(?:''|[^'])*')\s*:/.test(
+				line,
+			) ||
 			/^\s*(?:-\s*)?(?:[?]\s|[&*][\w-])/.test(line)
 		) {
 			errors.push("Use canonical plain YAML workflow keys");

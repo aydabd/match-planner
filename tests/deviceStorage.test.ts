@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	clearAppData,
 	readItem,
 	STORAGE_KEYS,
+	writeItem,
 } from "../src/sports/football/appStorage.js";
 import { deviceId } from "../src/ui/deviceStorage.js";
 import { useMemoryStorage } from "./support/memoryStorage.js";
@@ -14,6 +15,34 @@ describe("deviceStorage", () => {
 		const id = deviceId();
 		expect(id).not.toBe("");
 		expect(deviceId()).toBe(id);
+	});
+
+	it("generates secure UUID v4 without randomUUID and never writes an insecure id", () => {
+		const native = globalThis.crypto;
+		vi.stubGlobal("crypto", {
+			getRandomValues: native.getRandomValues.bind(native),
+		});
+		try {
+			expect(deviceId()).toMatch(
+				/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
+			);
+			clearAppData([]);
+			vi.stubGlobal("crypto", undefined);
+			expect(() => deviceId()).toThrow();
+			expect(readItem(STORAGE_KEYS.deviceId)).toBeNull();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("preserves previously saved device IDs without generating a replacement", () => {
+		writeItem(STORAGE_KEYS.deviceId, "legacy-device-id");
+		vi.stubGlobal("crypto", undefined);
+		try {
+			expect(deviceId()).toBe("legacy-device-id");
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it("is the same for every team on the device, since it names the device", () => {
