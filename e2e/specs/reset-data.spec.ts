@@ -93,3 +93,59 @@ test.describe("Offline copy", () => {
 		expect(await response.text()).toContain(`"matchplanner-v${version}"`);
 	});
 });
+
+test("offline report navigation is isolated from other caches and query identifiers", async ({
+	page,
+}) => {
+	await page.goto("report/");
+	await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+	// Warm the static assets while controlled by the worker.
+	await page.reload();
+	await expect(
+		page.getByRole("heading", { name: "Ingen matchrapport att visa" }),
+	).toBeVisible();
+	await page.evaluate(async (appVersion) => {
+		const url = location.href;
+		const owned = await caches.open(`matchplanner-v${appVersion}`);
+		await owned.delete(url);
+		const sibling = await caches.open("matchplanner-basketball-v1.0.0");
+		await sibling.put(
+			url,
+			new Response("synthetic sibling", {
+				headers: { "Content-Type": "text/html" },
+			}),
+		);
+	}, version);
+	await page.goto("report/?matchId=synthetic-online");
+	expect(new URL(page.url()).searchParams.get("matchId")).toBe(
+		"synthetic-online",
+	);
+	await expect(
+		page.getByRole("heading", { name: "Ingen matchrapport att visa" }),
+	).toBeVisible();
+	await page.context().setOffline(true);
+	try {
+		await page.goto("report/?matchId=synthetic-offline");
+		expect(new URL(page.url()).searchParams.get("matchId")).toBe(
+			"synthetic-offline",
+		);
+		await expect(
+			page.getByRole("heading", { name: "Ingen matchrapport att visa" }),
+		).toBeVisible();
+	} finally {
+		await page.context().setOffline(false);
+	}
+	const stored = await page.evaluate(async (appVersion) => {
+		const owned = await caches.open(`matchplanner-v${appVersion}`);
+		const sibling = await caches.open("matchplanner-basketball-v1.0.0");
+		const url = location.href.split("?")[0] ?? "";
+		return {
+			urls: (await owned.keys()).map((entry) => entry.url),
+			responseUrl: (await owned.match(url))?.url,
+			sibling: await (await sibling.match(url))?.text(),
+		};
+	}, version);
+	expect(stored.urls.some((url) => url.includes("matchId="))).toBe(false);
+	expect(stored.responseUrl).toBe(page.url().split("?")[0]);
+	expect(stored.sibling).toBe("synthetic sibling");
+});

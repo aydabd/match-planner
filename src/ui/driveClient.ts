@@ -83,6 +83,7 @@ async function driveFetch(
 ): Promise<Response> {
 	const response = await fetch(url, {
 		...init,
+		cache: "no-store",
 		headers: { ...init.headers, Authorization: `Bearer ${token}` },
 	});
 	if (!response.ok) throw new Error(`Drive svarade ${response.status}`);

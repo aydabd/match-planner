@@ -17,7 +17,7 @@ export async function clearAllSavedData(appUrl: URL): Promise<void> {
 	}
 	if ("serviceWorker" in navigator) {
 		for (const registration of await navigator.serviceWorker.getRegistrations()) {
-			if (registration.scope.startsWith(appUrl.href)) {
+			if (registration.scope === appUrl.href) {
 				await registration.unregister();
 			}
 		}
