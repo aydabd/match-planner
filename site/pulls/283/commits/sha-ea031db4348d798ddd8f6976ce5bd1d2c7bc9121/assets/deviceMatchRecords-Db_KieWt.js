@@ -1,1 +1,0 @@
-import{E as e,O as t,n,o as r,s as i}from"./reportStorage-C47p3Cxi.js";var a=function(n){return{keepCompletedMatch(r,i,a){if(n.saveReport(i,r),a)try{n.keepMatchFiles([t(JSON.parse(e(a)))],r)}catch{}},async filesFor(e){return n.loadMatchFiles(e)}}}({keepMatchFiles:r,loadMatchFiles:i,saveReport:n});export{a as t};
