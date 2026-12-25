@@ -81,6 +81,16 @@ describe("driveClient refuses ids that could change a request", () => {
 	});
 });
 
+it("never uses the browser HTTP cache for authenticated Drive requests", async () => {
+	const fetchMock = stubFetch(() => json({ files: [] }));
+	const c = client();
+	await c.listFiles("folder-1");
+	await c.downloadJson("file-2");
+	for (const [, init] of fetchMock.mock.calls) {
+		expect(init?.cache).toBe("no-store");
+	}
+});
+
 describe("driveClient will not read a file larger than the limit", () => {
 	it("refuses by the declared length without reading the body", async () => {
 		const big = String(LIMITS.driveFileBytes + 1);
