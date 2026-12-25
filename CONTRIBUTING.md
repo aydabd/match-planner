@@ -1,47 +1,50 @@
-# Contributing
+# Contributing to MatchPlanner
+
+Start with the [architecture](docs/ARCHITECTURE.md) and
+[engineering process](AGENTS.md). Both people and agents follow the same issue,
+review and verification workflow. Use the existing roadmap and issue tracker for
+scope and acceptance criteria; do not maintain a second plan in documentation.
 
 ## Local workflow
 
+Use the version in [mise.toml](mise.toml), for example with `mise install` and
+`mise exec -- node --version`. The current toolchain uses native TypeScript
+execution where possible. Work in an isolated worktree as described in
+[AGENTS.md](AGENTS.md#how-to-work-here).
+
+Run from the repository root:
+
 ```sh
 node scripts/check-dependencies.ts
-node --test scripts/tests/*.test.ts # native tooling tests, before npm ci
+node --test scripts/tests/*.test.ts
 npm ci --ignore-scripts
 npm run check
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests
 npm run typecheck
-npm run test:coverage   # unit tests with coverage thresholds
+npm run test:coverage
 npm run build
-npx playwright install chromium   # once
-npm run test:e2e        # end-to-end tests, see e2e/README.md
+npx playwright install chromium   # once per pinned browser version
+npm run test:e2e
 ```
 
-Put logic in `src/core` and cover it with unit tests in `tests/`. Use e2e tests only for what a
-unit test cannot see: what the screen shows, how it is wired, reloads and files, and accessibility.
+The Python command covers the existing CI and preview regression harness; see
+[TypeScript consolidation #242](https://github.com/aydabd/match-planner/issues/242)
+for the remaining ZIP-related exception and planned test migration. Do not add a
+new language or dependency for a task already covered by the pinned toolchain.
 
-Use Conventional Commit messages, for example `fix: preserve fair rotation`. Every commit must
-include a `Signed-off-by` trailer:
+Use `npm run dev` for interactive development and `npm run preview` to serve the
+production build. For browser-specific workflows see [E2E](e2e/README.md).
+The source-citation check requires network access and is not part of offline CI:
 
 ```sh
-git commit -s -m "fix: preserve fair rotation"
+npm run check:policy
 ```
 
-Commits merged to `main` and release tags must also have a cryptographically verified signature.
-Use an SSH or GPG signing key configured in GitHub, and keep the matching public key in
-`.github/allowed_signers` for local verification.
+## Submitting changes
 
-## Working with agents and stacked PRs
-
-People and coding agents use the same flow: see `AGENTS.md` (work in a git worktree under
-`.worktrees/`, ship stacked PRs with `gh stack`).
-
-## Pull requests
-
-- Use a Conventional Commit-style PR title (`feat:`, `fix:`, `chore:`, and so on).
-- Explain the user-visible effect and include the validation commands you ran.
-- Keep changes focused and resolve all review threads.
-- Do not bypass branch rulesets or commit-policy checks.
-
-## Dependency updates
-
-Renovate is the sole dependency-update service for this repository. It manages npm packages, mise,
-GitHub Actions, and Renovate configuration. Do not add Dependabot configuration or manually
-duplicate Renovate updates.
+The authoritative [commit, review and pull-request workflow](AGENTS.md#commits-and-pull-requests)
+includes Conventional Commits and DCO sign-off. Use the
+[pull-request template](.github/pull_request_template.md) and actual validation
+evidence. The active GitHub rules and executable workflows determine which
+checks must pass; see [repository operations](docs/REPOSITORY_SETUP.md) for
+administrative setup and releases.

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { canAssignZone } from "../src/core/scheduler.js";
 import type { PlayerState } from "../src/core/types.js";
+import { EASY_BASKET_ORANGE_U11 } from "../src/sports/basketball/policy.js";
 import { getFormat, TEAM_SIZES } from "../src/sports/football/formations.js";
 import {
 	POLICY,
@@ -13,6 +14,7 @@ import {
 	SUBSTITUTION_KINDS,
 	sourcesByPublisher,
 } from "../src/sports/football/policy.js";
+import { HF_SYD_U11_2026_27 } from "../src/sports/handball/policy.js";
 import { TEXT } from "../src/ui/text.js";
 
 const player = (zonesPlayed: string[]): PlayerState => ({
@@ -161,9 +163,18 @@ describe("policy: regions", () => {
 	});
 });
 
-describe("policy: the README lists the same sources", () => {
-	it("links every document", () => {
+describe("policy: documentation links the authoritative sources", () => {
+	it("links each sport policy without copying external document URLs", () => {
 		const readme = readFileSync("README.md", "utf8");
-		for (const { url } of Object.values(SOURCES)) expect(readme).toContain(url);
+		const architecture = readFileSync("docs/ARCHITECTURE.md", "utf8");
+		expect(readme).toContain("(docs/ARCHITECTURE.md)");
+		for (const sport of ["football", "basketball", "handball"])
+			expect(architecture).toContain(`(../src/sports/${sport}/policy.ts)`);
+		for (const { url } of [
+			...Object.values(SOURCES),
+			...Object.values(EASY_BASKET_ORANGE_U11.sources),
+			...Object.values(HF_SYD_U11_2026_27.sources),
+		])
+			expect(readme + architecture).not.toContain(url);
 	});
 });
