@@ -75,6 +75,37 @@ or `task.yml` for everything else, from a one-line fix to a multi-PR slice of wo
 - **When you open the PR**, link back with `Closes #N` and leave no unchecked plan item open in the
   issue before it merges.
 
+## Independent review before opening a PR
+
+- Start from the issue's verified facts, scope, acceptance criteria and ordered plan. Use
+  relevant Superpowers skills, TDD for behavioral changes, and local pinned verification.
+- Freeze the exact base and proposed patch/tree. **Before opening a PR**, give a new,
+  clean-context independent reviewer only the issue, acceptance criteria, immutable patch/base
+  and verification evidence (not the implementer's conversation). Review spec compliance,
+  correctness, security/privacy, tests, maintainability and minimal scope. Request additional
+  specialist review when risk or architecture warrants it.
+- Address verified blockers and repeat independent review of the corrected candidate with
+  fresh context. Record the reviewed tree/commit, findings/resolutions and evidence in the
+  issue before publishing. Report unable-to-verify checks honestly; no bypass.
+- Open the PR only with the reviewed tree and verify its remote identity. Require exact-head
+  CI, protected checks, CodeQL and resolved review threads before eligible native auto-merge.
+  Re-review and reverify after material changes or restacking; never reuse stale pass evidence.
+  Production releases and protected deployment/policy changes retain their separate approvals.
+
+## Cumulative review every two merged development PRs
+
+- Before starting the next pair, freeze the exact range since the previous checkpoint. Give a
+  new clean-context independent reviewer the two issues, range, test/CI evidence and previous
+  checkpoint findings, not implementer conversation. Evaluate the original goal, primary-source
+  evidence, actual test results, security/privacy and supply chain, testability, SDLC/ADLC,
+  maintainability, integration/release safety, and whether simpler code suffices.
+- Record PRs, base/head, evidence, findings by severity, risk and next decision in roadmap #173
+  (procedure #278). Block the next pair on unresolved critical or important findings; record
+  and prioritize minor findings. Fix verified material findings with the smallest safe change
+  and regression tests; do not refactor to satisfy a cadence. If no meaningful issue, record
+  that and continue. Reverify after remediation; documentation alone does not reset the cadence.
+  Production/release-bot PRs are separate; protected checks and release approvals still apply.
+
 ## Commits and pull requests
 
 - Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`), with `git commit -s` (a
