@@ -27,9 +27,8 @@ const MATCH = matchFileToJson(
 	makeMatchFile({ matchId: "drive-1", names: NAMES.slice(0, 9) }),
 );
 
-// The service worker (src/sw/serviceWorker.js) proxies every GET request,
-// including these mocked cross-origin ones; blocking it keeps the test
-// about the Drive wiring, not an interaction with offline caching.
+// Block the football service worker so this test isolates Drive wiring
+// from offline caching (which is tested separately).
 test.use({ serviceWorkers: "block" });
 
 test.describe("Google Drive backup and restore", () => {

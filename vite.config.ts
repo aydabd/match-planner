@@ -33,12 +33,15 @@ const previewBuild = process.env.VITE_MATCHPLANNER_PREVIEW === "1";
 // so the base path must match the repo name. Set BASE_PATH as a build-time
 // env var in CI (see .github/workflows/release.yml). Defaults to "/" for local
 // dev and for user/organization pages (https://<user>.github.io/).
-/** Emit sw.js with its cache named after this version (see src/sw/serviceWorker.js). */
+/** Emit sw.js with its cache named after this version (see src/sports/football/serviceWorker.js). */
 function serviceWorker(appVersion: string): Plugin {
 	return {
 		name: "matchplanner-service-worker",
 		generateBundle() {
-			const template = readFileSync("src/sw/serviceWorker.js", "utf8");
+			const template = readFileSync(
+				"src/sports/football/serviceWorker.js",
+				"utf8",
+			);
 			this.emitFile({
 				type: "asset",
 				fileName: "sw.js",

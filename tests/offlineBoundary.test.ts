@@ -47,7 +47,7 @@ function worker() {
 	const network = vi.fn(
 		async (_request: Key, _init?: RequestInit) => new Response("network"),
 	);
-	const source = readFileSync("src/sw/serviceWorker.js", "utf8")
+	const source = readFileSync("src/sports/football/serviceWorker.js", "utf8")
 		.replace("__CACHE_NAME__", current)
 		.replace("__CACHE_PREFIX__", "matchplanner-v")
 		.replace("__LEGACY_CACHES__", JSON.stringify(["fotbollsbyten-v1"]))
