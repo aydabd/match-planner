@@ -1,3 +1,4 @@
+import { setTimeout as injectDelay } from "node:timers/promises";
 import { expect, test } from "../fixtures.js";
 import { MINIMUM_SQUAD, SQUAD } from "../support/squads.js";
 
@@ -176,5 +177,70 @@ test.describe("Setting up a match", () => {
 		await expect(setup.root).toBeHidden();
 		await expect(match.formatLabel).toHaveText("7v7 (2-3-1), byte var 8 min");
 		await expect(match.timeLeft).toHaveText("08:00 kvar till nästa byte");
+	});
+});
+
+// Exercise the real page transition with deliberately delayed initialization.
+// This models a slow module response without delaying the helper itself.
+test.describe("Match initialization", () => {
+	test.use({ serviceWorkers: "block" });
+
+	test("starting a match waits for the kickoff control", async ({
+		setup,
+		match,
+		page,
+	}) => {
+		await setup.open();
+		await setup.addPlayers(SQUAD);
+		const matchModule = /\/assets\/match-[^/]+\.js$/;
+		await page.route(matchModule, async (route) => {
+			await injectDelay(1_000);
+			await route.continue();
+		});
+		const requested = page.waitForRequest(matchModule);
+		await setup.startMatch();
+		await requested;
+		// An immediate check is intentional: the helper must return only once
+		// the next action can proceed, not rely on assertion auto-retrying.
+		expect(await match.startClockButton.isVisible()).toBe(true);
+	});
+
+	test("limited rules finish asynchronous initialization before kickoff", async ({
+		setup,
+		match,
+		page,
+	}) => {
+		await setup.open();
+		await setup.addPlayers(SQUAD);
+		await setup.chooseTeamRules("Ersättare");
+		await expect(setup.proposal).toBeVisible();
+		let digestDelayed = false;
+		await page.exposeFunction("delayMatchDigest", async () => {
+			digestDelayed = true;
+			await injectDelay(1_000);
+		});
+		await page.addInitScript(() => {
+			if (!location.pathname.endsWith("/match/")) return;
+			const digest = crypto.subtle.digest.bind(crypto.subtle);
+			const delay = (
+				globalThis as typeof globalThis & {
+					delayMatchDigest(): Promise<void>;
+				}
+			).delayMatchDigest;
+			let first = true;
+			crypto.subtle.digest = async (algorithm, data) => {
+				if (first) {
+					first = false;
+					await delay();
+				}
+				return digest(algorithm, data);
+			};
+		});
+		await setup.startMatch();
+		expect(digestDelayed).toBe(true);
+		expect(await match.formatLabel.textContent()).toContain("begränsade byten");
+		await match.startClock();
+		await match.play(1);
+		await expect(match.time).toHaveText("01:00");
 	});
 });

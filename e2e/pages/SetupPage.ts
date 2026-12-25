@@ -212,6 +212,14 @@ export class SetupPage {
 
 	async startMatch(): Promise<void> {
 		await this.startButton.click();
+		// Navigation can commit before initialization, including async limited rules.
+		const matchView = this.page.locator("#matchView");
+		await matchView
+			.locator("#formatLabel:not(:empty)")
+			.waitFor({ state: "visible" });
+		await matchView
+			.getByRole("button", { name: "Starta matchen", exact: true })
+			.waitFor({ state: "visible" });
 	}
 
 	async saveSquadToFile(): Promise<Download> {
