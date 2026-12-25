@@ -97,7 +97,7 @@ test("unavailable secure RNG preserves the active match during reset and substit
 		"Secure random identifiers are unavailable",
 	);
 	expect(await savedMatch(page)).toEqual(before);
-	await match.menu.getByText("Meny", { exact: true }).click();
+	await match.root.getByText("Meny", { exact: true }).click();
 	const swapError = page.waitForEvent("pageerror");
 	await match.confirmSwap("Greta");
 	expect((await swapError).message).toContain(
