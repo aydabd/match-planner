@@ -97,15 +97,27 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:coverage
 
-      - name: Build (base path = repo name, for project pages)
+      - name: Build and verify selected sport artifact
         env:
+          MATCHPLANNER_SPORT: football
           BASE_PATH: /${{ github.event.repository.name }}/
-        run: npm run build
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          npm run build
+          node scripts/sport-build-artifact.ts "$GITHUB_SHA" > "$RUNNER_TEMP/sport-artifact.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-site-${{ github.sha }}
           path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-manifest-football-${{ github.sha }}
+          path: ${{ runner.temp }}/sport-artifact.json
           if-no-files-found: error
           retention-days: 30
 

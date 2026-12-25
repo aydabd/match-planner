@@ -69,8 +69,15 @@ jobs:
       - name: Unit tests with coverage
         run: npm run test:coverage
 
-      - name: Build
-        run: npm run build
+      - name: Build and verify selected sport artifact
+        env:
+          MATCHPLANNER_SPORT: football
+          BASE_PATH: /
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          npm run build
+          node scripts/sport-build-artifact.ts "$GITHUB_SHA" > "$RUNNER_TEMP/sport-artifact.json"
 
   # Always create the required E2E check; skip only upon an explicit safe decision.
   changes:
