@@ -158,7 +158,7 @@ test("binding step rejects wrong checkout and stops if build or manifest fails",
 		] as const) {
 			for (const f of ["built", "sport-artifact.json"])
 				rmSync(join(temp, f), { force: true });
-			const result = spawnSync("bash", ["-c", actual], {
+			const status: number | null = spawnSync("bash", ["-c", actual], {
 				cwd: repo,
 				env: {
 					PATH: `${bin}:${process.env.PATH ?? ""}`,
@@ -168,8 +168,8 @@ test("binding step rejects wrong checkout and stops if build or manifest fails",
 					FAIL_MANIFEST: failManifest,
 				},
 				stdio: "ignore",
-			});
-			assert.equal(result.status === 0, expected);
+			}).status;
+			assert.equal(status === 0, expected);
 			if (expected)
 				assert.equal(
 					readFileSync(join(temp, "sport-artifact.json"), "utf8"),
