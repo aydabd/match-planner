@@ -104,7 +104,9 @@ export default defineConfig(({ mode }) => ({
 		coverage: {
 			provider: "v8",
 			// Unit tests own the logic and storage modules. The DOM wiring in
-			// src/ui/{match,roster}.ts and main.ts is covered by the e2e suite.
+			// src/ui/{match,roster}.ts and the football page entrypoints is covered
+			// by the e2e suite. These exact eight files were outside unit coverage
+			// before #260 moved them; no sport logic or future entrypoints are excluded.
 			include: [
 				"src/core/**/*.ts",
 				"src/sports/**/*.ts",
@@ -113,6 +115,16 @@ export default defineConfig(({ mode }) => ({
 				"src/adapters/device/matchRecords.ts",
 				"src/ui/draftStorage.ts",
 				"src/ui/sessionStorage.ts",
+			],
+			exclude: [
+				"src/sports/football/entrypoints/setup.ts",
+				"src/sports/football/entrypoints/match.ts",
+				"src/sports/football/entrypoints/report.ts",
+				"src/sports/football/entrypoints/statistics.ts",
+				"src/sports/football/entrypoints/seasonReport.ts",
+				"src/sports/football/entrypoints/playerNotes.ts",
+				"src/sports/football/entrypoints/about.ts",
+				"src/sports/football/entrypoints/data.ts",
 			],
 			reporter: ["text", "html"],
 			thresholds: {
