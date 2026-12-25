@@ -89,7 +89,7 @@ test("Node selects only published Linux archive, source and checksum bound to ve
 	];
 	assert.equal(chooseNode("26.15.1", rows).candidate, "27.0.0-alpha.1");
 	const checksum = "a".repeat(64),
-		filename = "node-v27.0.0-alpha.1-linux-x64.tar.xz";
+		filename = "node-v27.0.0-alpha.1-linux-x64.tar.gz";
 	assert.deepEqual(
 		nodeDistribution("27.0.0-alpha.1", `${checksum}  ${filename}\n`),
 		{
