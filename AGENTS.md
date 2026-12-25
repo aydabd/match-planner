@@ -88,6 +88,15 @@ or `task.yml` for everything else, from a one-line fix to a multi-PR slice of wo
 
 ## Rules for the code
 
+- Independent sport ownership: all legacy `src/core`, `src/ui`, application, adapters,
+  composition and entrypoint files belong to football until explicitly extracted. New
+  sports own `src/sports/<sport>/`. Only reviewed, sport-neutral code belongs under
+  `src/shared/`, and it must not import any sport or legacy football module. No cross-sport
+  imports (including re-exports, dynamic and type-only imports). Use explicit relative
+  module specifiers; computed imports and aliases are not supported by the guard.
+  `tests/sportBoundaries.test.ts` enforces these edges across the entire source tree.
+  This is a code boundary, not a browser/storage or runtime security boundary.
+
 - Every numeric limit is in `src/core/limits.ts`; every rotation rule is in `src/sports/football/policy.ts`,
   with its source or a "decision" label. Do not duplicate either. Never attribute a rule to RF, SvFF
   or Skånebollen without quoting the current document.
