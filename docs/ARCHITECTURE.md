@@ -11,14 +11,14 @@ Vite, browser APIs and no npm runtime dependencies. A framework or server is not
 needed for the current offline experience. Keep technology choices proportional
 to the problem, not to an anticipated scale.
 
-| Area                                                                              | Responsibility                                                                                            |
-| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| [Football](../src/sports/football/)                                               | Sport-owned format catalogue, policy, entrypoints, route inventory, storage namespace and service worker. |
-| [Basketball](../src/sports/basketball/) and [handball](../src/sports/handball/)   | Independent rule profiles and pure observation assessments; no match UI, build or release yet.            |
-| [Core](../src/core/) and [UI](../src/ui/)                                         | Existing football domain logic and DOM interaction respectively; not a shared cross-sport library.        |
-| [Application](../src/application/)                                                | Football record ports, identity and facts/metrics projections.                                            |
-| [Device adapters](../src/adapters/device/) and [composition](../src/composition/) | Connect record ports to existing device storage. No remote persistence or sync receipt.                   |
-| [Build tooling](../scripts/)                                                      | Selected-sport build profile, canonical artifact inventory/verifier, CI and release guards.               |
+| Area                                                                              | Responsibility                                                                                                                          |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| [Football](../src/sports/football/)                                               | Sport-owned format catalogue, policy, entrypoints, route inventory, storage namespace and service worker.                               |
+| [Basketball](../src/sports/basketball/) and [handball](../src/sports/handball/)   | Independent rule profiles; basketball also owns a pure match session and participation measurements. No match UI, build or release yet. |
+| [Core](../src/core/) and [UI](../src/ui/)                                         | Existing football domain logic and DOM interaction respectively; not a shared cross-sport library.                                      |
+| [Application](../src/application/)                                                | Football record ports, identity and facts/metrics projections.                                                                          |
+| [Device adapters](../src/adapters/device/) and [composition](../src/composition/) | Connect record ports to existing device storage. No remote persistence or sync receipt.                                                 |
+| [Build tooling](../scripts/)                                                      | Selected-sport build profile, canonical artifact inventory/verifier, CI and release guards.                                             |
 
 The intended import boundaries and engineering rules are defined in
 [AGENTS.md](../AGENTS.md#rules-for-the-code) and enforced by
