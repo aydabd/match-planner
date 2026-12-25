@@ -139,7 +139,7 @@ describe("appStorage", () => {
 function directlyNamesBrowserStorage(path: string, source: string): boolean {
 	const parsed = parseSync(path, source);
 	if (parsed.errors.length) throw new Error(`Could not parse ${path}`);
-	return /"(?:name|value)":"(?:localStorage|sessionStorage)"/.test(
+	return /"(?:name|value|cooked)":"(?:localStorage|sessionStorage)"/.test(
 		JSON.stringify(parsed.program),
 	);
 }
@@ -160,6 +160,8 @@ describe("single place for browser storage", () => {
 		"localStorage.getItem('key')",
 		"const store = window.sessionStorage",
 		"globalThis['sessionStorage'].clear()",
+		"globalThis[`localStorage`].clear()",
+		"globalThis[`sessionStorage`].clear()",
 	])("rejects direct browser-storage access: %s", (source) => {
 		expect(directlyNamesBrowserStorage("fixture.ts", source)).toBe(true);
 	});
