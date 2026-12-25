@@ -1,17 +1,11 @@
 import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
+import { selectSportBuild } from "./scripts/sport-build.js";
 import { CONTENT_SECURITY_POLICY } from "./src/core/csp.js";
-import {
-	CACHE_PREFIX,
-	cacheName,
-	LEGACY_CACHE_NAMES,
-} from "./src/sports/football/appStorage.js";
-import {
-	FOOTBALL_BUILD_INPUTS,
-	FOOTBALL_PRECACHE_PATHS,
-} from "./src/sports/football/pages.js";
 
-const { version } = JSON.parse(readFileSync("package.json", "utf8")) as {
+const sport = selectSportBuild(process.env.MATCHPLANNER_SPORT);
+
+const { version } = JSON.parse(readFileSync(sport.versionFile, "utf8")) as {
 	version: string;
 };
 
@@ -38,21 +32,15 @@ function serviceWorker(appVersion: string): Plugin {
 	return {
 		name: "matchplanner-service-worker",
 		generateBundle() {
-			const template = readFileSync(
-				"src/sports/football/serviceWorker.js",
-				"utf8",
-			);
+			const template = readFileSync(sport.workerSource, "utf8");
 			this.emitFile({
 				type: "asset",
 				fileName: "sw.js",
 				source: template
-					.replace("__CACHE_NAME__", cacheName(appVersion))
-					.replace("__CACHE_PREFIX__", CACHE_PREFIX)
-					.replace("__LEGACY_CACHES__", JSON.stringify(LEGACY_CACHE_NAMES))
-					.replace(
-						"__PRECACHE_PATHS__",
-						JSON.stringify(FOOTBALL_PRECACHE_PATHS),
-					),
+					.replace("__CACHE_NAME__", sport.cacheName(appVersion))
+					.replace("__CACHE_PREFIX__", sport.cachePrefix)
+					.replace("__LEGACY_CACHES__", JSON.stringify(sport.legacyCacheNames))
+					.replace("__PRECACHE_PATHS__", JSON.stringify(sport.precachePaths)),
 			});
 		},
 	};
@@ -87,7 +75,8 @@ export default defineConfig(({ mode }) => ({
 		...(previewBuild ? [] : [serviceWorker(version)]),
 		contentSecurityPolicy(),
 	],
-	base: process.env.BASE_PATH ?? "/",
+	base: process.env.BASE_PATH ?? sport.defaultBasePath,
+	publicDir: sport.publicDir,
 	// Shown in the UI footer; comes from package.json, which release-please bumps.
 	define: {
 		__APP_VERSION__: JSON.stringify(version),
@@ -96,9 +85,9 @@ export default defineConfig(({ mode }) => ({
 	build: {
 		target: "es2020",
 		sourcemap: mode !== "production",
-		outDir: "dist",
+		outDir: sport.outputDir,
 		rollupOptions: {
-			input: FOOTBALL_BUILD_INPUTS,
+			input: sport.inputs,
 		},
 	},
 	test: {
