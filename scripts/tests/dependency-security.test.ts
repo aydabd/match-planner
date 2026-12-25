@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
@@ -177,6 +178,35 @@ test("immutable external refs and allowed local workflows", () => {
 	]) {
 		assert.notEqual(workflowErrors(invalid, ROOT).length, 0, invalid);
 	}
+});
+
+test("workflow key inspection finishes on long malformed escaped input", () => {
+	const script = [
+		'import { workflowErrors } from "./scripts/check-dependencies.ts";',
+		'const line = \'"\' + "\\\\!".repeat(64);',
+		"workflowErrors(line);",
+		"if (!workflowErrors('- \"uses\": actions/checkout@v7').length) process.exit(1);",
+	].join("\n");
+	const result = spawnSync(
+		process.execPath,
+		["--input-type=module", "-e", script],
+		{
+			cwd: ROOT,
+			timeout: 10_000,
+			encoding: "utf8",
+		},
+	);
+	assert.equal(result.error, undefined);
+	assert.equal(result.status, 0, result.stderr);
+	for (const line of [
+		String.raw`- "\u0075ses": actions/checkout@v7`,
+		`{ 'uses': actions/checkout@v7 }`,
+		String.raw`- "a\\b": value`,
+		String.raw`- 'a\': value`,
+		`- 'a''b': value`,
+		`- "a'b": value`,
+	])
+		assert.notEqual(workflowErrors(line, ROOT).length, 0);
 });
 
 test("active workflows run native gate before any dependency install", () => {

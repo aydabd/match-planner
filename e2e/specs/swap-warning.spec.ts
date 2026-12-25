@@ -74,6 +74,49 @@ test.describe("The swap warning with a screen reader or keyboard", () => {
 	});
 });
 
+test("unavailable secure RNG preserves the active match during reset and substitution", async ({
+	page,
+	startedMatch: match,
+}) => {
+	await match.startClock();
+	await match.play(10);
+	const before = await savedMatch(page);
+	await page.evaluate(() => {
+		Object.defineProperty(crypto, "randomUUID", {
+			configurable: true,
+			value: undefined,
+		});
+		Object.defineProperty(crypto, "getRandomValues", {
+			configurable: true,
+			value: undefined,
+		});
+	});
+	const resetError = page.waitForEvent("pageerror");
+	await match.resetMatch();
+	expect((await resetError).message).toContain(
+		"Secure random identifiers are unavailable",
+	);
+	expect(await savedMatch(page)).toEqual(before);
+	await match.root.getByText("Meny", { exact: true }).click();
+	const swapError = page.waitForEvent("pageerror");
+	await match.confirmSwap("Greta");
+	expect((await swapError).message).toContain(
+		"Secure random identifiers are unavailable",
+	);
+	// Restore the browser's real inherited methods; the original pending swap still works.
+	await page.evaluate(() => {
+		Reflect.deleteProperty(crypto, "randomUUID");
+		Reflect.deleteProperty(crypto, "getRandomValues");
+	});
+	await match.confirmSwap("Greta");
+	await expect(match.pitchPlayer("Greta")).toBeVisible();
+	const after = await savedMatch(page);
+	expect(after.matchId).toBe(before.matchId);
+	expect(after.timeline?.filter((e) => e.type === "substitution")).toHaveLength(
+		1,
+	);
+});
+
 test.describe("Substituting one player at a time", () => {
 	test("each player's minutes change hands when their swap is made", async ({
 		startedMatch: match,

@@ -1,3 +1,4 @@
+import { randomId } from "../core/randomId.js";
 import {
 	readItem,
 	STORAGE_KEYS,
@@ -6,10 +7,7 @@ import {
 
 /** A new id for this device, only used to tell devices' Drive files apart. */
 function newDeviceId(): string {
-	return (
-		globalThis.crypto?.randomUUID?.() ??
-		`d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-	);
+	return randomId();
 }
 
 /**

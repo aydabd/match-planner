@@ -37,6 +37,7 @@ import {
 	tick as tickClock,
 } from "../core/matchClock.js";
 import { type MatchFile, newMatchFile } from "../core/matchFile.js";
+import { randomId } from "../core/randomId.js";
 import {
 	buildReport,
 	type DeviationRule,
@@ -199,10 +200,7 @@ export interface MatchCallbacks {
  * files and the notes that refer to their events never clash.
  */
 function newId(): string {
-	return (
-		globalThis.crypto?.randomUUID?.() ??
-		`m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-	);
+	return randomId();
 }
 
 /**
@@ -321,13 +319,13 @@ export function createMatchView(
 	 * swap went past, which the coach is told about.
 	 */
 	function recordSwap(
+		id: string,
 		inId: string,
 		outId: string,
 		zoneId: string,
 		plannedAt: number,
 	): DeviationRule[] {
 		if (!live) return [];
-		const id = newId();
 		live.timeline.push({
 			type: "substitution",
 			id,
@@ -439,19 +437,24 @@ export function createMatchView(
 	}
 
 	/** The planned swaps of the break the match is in, made before the next period. */
-	function makeBreakSwaps(): void {
+	function makeBreakSwaps(ids: readonly string[]): void {
 		if (!live?.limited) return;
 		const at = now();
 		const occasion = live.limited.occasions.find(
 			(o) => o.atBreak && o.at === at,
 		);
 		const assignment = live.currentAssignment;
-		for (const swap of occasion?.swaps ?? []) {
+		const swaps = occasion?.swaps ?? [];
+		if (swaps.length > ids.length)
+			throw new Error("Missing substitution identifiers");
+		for (const [index, swap] of swaps.entries()) {
+			const id = ids[index];
+			if (id === undefined) throw new Error("Missing substitution identifier");
 			const seat = assignment.zones[swap.zoneId]?.indexOf(swap.outId) ?? -1;
 			const benchSeat = assignment.bench.indexOf(swap.inId);
 			if (seat === -1 || benchSeat === -1) continue;
 			swapWithBench(assignment, swap.zoneId, seat, benchSeat, null);
-			recordSwap(swap.inId, swap.outId, swap.zoneId, at);
+			recordSwap(id, swap.inId, swap.outId, swap.zoneId, at);
 		}
 		noteLineup();
 	}
@@ -1378,6 +1381,14 @@ export function createMatchView(
 					c.moves.length === 0,
 			) &&
 			durationSeconds === null;
+		// Obtain the event identifier before changing the lineup.
+		const eventId =
+			(live.limited || live.pendingSwap) &&
+			live.clock.phase !== "beforeKickoff" &&
+			inId !== undefined &&
+			outId !== undefined
+				? newId()
+				: null;
 		const swap = swapWithBench(
 			live.currentAssignment,
 			zoneId,
@@ -1387,14 +1398,10 @@ export function createMatchView(
 		);
 		if (swap === undefined) return;
 		if (swap) live.tempSwaps.push(swap);
-		if (
-			(live.limited || live.pendingSwap) &&
-			live.clock.phase !== "beforeKickoff" &&
-			inId !== undefined &&
-			outId !== undefined
-		) {
+		if (eventId !== null && inId !== undefined && outId !== undefined) {
 			// A swap off the plan is made at once; the rest is planned again.
 			const broken = recordSwap(
+				eventId,
 				inId,
 				outId,
 				zoneId,
@@ -1461,13 +1468,6 @@ export function createMatchView(
 		const playerId = zone?.[idx];
 		if (!live || !rules || !zone || playerId === undefined) return;
 		const state = live.schedulerState;
-		setUnavailable(state, playerId, true);
-		live.timeline.push({
-			type: "outForMatch",
-			at: now(),
-			period: live.clock.period,
-			playerId,
-		});
 		const usage = substitutionUsage(live.timeline, rules);
 		const occasionLeft =
 			live.clock.phase !== "playing" ||
@@ -1479,6 +1479,7 @@ export function createMatchView(
 				? live.currentAssignment.bench
 						.filter(
 							(id) =>
+								id !== playerId &&
 								!state.players[id]?.unavailable &&
 								(rules.reEntry || !been.has(id)),
 						)
@@ -1488,6 +1489,17 @@ export function createMatchView(
 								(state.players[b]?.totalSeconds ?? 0),
 						)[0]
 				: undefined;
+		const eventId =
+			cover !== undefined && live.clock.phase !== "beforeKickoff"
+				? newId()
+				: null;
+		setUnavailable(state, playerId, true);
+		live.timeline.push({
+			type: "outForMatch",
+			at: now(),
+			period: live.clock.period,
+			playerId,
+		});
 		if (cover === undefined) {
 			zone.splice(idx, 1);
 			return;
@@ -1497,8 +1509,7 @@ export function createMatchView(
 			(id) => id !== cover,
 		);
 		// Before kickoff it is a change to the lineup, not a substitution.
-		if (live.clock.phase !== "beforeKickoff")
-			recordSwap(cover, playerId, zoneId, now());
+		if (eventId !== null) recordSwap(eventId, cover, playerId, zoneId, now());
 		if (live.limited) live.limited.notice = null;
 	}
 
@@ -1875,8 +1886,9 @@ export function createMatchView(
 	}
 
 	/** Make one substitution now; minutes change hands from this second. */
-	function confirmChain(chain: SubstitutionChain): void {
+	function confirmChain(chain: SubstitutionChain, eventId?: string): void {
 		if (!live?.pendingSwap || editing !== null) return;
+		const id = eventId ?? newId();
 		const pending = live.pendingSwap;
 		if (
 			changedSuggestion(pending) &&
@@ -1894,7 +1906,7 @@ export function createMatchView(
 		live.pendingBenchIdx = null;
 		live.timeline.push({
 			type: "substitution",
-			id: newId(),
+			id,
 			at: now(),
 			plannedAt: live.pendingSwap.plannedAt,
 			period: live.clock.period,
@@ -1952,13 +1964,17 @@ export function createMatchView(
 		if (!live || editing !== null) return;
 		const swap = () => {
 			if (!live) return;
-			prepareSwapWarning();
-			for (const chain of pendingChains()) confirmChain(chain);
-			finishSwap();
-			refreshClock();
-			render();
-			els.pitch.classList.remove("fade-out");
-			els.benchList.classList.remove("fade-out");
+			try {
+				prepareSwapWarning();
+				const chains = pendingChains().map((chain) => ({ chain, id: newId() }));
+				for (const { chain, id } of chains) confirmChain(chain, id);
+				finishSwap();
+				refreshClock();
+				render();
+			} finally {
+				els.pitch.classList.remove("fade-out");
+				els.benchList.classList.remove("fade-out");
+			}
 		};
 		// With reduced motion there is no fade to wait for.
 		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -1974,11 +1990,21 @@ export function createMatchView(
 	function beginNextPeriod(): void {
 		if (live?.clock.phase !== "periodBreak") return;
 		const chosen = els.breakKeeperSelect.value;
-		if (
+		const keeperChanges =
 			live.schedulerState.keeperId !== null &&
-			chosen &&
-			chosen !== live.schedulerState.keeperId
-		) {
+			chosen !== "" &&
+			chosen !== live.schedulerState.keeperId;
+		// Reserve identifiers before any keeper/lineup mutation. A keeper
+		// change replans the break; at most the roster can be brought on.
+		const plannedSwaps =
+			live.limited?.occasions.find((o) => o.atBreak && o.at === now())?.swaps ??
+			[];
+		const ids = live.limited
+			? (keeperChanges ? live.schedulerState.order : plannedSwaps).map(() =>
+					newId(),
+				)
+			: [];
+		if (keeperChanges) {
 			// With free swaps the next lineup is built after this, so just
 			// choose the keeper; with limited swaps the lineup stays.
 			switchKeeper(chosen, { beforeNextLineup: live.limited === null });
@@ -1986,7 +2012,7 @@ export function createMatchView(
 		live.nextKeeperId = null;
 		// The break's swaps are made before the period starts: they are not
 		// an occasion during play (rule "limitedSubstitutions").
-		if (live.limited) makeBreakSwaps();
+		if (live.limited) makeBreakSwaps(ids);
 		live.clock = startNextPeriod(live.clock, live.plan);
 		live.timeline.push({
 			type: "periodStart",
@@ -2128,10 +2154,11 @@ export function createMatchView(
 			confirmLabel: TEXT.match.confirmReset,
 			onConfirm: () => {
 				if (!live) return;
+				const matchId = newId();
 				els.matchMenu.open = false;
 				clearSession();
 				stopTimer();
-				live.matchId = newId();
+				live.matchId = matchId;
 				resetPlayers(live.schedulerState);
 				live.rotationIndex = 0;
 				live.clock = NEW_CLOCK;

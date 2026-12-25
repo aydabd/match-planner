@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { futureLockErrors, lockErrors } from "../check-dependencies.ts";
 import {
 	compareVersions,
+	registryMetadataUrl,
 	selectNodeTypes,
 	selectNpm,
 	selectPair,
@@ -32,6 +33,32 @@ function metadata(
 		),
 	};
 }
+
+test("registry metadata URL accepts only validated names and preserves canonical scope encoding", () => {
+	assert.equal(registryMetadataUrl("tool"), "https://registry.npmjs.org/tool");
+	assert.equal(
+		registryMetadataUrl("@scope/tool"),
+		"https://registry.npmjs.org/@scope%2Ftool",
+	);
+	assert.equal(
+		selectNpm(
+			"@scope/tool",
+			"1.0.0",
+			metadata("@scope/tool", { latest: "1.0.0" }),
+		).source,
+		registryMetadataUrl("@scope/tool"),
+	);
+	for (const name of [
+		"@a/@b",
+		"foo%40bar",
+		"@scope/..",
+		"../package",
+		"x?y",
+		"x#y",
+		"x\n",
+	])
+		assert.throws(() => registryMetadataUrl(name));
+});
 
 test("SemVer precedence including numeric prereleases, stable and build metadata", () => {
 	assert.ok(compareVersions("2.0.0-beta.10", "2.0.0-beta.2") > 0);
