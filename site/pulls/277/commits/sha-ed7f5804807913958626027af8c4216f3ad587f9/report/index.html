@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src &#39;self&#39;; script-src &#39;self&#39; https://accounts.google.com https://apis.google.com https://www.gstatic.com; style-src &#39;self&#39; &#39;unsafe-inline&#39; https://accounts.google.com; img-src &#39;self&#39; data: https://*.gstatic.com https://*.googleusercontent.com; font-src &#39;self&#39; data:; connect-src &#39;self&#39; https://www.googleapis.com https://content.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com https://docs.google.com https://content.googleapis.com; worker-src &#39;self&#39;; manifest-src &#39;self&#39;; object-src &#39;none&#39;; base-uri &#39;self&#39;; form-action &#39;self&#39;">
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f3f6f1" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0c1a12" media="(prefers-color-scheme: dark)" />
+  <title>MatchPlanner – Matchrapport</title>
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="icon" href="%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='brandMarkGradient' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%231fa85a'/%3E%3Cstop offset='1' stop-color='%230d5a30'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23brandMarkGradient)'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M8.61 14.7A7.5 7.5 0 0 1 21.75 11.18'/%3E%3Cpath d='M23.39 17.3A7.5 7.5 0 0 1 10.25 20.82'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Cpath d='M22.78 12.41 19.22 11.74 22.74 8.78Z'/%3E%3Cpath d='M9.22 19.59 12.78 20.26 9.26 23.22Z'/%3E%3Ccircle cx='16' cy='16' r='1.8'/%3E%3C/g%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="../icon-192.svg" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="MatchPlan" />
+  <script type="module" crossorigin src="/match-planner/pulls/277/commits/sha-ed7f5804807913958626027af8c4216f3ad587f9/assets/report-DJNWFejY.js"></script>
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/277/commits/sha-ed7f5804807913958626027af8c4216f3ad587f9/assets/page-mVhg44eK.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/277/commits/sha-ed7f5804807913958626027af8c4216f3ad587f9/assets/reportStorage-B7KNzvDA.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/277/commits/sha-ed7f5804807913958626027af8c4216f3ad587f9/assets/match-CmTs9V-z.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/277/commits/sha-ed7f5804807913958626027af8c4216f3ad587f9/assets/reportText-CYKiHSAx.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/277/commits/sha-ed7f5804807913958626027af8c4216f3ad587f9/assets/report-CjpvQ5k1.js">
+  <link rel="stylesheet" crossorigin href="/match-planner/pulls/277/commits/sha-ed7f5804807913958626027af8c4216f3ad587f9/assets/page-D6501yVX.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <span class="brand"><svg class="brand-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false"><defs><linearGradient id="brandMarkGradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1fa85a"/><stop offset="1" stop-color="#0d5a30"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#brandMarkGradient)"/><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M8.61 14.7A7.5 7.5 0 0 1 21.75 11.18"/><path d="M23.39 17.3A7.5 7.5 0 0 1 10.25 20.82"/></g><g fill="#fff"><path d="M22.78 12.41 19.22 11.74 22.74 8.78Z"/><path d="M9.22 19.59 12.78 20.26 9.26 23.22Z"/><circle cx="16" cy="16" r="1.8"/></g></svg>MatchPlanner</span>
+      <nav class="page-nav" id="pageNav" aria-label="Sidor"></nav>
+      <div class="team-switcher" id="teamSwitcher"></div>
+    </header>
+
+    <!-- Shown when there is no report to display: none saved yet, or a bad ?matchId. -->
+    <section class="view" id="reportEmptyState" hidden>
+      <div class="intro">
+        <h1 tabindex="-1">Ingen matchrapport att visa</h1>
+        <p class="lede">Det finns ingen sparad matchrapport i den här webbläsaren än. Spela klart en match så visas rapporten här.</p>
+      </div>
+      <a href="../" class="btn btn-primary">Till start</a>
+    </section>
+
+    <!-- ============ REPORT VIEW ============ -->
+    <section id="reportView" class="view view-report" aria-labelledby="reportTitle" hidden>
+      <div class="row-buttons">
+        <a id="reportBackBtn" href="../" class="btn btn-ghost">Tillbaka</a>
+      </div>
+      <div class="intro">
+        <h1 id="reportTitle" tabindex="-1">Matchrapport</h1>
+        <p class="lede" id="reportSubtitle"></p>
+      </div>
+      <section class="card" aria-labelledby="reportFeedbackTitle">
+        <h2 id="reportFeedbackTitle">Sammanfattning</h2>
+        <ul id="reportFeedback" class="report-feedback"></ul>
+        <section id="reportCoachChanges" hidden aria-labelledby="reportCoachChangesTitle">
+          <h3 id="reportCoachChangesTitle">Tränarens val och uteblivna byten</h3>
+          <ul id="reportCoachChangeList"></ul>
+        </section>
+      </section>
+      <section class="card" aria-labelledby="reportPlaytimeTitle">
+        <h2 id="reportPlaytimeTitle">Speltid</h2>
+        <p class="hint" id="reportPlaytimeSummary"></p>
+        <table id="reportPlaytime" class="report-table"></table>
+      </section>
+      <section class="card" aria-labelledby="reportRecommendationTitle">
+        <h2 id="reportRecommendationTitle">SvFF:s speltidsrekommendation</h2>
+        <ul id="reportRecommendation" class="report-feedback"></ul>
+      </section>
+      <section class="card" aria-labelledby="reportSwapsTitle">
+        <h2 id="reportSwapsTitle">Byten: planerat mot gjort</h2>
+        <p class="hint" id="reportSwapSummary"></p>
+        <table id="reportSwaps" class="report-table"></table>
+      </section>
+      <section class="card" aria-labelledby="reportDeviationsTitle" id="reportDeviationsSection" hidden>
+        <h2 id="reportDeviationsTitle">Avsteg från bytesreglerna</h2>
+        <p class="hint" id="reportDeviationsSummary"></p>
+        <ol id="reportDeviations" class="report-deviations"></ol>
+      </section>
+      <section class="card" aria-labelledby="reportShareTitle">
+        <h2 id="reportShareTitle">Spara eller dela</h2>
+        <p class="hint">Matchfilen innehåller hela matchen och används i spelarhistoriken.</p>
+        <div class="row-buttons">
+          <button type="button" id="reportCopyBtn" class="btn btn-secondary">Kopiera som text</button>
+          <button type="button" id="reportSaveBtn" class="btn btn-secondary">Spara rapport som fil</button>
+          <button type="button" id="matchFileSaveBtn" class="btn btn-secondary">Spara matchfil</button>
+        </div>
+        <p class="hint" id="reportShareStatus" role="status"></p>
+      </section>
+    </section>
+
+    <footer class="footer app-footer" id="appFooter">
+      <span>MatchPlanner v<span data-app-version></span></span>
+      <span data-copyright></span>
+      <span>MIT-licens</span>
+    </footer>
+  </div>
+
+</body>
+</html>
