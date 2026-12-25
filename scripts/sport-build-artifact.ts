@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import {
 	createSportArtifactManifest,
 	type SportArtifactManifest,
+	serializeSportArtifactManifest,
 } from "./sport-artifact.ts";
 import { selectSportBuild } from "./sport-build.ts";
 
@@ -66,7 +67,7 @@ if (import.meta.main) {
 			process.env.MATCHPLANNER_SPORT,
 			process.env.BASE_PATH,
 		);
-		process.stdout.write(`${JSON.stringify(manifest)}\n`);
+		process.stdout.write(serializeSportArtifactManifest(manifest));
 	} catch {
 		console.error(
 			"Sport artifact manifest failed; check the selected sport, version, full commit SHA, base path and build output.",

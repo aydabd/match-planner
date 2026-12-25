@@ -161,6 +161,13 @@ export function createSportArtifactManifest(
 	return { schemaVersion: 1, ...checked, files, digest };
 }
 
+/** Canonical sidecar format shared by the build and read-only verifier. */
+export function serializeSportArtifactManifest(
+	manifest: SportArtifactManifest,
+): string {
+	return `${JSON.stringify(manifest)}\n`;
+}
+
 /** Candidate is parsed JSON data; its file names are never used for reads.
  * The caller must independently obtain the expected release identity. */
 export function verifySportArtifactManifest(
