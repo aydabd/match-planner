@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { driveFileName } from "../src/core/driveNames.js";
 import {
 	readItem,
 	STORAGE_KEYS,
@@ -27,10 +28,11 @@ describe("teamStorage", () => {
 		expect(activeTeamId()).toBe(teams[0]?.id);
 	});
 
-	it("creates a valid secure UUID when randomUUID is unavailable", () => {
+	it("creates a valid secure UUID and Drive namespace when randomUUID is unavailable", async () => {
 		const native = globalThis.crypto;
 		vi.stubGlobal("crypto", {
 			getRandomValues: native.getRandomValues.bind(native),
+			subtle: native.subtle,
 		});
 		try {
 			const team = listTeams()[0];
@@ -38,6 +40,10 @@ describe("teamStorage", () => {
 				/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
 			);
 			expect(createTeam("Second").id).not.toBe(team?.id);
+			if (!team) throw new Error("Missing team");
+			await expect(
+				driveFileName("match", team.id, "match-id"),
+			).resolves.toMatch(/^match-[a-f0-9-]+\.json$/);
 		} finally {
 			vi.unstubAllGlobals();
 		}
