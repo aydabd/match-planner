@@ -1,5 +1,5 @@
 import { LIMITS } from "../core/limits.js";
-import { isPreview } from "./appStorage.js";
+import { isPreview } from "../sports/football/appStorage.js";
 import {
 	activeTeamId,
 	createTeam,

@@ -1,4 +1,8 @@
-import { clearAppData, isOwnCache, isPreview } from "./appStorage.js";
+import {
+	clearAppData,
+	isOwnCache,
+	isPreview,
+} from "../sports/football/appStorage.js";
 import { listTeams } from "./teamStorage.js";
 
 /**

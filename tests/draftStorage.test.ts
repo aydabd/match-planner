@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { newRoster, rosterToJson } from "../src/core/storage.js";
-import { STORAGE_KEYS, teamScoped } from "../src/ui/appStorage.js";
+import { STORAGE_KEYS, teamScoped } from "../src/sports/football/appStorage.js";
 import { loadDraft, saveDraft } from "../src/ui/draftStorage.js";
 import { activeTeamId } from "../src/ui/teamStorage.js";
 import { BrokenStorage, useMemoryStorage } from "./support/memoryStorage.js";

@@ -18,7 +18,11 @@ import {
 	type UnlockResult,
 } from "../core/importUnlock.js";
 import { LIMITS } from "../core/limits.js";
-import { readItem, STORAGE_KEYS, teamScoped } from "./appStorage.js";
+import {
+	readItem,
+	STORAGE_KEYS,
+	teamScoped,
+} from "../sports/football/appStorage.js";
 import { byId } from "./domHelpers.js";
 import { DRIVE_CLIENT_ID } from "./driveConfig.js";
 import { importTeam } from "./importApply.js";

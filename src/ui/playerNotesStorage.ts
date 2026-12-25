@@ -4,7 +4,12 @@ import {
 	parsePlayerNotesFile,
 	playerNotesFileToJson,
 } from "../core/playerNotes.js";
-import { readItem, STORAGE_KEYS, teamScoped, writeItem } from "./appStorage.js";
+import {
+	readItem,
+	STORAGE_KEYS,
+	teamScoped,
+	writeItem,
+} from "../sports/football/appStorage.js";
 import { activeTeamId } from "./teamStorage.js";
 
 /** The saved player notes, or an empty file if there are none or it's damaged. */

@@ -3,7 +3,12 @@ import {
 	parseSubstitutionRules,
 	type SubstitutionRules,
 } from "../core/substitutionRules.js";
-import { readItem, STORAGE_KEYS, teamScoped, writeItem } from "./appStorage.js";
+import {
+	readItem,
+	STORAGE_KEYS,
+	teamScoped,
+	writeItem,
+} from "../sports/football/appStorage.js";
 import { activeTeamId } from "./teamStorage.js";
 
 /**

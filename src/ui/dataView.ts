@@ -17,7 +17,7 @@ import {
 	STORAGE_KEYS,
 	teamScoped,
 	writeItem,
-} from "./appStorage.js";
+} from "../sports/football/appStorage.js";
 import { byId, downloadJson } from "./domHelpers.js";
 import { loadDraft } from "./draftStorage.js";
 import { createDriveAuth } from "./driveAuth.js";
