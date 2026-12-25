@@ -1,11 +1,11 @@
-import { deviceMatchRecords } from "../../composition/deviceMatchRecords.js";
-import { deviceTeamRecords } from "../../composition/deviceTeamRecords.js";
-import "../style.css";
-import { loadDraft } from "../draftStorage.js";
-import { createMatchView } from "../match.js";
-import { loadMatchSetup } from "../matchSetupStorage.js";
-import { initPage } from "../page.js";
-import { clearSession, loadSession } from "../sessionStorage.js";
+import { deviceMatchRecords } from "../../../composition/deviceMatchRecords.js";
+import { deviceTeamRecords } from "../../../composition/deviceTeamRecords.js";
+import "../../../ui/style.css";
+import { loadDraft } from "../../../ui/draftStorage.js";
+import { createMatchView } from "../../../ui/match.js";
+import { loadMatchSetup } from "../../../ui/matchSetupStorage.js";
+import { initPage } from "../../../ui/page.js";
+import { clearSession, loadSession } from "../../../ui/sessionStorage.js";
 
 initPage("match");
 
@@ -33,7 +33,7 @@ if (hasSession || startsNewMatch) {
 		deviceTeamRecords,
 		deviceMatchRecords,
 	);
-	// The squad was just saved as the draft on Start (see src/main.ts); a
+	// The squad was just saved as the draft on Start (see src/sports/football/entrypoints/setup.ts); a
 	// resumed session (if one exists) always wins over starting fresh, so
 	// reloading /match/?start=1 never restarts an in-progress match.
 	if (!match.resume() && startsNewMatch)

@@ -1,9 +1,9 @@
-import { deviceTeamRecords } from "../../composition/deviceTeamRecords.js";
-import type { StoredReport } from "../../core/report.js";
-import "../style.css";
-import { initPage } from "../page.js";
-import { createReportView } from "../report.js";
-import { loadReports } from "../reportStorage.js";
+import { deviceTeamRecords } from "../../../composition/deviceTeamRecords.js";
+import type { StoredReport } from "../../../core/report.js";
+import "../../../ui/style.css";
+import { initPage } from "../../../ui/page.js";
+import { createReportView } from "../../../ui/report.js";
+import { loadReports } from "../../../ui/reportStorage.js";
 
 initPage("report");
 

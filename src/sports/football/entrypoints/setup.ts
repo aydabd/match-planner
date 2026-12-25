@@ -1,14 +1,14 @@
-import { deviceTeamRecords } from "./composition/deviceTeamRecords.js";
-import "./ui/style.css";
-import { initPage } from "./ui/page.js";
-import { createReportList } from "./ui/report.js";
-import { createRosterView } from "./ui/roster.js";
-import { loadSession } from "./ui/sessionStorage.js";
+import { deviceTeamRecords } from "../../../composition/deviceTeamRecords.js";
+import "../../../ui/style.css";
+import { initPage } from "../../../ui/page.js";
+import { createReportList } from "../../../ui/report.js";
+import { createRosterView } from "../../../ui/roster.js";
+import { loadSession } from "../../../ui/sessionStorage.js";
 
 initPage("start");
 
 // The list of kept reports; opening one is a real navigation to its own
-// page (see src/ui/pages/report.ts), not an in-page overlay.
+// page (see src/sports/football/entrypoints/report.ts), not an in-page overlay.
 const reportList = createReportList({
 	onOpen: (stored) => {
 		location.href = `${import.meta.env.BASE_URL}report/?matchId=${encodeURIComponent(stored.matchId)}`;
