@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import { CONTENT_SECURITY_POLICY } from "./src/core/csp.js";
 import {
+	FOOTBALL_BUILD_INPUTS,
+	FOOTBALL_PRECACHE_PATHS,
+} from "./src/sports/football/pages.js";
+import {
 	CACHE_PREFIX,
 	cacheName,
 	LEGACY_CACHE_NAMES,
@@ -25,26 +29,6 @@ if (!licenseLine?.trim()) {
 const copyright = licenseLine.trim();
 const previewBuild = process.env.VITE_MATCHPLANNER_PREVIEW === "1";
 
-// The app's real URLs (issue #93; #119 added two under statistics/). Each has
-// its own index.html and Vite entry; "" is the root page. Kept in one place so the build input and the
-// service worker's precache list can never drift apart.
-const PAGE_DIRS = [
-	"",
-	"match/",
-	"report/",
-	"statistics/",
-	"statistics/sasongsrapport/",
-	"statistics/anteckningar/",
-	"about/",
-	"data/",
-];
-
-/** Precached so every page works fully offline after its first visit. */
-const precachePaths = [
-	...PAGE_DIRS.flatMap((dir) => [dir === "" ? "." : dir, `${dir}index.html`]),
-	"manifest.webmanifest",
-];
-
 // GitHub Pages project sites are served from https://<user>.github.io/<repo>/,
 // so the base path must match the repo name. Set BASE_PATH as a build-time
 // env var in CI (see .github/workflows/release.yml). Defaults to "/" for local
@@ -62,7 +46,10 @@ function serviceWorker(appVersion: string): Plugin {
 					.replace("__CACHE_NAME__", cacheName(appVersion))
 					.replace("__CACHE_PREFIX__", CACHE_PREFIX)
 					.replace("__LEGACY_CACHES__", JSON.stringify(LEGACY_CACHE_NAMES))
-					.replace("__PRECACHE_PATHS__", JSON.stringify(precachePaths)),
+					.replace(
+						"__PRECACHE_PATHS__",
+						JSON.stringify(FOOTBALL_PRECACHE_PATHS),
+					),
 			});
 		},
 	};
@@ -108,12 +95,7 @@ export default defineConfig(({ mode }) => ({
 		sourcemap: mode !== "production",
 		outDir: "dist",
 		rollupOptions: {
-			input: Object.fromEntries(
-				PAGE_DIRS.map((dir) => [
-					dir === "" ? "main" : dir.replace(/\/$/, ""),
-					`${dir}index.html`,
-				]),
-			),
+			input: FOOTBALL_BUILD_INPUTS,
 		},
 	},
 	test: {
