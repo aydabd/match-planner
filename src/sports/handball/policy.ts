@@ -1,0 +1,121 @@
+/**
+ * Local HF Syd U11 2026–27 series play, not a tournament or universal profile.
+ * These are observed match facts, not permission to substitute or sanctions.
+ */
+export const HF_SYD_U11_2026_27 = {
+	id: "handball.hf-syd-u11-2026-27.v1",
+	applicability: {
+		district: "HF Syd",
+		ageClass: "U11",
+		season: "2026-27",
+		court: "full",
+		competition: "series-play",
+	},
+	onCourt: 7,
+	goalkeepers: 1,
+	periods: 2,
+	periodSeconds: 1200,
+	educationTimeoutDueSeconds: [600, 1800],
+	educationTimeout: "referee-led-prompt-only",
+	// TBBU 2:8 a: players stay on court; future UI must not infer
+	// substitution permission from an education timeout.
+	educationTimeoutPlayersLeaveCourt: false,
+	maxRoster: 16,
+	publicResults: false,
+	substitutions: "own-possession",
+	participationRecommendation: "equal-opportunities-and-playing-time",
+	// No wall-clock inference: validate the competition's referee-controlled
+	// match clock and stoppage rules before any playable UI activates this.
+	clockMode: "unverified",
+	sources: {
+		hfSyd: {
+			id: "hf-syd-series-2026-27",
+			checked: "2026-12-25",
+			url: "https://svenskhandboll.se/hf-syd/tavling/seriespel-2026-2027/information-seriespel",
+			section: "U10 and U11 series play",
+		},
+		tbbu: {
+			id: "shf-tbbu-2026-27",
+			checked: "2026-12-25",
+			url: "https://svenskhandboll.se/download/18.6db80a0119f17bc9b1e33482/1782936005569/2026-07-01%20TBBU%202026-2027%2C%20inklusive%20bilagor.pdf",
+			sections: {
+				format: "2:1, 2:7",
+				substitutions: "2:6",
+				educationTimeout: "2:8 a",
+				maxRoster: "2:9",
+				publicResults: "1:10",
+				participationRecommendation: "SHF youth policy p. 3, 2:9",
+			},
+		},
+		playingRules: {
+			id: "shf-playing-rules-2025",
+			checked: "2026-12-25",
+			url: "https://svenskhandboll.se/download/18.5979385c197a1f9eed0d3dae/1751281953219/Regel%204%20-%20Laget%20-%20Laget%2C%20spelarbyten%2C%20utrustning%20och%20spelarskador.pdf",
+			section: "4:4",
+		},
+	},
+} as const;
+
+/**
+ * A plain data/JSON observation; all three facts must be own data properties.
+ * Proxies are outside this contract.
+ */
+export interface HandballSubstitutionObservation {
+	possession: "own" | "opponent" | "unknown";
+	// True only if verified that the outgoing player left BEFORE entry.
+	// False if entry preceded exit; unknown if the order was not observed.
+	replacedPlayerExited: boolean | "unknown";
+	// Explicitly observed acceptance of the TBBU 2:6 exception; no diagnosis,
+	// injury details or identity. Never block an urgent safety response.
+	officialException: boolean | "unknown";
+}
+
+export type HandballSubstitutionAssessment =
+	"rule-matched" | "official-exception" | "deviation" | "unassessed";
+
+function readOwnFact(
+	observation: object,
+	key: keyof HandballSubstitutionObservation,
+): unknown {
+	const descriptor = Object.getOwnPropertyDescriptor(observation, key);
+	// The descriptor must itself contain an own value, not an accessor.
+	return descriptor && Object.getOwnPropertyDescriptor(descriptor, "value")
+		? descriptor.value
+		: undefined;
+}
+
+/** Assess possession and exit order only, not full substitution legality. */
+export function assessHandballSubstitution(
+	observation: HandballSubstitutionObservation,
+): HandballSubstitutionAssessment {
+	if (
+		!observation ||
+		typeof observation !== "object" ||
+		Array.isArray(observation)
+	) {
+		return "unassessed";
+	}
+	const possession = readOwnFact(observation, "possession");
+	const replacedPlayerExited = readOwnFact(observation, "replacedPlayerExited");
+	const officialException = readOwnFact(observation, "officialException");
+	if (
+		(possession !== "own" &&
+			possession !== "opponent" &&
+			possession !== "unknown") ||
+		(typeof replacedPlayerExited !== "boolean" &&
+			replacedPlayerExited !== "unknown") ||
+		(typeof officialException !== "boolean" && officialException !== "unknown")
+	) {
+		return "unassessed";
+	}
+	// Rule 4:4: exit must precede entry. An accepted possession exception
+	// does not remove that requirement.
+	if (replacedPlayerExited === false) return "deviation";
+	if (replacedPlayerExited === "unknown") return "unassessed";
+	if (possession === "own") return "rule-matched";
+	if (officialException === true) return "official-exception";
+	if (possession === "opponent" && officialException === false) {
+		return "deviation";
+	}
+	return "unassessed";
+}
