@@ -9,7 +9,7 @@ test("projects all owned source associations and historical passages without cha
 	const inventory = footballPolicyInventory();
 	const report = validatePolicyInventory(inventory);
 	assert.deepEqual(report.errors, []);
-	assert.equal(inventory.documents.length, 15);
+	assert.equal(inventory.documents.length, 16);
 	assert.equal(inventory.assertions.length, 30);
 	assert.equal(
 		inventory.assertions.filter((c) => c.evidenceStatus === "quoted").length,
@@ -129,4 +129,15 @@ test("keeps RF's cited index role unique and does not infer editions or applicab
 	assert.ok(minimum.some((a) => a.scope.endsWith("7 mot 7")));
 	assert.ok(minimum.some((a) => a.scope.endsWith("9 mot 9")));
 	assert.ok(documents.every((d) => d.publicationDate === null));
+});
+
+test("records the official schematic pitch source as a dated document, not a match rule", () => {
+	const { documents, assertions } = footballPolicyInventory();
+	const pitch = documents.find(
+		(document) => document.id === "football.svffPitchMarkings.2025",
+	);
+	assert.ok(pitch);
+	assert.deepEqual(pitch.edition, { kind: "identified", label: "2025" });
+	assert.equal(pitch.checkedAt, "2026-12-26");
+	assert.ok(!assertions.some((assertion) => assertion.documentId === pitch.id));
 });
