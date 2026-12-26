@@ -18,6 +18,7 @@ describe("HF Syd U11 2026–27 policy", () => {
 				competition: "series-play",
 			},
 			onCourt: 7,
+			minStartingPlayers: 5,
 			goalkeepers: 1,
 			periods: 2,
 			periodSeconds: 1200,
@@ -25,7 +26,7 @@ describe("HF Syd U11 2026–27 policy", () => {
 			maxRoster: 16,
 			publicResults: false,
 			substitutions: "own-possession",
-			clockMode: "unverified",
+			clockMode: "official-observation",
 			educationTimeout: "referee-led-prompt-only",
 			educationTimeoutPlayersLeaveCourt: false,
 			participationRecommendation: "equal-opportunities-and-playing-time",
@@ -38,18 +39,18 @@ describe("HF Syd U11 2026–27 policy", () => {
 		const { sources } = HF_SYD_U11_2026_27;
 		expect(sources.hfSyd).toMatchObject({
 			id: "hf-syd-series-2026-27",
-			checked: "2026-12-25",
+			checked: "2026-12-26",
 			url: "https://svenskhandboll.se/hf-syd/tavling/seriespel-2026-2027/information-seriespel",
 		});
 		expect(sources.tbbu).toMatchObject({
 			id: "shf-tbbu-2026-27",
-			checked: "2026-12-25",
+			checked: "2026-12-26",
 			url: "https://svenskhandboll.se/download/18.6db80a0119f17bc9b1e33482/1782936005569/2026-07-01%20TBBU%202026-2027%2C%20inklusive%20bilagor.pdf",
 		});
 		expect(sources.playingRules).toMatchObject({
 			id: "shf-playing-rules-2025",
-			checked: "2026-12-25",
-			section: "4:4",
+			checked: "2026-12-26",
+			section: "2:7–9, 4:1, 4:4",
 		});
 	});
 });

@@ -12,6 +12,7 @@ export const HF_SYD_U11_2026_27 = {
 		competition: "series-play",
 	},
 	onCourt: 7,
+	minStartingPlayers: 5,
 	goalkeepers: 1,
 	periods: 2,
 	periodSeconds: 1200,
@@ -24,22 +25,21 @@ export const HF_SYD_U11_2026_27 = {
 	publicResults: false,
 	substitutions: "own-possession",
 	participationRecommendation: "equal-opportunities-and-playing-time",
-	// No wall-clock inference: validate the competition's referee-controlled
-	// match clock and stoppage rules before any playable UI activates this.
-	clockMode: "unverified",
+	clockMode: "official-observation",
 	sources: {
 		hfSyd: {
 			id: "hf-syd-series-2026-27",
-			checked: "2026-12-25",
+			checked: "2026-12-26",
 			url: "https://svenskhandboll.se/hf-syd/tavling/seriespel-2026-2027/information-seriespel",
 			section: "U10 and U11 series play",
 		},
 		tbbu: {
 			id: "shf-tbbu-2026-27",
-			checked: "2026-12-25",
+			checked: "2026-12-26",
 			url: "https://svenskhandboll.se/download/18.6db80a0119f17bc9b1e33482/1782936005569/2026-07-01%20TBBU%202026-2027%2C%20inklusive%20bilagor.pdf",
 			sections: {
 				format: "2:1, 2:7",
+				minimumStartingPlayers: "1:5 b",
 				substitutions: "2:6",
 				educationTimeout: "2:8 a",
 				maxRoster: "2:9",
@@ -49,9 +49,9 @@ export const HF_SYD_U11_2026_27 = {
 		},
 		playingRules: {
 			id: "shf-playing-rules-2025",
-			checked: "2026-12-25",
-			url: "https://svenskhandboll.se/download/18.5979385c197a1f9eed0d3dae/1751281953219/Regel%204%20-%20Laget%20-%20Laget%2C%20spelarbyten%2C%20utrustning%20och%20spelarskador.pdf",
-			section: "4:4",
+			checked: "2026-12-26",
+			url: "https://svenskhandboll.se/download/18.5979385c197a1f9eed0d55e5/1751872705541/Handbollens_Spelregler_2025%202025-07-01.pdf",
+			section: "2:7–9, 4:1, 4:4",
 		},
 	},
 } as const;
@@ -84,16 +84,16 @@ function readOwnFact(
 		: undefined;
 }
 
-/** Assess possession and exit order only, not full substitution legality. */
-export function assessHandballSubstitution(
-	observation: HandballSubstitutionObservation,
-): HandballSubstitutionAssessment {
+/** Copy only established evidence fields; malformed input supplies no facts. */
+export function readHandballSubstitutionObservation(
+	observation: unknown,
+): HandballSubstitutionObservation | undefined {
 	if (
 		!observation ||
 		typeof observation !== "object" ||
 		Array.isArray(observation)
 	) {
-		return "unassessed";
+		return undefined;
 	}
 	const possession = readOwnFact(observation, "possession");
 	const replacedPlayerExited = readOwnFact(observation, "replacedPlayerExited");
@@ -106,8 +106,18 @@ export function assessHandballSubstitution(
 			replacedPlayerExited !== "unknown") ||
 		(typeof officialException !== "boolean" && officialException !== "unknown")
 	) {
-		return "unassessed";
+		return undefined;
 	}
+	return { possession, replacedPlayerExited, officialException };
+}
+
+/** Assess possession and exit order only, not full substitution legality. */
+export function assessHandballSubstitution(
+	observation: HandballSubstitutionObservation,
+): HandballSubstitutionAssessment {
+	const facts = readHandballSubstitutionObservation(observation);
+	if (!facts) return "unassessed";
+	const { possession, replacedPlayerExited, officialException } = facts;
 	// Rule 4:4: exit must precede entry. An accepted possession exception
 	// does not remove that requirement.
 	if (replacedPlayerExited === false) return "deviation";
