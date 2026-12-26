@@ -1,7 +1,8 @@
 import { expect, test } from "../fixtures.js";
+import { MINIMUM_SQUAD } from "../support/squads.js";
 
 /** /report/ as its own real page (issue #93): direct nav, empty state, and
- * picking the report to show from ?matchId= or falling back to the latest. */
+ * exact selected reports and the latest report only without a selector. */
 test.describe("Report page", () => {
 	test("with nothing saved yet, shows a Swedish empty state and a way back", async ({
 		page,
@@ -18,26 +19,74 @@ test.describe("Report page", () => {
 		await expect(page.getByRole("heading", { name: "Ny match" })).toBeVisible();
 	});
 
-	test("an unknown ?matchId falls back to the most recent report", async ({
+	test("missing or ambiguous bookmarks never substitute another saved report", async ({
 		startedMatch: match,
 		report,
 		page,
+		setup,
+		teamSwitcher,
 	}) => {
 		await match.startClock();
-		await match.play(3);
+		await page.clock.fastForward(3 * 60_000);
 		await match.endMatch();
 		await expect(report.root).toBeVisible();
+		const bookmark = page.url();
+		const matchId = new URL(bookmark).searchParams.get("matchId") ?? "";
+		expect(matchId).not.toBe("");
 
-		await page.goto("report/?matchId=does-not-exist");
-		await expect(report.root).toBeVisible();
+		await page.goto("report/");
 		await expect(report.playtimeRows).toHaveCount(8);
 		await expect(
 			page.getByRole("region", { name: "SvFF:s speltidsrekommendation" }),
 		).toContainText(
 			"Speltidsrekommendationen kunde inte bedömas: fullständigt matchunderlag saknas.",
 		);
-		// The empty state must not also render behind the shown report.
 		await expect(page.locator("#reportEmptyState")).toBeHidden();
+
+		for (const query of [
+			"matchId=does-not-exist",
+			"matchId=",
+			`matchId=${encodeURIComponent(matchId)}&matchId=${encodeURIComponent(matchId)}`,
+		]) {
+			await page.goto(`report/?${query}`);
+			await expect(
+				page.getByRole("heading", { name: "Ingen matchrapport att visa" }),
+			).toBeVisible();
+			await expect(page.locator("#reportEmptyState")).toContainText(
+				"Den valda matchrapporten finns inte på den här enheten för det valda laget.",
+			);
+			await expect(report.root).toBeHidden();
+			await expect(report.playtimeRows).toHaveCount(0);
+			await expect(
+				page.getByRole("button", { name: "Spara matchfil" }),
+			).toBeHidden();
+			await expect(
+				page.getByRole("link", { name: "Till start" }),
+			).toBeVisible();
+		}
+
+		// Different local team, with its own completed report. Reopening the
+		// original bookmark must not show the other team's saved evidence.
+		await teamSwitcher.createTeam("Lag B");
+		await page.getByRole("link", { name: "Till start" }).click();
+		await expect(setup.root).toBeVisible();
+		await setup.addPlayers(MINIMUM_SQUAD);
+		await setup.startMatch();
+		await match.startClock();
+		await page.clock.fastForward(2 * 60_000);
+		await match.endMatch();
+		await expect(report.root).toBeVisible();
+		await expect(report.playtimeRows).toHaveCount(6);
+		await expect(page).not.toHaveURL(bookmark);
+
+		await page.goto(bookmark);
+		await expect(page.locator("#reportEmptyState")).toBeVisible();
+		await expect(report.playtimeRows).toHaveCount(0);
+		await expect(report.root).toBeHidden();
+
+		await teamSwitcher.switchTo("Mitt lag");
+		await expect(report.root).toBeVisible();
+		await expect(report.playtimeRows).toHaveCount(8);
 	});
 
 	test("shows the sourced recommendation after a complete 7v7 match", async ({

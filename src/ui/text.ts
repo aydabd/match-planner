@@ -474,6 +474,8 @@ export const TEXT = {
 	},
 
 	report: {
+		selectedUnavailable:
+			"Den valda matchrapporten finns inte på den här enheten för det valda laget.",
 		playtimeRecommendation: (
 			reached: number,
 			eligible: number,
