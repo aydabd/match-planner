@@ -6,6 +6,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -46,9 +47,9 @@ function run(root: string, args: string[], env: Record<string, string> = {}) {
 	});
 }
 
-test("selected profile supplies real version, build directory and Vite-style base defaults", (t) => {
+test("selected profile supplies real version and build directory with explicit base", (t) => {
 	const root = fixture(t);
-	const manifest = manifestForSelectedBuild(root, commit, undefined, undefined);
+	const manifest = manifestForSelectedBuild(root, commit, "football", "/");
 	assert.equal(manifest.sport, "football");
 	assert.equal(manifest.version, version);
 	assert.equal(manifest.commit, commit);
@@ -56,10 +57,6 @@ test("selected profile supplies real version, build directory and Vite-style bas
 	assert.deepEqual(
 		manifest.files.map((f) => f.path),
 		["index.html", "sw.js"],
-	);
-	assert.deepEqual(
-		manifestForSelectedBuild(root, commit, "football", "/"),
-		manifest,
 	);
 	const deployment = manifestForSelectedBuild(
 		root,
@@ -81,19 +78,137 @@ test("selected profile supplies real version, build directory and Vite-style bas
 
 test("rejects unsupported sport and malformed supplied identity", (t) => {
 	const root = fixture(t);
-	for (const sport of ["basketball", "handball", "", "Football"])
+	for (const sport of [
+		"",
+		"Football",
+		"volleyball",
+		"constructor",
+		"__proto__",
+	])
 		assert.throws(
-			() => manifestForSelectedBuild(root, commit, sport, undefined),
+			() => manifestForSelectedBuild(root, commit, sport, "/"),
 			/sport build/i,
 		);
 	assert.throws(
-		() => manifestForSelectedBuild(root, "short", "football", undefined),
+		() => manifestForSelectedBuild(root, "short", "football", "/"),
 		/identity/i,
 	);
 	assert.throws(
 		() => manifestForSelectedBuild(root, commit, "football", ""),
 		/identity/i,
 	);
+	assert.throws(
+		() => manifestForSelectedBuild(root, commit, undefined, "/"),
+		/sport build/i,
+	);
+	assert.throws(
+		() => manifestForSelectedBuild(root, commit, "football", undefined),
+		/base|mount/i,
+	);
+});
+
+test("worker-free sport artifact uses its own version and an explicit destination mount", (t) => {
+	const root = fixture(t);
+	const cases = [
+		["basketball", "1.2.3"],
+		["handball", "4.5.6"],
+	] as const;
+	for (const [sport, ownVersion] of cases) {
+		const source = join(root, "src/sports", sport);
+		const output = join(root, `dist-${sport}`);
+		mkdirSync(source, { recursive: true });
+		mkdirSync(output);
+		writeFileSync(join(source, "version.txt"), `${ownVersion}\n`);
+		writeFileSync(join(output, "index.html"), `<html>${sport}</html>`);
+	}
+	for (const [sport, ownVersion] of cases) {
+		const source = join(root, "src/sports", sport);
+		const output = join(root, `dist-${sport}`);
+		const basePath = `/match-planner/${sport}/`;
+		assert.throws(
+			() => manifestForSelectedBuild(root, commit, sport, undefined),
+			/base|mount/i,
+		);
+		assert.throws(
+			() => manifestForSelectedBuild(root, commit, sport, "./"),
+			/identity/i,
+		);
+		const result = manifestForSelectedBuild(root, commit, sport, basePath);
+		assert.equal(result.version, ownVersion);
+		assert.equal(result.sport, sport);
+		assert.equal(result.basePath, basePath);
+		assert.deepEqual(
+			result.files.map((file) => file.path),
+			["index.html"],
+		);
+		const cliResult = run(root, [commit], {
+			MATCHPLANNER_SPORT: sport,
+			BASE_PATH: basePath,
+		});
+		assert.equal(cliResult.status, 0, cliResult.stderr);
+		assert.equal(cliResult.stdout, `${JSON.stringify(result)}\n`);
+		assert.deepEqual(
+			verifySportArtifactManifest(
+				output,
+				{ sport, version: ownVersion, commit, basePath },
+				JSON.parse(cliResult.stdout),
+			),
+			result,
+		);
+		const versionFile = join(source, "version.txt");
+		for (const malformed of [
+			" 1.2.3\n",
+			"1.2.3\n\n",
+			"1.2.3-beta\n",
+			"01.2.3\n",
+		]) {
+			writeFileSync(versionFile, malformed);
+			assert.throws(
+				() => manifestForSelectedBuild(root, commit, sport, basePath),
+				/version|identity/i,
+			);
+		}
+		rmSync(versionFile);
+		assert.throws(() =>
+			manifestForSelectedBuild(root, commit, sport, basePath),
+		);
+		const outside = join(root, "outside.txt");
+		writeFileSync(outside, `${ownVersion}\n`);
+		symlinkSync(outside, versionFile);
+		assert.throws(
+			() => manifestForSelectedBuild(root, commit, sport, basePath),
+			/version/i,
+		);
+		rmSync(versionFile);
+		linkSync(outside, versionFile);
+		assert.throws(
+			() => manifestForSelectedBuild(root, commit, sport, basePath),
+			/version/i,
+		);
+		rmSync(versionFile);
+		writeFileSync(versionFile, `${ownVersion}\n`);
+		const realSource = `${source}-real`;
+		renameSync(source, realSource);
+		symlinkSync(realSource, source, "dir");
+		assert.throws(
+			() => manifestForSelectedBuild(root, commit, sport, basePath),
+			/version/i,
+		);
+		rmSync(source);
+		renameSync(realSource, source);
+		const realOutput = `${output}-real`;
+		renameSync(output, realOutput);
+		assert.throws(() =>
+			manifestForSelectedBuild(root, commit, sport, basePath),
+		);
+		symlinkSync(realOutput, output, "dir");
+		assert.throws(
+			() => manifestForSelectedBuild(root, commit, sport, basePath),
+			/directory/i,
+		);
+		rmSync(output);
+		renameSync(realOutput, output);
+	}
 });
 
 test("rejects malformed or unsafe version file and source root", (t) => {
@@ -109,7 +224,7 @@ test("rejects malformed or unsafe version file and source root", (t) => {
 	]) {
 		writeFileSync(packagePath, content);
 		assert.throws(
-			() => manifestForSelectedBuild(root, commit, undefined, undefined),
+			() => manifestForSelectedBuild(root, commit, "football", "/"),
 			/version|identity/i,
 		);
 	}
@@ -118,24 +233,22 @@ test("rejects malformed or unsafe version file and source root", (t) => {
 	writeFileSync(outside, JSON.stringify({ version }));
 	symlinkSync(outside, packagePath);
 	assert.throws(
-		() => manifestForSelectedBuild(root, commit, undefined, undefined),
+		() => manifestForSelectedBuild(root, commit, "football", "/"),
 		/version/i,
 	);
 	rmSync(packagePath);
 	linkSync(outside, packagePath);
 	assert.throws(
-		() => manifestForSelectedBuild(root, commit, undefined, undefined),
+		() => manifestForSelectedBuild(root, commit, "football", "/"),
 		/version/i,
 	);
 	rmSync(packagePath);
-	assert.throws(() =>
-		manifestForSelectedBuild(root, commit, undefined, undefined),
-	);
+	assert.throws(() => manifestForSelectedBuild(root, commit, "football", "/"));
 	const link = `${root}-link`;
 	t.after(() => rmSync(link, { force: true }));
 	symlinkSync(root, link, "dir");
 	assert.throws(
-		() => manifestForSelectedBuild(`${link}/`, commit, undefined, undefined),
+		() => manifestForSelectedBuild(`${link}/`, commit, "football", "/"),
 		/root/i,
 	);
 });
@@ -144,12 +257,10 @@ test("missing or symbolic selected build directory is rejected", (t) => {
 	const root = fixture(t);
 	const dist = join(root, "dist");
 	rmSync(dist, { recursive: true });
-	assert.throws(() =>
-		manifestForSelectedBuild(root, commit, undefined, undefined),
-	);
+	assert.throws(() => manifestForSelectedBuild(root, commit, "football", "/"));
 	symlinkSync(root, dist, "dir");
 	assert.throws(
-		() => manifestForSelectedBuild(root, commit, undefined, undefined),
+		() => manifestForSelectedBuild(root, commit, "football", "/"),
 		/directory/i,
 	);
 });
@@ -184,12 +295,6 @@ test("actual CLI emits only the verified manifest and changes no build files", (
 		"package.json",
 	]);
 	assert.equal(readFileSync(join(root, "outside.txt"), "utf8"), sentinel);
-	const defaultRun = run(root, [commit]);
-	assert.equal(defaultRun.status, 0);
-	assert.deepEqual(
-		JSON.parse(defaultRun.stdout),
-		manifestForSelectedBuild(root, commit, undefined, undefined),
-	);
 });
 
 test("CLI rejects invalid args and environment without dumping input or secrets", (t) => {
@@ -197,12 +302,18 @@ test("CLI rejects invalid args and environment without dumping input or secrets"
 	for (const [args, env] of [
 		[[], {}],
 		[[commit, "extra"], {}],
-		[[sentinel], {}],
-		[[commit.toUpperCase()], {}],
-		[[`${commit}\n`], {}],
+		[[sentinel], { MATCHPLANNER_SPORT: "football", BASE_PATH: "/" }],
+		[
+			[commit.toUpperCase()],
+			{ MATCHPLANNER_SPORT: "football", BASE_PATH: "/" },
+		],
+		[[`${commit}\n`], { MATCHPLANNER_SPORT: "football", BASE_PATH: "/" }],
 		[[commit], { MATCHPLANNER_SPORT: "basketball" }],
 		[[commit], { MATCHPLANNER_SPORT: sentinel }],
-		[[commit], { BASE_PATH: "/bad?secret/" }],
+		[[commit], {}],
+		[[commit], { MATCHPLANNER_SPORT: "football" }],
+		[[commit], { BASE_PATH: "/" }],
+		[[commit], { MATCHPLANNER_SPORT: "football", BASE_PATH: "/bad?secret/" }],
 	] as [string[], Record<string, string>][]) {
 		const result = run(root, args, env);
 		assert.notEqual(result.status, 0);

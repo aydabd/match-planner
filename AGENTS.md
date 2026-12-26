@@ -147,3 +147,8 @@ or `task.yml` for everything else, from a one-line fix to a multi-PR slice of wo
 - No module-level mutable state in `src/` (a test enforces it).
 - Files a coach saves or loads are validated strictly; refuse bad input with a clear Swedish
   message instead of guessing.
+- Require explicit profile, identity and scope at application and artifact boundaries.
+  A sensible, visible default is an explicit input supplied by the owning UI/composition,
+  never a silent fallback for missing, invalid or unsupported input. Preserve unknown or
+  unassessed output honestly. Optional capabilities have explicit opt-in/out behavior;
+  mandatory security, privacy, integrity and accurate evidence assessment cannot be disabled.
