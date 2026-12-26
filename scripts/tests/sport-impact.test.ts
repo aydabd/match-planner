@@ -49,6 +49,7 @@ test("only the sport owning a source, documentation or tool path is selected", (
 		"tests/football/matchClock.test.ts",
 		"tests/football/support/fakeDrive.ts",
 		".github/workflows/football-e2e-device.yml",
+		".github/workflows/football-ci.yml",
 	]) {
 		assert.deepEqual(sportImpact(new Set([path])), football, path);
 	}
@@ -117,7 +118,7 @@ test("shared or unknown paths require every registered sport", () => {
 		"scripts/sport-build-metadata.ts",
 		"README.md",
 		".github/workflows/link-control-run.yml",
-		".github/workflows/football-ci.yml",
+		".github/workflows/ci.yml",
 		"tests/policy.test.ts",
 		"tests/football-unregistered/matchClock.test.ts",
 		"tests/basketball-unregistered/policy.test.ts",

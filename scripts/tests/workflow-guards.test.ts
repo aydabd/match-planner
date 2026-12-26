@@ -18,14 +18,6 @@ function workflow(name: string): string {
 	return readFileSync(new URL(name, workflows), "utf8");
 }
 
-function gateJob(): string {
-	const parts = workflow("football-ci.yml").split("\n  e2e:\n");
-	assert.equal(parts.length, 2, "Expected exactly one E2E aggregate job");
-	const gate = parts[1];
-	assert.ok(gate, "E2E aggregate job is empty");
-	return gate;
-}
-
 /** Execute the real YAML block, stripping only its marker indentation. */
 function inlineGuard(source: string, marker: string): string {
 	const lines = source.split("\n");
@@ -83,49 +75,70 @@ function assertBefore(source: string, first: string, second: string): void {
 	);
 }
 
-test("required E2E aggregate gate has no external action", () => {
-	const gate = gateJob();
-	for (const expected of [
-		"name: E2E",
-		"needs: [changes, e2e_phone, e2e_tablet]",
-		`if: \${{ always() }}`,
+test("required sport gates bind each decision to its own call result", () => {
+	const ci = workflow("ci.yml");
+	for (const [sport, job, name] of [
+		["football", "e2e", "E2E"],
+		["basketball", "basketball_gate", "Basketball build and browser"],
+		["handball", "handball_gate", "Handball build and browser"],
 	]) {
-		assert.ok(gate.includes(expected), expected);
+		const gate = ci.split(`\n  ${job}:\n`)[1]?.split(/\n {2}[a-z_]+:\n/)[0];
+		assert.ok(gate, job);
+		for (const expected of [
+			`name: ${name}`,
+			`needs: [plan, ${sport}]`,
+			`if: \${{ always() }}`,
+			`PLAN_RESULT: \${{ needs.plan.result }}`,
+			`SELECTED: \${{ needs.plan.outputs.${sport} }}`,
+			`RESULT: \${{ needs.${sport}.result }}`,
+		]) {
+			assert.ok(gate.includes(expected), expected);
+		}
+		assert.ok(!gate.includes("uses:"));
+		assert.ok(
+			gate.includes(
+				sport === "football"
+					? "run: &sport_result_guard |"
+					: "run: *sport_result_guard",
+			),
+		);
+		const caller = ci.split(`\n  ${sport}:\n`)[1]?.split(/\n {2}[a-z_]+:\n/)[0];
+		assert.ok(caller, sport);
+		assert.ok(
+			caller.includes(
+				`needs.plan.result == 'success' && needs.plan.outputs.${sport} == 'true'`,
+			),
+		);
+		assert.ok(caller.includes(`uses: ./.github/workflows/${sport}-ci.yml`));
+		assert.match(workflow(`${sport}-ci.yml`), /\non:\n {2}workflow_call:\n/);
 	}
-	assert.ok(!gate.includes("uses:"));
 });
 
-test("actual E2E gate accepts only passing device jobs or explicit safe skips", () => {
-	const script = inlineGuard(gateJob(), "E2E GATE");
+test("actual sport result guard accepts only a passing selection or explicit skip", () => {
+	const script = inlineGuard(workflow("ci.yml"), "SPORT RESULT GUARD");
 	const statuses = ["success", "failure", "cancelled", "skipped", ""];
-	for (const detection of statuses)
-		for (const decision of ["true", "false", "", "unexpected"])
-			for (const phone of statuses)
-				for (const tablet of statuses) {
-					const expected =
-						detection === "success" &&
-						((decision === "true" &&
-							phone === "success" &&
-							tablet === "success") ||
-							(decision === "false" &&
-								phone === "skipped" &&
-								tablet === "skipped"));
-					const values = {
-						DETECTION: detection,
-						DECISION: decision,
-						PHONE: phone,
-						TABLET: tablet,
-					};
-					assert.equal(
-						execute(script, values),
-						expected ? 0 : 1,
-						JSON.stringify(values),
-					);
-				}
+	for (const plan of statuses)
+		for (const selected of ["true", "false", "", "unexpected"])
+			for (const result of statuses) {
+				const expected =
+					plan === "success" &&
+					((selected === "true" && result === "success") ||
+						(selected === "false" && result === "skipped"));
+				const values = {
+					PLAN_RESULT: plan,
+					SELECTED: selected,
+					RESULT: result,
+				};
+				assert.equal(
+					execute(script, values),
+					expected ? 0 : 1,
+					JSON.stringify(values),
+				);
+			}
 });
 
 test("future branches cannot enter main", () => {
-	const guard = inlineGuard(workflow("football-ci.yml"), "FUTURE BRANCH GUARD");
+	const guard = inlineGuard(workflow("ci.yml"), "FUTURE BRANCH GUARD");
 	const cases = [
 		["future/compatibility", "main", 1],
 		["Future/compatibility", "main", 1],
@@ -217,7 +230,7 @@ test("future previews cannot reach the privileged publisher", () => {
 });
 
 test("future guard is in the required Check job before checkout", () => {
-	const ci = workflow("football-ci.yml");
+	const ci = workflow("ci.yml");
 	assertBefore(ci, "name: Check", "# BEGIN FUTURE BRANCH GUARD");
 	assertBefore(ci, "# END FUTURE BRANCH GUARD", "uses: actions/checkout");
 	assert.ok(ci.includes(`SOURCE_BRANCH: \${{ github.head_ref }}`));
