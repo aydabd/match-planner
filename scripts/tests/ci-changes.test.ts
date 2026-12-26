@@ -43,6 +43,7 @@ test("only exact allowlisted documentation may skip", () => {
 		"src/unexpected.md",
 		"tests/support/matchFiles.ts",
 		".github/workflows/ci.yml",
+		".github/workflows/football-ci.yml",
 		"scripts/ci_changes.py",
 		"scripts/ci-changes.ts",
 		"future.config",

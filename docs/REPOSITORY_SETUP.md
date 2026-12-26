@@ -47,7 +47,7 @@ pull requests only when the repository policy requires it.
 ## Rules and dependency maintenance
 
 Use the [ruleset handoff](../.github/rulesets/README.md) for payload details.
-Check job names against [CI](../.github/workflows/ci.yml), [commit policy](../.github/workflows/commit-policy.yml)
+Check job names against [Football CI](../.github/workflows/football-ci.yml), [commit policy](../.github/workflows/commit-policy.yml)
 and [preview build](../.github/workflows/preview-build.yml), including required
 CodeQL in the live settings. Keep the active rules and approved desired
 configuration consistent. The [dependency audit](../.github/workflows/dependency-audit.yml)

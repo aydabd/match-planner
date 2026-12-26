@@ -1,4 +1,4 @@
-name: CI
+name: Football CI
 
 # Pull requests only: this is where code is tested before it reaches main.
 # Merges to main are not re-tested (the ruleset requires up-to-date branches, so
