@@ -17,12 +17,12 @@ const ROOT = resolve(import.meta.dirname, "../..");
 const read = (file: string) =>
 	readFileSync(join(ROOT, ".github/workflows", file), "utf8");
 const release = read("release.yml");
-const ci = read("football-ci.yml");
+const ci = read("ci.yml");
 const upload =
 	"actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";
 const releaseBuild =
 	release.split("\n  build:\n")[1]?.split("\n  release:\n")[0] ?? "";
-const ciCheck = ci.split("\n  test:\n")[1]?.split("\n  changes:\n")[0] ?? "";
+const ciCheck = ci.split("\n  test:\n")[1]?.split("\n  plan:\n")[0] ?? "";
 const command = [
 	"set -euo pipefail",
 	'[[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]',

@@ -1,0 +1,172 @@
+name: MatchPlanner CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# Cancel superseded CI for this PR only; previews and releases are separate.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse direct promotion of a future branch
+        env:
+          SOURCE_BRANCH: ${{ github.head_ref }}
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: |
+          # BEGIN FUTURE BRANCH GUARD
+          set -euo pipefail
+          if [[ -z "$SOURCE_BRANCH" || -z "$BASE_BRANCH" ]]; then
+            echo "Missing branch context."
+            exit 1
+          fi
+          if [[ "$BASE_BRANCH" == main && "${SOURCE_BRANCH,,}" == future/* ]]; then
+            echo "Future branches are compatibility experiments, never promotion sources."
+            exit 1
+          fi
+          # END FUTURE BRANCH GUARD
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # mise.toml is the single Node version source (bumped by Renovate); setup-node
+      # cannot parse it itself, so read the pin here.
+      - name: Read Node version
+        id: node
+        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: "npm"
+
+      - run: node scripts/check-dependencies.ts
+      - run: node --test scripts/tests/*.test.ts
+      - run: npm ci --ignore-scripts
+
+      - name: Static checks
+        run: npm run check
+
+      - name: CI and preview script unit tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests with coverage
+        run: npm run test:coverage
+
+      - name: Build and verify selected sport artifact
+        env:
+          MATCHPLANNER_SPORT: football
+          BASE_PATH: /
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          npm run build:football
+          node scripts/sport-build-artifact.ts "$GITHUB_SHA" > "$RUNNER_TEMP/sport-artifact.json"
+
+  plan:
+    name: Detect sport impact
+    runs-on: ubuntu-latest
+    outputs:
+      football: ${{ steps.plan.outputs.football }}
+      basketball: ${{ steps.plan.outputs.basketball }}
+      handball: ${{ steps.plan.outputs.handball }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read Node version
+        id: node
+        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      - name: Classify tested merge changes
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci-sport-plan.ts
+
+  football:
+    name: Football CI
+    needs: plan
+    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.football == 'true' }}
+    uses: ./.github/workflows/football-ci.yml
+
+  basketball:
+    name: Basketball CI
+    needs: plan
+    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.basketball == 'true' }}
+    uses: ./.github/workflows/basketball-ci.yml
+
+  handball:
+    name: Handball CI
+    needs: plan
+    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.handball == 'true' }}
+    uses: ./.github/workflows/handball-ci.yml
+
+  # Direct, stable required checks; accept only the selected sport result or an explicit skip.
+  e2e:
+    name: E2E
+    needs: [plan, football]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the selected sport result
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          SELECTED: ${{ needs.plan.outputs.football }}
+          RESULT: ${{ needs.football.result }}
+        run: &sport_result_guard |
+          # BEGIN SPORT RESULT GUARD
+          if [[ "$PLAN_RESULT" != success ]]; then
+            echo "Sport impact plan did not succeed."
+            exit 1
+          fi
+          case "$SELECTED:$RESULT" in
+            true:success) echo "Selected sport passed." ;;
+            false:skipped) echo "Unaffected sport explicitly skipped." ;;
+            *) echo "Sport result does not match the plan."; exit 1 ;;
+          esac
+          # END SPORT RESULT GUARD
+
+  basketball_gate:
+    name: Basketball build and browser
+    needs: [plan, basketball]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the selected sport result
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          SELECTED: ${{ needs.plan.outputs.basketball }}
+          RESULT: ${{ needs.basketball.result }}
+        run: *sport_result_guard
+
+  handball_gate:
+    name: Handball build and browser
+    needs: [plan, handball]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the selected sport result
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          SELECTED: ${{ needs.plan.outputs.handball }}
+          RESULT: ${{ needs.handball.result }}
+        run: *sport_result_guard

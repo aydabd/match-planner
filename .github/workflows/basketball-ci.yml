@@ -1,18 +1,14 @@
 name: Basketball CI
 
 on:
-  pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
-concurrency:
-  group: basketball-ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   basketball:
-    name: Basketball build and browser
+    name: Build and browser
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
