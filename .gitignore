@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-basketball/
 *.log
 .DS_Store
 .vscode/

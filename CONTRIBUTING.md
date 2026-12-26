@@ -29,12 +29,14 @@ npm run test:e2e
 
 The Python command covers the existing CI and preview regression harness; see
 [TypeScript consolidation #242](https://github.com/aydabd/match-planner/issues/242)
-for the remaining ZIP-related exception and planned test migration. Do not add a
+for the remaining ZIP-related exception. Do not add a
 new language or dependency for a task already covered by the pinned toolchain.
 
 Use `npm run dev` for interactive development and `npm run preview` to serve the
 production build. For browser-specific workflows see [E2E](e2e/README.md).
-The source-citation check requires network access and is not part of offline CI:
+For the independent basketball pilot, use `npm run build:basketball`,
+`npm run preview:basketball` and `npm run test:e2e:basketball`. These do not build or
+serve the football artifact. The source-citation check requires network access and is not part of offline CI:
 
 ```sh
 npm run check:policy
