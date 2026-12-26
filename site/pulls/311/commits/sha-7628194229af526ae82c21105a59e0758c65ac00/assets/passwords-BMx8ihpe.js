@@ -1,0 +1,1 @@
+import{y as e}from"./page-CHB4RO4p.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
