@@ -59,7 +59,12 @@
       <p id="roster-notice" role="status"></p>
       <p>Välj spelare från bänken för att fylla ledig plats. För byte väljer du först spelare på plan och sedan en på bänken.</p>
       <p id="lineup-time" class="notice" role="status"></p>
+      <h3 id="on-court-title">På plan</h3>
+      <p class="keeper-status" id="keeper-status" role="status"></p>
+      <div id="on-court">
       <figure class="court">
+        <div id="court-surface">
+        <div class="court-art">
         <svg data-testid="court-schematic" viewBox="-1 -0.5 42 21" aria-hidden="true" focusable="false">
           <defs><clipPath id="court-bounds"><rect width="40" height="20" /></clipPath></defs>
           <rect width="40" height="20" fill="#ecd3a5" stroke="#694324" stroke-width="0.16" />
@@ -74,16 +79,22 @@
             </g>
             <use href="#court-end" transform="translate(40 0) scale(-1 1)" />
           </g>
-          <g id="attack-markers"></g>
         </svg>
-        <figcaption>Schematisk fullstor plan. Visar inte observerade positioner.</figcaption>
+        </div>
+        <div id="court-players"></div>
+        <section id="unassigned-zone" aria-labelledby="unassigned-title">
+          <h4 id="unassigned-title">På plan – utan position</h4>
+          <div id="unassigned-players"></div>
+        </section>
+        </div>
+        <figcaption>Schematisk fullstor plan. Visar inte observerade positioner. Den vita rutan visar spelare utan tilldelad position, inte deras placering.</figcaption>
       </figure>
-      <h3>På plan</h3>
-      <p class="keeper-status" id="keeper-status" role="status"></p>
-      <div class="players" id="on-court"></div>
+      <ul id="attack-roles" aria-label="Planerade anfallsroller" hidden></ul>
+      <p id="attack-unassigned" hidden></p>
+      </div>
       <h3>På bänk</h3>
-      <div class="players" id="bench"></div>
       <p id="selection" role="status"></p>
+      <div class="players" id="bench"></div>
       <button id="remove" type="button">Ta bort vald spelare</button>
       <div class="field"><label for="keeper">Målvakt</label><select id="keeper"></select></div>
       <details>
@@ -104,7 +115,7 @@
       </details>
       <p id="last-event" class="notice" role="status"></p>
       <h3>Frivillig anfallsplan</h3>
-      <p>En schematisk plan för anfall åt höger, inte ett krav eller en observation av spelarnas positioner.</p>
+      <p>En schematisk plan för anfall mot målet till höger (nedåt i stående vy), inte ett krav eller en observation av spelarnas positioner.</p>
       <button id="attack-toggle" type="button" aria-expanded="false" aria-controls="attack-plan">Aktivera anfallsplan</button>
       <div id="attack-plan" hidden>
         <p>Avaktivering rensar alla placeringar. Spelare utan roll är tillåtna. Låt unga spelare prova olika roller; undvik tidig specialisering. <span id="attack-source-mount"></span>.</p>
@@ -112,8 +123,7 @@
         <div class="field"><label for="attack-role">Anfallsroll</label><select id="attack-role"></select></div>
         <div class="actions"><button id="attack-apply" type="button">Tilldela roll</button><button id="attack-clear" type="button">Rensa spelarens roll</button></div>
         <p id="attack-message" role="status"></p>
-        <ul id="attack-roles" aria-label="Planerade anfallsroller"></ul>
-        <p id="attack-unassigned"></p>
+
       </div>
     </section>
     <section class="report-panel" aria-labelledby="report-title">

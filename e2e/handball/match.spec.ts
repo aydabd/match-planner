@@ -5,6 +5,21 @@ const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
 const time = (page: Page, value: string) =>
 	page.getByLabel("Aktuell officiell tid (mm:ss)").fill(value);
+function requestedWidth(page: Page): number {
+	const viewport = page.viewportSize();
+	if (!viewport) throw new Error("Missing browser viewport");
+	return viewport.width;
+}
+async function expectReflow(page: Page) {
+	const reflow = await page.evaluate(
+		(width) => ({
+			viewportFits: innerWidth <= width,
+			contentFits: document.documentElement.scrollWidth <= width,
+		}),
+		requestedWidth(page),
+	);
+	expect(reflow).toEqual({ viewportFits: true, contentFits: true });
+}
 async function setupLineup(page: Page, count = 8) {
 	await page.getByLabel("Antal spelare").fill(String(count));
 	await click(page, "Skapa lag");
@@ -92,6 +107,10 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 		page.getByText("Okänd målvaktstid:", { exact: false }),
 	).toHaveText("Okänd målvaktstid: 00:10");
 	await page.getByLabel("Målvakt", { exact: true }).selectOption("empty");
+	await expect(
+		page.locator("#court-players [data-position=keeper]"),
+	).toHaveCount(0);
+	await expect(page.locator("#keeper-status")).toHaveText("Målvakt: tomt mål");
 	await time(page, "01:20");
 	await click(page, "Registrera tid");
 	await expect(
@@ -114,11 +133,7 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 		page.getByText("Officiell klocka pågår", { exact: true }),
 	).toBeVisible();
 	await expect(page.getByLabel("Bollinnehav")).toHaveValue("unknown");
-	expect(
-		await page.evaluate(
-			() => document.documentElement.scrollWidth <= innerWidth,
-		),
-	).toBe(true);
+	await expectReflow(page);
 });
 
 test("coach confirms a scoped profile before kickoff and observes its own match time", async ({
@@ -431,14 +446,14 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 			{ width: 1280, height: 900 },
 		]) {
 			await desktop.setViewportSize(viewport);
-			expect(
-				await desktop.evaluate(
-					() => document.documentElement.scrollWidth <= innerWidth,
-				),
-			).toBe(true);
+			await expectReflow(desktop);
 			const bounds = await court.boundingBox();
 			expect(bounds).not.toBeNull();
-			if (bounds) expect(bounds.width / bounds.height).toBeCloseTo(2, 1);
+			if (bounds)
+				expect(bounds.width / bounds.height).toBeCloseTo(
+					bounds.width <= 420 ? 0.5 : 2,
+					1,
+				);
 			const control = await official.boundingBox();
 			expect(control?.height).toBeGreaterThanOrEqual(44);
 		}
@@ -467,18 +482,21 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 				"button:enabled, input:enabled, select:enabled, summary, a[href]",
 			)
 			.filter({ visible: true })
-			.evaluateAll((nodes) =>
-				nodes.map((node) => {
-					const bounds = node.getBoundingClientRect();
-					return {
-						name: node.id || node.textContent?.trim() || node.tagName,
-						within: bounds.left >= 0 && bounds.right <= innerWidth,
-						minimumWidth: node.matches("button, input, select") ? 44 : 24,
-						width: bounds.width,
-						height: bounds.height,
-					};
-				}),
+			.evaluateAll(
+				(nodes, width) =>
+					nodes.map((node) => {
+						const bounds = node.getBoundingClientRect();
+						return {
+							name: node.id || node.textContent?.trim() || node.tagName,
+							within: bounds.left >= 0 && bounds.right <= width,
+							minimumWidth: node.matches("button, input, select") ? 44 : 24,
+							width: bounds.width,
+							height: bounds.height,
+						};
+					}),
+				requestedWidth(desktop),
 			);
+		await expectReflow(desktop);
 		for (const target of targets) {
 			expect(target.within, target.name).toBe(true);
 			expect(target.width, target.name).toBeGreaterThanOrEqual(
@@ -512,6 +530,90 @@ test("optional attacking plan follows committed lineup without changing match ti
 	page,
 }) => {
 	await setupLineup(page, 12);
+	async function verifyCourt(expected: readonly string[]) {
+		const geometry = await page
+			.locator("#court-surface button")
+			.evaluateAll((buttons, width) => {
+				const court = document
+					.querySelector("#court-surface")
+					?.getBoundingClientRect();
+				const boxes = buttons.map((button) => button.getBoundingClientRect());
+				const neutral = document
+					.querySelector("#unassigned-zone")
+					?.getBoundingClientRect();
+				const neutralFit = buttons.every(
+					(button, index) =>
+						!button.closest("#unassigned-zone") ||
+						Boolean(
+							neutral &&
+								boxes[index] &&
+								boxes[index].left >= neutral.left &&
+								boxes[index].right <= neutral.right &&
+								boxes[index].top >= neutral.top &&
+								boxes[index].bottom <= neutral.bottom,
+						),
+				);
+				return {
+					ids: buttons.map((button) => button.getAttribute("data-player-id")),
+					neutralFit,
+					fit: Boolean(
+						court &&
+							boxes.every(
+								(box) =>
+									box.width >= 44 &&
+									box.height >= 44 &&
+									box.left >= court.left &&
+									box.right <= court.right &&
+									box.top >= court.top &&
+									box.bottom <= court.bottom,
+							),
+					),
+					separated: boxes.every((box, i) =>
+						boxes
+							.slice(i + 1)
+							.every(
+								(other) =>
+									box.right <= other.left ||
+									other.right <= box.left ||
+									box.bottom <= other.top ||
+									other.bottom <= box.top,
+							),
+					),
+					reflow:
+						innerWidth <= width &&
+						document.documentElement.scrollWidth <= width,
+				};
+			}, requestedWidth(page));
+		expect(new Set(geometry.ids)).toEqual(new Set(expected));
+		expect(geometry.ids).toHaveLength(expected.length);
+		expect(geometry.fit).toBe(true);
+		expect(geometry.neutralFit).toBe(true);
+		expect(geometry.separated).toBe(true);
+		expect(geometry.reflow).toBe(true);
+	}
+	const viewport = page.viewportSize();
+	if (!viewport) throw new Error("Missing browser viewport");
+	const initial = ["1", "2", "3", "4", "5", "6", "7"];
+	await page.setViewportSize({ width: 320, height: 760 });
+	await expect(
+		page.getByRole("region", { name: "På plan – utan position" }),
+	).toBeVisible();
+	await expect(
+		page.locator("#court-surface #unassigned-players button"),
+	).toHaveCount(6);
+	await expect(
+		page.locator("#court-players [data-position=keeper]"),
+	).toHaveCount(1);
+	await expect(page.locator("#attack-unassigned")).toContainText("Spelare 2");
+	await verifyCourt(initial);
+	await page.getByLabel("Målvakt", { exact: true }).selectOption("unknown");
+	await expect(
+		page.locator("#court-surface #unassigned-players button"),
+	).toHaveCount(7);
+	await expect(page.locator("#court-players button")).toHaveCount(0);
+	await verifyCourt(initial);
+	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
+	await page.setViewportSize(viewport);
 	const roles = page.getByRole("list", { name: "Planerade anfallsroller" });
 	const player = page.getByLabel("Spelare för anfallsroll");
 	const role = page.getByLabel("Anfallsroll", { exact: true });
@@ -536,7 +638,9 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await page.getByRole("button", { name: "Tilldela roll" }).focus();
 	await page.keyboard.press("Enter");
 	await expect(roles).toContainText("Vänsterkant (V6): Spelare 2");
-	await expect(page.locator("#attack-markers text")).toHaveText("2");
+	await expect(page.locator("#court-players [data-position=V6]")).toHaveText(
+		"2",
+	);
 	await player.selectOption("3");
 	await click(page, "Tilldela roll");
 	await expect(roles).toContainText("Vänsterkant (V6): Spelare 2");
@@ -545,12 +649,39 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await click(page, "Starta halvlek");
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
 	await time(page, "00:30");
-	await click(page, "Spelare 2 på plan");
-	await click(page, "Spelare 12 på bänk");
+	await page.setViewportSize({ width: 320, height: 760 });
+	await verifyCourt(initial);
+	const outgoing = page.getByRole("button", {
+		name: "Spelare 2 på plan",
+		exact: true,
+	});
+	await outgoing.focus();
+	await page.keyboard.press("Space");
+	await expect(outgoing).toBeFocused();
+	await expect(outgoing).toHaveAttribute("aria-pressed", "true");
+	const incoming = page.getByRole("button", {
+		name: "Spelare 12 på bänk",
+		exact: true,
+	});
+	for (let step = 0; step < 50; step++) {
+		await page.keyboard.press("Tab");
+		if (await incoming.evaluate((node) => node === document.activeElement))
+			break;
+	}
+	await expect(incoming).toBeFocused();
+	await page.keyboard.press("Enter");
 	await expect(roles).toContainText("Vänsterkant (V6): Ej tilldelad");
 	await expect(roles).toContainText("Mittnia (M9): Spelare 3");
 	await expect(player).toHaveValue("");
 	await expect(page.locator("#attack-unassigned")).toContainText("Spelare 12");
+	await expect(
+		page.locator("#unassigned-players [data-player-id='12']"),
+	).toBeFocused();
+	await expect(page.locator("#court-players [data-position=V6]")).toHaveCount(
+		0,
+	);
+	await verifyCourt(["1", "3", "4", "5", "6", "7", "12"]);
+	await page.setViewportSize(viewport);
 	await time(page, "00:29");
 	await click(page, "Spelare 3 på plan");
 	await click(page, "Spelare 2 på bänk");
@@ -565,41 +696,54 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await player.selectOption("12");
 	await role.selectOption("H6");
 	await click(page, "Tilldela roll");
-	await expect(page.locator("#attack-markers text")).toHaveText("12");
-	const viewport = page.viewportSize();
-	if (!viewport) throw new Error("Missing browser viewport");
+	await expect(page.locator("#court-players [data-position=H6]")).toHaveText(
+		"12",
+	);
 	await page.setViewportSize({ width: 320, height: 760 });
-	const marker = await page.locator("#attack-markers g").evaluate((group) => {
-		const text = group.querySelector("text")?.getBoundingClientRect();
-		const disc = group.querySelector("circle")?.getBoundingClientRect();
-		return {
-			fits: Boolean(
-				text &&
-					disc &&
-					text.left >= disc.left &&
-					text.right <= disc.right &&
-					text.top >= disc.top &&
-					text.bottom <= disc.bottom,
-			),
-			height: text?.height,
-			diameter: disc?.width,
-			reflows: document.documentElement.scrollWidth <= innerWidth,
-		};
-	});
-	expect(marker.fits).toBe(true);
-	expect(marker.height).toBeGreaterThanOrEqual(12);
-	expect(marker.diameter).toBeGreaterThanOrEqual(20);
-	expect(marker.reflows).toBe(true);
+	const marker = page.locator("#court-players [data-position=H6]");
+	await expect(marker).toHaveAccessibleName("Spelare 12 på plan");
+	await expect(marker).toHaveAccessibleDescription(
+		"Högerkant (H6): Spelare 12",
+	);
+	const bounds = await marker.boundingBox();
+	expect(bounds?.width).toBeGreaterThanOrEqual(44);
+	expect(bounds?.height).toBeGreaterThanOrEqual(44);
+	await expectReflow(page);
 	await page.setViewportSize(viewport);
 	await click(page, "Rensa spelarens roll");
 	await expect(roles).toContainText("Högerkant (H6): Ej tilldelad");
 	await click(page, "Tilldela roll");
 	await click(page, "Avaktivera och rensa anfallsplan");
 	await expect(roles).toBeHidden();
-	await expect(page.locator("#attack-markers text")).toHaveCount(0);
+	await expect(page.locator("#court-players button")).toHaveCount(1);
 	await click(page, "Aktivera anfallsplan");
 	await expect(roles).toContainText("Högerkant (H6): Ej tilldelad");
 	await expect(page.getByTestId("measured")).toHaveText("00:30");
+	for (const [id, position] of [
+		[1, "V6"],
+		[4, "M6"],
+		[5, "H6"],
+		[6, "V9"],
+		[7, "M9"],
+		[12, "H9"],
+	] as const) {
+		await player.selectOption(String(id));
+		await role.selectOption(position);
+		await click(page, "Tilldela roll");
+	}
+	await expect(page.locator("#court-players button")).toHaveCount(7);
+	await expect(page.locator("#unassigned-players button")).toHaveCount(0);
+	await expect(page.locator("#bench button")).toHaveCount(5);
+	for (const size of [
+		{ width: 320, height: 760 },
+		{ width: 844, height: 390 },
+		{ width: 768, height: 1024 },
+		{ width: 1280, height: 900 },
+	]) {
+		await page.setViewportSize(size);
+		await verifyCourt(["1", "3", "4", "5", "6", "7", "12"]);
+	}
+	await page.setViewportSize({ width: 320, height: 760 });
 	const audit = await new AxeBuilder({ page })
 		.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
 		.analyze();
@@ -663,11 +807,29 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await time(page, "00:30");
 	await page.getByRole("button", { name: "Spelare 1 · Alex på plan" }).focus();
 	await page.keyboard.press("Space");
-	await click(page, "Spelare 8 · Alex på bänk");
+	await page.getByRole("button", { name: "Spelare 8 · Alex på bänk" }).focus();
+	await page.keyboard.press("Space");
 	await expect(
 		page.getByRole("button", { name: "Spelare 8 · Alex på plan" }),
 	).toBeFocused();
+	await expect(
+		page.locator("#unassigned-players [data-player-id='8']"),
+	).toBeFocused();
+	await expect(page.locator("#attack-unassigned")).toContainText(
+		"Spelare 8 · Alex",
+	);
+	const incomingMarker = page.locator(
+		"#unassigned-players [data-player-id='8']",
+	);
+	await expect(incomingMarker).toHaveText("8");
+	await expect(incomingMarker).toHaveAccessibleName("Spelare 8 · Alex på plan");
+	await expect(
+		page.locator("#court-players [data-position=keeper]"),
+	).toHaveCount(0);
 	await keeper.selectOption("8");
+	await expect(
+		page.locator("#court-players [data-position=keeper]"),
+	).toHaveAccessibleName("Spelare 8 · Alex på plan");
 	await expect(page.locator("#keeper-status")).toHaveText(
 		"Målvakt: spelare 8 · Alex",
 	);
@@ -678,18 +840,21 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await expect(
 		page.getByRole("list", { name: "Planerade anfallsroller" }),
 	).toContainText(`Spelare 2 · ${"A".repeat(40)}`);
-	await expect(page.locator("#attack-markers text")).toHaveText("2");
+	const namedMarker = page.locator("#court-players [data-position=V6]");
+	await expect(namedMarker).toHaveText("2");
+	await expect(namedMarker).toHaveAccessibleName(
+		`Spelare 2 · ${"A".repeat(40)} på plan`,
+	);
+	const namedKeeper = page.locator("#court-players [data-position=keeper]");
+	await expect(namedKeeper).toHaveText("8");
+	await expect(namedKeeper).toHaveAccessibleName("Spelare 8 · Alex på plan");
 	await time(page, "01:00");
 	await click(page, "Registrera tid");
 	await expect(
 		page.getByRole("row", { name: "Spelare 8 · Alex 00:30 00:30 00:30" }),
 	).toBeVisible();
 	await page.setViewportSize({ width: 320, height: 760 });
-	expect(
-		await page.evaluate(
-			() => document.documentElement.scrollWidth <= innerWidth,
-		),
-	).toBe(true);
+	await expectReflow(page);
 	expect(
 		(
 			await new AxeBuilder({ page })

@@ -13,7 +13,9 @@ to explore it with fictional players only.
 3. Fill vacant positions, record substitutions and update the goalkeeper.
    Record optional substitution observations only when observed.
    Optionally assign or clear attacking roles on the schematic; these are
-   plans, not observations. Deactivation clears the roles.
+   plans, not observations. Select a numbered player on the court or in its neutral
+   unassigned card, then select a bench player to substitute.
+   Deactivation clears the roles, not the lineup.
 4. Review recorded events, measured playing, rest and goalkeeper time and
    whether measurement is incomplete.
 

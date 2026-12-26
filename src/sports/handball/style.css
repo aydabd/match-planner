@@ -258,18 +258,6 @@ input[aria-invalid="true"] {
 	}
 }
 
-.attack-marker {
-	fill: #235a52;
-	stroke: white;
-	stroke-width: 0.12;
-}
-.attack-marker-label {
-	fill: white;
-	font-size: 2.3px;
-	font-weight: 700;
-	text-anchor: middle;
-	dominant-baseline: central;
-}
 #attack-roles {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -312,4 +300,106 @@ input[aria-invalid="true"] {
 }
 #participation {
 	overflow-wrap: anywhere;
+}
+
+/* Coordinates follow the same viewBox as the schematic. Rotate the court and
+   positions together when a landscape court cannot fit 44px player controls. */
+.court {
+	container-type: inline-size;
+}
+#court-surface {
+	position: relative;
+	aspect-ratio: 2 / 1;
+}
+.court-art {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+}
+#court-surface svg {
+	position: absolute;
+	width: 100%;
+	height: 100%;
+}
+#court-players button {
+	position: absolute;
+	left: var(--court-x);
+	top: var(--court-y);
+	transform: translate(-50%, -50%);
+	/* Margin above 44px accommodates fractional transformed bounds. */
+	width: 46px;
+	height: 46px;
+	min-height: 46px;
+	padding: 0;
+	border-radius: 50%;
+}
+/* A neutral card, not a formation: its grid does not encode locations.
+   The card occupies unused schematic space away from assigned markers. */
+#unassigned-zone {
+	position: absolute;
+	left: 14%;
+	right: 50%;
+	top: 5%;
+	bottom: 5%;
+	margin: 0;
+	padding: 4px;
+	border: 1px solid #655f59;
+	border-radius: 0.4rem;
+	background: #fff;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 4px;
+}
+#unassigned-title {
+	margin: 0;
+	font-size: 0.875rem;
+	line-height: 1.2;
+	text-align: center;
+}
+#unassigned-players {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 4px;
+}
+#unassigned-players button {
+	min-width: 44px;
+	height: 45px;
+	min-height: 45px;
+	padding: 0;
+}
+@container (max-width: 420px) {
+	#court-surface {
+		aspect-ratio: 1 / 2;
+	}
+	#court-surface svg {
+		width: 200%;
+		height: 50%;
+		left: -50%;
+		top: 25%;
+		transform: rotate(90deg);
+	}
+	#court-players button {
+		left: calc(100% - var(--court-y));
+		top: var(--court-x);
+	}
+	#unassigned-zone {
+		left: 5%;
+		right: 5%;
+		top: 15%;
+		bottom: 50%;
+	}
+}
+
+#attack-roles[hidden],
+#unassigned-zone[hidden] {
+	display: none;
+}
+
+#court-players button:focus-visible,
+#unassigned-players button:focus-visible {
+	z-index: 1;
+}
+#unassigned-players button:focus-visible {
+	position: relative;
 }

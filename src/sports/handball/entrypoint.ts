@@ -7,6 +7,7 @@ import {
 	isAttackRole,
 	reconcilePlan,
 } from "./attackingPlan.js";
+import { courtCoordinate } from "./courtLayout.js";
 import {
 	applyHandballAction,
 	createHandballSession,
@@ -30,6 +31,7 @@ function attackingPlanControls(
 	getState: () => HandballSession,
 	canEdit: () => boolean,
 	label: (id: number) => string,
+	placementsChanged: () => void,
 ) {
 	let plan = createPlan(false);
 	let signature = "";
@@ -48,8 +50,6 @@ function attackingPlanControls(
 	const clear = element<HTMLButtonElement>("attack-clear");
 	const message = element("attack-message");
 	const roles = Object.keys(ATTACK_ROLES).filter(isAttackRole);
-	const markers = document.querySelector<SVGGElement>("#attack-markers");
-	if (!markers) throw new Error("Missing attack markers");
 	role.replaceChildren(
 		new Option("Välj roll", ""),
 		...roles.map((id) => new Option(ATTACK_ROLES[id].label, id)),
@@ -84,47 +84,27 @@ function attackingPlanControls(
 		assign.disabled = !editable || player.value === "" || role.value === "";
 		clear.disabled = !editable || player.value === "";
 		const assigned = new Set(Object.values(plan.placements));
+		element("attack-roles").hidden = !plan.enabled;
 		element("attack-roles").replaceChildren(
 			...roles.map((id) => {
 				const li = document.createElement("li");
 				const placement = plan.placements[id];
+				li.id = `court-role-${id}`;
 				li.textContent = `${ATTACK_ROLES[id].label}: ${placement === undefined ? "Ej tilldelad" : label(placement)}`;
 				return li;
 			}),
 		);
 		const unassigned = eligible.filter((id) => !assigned.has(id));
+		element("attack-unassigned").hidden = unassigned.length === 0;
 		element("attack-unassigned").textContent =
-			`Utan anfallsroll: ${unassigned.length ? unassigned.map(label).join(", ") : "Inga"}`;
-		markers?.replaceChildren(
-			...roles.flatMap((id) => {
-				const placement = plan.placements[id];
-				if (placement === undefined) return [];
-				const { x, y } = ATTACK_ROLES[id];
-				const group = document.createElementNS(
-					"http://www.w3.org/2000/svg",
-					"g",
-				);
-				const circle = document.createElementNS(group.namespaceURI, "circle");
-				circle.setAttribute("cx", String(x));
-				circle.setAttribute("cy", String(y));
-				circle.setAttribute("r", "1.8");
-				circle.setAttribute("class", "attack-marker");
-				const text = document.createElementNS(group.namespaceURI, "text");
-				text.setAttribute("x", String(x));
-				text.setAttribute("y", String(y));
-				text.setAttribute("class", "attack-marker-label");
-				text.textContent = String(placement);
-				group.append(circle, text);
-				return [group];
-			}),
-		);
+			`Utan tilldelad position: ${unassigned.map(label).join(", ")}`;
 	}
 	toggle.addEventListener("click", () => {
 		if (!canEdit()) return;
 		plan = createPlan(!plan.enabled);
 		player.value = role.value = "";
 		message.textContent = "";
-		render();
+		placementsChanged();
 	});
 	player.addEventListener("change", () => {
 		message.textContent = "";
@@ -149,16 +129,19 @@ function attackingPlanControls(
 			message.textContent =
 				"Rollen är upptagen eller spelaren är inte tillgänglig. Rensa en upptagen roll först.";
 		}
-		render();
+		placementsChanged();
 	});
 	clear.addEventListener("click", () => {
 		if (!canEdit() || !plan.enabled || !player.value) return;
 		plan = clearRole(plan, Number(player.value));
 		message.textContent = "Spelarens anfallsroll rensad.";
-		render();
+		placementsChanged();
 	});
 	return {
 		render,
+		position(id: number) {
+			return roles.find((role) => plan.placements[role] === id);
+		},
 		reconcile() {
 			plan = reconcilePlan(plan, getState());
 		},
@@ -283,6 +266,7 @@ function mount() {
 		() => state,
 		() => currentView().canEdit,
 		label,
+		() => render(),
 	);
 	let outgoing: number | undefined;
 	function showError(message = "", invalidOfficialTime = false) {
@@ -396,7 +380,30 @@ function mount() {
 			});
 			return button;
 		}
-		board.replaceChildren(...state.lineup.map((id) => playerButton(id, true)));
+		const positioned: HTMLButtonElement[] = [];
+		const unassigned: HTMLButtonElement[] = [];
+		for (const id of state.lineup) {
+			const button = playerButton(id, true);
+			const position = id === state.goalkeeper ? "keeper" : attack.position(id);
+			if (position === undefined) {
+				button.textContent = String(id);
+				unassigned.push(button);
+				continue;
+			}
+			const { x, y } = courtCoordinate(position);
+			button.dataset.position = position;
+			button.setAttribute(
+				"aria-describedby",
+				position === "keeper" ? "keeper-status" : `court-role-${position}`,
+			);
+			button.textContent = String(id);
+			button.style.setProperty("--court-x", `${x}%`);
+			button.style.setProperty("--court-y", `${y}%`);
+			positioned.push(button);
+		}
+		element("court-players").replaceChildren(...positioned);
+		element("unassigned-players").replaceChildren(...unassigned);
+		element("unassigned-zone").hidden = unassigned.length === 0;
 		bench.replaceChildren(
 			...state.players
 				.filter(({ id }) => !state.lineup.includes(id))
