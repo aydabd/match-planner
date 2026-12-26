@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { canAssignZone } from "../src/core/scheduler.js";
@@ -14,6 +15,7 @@ import {
 	SUBSTITUTION_KINDS,
 	sourcesByPublisher,
 } from "../src/sports/football/policy.js";
+import { SOURCES as FOOTBALL_SOURCES } from "../src/sports/football/policySources.js";
 import { HF_SYD_U11_2026_27 } from "../src/sports/handball/policy.js";
 import { TEXT } from "../src/ui/text.js";
 
@@ -26,6 +28,10 @@ const player = (zonesPlayed: string[]): PlayerState => ({
 });
 
 describe("policy: every rule says where it comes from", () => {
+	it("uses the canonical source catalogue for rule references", () => {
+		expect(SOURCES).toBe(FOOTBALL_SOURCES);
+	});
+
 	it("gives each rule text and at least one source", () => {
 		for (const rule of RULES) {
 			expect(TEXT.policy.rules[rule.id].title).not.toBe("");
@@ -203,6 +209,20 @@ describe("policy: regions", () => {
 });
 
 describe("policy: documentation links the authoritative sources", () => {
+	it("loads each sport's policy in the native Node tooling runtime", () => {
+		expect(() =>
+			execFileSync(
+				process.execPath,
+				[
+					"--input-type=module",
+					"-e",
+					'await Promise.all([import("./src/sports/football/policy.ts"), import("./src/sports/basketball/policy.ts"), import("./src/sports/handball/policy.ts")]);',
+				],
+				{ stdio: "pipe" },
+			),
+		).not.toThrow();
+	});
+
 	it("links each sport policy without copying external document URLs", () => {
 		const readme = readFileSync("README.md", "utf8");
 		const architecture = readFileSync("docs/ARCHITECTURE.md", "utf8");

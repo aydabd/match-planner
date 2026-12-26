@@ -1,3 +1,5 @@
+import { HANDBALL_POLICY_SOURCES } from "./policySources.ts";
+
 /** Freeze the owned catalogue data, including nested rule/source metadata. */
 function freezeProfile<P extends object>(profile: P): Readonly<P> {
 	for (const value of Object.values(profile)) {
@@ -36,15 +38,11 @@ export const HF_SYD_U11_2026_27 = freezeProfile({
 	clockMode: "official-observation",
 	sources: {
 		hfSyd: {
-			id: "hf-syd-series-2026-27",
-			checked: "2026-12-26",
-			url: "https://svenskhandboll.se/hf-syd/tavling/seriespel-2026-2027/information-seriespel",
+			...HANDBALL_POLICY_SOURCES.hfSyd,
 			section: "U10 and U11 series play",
 		},
 		tbbu: {
-			id: "shf-tbbu-2026-27",
-			checked: "2026-12-26",
-			url: "https://svenskhandboll.se/download/18.6db80a0119f17bc9b1e33482/1782936005569/2026-07-01%20TBBU%202026-2027%2C%20inklusive%20bilagor.pdf",
+			...HANDBALL_POLICY_SOURCES.tbbu,
 			sections: {
 				format: "2:1, 2:7",
 				minimumStartingPlayers: "1:5 b",
@@ -56,9 +54,7 @@ export const HF_SYD_U11_2026_27 = freezeProfile({
 			},
 		},
 		playingRules: {
-			id: "shf-playing-rules-2025-dec",
-			checked: "2026-12-26",
-			url: "https://svenskhandboll.se/download/18.6a7c26cc19b2be02af720577/1766047323416/Handbollens_Spelregler_2025%20ny%20dec.pdf",
+			...HANDBALL_POLICY_SOURCES.playingRules,
 			section: "2:7–9, 4:1, 4:4",
 		},
 	},

@@ -5,6 +5,7 @@ on:
     paths:
       - "**/*.md"
       - "src/sports/*/policy.ts"
+      - "src/sports/*/policySources.ts"
       - ".github/lychee.toml"
       - ".lycheeignore"
       - ".github/workflows/link-control*.yml"
@@ -28,8 +29,11 @@ jobs:
       remote-pathspecs: |
         *.md
         src/sports/*/policy.ts
+        src/sports/*/policySources.ts
         :!CHANGELOG.md
-      required-source-pathspecs: "src/sports/*/policy.ts"
+      required-source-pathspecs: |
+        src/sports/*/policy.ts
+        src/sports/*/policySources.ts
       historical-pathspecs: "CHANGELOG.md"
       check-history: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
       remote-config: ".github/lychee.toml"
