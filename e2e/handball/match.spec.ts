@@ -5,8 +5,8 @@ const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
 const time = (page: Page, value: string) =>
 	page.getByLabel("Aktuell officiell tid (mm:ss)").fill(value);
-async function setupLineup(page: Page) {
-	await page.getByLabel("Antal spelare").fill("8");
+async function setupLineup(page: Page, count = 8) {
+	await page.getByLabel("Antal spelare").fill(String(count));
 	await click(page, "Skapa lag");
 	for (let id = 1; id <= 7; id++) await click(page, `Spelare ${id} på bänk`);
 	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
@@ -356,7 +356,7 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 		await expect(throwOff).toHaveAttribute("cy", "10");
 		await expect(throwOff).toHaveAttribute("r", "2");
 		await expect(
-			desktop.getByText("Taktiska positioner registreras inte.", {
+			desktop.getByText("Visar inte observerade positioner.", {
 				exact: false,
 			}),
 		).toBeVisible();
@@ -416,4 +416,107 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 	} finally {
 		await context.close();
 	}
+});
+
+test("optional attacking plan follows committed lineup without changing match time", async ({
+	page,
+}) => {
+	await setupLineup(page, 12);
+	const roles = page.getByRole("list", { name: "Planerade anfallsroller" });
+	const player = page.getByLabel("Spelare för anfallsroll");
+	const role = page.getByLabel("Anfallsroll", { exact: true });
+	await expect(roles).toBeHidden();
+	expect(
+		await page
+			.locator("#attack-toggle")
+			.evaluate((toggle) =>
+				["on-court", "bench", "keeper"].every((id) =>
+					Boolean(
+						(document.getElementById(id)?.compareDocumentPosition(toggle) ??
+							0) & Node.DOCUMENT_POSITION_FOLLOWING,
+					),
+				),
+			),
+	).toBe(true);
+	await page.getByRole("button", { name: "Aktivera anfallsplan" }).focus();
+	await page.keyboard.press("Enter");
+	await expect(player.locator('option[value="1"]')).toHaveCount(0);
+	await player.selectOption("2");
+	await role.selectOption("V6");
+	await page.getByRole("button", { name: "Tilldela roll" }).focus();
+	await page.keyboard.press("Enter");
+	await expect(roles).toContainText("Vänsterkant (V6): Spelare 2");
+	await expect(page.locator("#attack-markers text")).toHaveText("2");
+	await player.selectOption("3");
+	await click(page, "Tilldela roll");
+	await expect(roles).toContainText("Vänsterkant (V6): Spelare 2");
+	await role.selectOption("M9");
+	await click(page, "Tilldela roll");
+	await click(page, "Starta halvlek");
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	await time(page, "00:30");
+	await click(page, "Spelare 2 på plan");
+	await click(page, "Spelare 12 på bänk");
+	await expect(roles).toContainText("Vänsterkant (V6): Ej tilldelad");
+	await expect(roles).toContainText("Mittnia (M9): Spelare 3");
+	await expect(player).toHaveValue("");
+	await expect(page.locator("#attack-unassigned")).toContainText("Spelare 12");
+	await time(page, "00:29");
+	await click(page, "Spelare 3 på plan");
+	await click(page, "Spelare 2 på bänk");
+	await expect(page.getByRole("alert")).toBeVisible();
+	await expect(roles).toContainText("Mittnia (M9): Spelare 3");
+	await time(page, "00:30");
+	await page.getByLabel("Målvakt", { exact: true }).selectOption("3");
+	await expect(roles).toContainText("Mittnia (M9): Ej tilldelad");
+	await expect(page.locator("#attack-unassigned")).toContainText("Spelare 1");
+	await expect(page.getByTestId("elapsed")).toHaveText("00:30");
+	await expect(page.getByTestId("measured")).toHaveText("00:30");
+	await player.selectOption("12");
+	await role.selectOption("H6");
+	await click(page, "Tilldela roll");
+	await expect(page.locator("#attack-markers text")).toHaveText("12");
+	const viewport = page.viewportSize();
+	if (!viewport) throw new Error("Missing browser viewport");
+	await page.setViewportSize({ width: 320, height: 760 });
+	const marker = await page.locator("#attack-markers g").evaluate((group) => {
+		const text = group.querySelector("text")?.getBoundingClientRect();
+		const disc = group.querySelector("circle")?.getBoundingClientRect();
+		return {
+			fits: Boolean(
+				text &&
+					disc &&
+					text.left >= disc.left &&
+					text.right <= disc.right &&
+					text.top >= disc.top &&
+					text.bottom <= disc.bottom,
+			),
+			height: text?.height,
+			diameter: disc?.width,
+			reflows: document.documentElement.scrollWidth <= innerWidth,
+		};
+	});
+	expect(marker.fits).toBe(true);
+	expect(marker.height).toBeGreaterThanOrEqual(12);
+	expect(marker.diameter).toBeGreaterThanOrEqual(20);
+	expect(marker.reflows).toBe(true);
+	await page.setViewportSize(viewport);
+	await click(page, "Rensa spelarens roll");
+	await expect(roles).toContainText("Högerkant (H6): Ej tilldelad");
+	await click(page, "Tilldela roll");
+	await click(page, "Avaktivera och rensa anfallsplan");
+	await expect(roles).toBeHidden();
+	await expect(page.locator("#attack-markers text")).toHaveCount(0);
+	await click(page, "Aktivera anfallsplan");
+	await expect(roles).toContainText("Högerkant (H6): Ej tilldelad");
+	await expect(page.getByTestId("measured")).toHaveText("00:30");
+	const audit = await new AxeBuilder({ page })
+		.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+		.analyze();
+	expect(audit.violations).toEqual([]);
+	await click(page, "Avsluta ofullständig vid senast registrerad tid");
+	await expect(player).toBeDisabled();
+	await expect(
+		page.getByRole("button", { name: "Avaktivera och rensa anfallsplan" }),
+	).toBeDisabled();
 });

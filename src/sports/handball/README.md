@@ -12,6 +12,8 @@ to explore it with fictional player numbers only.
    Record stops, corrections and observed education timeouts as needed.
 3. Fill vacant positions, record substitutions and update the goalkeeper.
    Record optional substitution observations only when observed.
+   Optionally assign or clear attacking roles on the schematic; these are
+   plans, not observations. Deactivation clears the roles.
 4. Review recorded events, measured playing, rest and goalkeeper time and
    whether measurement is incomplete.
 

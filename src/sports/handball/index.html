@@ -51,7 +51,7 @@
           <input id="count" type="number" step="1" required />
           <button type="submit">Skapa lag</button>
         </fieldset>
-        <p>Skapa lag bekräftar matchprofil och antal spelare och nollställer laguppställningen.</p>
+        <p>Skapa lag bekräftar matchprofil och antal spelare och nollställer laguppställningen och anfallsplanen.</p>
       </form>
       <p id="roster-notice" role="status"></p>
       <p>Välj spelare från bänken för att fylla ledig plats. För byte väljer du först spelare på plan och sedan en på bänken.</p>
@@ -71,8 +71,9 @@
             </g>
             <use href="#court-end" transform="translate(40 0) scale(-1 1)" />
           </g>
+          <g id="attack-markers"></g>
         </svg>
-        <figcaption>Schematisk fullstor plan. Taktiska positioner registreras inte.</figcaption>
+        <figcaption>Schematisk fullstor plan. Visar inte observerade positioner.</figcaption>
       </figure>
       <h3>På plan</h3>
       <p class="keeper-status" id="keeper-status" role="status"></p>
@@ -99,6 +100,18 @@
         </div>
       </details>
       <p id="last-event" class="notice" role="status"></p>
+      <h3>Frivillig anfallsplan</h3>
+      <p>En schematisk plan för anfall åt höger, inte ett krav eller en observation av spelarnas positioner.</p>
+      <button id="attack-toggle" type="button" aria-expanded="false" aria-controls="attack-plan">Aktivera anfallsplan</button>
+      <div id="attack-plan" hidden>
+        <p>Avaktivering rensar alla placeringar. Spelare utan roll är tillåtna. Låt unga spelare prova olika roller; undvik tidig specialisering. <span id="attack-source-mount"></span>.</p>
+        <div class="field"><label for="attack-player">Spelare för anfallsroll</label><select id="attack-player"></select></div>
+        <div class="field"><label for="attack-role">Anfallsroll</label><select id="attack-role"></select></div>
+        <div class="actions"><button id="attack-apply" type="button">Tilldela roll</button><button id="attack-clear" type="button">Rensa spelarens roll</button></div>
+        <p id="attack-message" role="status"></p>
+        <ul id="attack-roles" aria-label="Planerade anfallsroller"></ul>
+        <p id="attack-unassigned"></p>
+      </div>
     </section>
     <section class="report-panel" aria-labelledby="report-title">
       <h2 id="report-title">Deltagande i matchen</h2>
