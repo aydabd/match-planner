@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
@@ -368,22 +368,56 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 		await start.focus();
 		await desktop.keyboard.press("Enter");
 		const official = desktop.getByLabel("Aktuell officiell tid (mm:ss)");
+		const stop = desktop.getByRole("button", { name: "Stoppa klockan" });
+		const resume = desktop.getByRole("button", { name: "Återuppta klockan" });
+		const end = desktop.getByRole("button", { name: "Avsluta halvlek" });
+		async function tabTo(target: Locator, direction = "Tab") {
+			// Follow the real focus order without pinning every intervening control.
+			for (let i = 0; i < 50; i++) {
+				await desktop.keyboard.press(direction);
+				if (await target.evaluate((node) => node === document.activeElement)) {
+					await expect(target).toBeFocused();
+					const focus = await target.evaluate((node) => {
+						const style = getComputedStyle(node);
+						return {
+							visible: node.matches(":focus-visible"),
+							style: style.outlineStyle,
+							width: Number.parseFloat(style.outlineWidth),
+							color: style.outlineColor,
+						};
+					});
+					expect(focus.visible).toBe(true);
+					expect(focus.style).not.toBe("none");
+					expect(focus.width).toBeGreaterThanOrEqual(2);
+					expect(focus.color).toBe("rgb(22, 59, 114)");
+					return;
+				}
+			}
+			throw new Error(`Could not reach ${target} with 50 ${direction} presses`);
+		}
 		await expect(official).toBeFocused();
 		await official.fill("invalid");
-		await click(desktop, "Stoppa klockan");
+		await tabTo(stop);
+		await desktop.keyboard.press("Enter");
 		await expect(official).toHaveAttribute("aria-invalid", "true");
 		await expect(desktop.getByRole("alert")).toBeFocused();
 		await official.fill("00:30");
 		await expect(official).not.toHaveAttribute("aria-invalid", "true");
+		await tabTo(stop);
+		await desktop.keyboard.press("Space");
+		await expect(resume).toBeFocused();
+		await desktop.keyboard.press("Enter");
+		await expect(official).toBeFocused();
 		const player = desktop.getByRole("button", {
 			name: "Spelare 1 på plan",
 			exact: true,
 		});
-		await player.focus();
+		await tabTo(player);
 		await desktop.keyboard.press("Space");
 		await expect(player).toBeFocused();
 		await expect(player).toHaveAttribute("aria-pressed", "true");
-		await click(desktop, "Spelare 8 på bänk");
+		await tabTo(desktop.getByRole("button", { name: "Spelare 8 på bänk" }));
+		await desktop.keyboard.press("Space");
 		await expect(
 			desktop.getByRole("button", { name: "Spelare 8 på plan", exact: true }),
 		).toBeFocused();
@@ -409,10 +443,66 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 			expect(control?.height).toBeGreaterThanOrEqual(44);
 		}
 		await desktop.setViewportSize({ width: 320, height: 760 });
+		const attack = desktop.getByRole("button", {
+			name: "Aktivera anfallsplan",
+		});
+		await tabTo(attack);
+		await desktop.keyboard.press("Enter");
+		await expect(
+			desktop.getByRole("button", { name: "Avaktivera och rensa anfallsplan" }),
+		).toHaveAttribute("aria-expanded", "true");
+		await desktop.getByLabel("Spelare för anfallsroll").selectOption("2");
+		await desktop.getByLabel("Anfallsroll", { exact: true }).selectOption("V6");
+		await expect(
+			desktop.getByRole("button", { name: "Tilldela roll", exact: true }),
+		).toBeEnabled();
+		await expect(
+			desktop.getByRole("button", {
+				name: "Rensa spelarens roll",
+				exact: true,
+			}),
+		).toBeEnabled();
+		const targets = await desktop
+			.locator(
+				"button:enabled, input:enabled, select:enabled, summary, a[href]",
+			)
+			.filter({ visible: true })
+			.evaluateAll((nodes) =>
+				nodes.map((node) => {
+					const bounds = node.getBoundingClientRect();
+					return {
+						name: node.id || node.textContent?.trim() || node.tagName,
+						within: bounds.left >= 0 && bounds.right <= innerWidth,
+						minimumWidth: node.matches("button, input, select") ? 44 : 24,
+						width: bounds.width,
+						height: bounds.height,
+					};
+				}),
+			);
+		for (const target of targets) {
+			expect(target.within, target.name).toBe(true);
+			expect(target.width, target.name).toBeGreaterThanOrEqual(
+				target.minimumWidth,
+			);
+			expect(target.height, target.name).toBeGreaterThanOrEqual(44);
+		}
 		const violations = await new AxeBuilder({ page: desktop })
 			.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
 			.analyze();
 		expect(violations.violations).toEqual([]);
+		await tabTo(official, "Shift+Tab");
+		await official.fill("20:00");
+		await tabTo(end);
+		await desktop.keyboard.press("Enter");
+		await expect(start).toBeFocused();
+		await desktop.keyboard.press("Enter");
+		await expect(official).toBeFocused();
+		await official.fill("20:00");
+		await tabTo(end);
+		await desktop.keyboard.press("Enter");
+		await expect(
+			desktop.getByText("Matchen är avslutad", { exact: true }),
+		).toBeFocused();
 	} finally {
 		await context.close();
 	}
