@@ -16,6 +16,11 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 MAX_FILES = 500
 MAX_BYTES = 20 * 1024 * 1024
+RESERVED_SITE_ROOTS = frozenset({"pulls", "football", "basketball", "handball", "directory"})
+
+
+def safe_site_segment(name: str) -> bool:
+    return re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", name) is not None and not name.endswith(".")
 
 
 def preview_root(site: Path, pr: str) -> Path:
@@ -118,8 +123,7 @@ def extract_site_bundle(archive: Path, bundle: Path) -> None:
                 parts = name.split("/")
                 mode = stat.S_IFMT(item.external_attr >> 16)
                 if (item.orig_filename != item.filename or name in seen
-                        or any(not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", p)
-                               or p.endswith(".") for p in parts)
+                        or any(not safe_site_segment(p) for p in parts)
                         or mode not in (0, stat.S_IFDIR if directory else stat.S_IFREG)
                         or (directory and item.file_size != 0)
                         or (not directory and item.external_attr & 0x10)):
@@ -282,8 +286,7 @@ def verified_release_bundle(archive: Path, *, sport: str, version: str, commit: 
         bundle = root / "bundle"
         extract_site_bundle(snapshot, bundle)
         site = bundle / "site"
-        reserved = {"pulls", "football", "basketball", "handball", "directory"}
-        if any(path.name.lower() in reserved for path in site.iterdir()):
+        if any(path.name.lower() in RESERVED_SITE_ROOTS for path in site.iterdir()):
             raise ValueError("Reserved production mount")
         for path in site.rglob("*"):
             if (path.name.lower() == "sw.js"
@@ -303,6 +306,76 @@ def verified_release_bundle(archive: Path, *, sport: str, version: str, commit: 
         except (OSError, subprocess.SubprocessError) as error:
             raise ValueError("Production sport artifact manifest mismatch") from error
         yield site
+
+
+def validated_release_roots(site: Path) -> list[Path]:
+    if not site.is_dir() or site.resolve() != site.absolute():
+        raise ValueError("Expected a real, seeded publication site")
+
+    def visit(entries: list[Path], mount: str | None) -> None:
+        seen: set[str] = set()
+        for path in entries:
+            folded = path.name.lower()
+            info = path.lstat()
+            directory = stat.S_ISDIR(info.st_mode)
+            regular = stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+            if (not safe_site_segment(path.name) or folded in seen
+                    or not (directory or regular)):
+                raise ValueError("Unexpected or conflicting existing site entry")
+            seen.add(folded)
+            if (mount is None and folded in RESERVED_SITE_ROOTS
+                    and (path.name != folded or not directory)):
+                raise ValueError("Invalid reserved production mount")
+            if (folded == "preview-version.json"
+                    and (mount != "pulls" or path.name != folded or not regular)):
+                raise ValueError("Unexpected existing preview marker")
+            if folded == "sw.js" and (path != site / "sw.js" or not regular):
+                raise ValueError("Unexpected existing service worker")
+            if directory:
+                visit(list(path.iterdir()), path.name if mount is None else mount)
+
+    roots = list(site.iterdir())
+    visit(roots, None)
+    if not regular_file(site / "index.html") or not regular_file(site / "sw.js"):
+        raise ValueError("Production site is incomplete")
+    for sport in ("basketball", "handball"):
+        mount = site / sport
+        if mount.exists() and not regular_file(mount / "index.html"):
+            raise ValueError("Existing sport mount is incomplete")
+    return roots
+
+
+@contextmanager
+def compose_release_site(site: Path, archive: Path, *, sport: str, version: str,
+                         commit: str, repository: str, archive_sha256: str,
+                         archive_size: int) -> Iterator[Path]:
+    """Prepare one complete private candidate from a trusted, stable serialized site.
+
+    Provider provenance and publication state remain the caller's responsibility.
+    The input site is never replaced: the candidate lives only inside the context.
+    """
+    with verified_release_bundle(
+        archive, sport=sport, version=version, commit=commit,
+        repository=repository, archive_sha256=archive_sha256, archive_size=archive_size,
+    ) as built:
+        roots = validated_release_roots(site)
+        with tempfile.TemporaryDirectory() as directory:
+            candidate = Path(directory).resolve() / "site"
+            if sport == "football":
+                # The legacy Football root does not own any reserved mount.
+                shutil.copytree(built, candidate)
+                keep = [path for path in roots if path.name in RESERVED_SITE_ROOTS]
+            else:
+                candidate.mkdir()
+                shutil.copytree(built, candidate / sport)
+                keep = [path for path in roots if path.name != sport]
+            for path in keep:
+                target = candidate / path.name
+                if path.is_dir():
+                    shutil.copytree(path, target)
+                else:
+                    shutil.copy2(path, target)
+            yield candidate
 
 
 def stage_release(state: Path, version: str, commit: str, archive: Path) -> bool:

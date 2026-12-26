@@ -1,11 +1,14 @@
 import hashlib
 import importlib.util
 import json
+import os
+import shutil
 import stat
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZIP_BZIP2, ZIP_DEFLATED, ZIP_LZMA, ZIP_STORED, ZipFile, ZipInfo
 
 spec = importlib.util.spec_from_file_location(
@@ -571,6 +574,173 @@ class VerifiedReleaseBundleTest(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 with self.verified(archive, "basketball"):
                     self.fail("Reserved marker or worker accepted")
+
+
+class ReleaseMountCompositionTest(unittest.TestCase):
+    setUp = PreviewTest.setUp
+    commit = VerifiedReleaseBundleTest.commit
+    repository = VerifiedReleaseBundleTest.repository
+    version = VerifiedReleaseBundleTest.version
+    manifest_script = VerifiedReleaseBundleTest.manifest_script
+    bundle = VerifiedReleaseBundleTest.bundle
+
+    def compose(self, site, archive, selected_sport, **overrides):
+        raw = archive.read_bytes()
+        expected = dict(sport=selected_sport, version=self.version, commit=self.commit,
+                        repository=self.repository, archive_sha256=hashlib.sha256(raw).hexdigest(),
+                        archive_size=len(raw))
+        expected.update(overrides)
+        return stage_preview.compose_release_site(site, archive, **expected)
+
+    def put(self, root, name, body):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
+        return path
+
+    def snapshot(self, root):
+        result = {}
+        for path in root.rglob("*"):
+            info = path.lstat()
+            body = (path.readlink() if stat.S_ISLNK(info.st_mode)
+                    else path.read_bytes() if stat.S_ISREG(info.st_mode) else None)
+            result[path.relative_to(root).as_posix()] = (info.st_mode, body)
+        return result
+
+    def test_sequential_composition_changes_only_the_selected_mount(self):
+        self.put(self.site, "assets/stale.js", b"legacy football")
+        self.put(self.site, "football/reserved.txt", b"reserved mount")
+        self.put(self.site, "directory/index.html", b"directory")
+        self.put(self.site, "pulls/12/commits/sha-" + self.commit + "/preview-version.json", b"preview")
+        original = self.snapshot(self.site)
+        basketball = self.bundle("basketball", extra=[("assets/stale.js", "old basketball")])
+        handball = self.bundle("handball", extra=[("assets/stale.js", "old handball")])
+        football = self.bundle("football")
+        with self.compose(self.site, basketball, "basketball") as first:
+            self.assertEqual(self.snapshot(self.site), original)
+            first_state = self.snapshot(first)
+            self.assertEqual({name: value for name, value in first_state.items()
+                              if name != "basketball" and not name.startswith("basketball/")}, original)
+            self.assertEqual((first / "basketball/index.html").read_bytes(), b"production")
+            self.assertFalse((first / "basketball/sw.js").exists())
+            with self.compose(first, handball, "handball") as second:
+                self.assertEqual(self.snapshot(first), first_state)
+                second_state = self.snapshot(second)
+                self.assertEqual({name: value for name, value in second_state.items()
+                                  if name != "handball" and not name.startswith("handball/")}, first_state)
+                self.assertFalse((second / "handball/sw.js").exists())
+                with self.compose(second, football, "football") as third:
+                    self.assertEqual(self.snapshot(second), second_state)
+                    third_state = self.snapshot(third)
+                    for reserved in ("football", "basketball", "handball", "directory", "pulls"):
+                        self.assertEqual(self.snapshot(third / reserved), self.snapshot(second / reserved))
+                    self.assertFalse((third / "assets/stale.js").exists())
+                    self.assertEqual((third / "assets/app.js").read_bytes(), b'throw new Error("must not execute");')
+                    self.assertEqual((third / "index.html").read_bytes(), b"production")
+                    self.assertEqual((third / "sw.js").read_bytes(), b"worker")
+                    for sport in ("basketball", "handball"):
+                        with self.subTest(sport=sport), self.compose(third, self.bundle(sport), sport) as updated:
+                            self.assertEqual(self.snapshot(third), third_state)
+                            updated_state = self.snapshot(updated)
+                            self.assertEqual(
+                                {name: value for name, value in updated_state.items()
+                                 if name != sport and not name.startswith(sport + "/")},
+                                {name: value for name, value in third_state.items()
+                                 if name != sport and not name.startswith(sport + "/")},
+                            )
+                            self.assertFalse((updated / sport / "assets/stale.js").exists())
+                            self.assertEqual((updated / sport / "index.html").read_bytes(), b"production")
+                            self.assertFalse((updated / sport / "sw.js").exists())
+                        self.assertFalse(updated.parent.exists())
+                self.assertFalse(third.parent.exists())
+            self.assertFalse(second.parent.exists())
+        self.assertFalse(first.parent.exists())
+        self.assertEqual(self.snapshot(self.site), original)
+
+    def test_bad_archive_and_identity_never_change_source(self):
+        original = self.snapshot(self.site)
+        archive = self.bundle("handball")
+        tampered = self.bundle("handball", change=lambda entries: entries + [("site/extra.txt", "tampered")])
+        for bad_archive, overrides in (
+                (archive, {"archive_sha256": "0" * 64}),
+                (archive, {"version": "2.0.0"}),
+                (tampered, {}),
+                (archive, {"sport": "unknown"}),
+                (archive, {"commit": "b" * 40})):
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                with self.compose(self.site, bad_archive, "handball", **overrides):
+                    self.fail("Invalid release bundle yielded a candidate")
+            self.assertEqual(self.snapshot(self.site), original)
+
+    def test_source_must_be_a_complete_real_seeded_site(self):
+        archive = self.bundle("basketball")
+        missing = self.root / "missing"
+        incomplete = self.root / "incomplete"
+        incomplete.mkdir()
+        (incomplete / "index.html").write_bytes(b"index")
+        alias = self.root / "alias"
+        alias.symlink_to(self.site, target_is_directory=True)
+        for site in (missing, incomplete, alias):
+            with self.subTest(site=site), self.assertRaises(ValueError):
+                with self.compose(site, archive, "basketball"):
+                    self.fail("Invalid source yielded a candidate")
+        self.assertFalse(missing.exists())
+        self.assertEqual((incomplete / "index.html").read_bytes(), b"index")
+        self.assertTrue(alias.is_symlink())
+
+    def test_unsafe_source_entries_fail_before_composition(self):
+        archive = self.bundle("basketball")
+        outside = self.root / "outside.txt"
+        outside.write_bytes(b"outside")
+        cases = (
+            ("reserved alias", lambda root: self.put(root, "Handball/index.html", b"alias")),
+            ("reserved file", lambda root: self.put(root, "directory", b"not directory")),
+            ("selected mount incomplete", lambda root: self.put(root, "basketball/stale.js", b"stale")),
+            ("unselected mount incomplete", lambda root: self.put(root, "handball/stale.js", b"stale")),
+            ("unselected worker", lambda root: (self.put(root, "handball/index.html", b"index"),
+                                                self.put(root, "handball/assets/SW.js", b"worker"))),
+            ("production preview marker", lambda root: self.put(root, "assets/preview-version.json", b"marker")),
+            ("preview marker alias", lambda root: self.put(root, "pulls/12/Preview-Version.json", b"alias")),
+            ("invalid path", lambda root: self.put(root, "assets/end.", b"invalid")),
+            ("folded path collision", lambda root: (self.put(root, "assets/one.js", b"1"),
+                                                    self.put(root, "assets/ONE.js", b"2"))),
+            ("symlink", lambda root: (root / "link").symlink_to(outside)),
+            ("hardlink", lambda root: (root / "link").hardlink_to(outside)),
+            ("fifo", lambda root: os.mkfifo(root / "pipe")),
+        )
+        for name, mutate in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir=self.root) as directory:
+                source = Path(directory) / "site"
+                shutil.copytree(self.site, source)
+                mutate(source)
+                original = self.snapshot(source)
+                with self.assertRaises(ValueError):
+                    with self.compose(source, archive, "basketball"):
+                        self.fail("Unsafe source yielded a candidate")
+                self.assertEqual(self.snapshot(source), original)
+                self.assertEqual(outside.read_bytes(), b"outside")
+
+    def test_copy_failure_removes_private_candidate_without_mutating_source(self):
+        self.put(self.site, "pulls/12/index.html", b"preview")
+        original = self.snapshot(self.site)
+        archive = self.bundle("football")
+        attempted = []
+        real_copytree = shutil.copytree
+
+        def fail_copy(source, destination, *args, **kwargs):
+            result = real_copytree(source, destination, *args, **kwargs)
+            attempted.append(Path(destination))
+            raise OSError("injected partial candidate copy failure")
+
+        with patch.object(stage_preview.shutil, "copytree", side_effect=fail_copy):
+            with self.assertRaises(OSError):
+                with self.compose(self.site, archive, "football"):
+                    self.fail("Failed copy yielded a candidate")
+        self.assertTrue(attempted)
+        for destination in attempted:
+            self.assertFalse(destination.exists())
+            self.assertFalse(destination.parent.exists())
+        self.assertEqual(self.snapshot(self.site), original)
 
 
 if __name__ == "__main__":
