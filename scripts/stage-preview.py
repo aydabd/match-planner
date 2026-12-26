@@ -169,17 +169,21 @@ def has_marker(directory: Path, expected: dict[str, object]) -> bool:
             and marker.stat().st_size == len(canonical) and marker.read_bytes() == canonical)
 
 
-def stage_v2(site: Path, pr: str, commit: str, repository: str, version: str, *,
-             football: Path | None = None, basketball: Path | None = None,
-             handball: Path | None = None) -> None:
+def stage_v2(site: Path, pr: str, commit: str, repository: str, *,
+             football: tuple[str, Path] | None = None, basketball: tuple[str, Path] | None = None,
+             handball: tuple[str, Path] | None = None) -> None:
     """Stage the independently selected and verified sport set as one immutable commit."""
     # The trusted publisher supplies the expected scope, not the artifact listing.
-    selected = [(sport, archive) for sport, archive in (
+    selected = [(sport, selection) for sport, selection in (
         ("football", football), ("basketball", basketball), ("handball", handball),
-    ) if archive is not None]
+    ) if selection is not None]
     if not selected:
         raise ValueError("Expected at least one explicitly selected sport")
-    version_tuple(version)
+    for _, selection in selected:
+        if (not isinstance(selection, tuple) or len(selection) != 2
+                or not isinstance(selection[0], str) or not isinstance(selection[1], Path)):
+            raise ValueError("Expected an explicit version and archive for each selected sport")
+        version_tuple(selection[0])
     if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", repository) or repository.endswith("."):
         raise ValueError("Invalid repository slug")
     if not site.is_dir() or site.resolve() != site.absolute():
@@ -188,13 +192,13 @@ def stage_v2(site: Path, pr: str, commit: str, repository: str, version: str, *,
     target = preview_target(preview_root(site, pr), commit)
     sports = [sport for sport, _ in selected]
     scope: dict[str, object] = {
-        "schemaVersion": 2, "pr": pr, "repository": repository, "version": version,
-        "commit": commit, "sports": sports,
+        "schemaVersion": 2, "pr": pr, "repository": repository, "commit": commit,
+        "sports": [{"sport": sport, "version": version} for sport, (version, _) in selected],
     }
     with tempfile.TemporaryDirectory(dir=site.parent) as directory:
         staged = Path(directory) / "dist"
         staged.mkdir()
-        for sport, archive in selected:
+        for sport, (version, archive) in selected:
             bundle = Path(directory) / sport
             extract_preview_bundle(archive, bundle)
             verify_preview_bundle(bundle, sport, version, commit, repository, pr)
@@ -265,10 +269,9 @@ if __name__ == "__main__":
     preview_v2.add_argument("pr")
     preview_v2.add_argument("commit")
     preview_v2.add_argument("repository")
-    preview_v2.add_argument("version")
-    preview_v2.add_argument("--football", type=Path, action="append")
-    preview_v2.add_argument("--basketball", type=Path, action="append")
-    preview_v2.add_argument("--handball", type=Path, action="append")
+    preview_v2.add_argument("--football", nargs=2, metavar=("VERSION", "ZIP"), action="append")
+    preview_v2.add_argument("--basketball", nargs=2, metavar=("VERSION", "ZIP"), action="append")
+    preview_v2.add_argument("--handball", nargs=2, metavar=("VERSION", "ZIP"), action="append")
     release = sub.add_parser("release")
     release.add_argument("state", type=Path)
     release.add_argument("version")
@@ -278,14 +281,15 @@ if __name__ == "__main__":
     if args.operation == "release":
         print("deploy" if stage_release(args.state, args.version, args.commit, args.archive) else "stale")
     elif args.operation == "preview-v2":
-        def single(archives: list[Path] | None) -> Path | None:
+        def single(archives: list[list[str]] | None) -> tuple[str, Path] | None:
             if archives is None:
                 return None
             if len(archives) != 1:
                 parser.error("Expected one archive per explicitly selected sport")
-            return archives[0]
+            version, archive = archives[0]
+            return version, Path(archive)
 
-        stage_v2(args.site, args.pr, args.commit, args.repository, args.version,
+        stage_v2(args.site, args.pr, args.commit, args.repository,
                  football=single(args.football), basketball=single(args.basketball),
                  handball=single(args.handball))
     else:

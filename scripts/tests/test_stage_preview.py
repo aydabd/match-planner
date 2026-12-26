@@ -98,7 +98,8 @@ class SportPreviewTest(unittest.TestCase):
         stage_preview.stage_v2(
             self.site, self.pr if pr is None else pr, self.commit if commit is None else commit,
             self.repository if repository is None else repository,
-            self.version if version is None else version, **archives,
+            **{sport: (self.version if version is None else version, archive)
+               for sport, archive in archives.items()},
         )
 
     def target(self, pr=None, commit=None):
@@ -117,7 +118,8 @@ class SportPreviewTest(unittest.TestCase):
         })
         self.assertEqual(self.marker(target), {
             "schemaVersion": 2, "pr": self.pr, "repository": self.repository,
-            "version": self.version, "commit": self.commit, "sports": ["football", "basketball"],
+            "commit": self.commit, "sports": [{"sport": sport, "version": self.version}
+                                              for sport in ("football", "basketball")],
         })
         for sport in ("football", "basketball"):
             self.assertEqual((target / sport / "index.html").read_text(), sport)
@@ -136,7 +138,8 @@ class SportPreviewTest(unittest.TestCase):
         self.assertFalse((self.pulls / self.pr).exists())
         handball = self.bundle("handball")
         self.publish(football=football, basketball=basketball, handball=handball)
-        self.assertEqual(self.marker(self.target())["sports"], ["football", "basketball", "handball"])
+        self.assertEqual(self.marker(self.target())["sports"], [{"sport": sport, "version": self.version}
+                                                               for sport in ("football", "basketball", "handball")])
 
     def test_manifests_must_match_each_independently_supplied_identity_field(self):
         expected = ["handball", self.version, self.commit, self.repository, self.pr]
@@ -297,7 +300,7 @@ class SportPreviewTest(unittest.TestCase):
         self.write_zip({"index.html": "first release", "sw.js": "worker"})
         stage_preview.stage_release(state, "1.0.0", self.commit, self.archive)
         stage_preview.stage_v2(state / "site", self.pr, self.commit, self.repository,
-                               self.version, handball=self.bundle("handball"))
+                               handball=(self.version, self.bundle("handball")))
         target = state / "site/pulls" / self.pr / "commits" / ("sha-" + self.commit)
         marker = self.marker(target)
         self.write_zip({"index.html": "second release", "sw.js": "new worker"})
@@ -306,18 +309,48 @@ class SportPreviewTest(unittest.TestCase):
         self.assertEqual((target / "handball/index.html").read_text(), "preview")
         self.assertEqual((state / "site/index.html").read_text(), "second release")
 
+    def test_cli_binds_independent_sport_versions_and_preserves_immutable_scope(self):
+        versions = {"football": "0.28.0", "basketball": "0.1.0", "handball": "0.2.0"}
+        archives = {sport: self.bundle(sport, identity=[sport, version, self.commit, self.repository, self.pr])
+                    for sport, version in versions.items()}
+        command = ["python3", str(Path(stage_preview.__file__)), "preview-v2", str(self.site),
+                   self.pr, self.commit, self.repository]
+        for sport in versions:
+            command.extend(["--" + sport, versions[sport], str(archives[sport])])
+        mismatch = command.copy()
+        mismatch[-2] = "0.2.1"
+        self.assertNotEqual(subprocess.run(mismatch, capture_output=True).returncode, 0)
+        self.assertFalse(self.pulls.exists())
+        result = subprocess.run(command, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        marker = self.marker(self.target())
+        self.assertEqual(marker, {"schemaVersion": 2, "pr": self.pr, "repository": self.repository,
+                                 "commit": self.commit, "sports": [
+                                     {"sport": sport, "version": version} for sport, version in versions.items()
+                                 ]})
+        subprocess.run(command, check=True, capture_output=True)
+        mismatch[-1] = str(self.bundle("handball", content="changed", identity=[
+            "handball", "0.2.1", self.commit, self.repository, self.pr,
+        ]))
+        self.assertNotEqual(subprocess.run(mismatch, capture_output=True).returncode, 0)
+        self.assertEqual(self.marker(self.target()), marker)
+        self.assertEqual((self.target() / "handball/index.html").read_text(), "preview")
+
     def test_cli_is_explicit_and_rejects_repeated_sport_option(self):
         archive = self.bundle("handball")
         command = ["python3", str(Path(stage_preview.__file__)), "preview-v2", str(self.site),
-                   self.pr, self.commit, self.repository, self.version, "--handball", str(archive)]
-        repeated = subprocess.run(command + ["--handball", str(archive)], capture_output=True)
+                   self.pr, self.commit, self.repository, "--handball", self.version, str(archive)]
+        repeated = subprocess.run(command + ["--handball", self.version, str(archive)], capture_output=True)
         self.assertNotEqual(repeated.returncode, 0)
         self.assertFalse(self.pulls.exists())
-        abbreviated = subprocess.run(command[:-2] + ["--hand", str(archive)], capture_output=True)
+        abbreviated = subprocess.run(command[:-3] + ["--hand", self.version, str(archive)], capture_output=True)
         self.assertNotEqual(abbreviated.returncode, 0)
         self.assertFalse(self.pulls.exists())
+        for partial in (command[:-1], command[:-2]):
+            self.assertNotEqual(subprocess.run(partial, capture_output=True).returncode, 0)
+            self.assertFalse(self.pulls.exists())
         subprocess.run(command, check=True, capture_output=True)
-        self.assertEqual(self.marker(self.target())["sports"], ["handball"])
+        self.assertEqual(self.marker(self.target())["sports"], [{"sport": "handball", "version": self.version}])
 
 
 class ReleaseTest(unittest.TestCase):
