@@ -488,14 +488,52 @@ export function createMatchView(
 
 	// ---------------- rendering ----------------
 
-	function pitchChip(id: string, zoneId: string, idx: number): HTMLElement {
+	// Keep interactive controls mounted while clock-only renders update their state.
+	type PitchSlot = NonNullable<LiveMatch["selected"]>;
+	let pitchKey = "";
+	let pitchControls: ({ id: string; button: HTMLButtonElement } & PitchSlot)[] =
+		[];
+	let keeperControl: { id: string; button: HTMLButtonElement } | null = null;
+	let benchKey = "";
+	let benchControls: { id: string; button: HTMLButtonElement }[] = [];
+	let swapPanelKey = "";
+	let swapPanelSlot: PitchSlot | null = null;
+
+	function setAttribute(
+		element: HTMLElement,
+		name: string,
+		value: string,
+	): void {
+		if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+	}
+
+	function setSelected(button: HTMLButtonElement, selected: boolean): void {
+		button.classList.toggle("selected", selected);
+		setAttribute(button, "aria-pressed", String(selected));
+	}
+
+	function focusPitchSlot(slot: PitchSlot | null): void {
+		const target =
+			slot === null
+				? undefined
+				: pitchControls.find(
+						(entry) => entry.zoneId === slot.zoneId && entry.idx === slot.idx,
+					);
+		(
+			target?.button ??
+			pitchControls[0]?.button ??
+			keeperControl?.button
+		)?.focus();
+	}
+
+	function pitchChip(
+		id: string,
+		zoneId: string,
+		idx: number,
+	): HTMLButtonElement {
 		const el = document.createElement("button");
 		el.type = "button";
 		el.className = "chip";
-		const isSelected =
-			live?.selected?.zoneId === zoneId && live.selected.idx === idx;
-		if (isSelected) el.classList.add("selected");
-		el.setAttribute("aria-pressed", String(isSelected));
 		el.textContent = nameOf(id);
 		el.addEventListener("click", () => onPitchClick(zoneId, idx));
 		return el;
@@ -516,85 +554,117 @@ export function createMatchView(
 		return restCache.rests;
 	}
 
-	function benchChip(
-		id: string,
-		idx: number,
-		rests: Record<string, Rest[]>,
-	): HTMLElement {
-		const wrap = document.createElement("button");
-		wrap.type = "button";
-		wrap.className = "bench-chip";
-		const isSelected = live?.pendingBenchIdx === idx;
-		if (isSelected) wrap.classList.add("selected");
-		else if (live?.selected) wrap.classList.add("is-target");
-		wrap.setAttribute("aria-pressed", String(isSelected));
+	function benchChip(id: string, idx: number): HTMLButtonElement {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "bench-chip";
 		const name = document.createElement("span");
 		name.className = "bench-name";
 		name.textContent = nameOf(id);
-		wrap.appendChild(name);
-		// A player resting on a temporary swap shows when they go back on.
-		const activeTemp = live?.tempSwaps.find((t) => t.outId === id);
-		if (activeTemp) {
-			const cd = document.createElement("span");
-			cd.className = "bench-countdown";
-			cd.textContent = TEXT.match.backIn(
-				formatTime(activeTemp.remainingSeconds),
+		button.appendChild(name);
+		button.addEventListener("click", () => onBenchClick(idx));
+		return button;
+	}
+
+	function updateBenchText(
+		button: HTMLButtonElement,
+		className: string,
+		text: string | null,
+	): void {
+		let element = button.querySelector<HTMLElement>(`.${className}`);
+		if (text === null) {
+			element?.remove();
+			return;
+		}
+		if (!element) {
+			element = document.createElement("span");
+			element.className = className;
+			button.insertBefore(
+				element,
+				className === "bench-countdown"
+					? button.querySelector(".bench-rest")
+					: null,
 			);
-			wrap.appendChild(cd);
 		}
-		// How long the player has been resting, and whether that is too long.
-		const ongoing = rests[id]?.find((r) => r.endedAt === null);
-		if (ongoing) {
-			const rest = document.createElement("span");
-			rest.className = "bench-rest";
-			rest.textContent = TEXT.rest.resting(formatTime(ongoing.seconds));
-			wrap.appendChild(rest);
-		}
-		wrap.addEventListener("click", () => onBenchClick(idx));
-		return wrap;
+		if (element.textContent !== text) element.textContent = text;
 	}
 
 	function renderPitch(): void {
 		if (!live) return;
-		els.pitch.innerHTML = "";
 		const zonesTopFirst = [...live.format.zones].reverse();
-		for (const zone of zonesTopFirst) {
-			const row = document.createElement("div");
-			row.className = "line-row";
-			const label = document.createElement("span");
-			label.className = "zone-label";
-			label.textContent = TEXT.match.zoneName(zone.id);
-			const chips = document.createElement("div");
-			chips.className = "line-chips";
-			for (const [idx, id] of (
-				live.currentAssignment.zones[zone.id] ?? []
-			).entries()) {
-				chips.appendChild(pitchChip(id, zone.id, idx));
-			}
-			row.appendChild(label);
-			row.appendChild(chips);
-			els.pitch.appendChild(row);
-		}
+		const assignment = live.currentAssignment;
+		const assignments = zonesTopFirst.map((zone) => ({
+			zone,
+			players: assignment.zones[zone.id] ?? [],
+		}));
 		const keeperId = live.schedulerState.keeperId;
-		if (keeperId !== null) {
-			const row = document.createElement("div");
-			row.className = "line-row";
-			const label = document.createElement("span");
-			label.className = "zone-label";
-			label.textContent = TEXT.match.keeperLine;
-			const chips = document.createElement("div");
-			chips.className = "line-chips";
-			const chip = document.createElement("button");
-			chip.type = "button";
-			chip.className = "chip gk";
-			chip.textContent = nameOf(keeperId);
-			chip.setAttribute("aria-expanded", String(keeperPanelOpen));
-			chip.addEventListener("click", toggleKeeperPanel);
-			chips.appendChild(chip);
-			row.appendChild(label);
-			row.appendChild(chips);
-			els.pitch.appendChild(row);
+		const key = JSON.stringify([
+			live.matchId,
+			assignments.map(({ zone, players }) => [
+				zone.id,
+				players.map((id) => [id, nameOf(id)]),
+			]),
+			keeperId === null ? null : [keeperId, nameOf(keeperId)],
+		]);
+		if (pitchKey !== key) {
+			const focused = pitchControls.find(
+				(entry) => entry.button === document.activeElement,
+			);
+			const keeperFocused = keeperControl?.button === document.activeElement;
+			pitchKey = key;
+			pitchControls = [];
+			keeperControl = null;
+			els.pitch.replaceChildren();
+			for (const { zone, players } of assignments) {
+				const row = document.createElement("div");
+				row.className = "line-row";
+				const label = document.createElement("span");
+				label.className = "zone-label";
+				label.textContent = TEXT.match.zoneName(zone.id);
+				const chips = document.createElement("div");
+				chips.className = "line-chips";
+				for (const [idx, id] of players.entries()) {
+					const button = pitchChip(id, zone.id, idx);
+					pitchControls.push({ zoneId: zone.id, idx, id, button });
+					chips.appendChild(button);
+				}
+				row.append(label, chips);
+				els.pitch.appendChild(row);
+			}
+			if (keeperId !== null) {
+				const row = document.createElement("div");
+				row.className = "line-row";
+				const label = document.createElement("span");
+				label.className = "zone-label";
+				label.textContent = TEXT.match.keeperLine;
+				const chips = document.createElement("div");
+				chips.className = "line-chips";
+				const chip = document.createElement("button");
+				chip.type = "button";
+				chip.className = "chip gk";
+				chip.textContent = nameOf(keeperId);
+				chip.addEventListener("click", toggleKeeperPanel);
+				keeperControl = { id: keeperId, button: chip };
+				chips.appendChild(chip);
+				row.append(label, chips);
+				els.pitch.appendChild(row);
+			}
+			if (focused) focusPitchSlot(focused);
+			else if (keeperFocused)
+				(keeperControl?.button ?? pitchControls[0]?.button)?.focus();
 		}
+		for (const entry of pitchControls)
+			setSelected(
+				entry.button,
+				live.selected?.zoneId === entry.zoneId &&
+					live.selected.idx === entry.idx,
+			);
+		if (keeperControl)
+			setAttribute(
+				keeperControl.button,
+				"aria-expanded",
+				String(keeperPanelOpen),
+			);
 	}
 
 	// ---------------- goalkeeper ----------------
@@ -686,17 +756,59 @@ export function createMatchView(
 
 	function renderBench(): void {
 		if (!live) return;
-		els.benchList.innerHTML = "";
-		if (live.currentAssignment.bench.length === 0) {
-			const empty = document.createElement("p");
-			empty.className = "empty-state";
-			empty.textContent = TEXT.match.emptyBench;
-			els.benchList.appendChild(empty);
-			return;
+		const key = JSON.stringify([
+			live.matchId,
+			live.currentAssignment.bench.map((id) => [id, nameOf(id)]),
+		]);
+		if (benchKey !== key) {
+			const focused = benchControls.find(
+				(entry) => entry.button === document.activeElement,
+			);
+			benchKey = key;
+			benchControls = [];
+			els.benchList.replaceChildren();
+			if (live.currentAssignment.bench.length === 0) {
+				const empty = document.createElement("p");
+				empty.className = "empty-state";
+				empty.textContent = TEXT.match.emptyBench;
+				els.benchList.appendChild(empty);
+			}
+			for (const [idx, id] of live.currentAssignment.bench.entries()) {
+				const button = benchChip(id, idx);
+				benchControls.push({ id, button });
+				els.benchList.appendChild(button);
+			}
+			if (focused) {
+				const target =
+					benchControls.find((entry) => entry.id === focused.id)?.button ??
+					pitchControls.find((entry) => entry.id === focused.id)?.button ??
+					(keeperControl?.id === focused.id
+						? keeperControl.button
+						: undefined) ??
+					benchControls[0]?.button;
+				if (target) target.focus();
+				else focusPitchSlot(null);
+			}
 		}
 		const rests = currentRests();
-		for (const [idx, id] of live.currentAssignment.bench.entries()) {
-			els.benchList.appendChild(benchChip(id, idx, rests));
+		for (const [idx, { id, button }] of benchControls.entries()) {
+			const selected = live.pendingBenchIdx === idx;
+			setSelected(button, selected);
+			button.classList.toggle("is-target", !selected && live.selected !== null);
+			const activeTemp = live.tempSwaps.find((t) => t.outId === id);
+			updateBenchText(
+				button,
+				"bench-countdown",
+				activeTemp
+					? TEXT.match.backIn(formatTime(activeTemp.remainingSeconds))
+					: null,
+			);
+			const ongoing = rests[id]?.find((r) => r.endedAt === null);
+			updateBenchText(
+				button,
+				"bench-rest",
+				ongoing ? TEXT.rest.resting(formatTime(ongoing.seconds)) : null,
+			);
 		}
 	}
 
@@ -718,16 +830,44 @@ export function createMatchView(
 
 	function renderSwapPanel(): void {
 		if (!live) return;
-		els.swapPanel.innerHTML = "";
-		if (!live.selected) {
-			els.swapPanel.classList.remove("show");
-			return;
-		}
-		const outId =
-			live.currentAssignment.zones[live.selected.zoneId]?.[live.selected.idx];
-		if (outId === undefined) {
+		let selected = live.selected;
+		const outId = selected
+			? live.currentAssignment.zones[selected.zoneId]?.[selected.idx]
+			: undefined;
+		if (selected && outId === undefined) {
 			live.selected = null;
+			live.pendingBenchIdx = null;
+			selected = null;
+		}
+		const inId =
+			selected && live.pendingBenchIdx !== null
+				? live.currentAssignment.bench[live.pendingBenchIdx]
+				: undefined;
+		if (selected && live.pendingBenchIdx !== null && inId === undefined)
+			live.pendingBenchIdx = null;
+		const beforeKickoff = live.clock.phase === "beforeKickoff";
+		const limited = live.limited !== null;
+		const key = JSON.stringify([
+			live.matchId,
+			selected?.zoneId,
+			selected?.idx,
+			outId,
+			outId === undefined ? null : nameOf(outId),
+			live.pendingBenchIdx,
+			inId,
+			inId === undefined ? null : nameOf(inId),
+			beforeKickoff,
+			limited,
+		]);
+		if (swapPanelKey === key) return;
+		const focused = els.swapPanel.contains(document.activeElement);
+		const previousSlot = swapPanelSlot;
+		swapPanelKey = key;
+		swapPanelSlot = selected;
+		els.swapPanel.replaceChildren();
+		if (!selected || outId === undefined) {
 			els.swapPanel.classList.remove("show");
+			if (focused) focusPitchSlot(previousSlot);
 			return;
 		}
 		els.swapPanel.classList.add("show");
@@ -742,10 +882,9 @@ export function createMatchView(
 			outBtn.type = "button";
 			outBtn.className = "btn-danger";
 			outBtn.textContent = TEXT.match.outForMatch;
-			const selected = live.selected;
-			if (!selected) return;
+			const slot = selected;
 			outBtn.addEventListener("click", () =>
-				markUnavailable(selected.zoneId, selected.idx),
+				markUnavailable(slot.zoneId, slot.idx),
 			);
 			const cancelBtn = document.createElement("button");
 			cancelBtn.type = "button";
@@ -758,15 +897,7 @@ export function createMatchView(
 			row.appendChild(outBtn);
 			row.appendChild(cancelBtn);
 			els.swapPanel.appendChild(row);
-		} else {
-			const inId = live.currentAssignment.bench[live.pendingBenchIdx];
-			if (inId === undefined) {
-				live.pendingBenchIdx = null;
-				render();
-				return;
-			}
-			const beforeKickoff = live.clock.phase === "beforeKickoff";
-			const limited = live.limited !== null;
+		} else if (inId !== undefined) {
 			els.swapPanel.appendChild(
 				sentence([
 					{ bold: nameOf(inId) },
@@ -816,6 +947,7 @@ export function createMatchView(
 			row.appendChild(cancelBtn);
 			els.swapPanel.appendChild(row);
 		}
+		if (focused) focusPitchSlot(previousSlot ?? selected);
 	}
 
 	function renderAlertBanner(): void {
