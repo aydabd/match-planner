@@ -1352,6 +1352,11 @@ button:disabled {
 	margin: 0;
 	padding-left: 18px;
 }
+.policy-links a {
+	display: inline-block;
+	min-height: 24px;
+	padding-block: 4px;
+}
 
 /* ---------- match report ---------- */
 .report-feedback {
