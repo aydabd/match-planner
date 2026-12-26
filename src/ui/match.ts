@@ -1317,6 +1317,8 @@ export function createMatchView(
 		}
 		delete els.previewBody.dataset.rows;
 		delete els.swapAnnouncer.dataset.key;
+		if (els.swapAnnouncer.textContent !== "")
+			els.swapAnnouncer.textContent = "";
 		if (live.limited) {
 			freePreviewKey = null;
 			renderLimitedPlan();
@@ -1916,13 +1918,14 @@ export function createMatchView(
 		// One obvious action at a time (disabled buttons are hidden).
 		const active = document.activeElement;
 		const canRun = clock.phase === "beforeKickoff" || clock.phase === "playing";
+		const showBulkSwap = due && editing === null;
 		els.startBtn.disabled = live.running || !canRun;
 		els.startBtn.textContent =
 			clock.phase === "beforeKickoff"
 				? TEXT.match.kickoff
 				: TEXT.match.continueClock;
 		els.pauseBtn.disabled = !live.running;
-		els.newTeamBtn.classList.toggle("show", due && editing === null);
+		els.newTeamBtn.classList.toggle("show", showBulkSwap);
 		els.endMatchBtn.disabled =
 			clock.phase === "beforeKickoff" || clock.phase === "finished";
 		els.reportBtn.hidden = clock.phase !== "finished";
@@ -1931,7 +1934,8 @@ export function createMatchView(
 		if (
 			(active === els.startBtn && els.startBtn.disabled) ||
 			(active === els.pauseBtn && els.pauseBtn.disabled) ||
-			(active === els.nextPeriodBtn && els.nextPeriodBtn.disabled)
+			(active === els.nextPeriodBtn && els.nextPeriodBtn.disabled) ||
+			(active === els.newTeamBtn && !showBulkSwap)
 		) {
 			if (!els.nextPeriodBtn.disabled) els.nextPeriodBtn.focus();
 			else if (!els.pauseBtn.disabled) els.pauseBtn.focus();

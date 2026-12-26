@@ -90,7 +90,10 @@ test.describe("The swap warning with a screen reader or keyboard", () => {
 		await expect(remaining).toBeFocused();
 		await remaining.press("Enter");
 		await expect(summary).toBeFocused();
+		await expect(match.swapAnnouncement).toBeEmpty();
 		await expect(match.time).toHaveText("10:00");
+		await match.play(1 / 60);
+		await expect(match.swapAnnouncement).toBeEmpty();
 	});
 });
 
@@ -202,8 +205,11 @@ test.describe("Substituting one player at a time", () => {
 		await match.play(10);
 		await match.confirmSwap("Greta");
 
-		await match.swapInNewTeamButton.click();
+		await match.swapInNewTeamButton.press("Enter");
 
+		await expect(match.pauseButton).toBeFocused();
+		await expect(match.time).toHaveText("10:00");
+		await expect(match.swapAnnouncement).toBeEmpty();
 		await expect(match.periodAndSwap).toHaveText("Period 1 av 3, byte 2");
 		await expect(match.pitchPlayers).toHaveText(SECOND_SWAP.pitch);
 		await expect(match.benchPlayers).toHaveText(SECOND_SWAP.bench);
@@ -353,6 +359,7 @@ test("the period break closes a focused next-lineup editor without applying its 
 	await expect(edit).toBeHidden();
 	await expect(match.root.locator(".next-lineup summary")).toBeFocused();
 	await expect(match.nextPeriodButton).toBeVisible();
+	await expect(match.swapAnnouncement).toBeEmpty();
 	await expect(match.time).toHaveText("05:00");
 	await expect(match.periodTimeLeft).toHaveText("00:00 kvar av perioden");
 	const after = await savedMatch(page);

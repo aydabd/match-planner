@@ -85,6 +85,12 @@ test.describe("Match menu", () => {
 		await expect(firstSwap).toBeFocused();
 		await expect(match.time).toHaveText("00:03");
 		await expect(match.swapInNewTeamButton).toBeVisible();
+		await match.pauseButton.press("Enter");
+		await match.swapInNewTeamButton.press("Enter");
+		await expect(match.continueButton).toBeFocused();
+		await expect(match.time).toHaveText("00:03");
+		await expect(match.pitchPlayers).toHaveText(SECOND_SWAP.pitch);
+		await expect(match.swapAnnouncement).toBeEmpty();
 	});
 
 	test("editing the squad goes back to setup with the squad kept", async ({
@@ -108,6 +114,7 @@ test.describe("Match menu", () => {
 
 		await expect(match.time).toHaveText("00:00");
 		await expect(match.swapInNewTeamButton).toBeHidden();
+		await expect(match.swapAnnouncement).toBeEmpty();
 		await expect(match.startClockButton).toBeVisible();
 		await expect(match.startClockButton).toBeEnabled();
 	});
