@@ -89,6 +89,20 @@ test.describe("Why does it work like this?", () => {
 		startedMatch: match,
 		page,
 	}) => {
+		const menu = match.root.locator("#matchMenu");
+		await menu.locator("summary").press("Enter");
+		const policyLink = menu.getByRole("link", {
+			name: "Varför fungerar det så här?",
+		});
+		const [about] = await Promise.all([
+			page.context().waitForEvent("page"),
+			policyLink.click({ modifiers: ["ControlOrMeta"] }),
+		]);
+		await expect(about).toHaveURL(/\/about\/$/);
+		await expect(menu).not.toHaveAttribute("open");
+		await expect(match.root).toBeVisible();
+		await about.close();
+
 		await match.openPolicyPage();
 		await expect(page.locator("#policyView")).toBeVisible();
 
