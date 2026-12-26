@@ -204,7 +204,6 @@ test("future previews cannot reach the privileged publisher", () => {
 	assert.ok(build.includes("branches: [main]"));
 	assert.ok(build.includes("!startsWith(github.head_ref, 'future/')"));
 	for (const expected of [
-		"!startsWith(github.event.pull_request.head.ref, 'future/')",
 		"!startsWith(github.event.workflow_run.head_branch, 'future/')",
 		"github.event.workflow_run.head_branch != ''",
 		"github.event.workflow_run.path == '.github/workflows/preview-build-v2.yml'",
@@ -243,7 +242,10 @@ test("V2 is the only active preview producer and publisher", () => {
 	assert.deepEqual(contexts, ["preview-build-v2.yml"]);
 	assert.ok(!readdirSync(workflows).includes("preview-build.yml"));
 	const publisher = workflow("pr-preview.yml");
-	assert.match(publisher, /workflows: \[Preview build V2\]/);
+	assert.match(
+		publisher,
+		/workflows: \[Preview build V2, Preview cleanup signal\]/,
+	);
 	assert.doesNotMatch(publisher, /publish-v1:|operation: preview\n/);
 	const gate = publisher
 		.split("\n  publish-v2:\n")[1]
@@ -260,7 +262,8 @@ test("V2 is the only active preview producer and publisher", () => {
 		assert.ok(gate.includes(expected), expected);
 	}
 	assert.match(publisher, /operation: preview-v2\n/);
-	assert.match(publisher, /operation: cleanup\n/);
+	assert.match(publisher, /operation: reconcile-preview\n/);
+	assert.doesNotMatch(publisher, /pull_request_target|operation: cleanup\n/);
 });
 
 test("actual preview aggregate gate requires the exact planned results", () => {

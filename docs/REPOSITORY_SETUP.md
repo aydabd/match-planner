@@ -82,7 +82,10 @@ https://aydabd.github.io/match-planner/pulls/<number>/commits/sha-<full-commit-s
 affected sport separately; [PR preview](../.github/workflows/pr-preview.yml)
 coordinates publication. Shared or unknown valid changes select every registered
 sport. A new commit does not overwrite old previews. Closing or merging a PR
-removes only that PR's preview tree, including previously published legacy links.
+wakes the trusted publisher through [Preview cleanup signal](../.github/workflows/preview-cleanup-signal.yml).
+It reconciles stored preview trees against current PR state and removes only
+confirmed closed PRs, including legacy links. The daily signal catches missed
+close events without deploying when there is nothing to remove.
 Production remains separate in the publisher, but paths on the same origin are
 not a security boundary. Use only fictional players. Football preview data is
 tab-scoped; Drive and PWA offline cache are disabled. Local pilot match data
@@ -104,8 +107,10 @@ publisher combines the current release and active previews into one Pages
 artifact without executing code from PR artifacts. Normal releases preserve
 active previews; previews do not replace production files.
 
-If a publish is interrupted, inspect the exact Actions logs and rerun the
-failed current release-publish job or let the next merge recover the already
+If cleanup state was saved but deployment failed, rerun the trusted publisher
+or manually dispatch Preview cleanup signal on the default branch. The daily
+signal does not redeploy unchanged state. For interrupted release publication,
+inspect the exact Actions logs and rerun the failed current release-publish job or let the next merge recover the already
 tagged release from saved state. Preview publication blocks while required
 production publication is pending. Do not rebuild a tagged release, delete
 `pages-state`, or rerun obsolete release workflows from before the shared
