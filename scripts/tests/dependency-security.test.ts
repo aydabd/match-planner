@@ -163,7 +163,10 @@ test("immutable external refs and allowed local workflows", () => {
 		[],
 	);
 	assert.deepEqual(
-		workflowErrors("    uses: ./.github/workflows/e2e-device.yml", ROOT),
+		workflowErrors(
+			"    uses: ./.github/workflows/football-e2e-device.yml",
+			ROOT,
+		),
 		[],
 	);
 	for (const invalid of [

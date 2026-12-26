@@ -6,7 +6,7 @@
 	},
 	"include": [
 		".",
-		"../playwright.config.ts",
+		"../playwright.football.config.ts",
 		"../playwright.basketball.config.ts",
 		"../playwright.handball.config.ts"
 	]

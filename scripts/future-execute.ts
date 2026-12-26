@@ -99,11 +99,13 @@ export function candidateCommands(): Command[] {
 			program: "node",
 			args: ["--test", "scripts/tests/*.test.ts"],
 		},
-		...["check", "typecheck", "test:coverage", "build"].map((name) => ({
-			name,
-			program: "npm" as const,
-			args: ["run", name],
-		})),
+		...["check", "typecheck", "test:coverage", "build:football"].map(
+			(name) => ({
+				name,
+				program: "npm" as const,
+				args: ["run", name],
+			}),
+		),
 		{
 			name: "chromium",
 			program: "node",
@@ -112,12 +114,12 @@ export function candidateCommands(): Command[] {
 		{
 			name: "phone",
 			program: "npm",
-			args: ["run", "test:e2e", "--", "--project=phone"],
+			args: ["run", "test:e2e:football", "--", "--project=phone"],
 		},
 		{
 			name: "tablet",
 			program: "npm",
-			args: ["run", "test:e2e", "--", "--project=tablet"],
+			args: ["run", "test:e2e:football", "--", "--project=tablet"],
 		},
 	];
 }

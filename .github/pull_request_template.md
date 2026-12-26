@@ -7,7 +7,7 @@
 - [ ] `npm run check`
 - [ ] `npm run typecheck`
 - [ ] `npm test`
-- [ ] `npm run build`
+- [ ] Build each affected sport using its explicit command in [CONTRIBUTING.md](../CONTRIBUTING.md)
 - [ ] Actions remain pinned to immutable SHAs
 - [ ] Every commit includes a `Signed-off-by` trailer
 
