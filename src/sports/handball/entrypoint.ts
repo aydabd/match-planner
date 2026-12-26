@@ -45,6 +45,7 @@ function mount() {
 			Array.from({ length: size }, (_, i) => i + 1),
 			[],
 			"unknown",
+			profile.id,
 		);
 	}
 	let state = newSession(count.valueAsNumber);
@@ -78,7 +79,7 @@ function mount() {
 	function renderLineupTime() {
 		const elapsed =
 			state.phase === "active-half"
-				? parseOfficialTime(official.value)
+				? parseOfficialTime(official.value, state.profileId)
 				: state.elapsedSeconds;
 		element("lineup-time").textContent =
 			state.phase === "active-half"
@@ -183,7 +184,7 @@ function mount() {
 	}
 	function observedTime(): number | undefined {
 		if (state.phase !== "active-half") return state.elapsedSeconds;
-		const elapsed = parseOfficialTime(official.value);
+		const elapsed = parseOfficialTime(official.value, state.profileId);
 		if (elapsed === undefined)
 			showError(
 				"Ange en giltig officiell tid inom halvleken. Vid tid utanför halvleken, avsluta ofullständig vid senast registrerad tid.",

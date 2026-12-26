@@ -1,7 +1,9 @@
 import {
 	assessHandballSubstitution,
+	getHandballProfile,
+	type HandballProfile,
+	type HandballProfileId,
 	type HandballSubstitutionObservation,
-	HF_SYD_U11_2026_27 as profile,
 	readHandballSubstitutionObservation,
 } from "./policy.js";
 
@@ -60,6 +62,8 @@ type MatchEvent = Timestamp &
 	);
 
 export interface HandballSession {
+	/** Immutable catalogue identity selected at setup, never changed by actions. */
+	readonly profileId: HandballProfileId;
 	readonly phase: Phase;
 	readonly half: number;
 	readonly clock: Clock;
@@ -95,6 +99,7 @@ export type HandballAction = { readonly elapsedSeconds: number } & (
 );
 
 function validateLineup(
+	profile: HandballProfile,
 	roster: readonly number[],
 	lineup: readonly number[],
 	goalkeeper: Goalkeeper,
@@ -116,7 +121,9 @@ export function createHandballSession(
 	roster: readonly number[],
 	lineup: readonly number[],
 	goalkeeper: Goalkeeper,
+	profileId: HandballProfileId,
 ): HandballSession {
+	const profile = getHandballProfile(profileId);
 	if (
 		!Array.isArray(roster) ||
 		roster.length < profile.minStartingPlayers ||
@@ -125,8 +132,9 @@ export function createHandballSession(
 		[...roster].some((id) => !Number.isSafeInteger(id) || id <= 0)
 	)
 		throw new Error("Invalid handball roster");
-	validateLineup(roster, lineup, goalkeeper);
-	return {
+	validateLineup(profile, roster, lineup, goalkeeper);
+	return Object.freeze({
+		profileId: profile.id,
 		phase: "ready",
 		half: 0,
 		clock: "stopped",
@@ -142,7 +150,7 @@ export function createHandballSession(
 		lineup: [...lineup],
 		goalkeeper,
 		events: [],
-	};
+	});
 }
 
 /** Measure only the interval up to an explicit official observation. */
@@ -186,8 +194,10 @@ function withEvent(state: HandballSession, event: MatchEvent): HandballSession {
 function setLineup(
 	state: HandballSession,
 	action: Extract<HandballAction, { type: "set-lineup" }>,
+	profile: HandballProfile,
 ): HandballSession {
 	validateLineup(
+		profile,
 		state.players.map(({ id }) => id),
 		action.lineup,
 		action.goalkeeper,
@@ -251,8 +261,17 @@ export function applyHandballAction(
 	state: HandballSession,
 	action: HandballAction,
 ): HandballSession {
+	// Every public transition keeps the selected profile immutable at runtime.
+	return Object.freeze(reduceHandballAction(state, action));
+}
+
+function reduceHandballAction(
+	state: HandballSession,
+	action: HandballAction,
+): HandballSession {
 	if (state.phase === "complete" || state.phase === "incomplete")
 		throw new Error("Handball match is finished");
+	const profile = getHandballProfile(state.profileId);
 	const active = state.phase === "active-half";
 	const next = action.elapsedSeconds;
 	if (!Number.isSafeInteger(next) || next < 0 || next > profile.periodSeconds)
@@ -309,7 +328,7 @@ export function applyHandballAction(
 				{ ...timestamp(state), type: "resume-clock" },
 			);
 		case "set-lineup":
-			return setLineup(state, action);
+			return setLineup(state, action, profile);
 		case "correct-clock":
 			if (!active)
 				throw new Error("Handball correction requires an active half");
@@ -373,6 +392,7 @@ export function applyHandballAction(
 /** Include measurement completeness alongside playing/rest facts. */
 export function handballParticipation(state: HandballSession) {
 	return {
+		profileId: state.profileId,
 		phase: state.phase,
 		participationQuality: state.participationQuality,
 		measuredSeconds: state.measuredSeconds,
