@@ -22,6 +22,13 @@ export interface SportArtifactManifest extends SportArtifactIdentity {
 	digest: string;
 }
 
+export interface PreviewSportArtifactManifest extends SportArtifactIdentity {
+	schemaVersion: 2;
+	mode: "preview";
+	files: ArtifactFile[];
+	digest: string;
+}
+
 // Match the existing Pages staging budgets, without changing its ZIP boundary.
 const MAX_ENTRIES = 500;
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -86,7 +93,10 @@ function sha256(bytes: Buffer | string): string {
 
 /** Read only the caller's stable local build directory. This is not a ZIP
  * extractor or protection against simultaneous hostile filesystem writers. */
-function inventory(root: string, requiresWorker: boolean): ArtifactFile[] {
+function inventory(
+	root: string,
+	worker: "required" | "absent" | "preview",
+): ArtifactFile[] {
 	if (!root || !lstatSync(resolve(root)).isDirectory()) {
 		throw new Error("Expected a real artifact directory");
 	}
@@ -108,6 +118,9 @@ function inventory(root: string, requiresWorker: boolean): ArtifactFile[] {
 					entry.name.toLowerCase() === "preview-version.json"
 				) {
 					throw new Error("Invalid or duplicate artifact path");
+				}
+				if (worker === "preview" && entry.name.toLowerCase() === "sw.js") {
+					throw new Error("Preview must not contain a service worker");
 				}
 				seen.add(folded);
 				if (seen.size > MAX_ENTRIES)
@@ -141,7 +154,7 @@ function inventory(root: string, requiresWorker: boolean): ArtifactFile[] {
 	visit(directory, "");
 	if (
 		!files.some((f) => f.path === "index.html") ||
-		(requiresWorker
+		(worker === "required"
 			? !files.some((f) => f.path === "sw.js")
 			: seen.has("sw.js"))
 	) {
@@ -156,11 +169,28 @@ export function createSportArtifactManifest(
 	identity: SportArtifactIdentity,
 ): SportArtifactManifest {
 	const checked = validateIdentity(identity);
-	const files = inventory(root, ROOT_WORKER_REQUIRED[checked.sport]);
-	const digest = sha256(
+	const files = inventory(
+		root,
+		ROOT_WORKER_REQUIRED[checked.sport] ? "required" : "absent",
+	);
+	return {
+		schemaVersion: 1,
+		...checked,
+		files,
+		digest: manifestDigest(checked, files, 1),
+	};
+}
+
+function manifestDigest(
+	checked: SportArtifactIdentity,
+	files: ArtifactFile[],
+	schemaVersion: 1 | 2,
+): string {
+	return sha256(
 		JSON.stringify([
 			"matchplanner-sport-artifact",
-			1,
+			schemaVersion,
+			...(schemaVersion === 2 ? ["preview"] : []),
 			checked.sport,
 			checked.version,
 			checked.commit,
@@ -168,12 +198,42 @@ export function createSportArtifactManifest(
 			files.map((f) => [f.path, f.bytes, f.sha256]),
 		]),
 	);
-	return { schemaVersion: 1, ...checked, files, digest };
+}
+
+/** Preview uses its own immutable mount and never contains a worker. */
+export function createPreviewSportArtifactManifest(
+	root: string,
+	identity: SportArtifactIdentity,
+): PreviewSportArtifactManifest {
+	const checked = validateIdentity(identity);
+	const [repository, pulls, pr, commits, commit, sport] = checked.basePath
+		.slice(1, -1)
+		.split("/");
+	if (
+		!repository ||
+		pulls !== "pulls" ||
+		!exact(/^[1-9][0-9]*$/, pr) ||
+		commits !== "commits" ||
+		commit !== `sha-${checked.commit}` ||
+		sport !== checked.sport ||
+		checked.basePath !==
+			`/${repository}/pulls/${pr}/commits/${commit}/${sport}/`
+	) {
+		throw new Error("Invalid preview mount");
+	}
+	const files = inventory(root, "preview");
+	return {
+		schemaVersion: 2,
+		mode: "preview",
+		...checked,
+		files,
+		digest: manifestDigest(checked, files, 2),
+	};
 }
 
 /** Canonical sidecar format shared by the build and read-only verifier. */
 export function serializeSportArtifactManifest(
-	manifest: SportArtifactManifest,
+	manifest: SportArtifactManifest | PreviewSportArtifactManifest,
 ): string {
 	return `${JSON.stringify(manifest)}\n`;
 }
@@ -188,5 +248,17 @@ export function verifySportArtifactManifest(
 	const actual = createSportArtifactManifest(root, expected);
 	if (!isDeepStrictEqual(candidate, actual))
 		throw new Error("Sport artifact manifest mismatch");
+	return actual;
+}
+
+/** Verify preview bytes against independently supplied identity, not manifest paths. */
+export function verifyPreviewSportArtifactManifest(
+	root: string,
+	expected: SportArtifactIdentity,
+	candidate: unknown,
+): PreviewSportArtifactManifest {
+	const actual = createPreviewSportArtifactManifest(root, expected);
+	if (!isDeepStrictEqual(candidate, actual))
+		throw new Error("Preview sport artifact manifest mismatch");
 	return actual;
 }
