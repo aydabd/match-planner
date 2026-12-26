@@ -1,1 +1,0 @@
-import{y as e}from"./page-BUBsyvu_.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
