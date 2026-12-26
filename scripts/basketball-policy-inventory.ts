@@ -19,6 +19,8 @@ export function basketballPolicyInventory(): PolicyInventory {
 			const quotations: string[] =
 				"quotation" in source ? [source.quotation] : [];
 			if ("courtQuotation" in source) quotations.push(source.courtQuotation);
+			if ("defenceQuotation" in source)
+				quotations.push(source.defenceQuotation);
 			const section =
 				document === sourceDocuments.competitionRules
 					? COMPETITION_RULES_SECTION

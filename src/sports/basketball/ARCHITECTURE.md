@@ -5,6 +5,8 @@
 snapshot with opaque numeric player references. [Clock controller](clockController.ts)
 adapts a monotonic local clock; [match view](matchView.ts) projects participation
 and recorded substitutions. The local clock is not official match time.
+[Schematic plan](schematicPlan.ts) is optional immutable presentation state,
+reconciled against the confirmed lineup independently of match facts.
 
 [Profiles](policy.ts) and [source catalogue](policySources.ts) own rules,
 citations and applicability. An explicit unsupported profile is rejected.

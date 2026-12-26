@@ -48,9 +48,10 @@
       <p>Välj först en spelare på plan, sedan en på bänken. Du bestämmer bytet; tidpunkten registreras.</p>
       <section class="court-panel" aria-labelledby="court-title" aria-describedby="court-description">
         <h3 id="court-title">På plan</h3>
-        <p id="court-description"><span id="court-format"></span> Schematisk plan, inte skalenlig. Visar vilka som spelar, inte deras positioner.</p>
+        <p id="court-description"><span id="court-format"></span> Schematisk plan, inte skalenlig. <span id="court-purpose">Visar vilka som spelar, inte deras positioner.</span></p>
         <div class="court-markings" id="court-markings" aria-hidden="true">
           <span class="key key-left"></span><span class="key key-right"></span>
+          <div id="plan-markers" class="plan-markers"></div>
         </div>
         <div class="players" id="on-court"></div>
       </section>
@@ -60,6 +61,20 @@
       </section>
       <p id="selection" role="status"></p>
       <p id="last-event" class="notice" role="status"></p>
+      <section aria-labelledby="plan-title">
+        <h3 id="plan-title">Planerade placeringar</h3>
+        <button id="plan-toggle" type="button" aria-pressed="false">Planera placeringar</button>
+        <div id="plan-details" hidden>
+          <p>Tränarens egna schematiska placeringar, inte faktiska positioner eller en rekommenderad formation. Avaktivering rensar alla placeringar.</p>
+          <p id="plan-rule-source"></p>
+          <ul id="plan-list" aria-label="Bekräftade placeringar"></ul>
+          <form id="plan-form">
+            <fieldset id="plan-draft" aria-label="Ändra placeringar"></fieldset>
+            <button type="submit" id="plan-apply">Bekräfta placeringar</button>
+          </form>
+        </div>
+        <p id="plan-status" role="status"></p>
+      </section>
     </section>
     <section aria-labelledby="report-title">
       <h2 id="report-title">Deltagande i matchen</h2>

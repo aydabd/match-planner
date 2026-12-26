@@ -139,7 +139,8 @@ select {
 button:focus-visible,
 #status:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+a:focus-visible {
 	outline: 3px solid #163b72;
 	outline-offset: 3px;
 }
@@ -268,4 +269,42 @@ ul {
 	main > section {
 		margin: 0;
 	}
+}
+.plan-markers {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-rows: repeat(3, minmax(0, 1fr));
+	place-items: center;
+	pointer-events: none;
+}
+.plan-markers span:not(:empty) {
+	color: #242323;
+	background: white;
+	border: 2px solid #603b1d;
+	border-radius: 50%;
+	width: 2rem;
+	height: 2rem;
+	font-size: 1rem;
+	line-height: 1;
+	display: grid;
+	place-items: center;
+	font-weight: 700;
+}
+#plan-draft {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+	margin-bottom: 0.5rem;
+}
+#plan-draft > div {
+	display: grid;
+	gap: 0.25rem;
+	min-width: 0;
+}
+
+#plan-rule-source a {
+	color: #163b72;
+	overflow-wrap: anywhere;
 }

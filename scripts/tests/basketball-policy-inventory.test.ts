@@ -45,6 +45,7 @@ test("projects all four profiles and exactly their existing source URLs with one
 			assert.deepEqual(claim.quotations, [
 				...("quotation" in source ? [source.quotation] : []),
 				...("courtQuotation" in source ? [source.courtQuotation] : []),
+				...("defenceQuotation" in source ? [source.defenceQuotation] : []),
 			]);
 			assert.equal(
 				claim.limitation,
@@ -105,5 +106,6 @@ test("does not upgrade historical filenames, old local citations or guidance int
 	assert.equal(orange.checkedAt, "2026-12-26");
 	assert.deepEqual(orange.quotations, [
 		"Spelas INTE på fullstor plan utan på tvären alt. i en mindre hall",
+		"Zonpress eller zonförsvar är INTE tillåtet",
 	]);
 });
