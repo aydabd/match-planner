@@ -200,15 +200,18 @@ function mount() {
 			const text = document.createElement("li");
 			text.textContent = `Spelare ${player}: ${placement ? schematicSpots[placement.spot] : "Ej placerad"}`;
 			planList.append(text);
+			const field = document.createElement("div");
 			const label = document.createElement("label");
 			label.textContent = `Placering för spelare ${player}`;
 			const select = document.createElement("select");
+			select.id = `plan-position-${player}`;
+			label.htmlFor = select.id;
 			select.add(new Option("Ej placerad", ""));
 			for (const [spot, name] of Object.entries(schematicSpots))
 				select.add(new Option(name, spot));
 			select.value = placement?.spot ?? "";
-			label.append(select);
-			planDraft.append(label);
+			field.append(label, select);
+			planDraft.append(field);
 			return { player, select };
 		});
 	}
