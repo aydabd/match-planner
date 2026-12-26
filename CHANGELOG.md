@@ -3,6 +3,60 @@
 All notable changes to this project are documented here, automatically, by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.29.0](https://github.com/aydabd/match-planner/compare/matchplanner-v0.28.0...matchplanner-v0.29.0) (2026-12-26)
+
+
+### Features
+
+* add basketball coach-controlled match session ([#290](https://github.com/aydabd/match-planner/issues/290)) ([2514bef](https://github.com/aydabd/match-planner/commit/2514beff3e85fccfefc1850f69ed9918dac1ca03))
+* add basketball Easy Basket Orange U11 policy ([#277](https://github.com/aydabd/match-planner/issues/277)) ([1a11f7b](https://github.com/aydabd/match-planner/commit/1a11f7bc883b675fb10f24d7b65387d71a81203e))
+* add HF Syd U11 handball policy ([089b401](https://github.com/aydabd/match-planner/commit/089b401a0817cc828168603b20ebf3c2ff5f34d1))
+* add HF Syd U11 handball policy profile ([#275](https://github.com/aydabd/match-planner/issues/275)) ([089b401](https://github.com/aydabd/match-planner/commit/089b401a0817cc828168603b20ebf3c2ff5f34d1))
+* **basketball:** add standalone local coach pilot ([#292](https://github.com/aydabd/match-planner/issues/292)) ([42c818b](https://github.com/aydabd/match-planner/commit/42c818b56bfa06b58a68ae1caca44dbb182d9303))
+* **basketball:** select verified immutable Easy Basket profiles ([#313](https://github.com/aydabd/match-planner/issues/313)) ([036540e](https://github.com/aydabd/match-planner/commit/036540e0742e683e606c79947a84f37b55de15d5))
+* **basketball:** select verified immutable youth match profiles ([036540e](https://github.com/aydabd/match-planner/commit/036540e0742e683e606c79947a84f37b55de15d5)), refs [#306](https://github.com/aydabd/match-planner/issues/306)
+* bind selected build to sport artifact manifest ([#269](https://github.com/aydabd/match-planner/issues/269)) ([383cc16](https://github.com/aydabd/match-planner/commit/383cc16e935292d617ed9b013006b44900e00148))
+* **build:** bind explicit independent sport artifact metadata ([#311](https://github.com/aydabd/match-planner/issues/311)) ([dc8afc0](https://github.com/aydabd/match-planner/commit/dc8afc0dcb00bef42c1f5d10374fc69d0d60fd33)), refs [#309](https://github.com/aydabd/match-planner/issues/309)
+* **ci:** classify explicit sport impact from exact changes ([#337](https://github.com/aydabd/match-planner/issues/337)) ([028a409](https://github.com/aydabd/match-planner/commit/028a409d79fde1ce04930492dfda818a2dc05fc9))
+* **ci:** validate tested merge before selecting sport checks ([#356](https://github.com/aydabd/match-planner/issues/356)) ([fa7b140](https://github.com/aydabd/match-planner/commit/fa7b140ac4a643e58af91dcd5b2407caad429bb3))
+* **handball:** add standalone mobile coach pilot ([#300](https://github.com/aydabd/match-planner/issues/300)) ([519c002](https://github.com/aydabd/match-planner/commit/519c002b10f20aa76a6c06ee1b833d5749f2fddc))
+* **handball:** record official match observations and participation ([#298](https://github.com/aydabd/match-planner/issues/298)) ([7318475](https://github.com/aydabd/match-planner/commit/7318475bb2f11976b7b5fcc6a5c293d3d1c970b5))
+* **handball:** select verified immutable youth match profiles ([#312](https://github.com/aydabd/match-planner/issues/312)) ([f4d7a3e](https://github.com/aydabd/match-planner/commit/f4d7a3e1c47216424ff3c67823973925d27a5565)), refs [#307](https://github.com/aydabd/match-planner/issues/307)
+* **policy:** add offline evidence inventory contract ([#326](https://github.com/aydabd/match-planner/issues/326)) ([6c6f443](https://github.com/aydabd/match-planner/commit/6c6f443ac39cc09e734bf2105b44c57dd2633b75))
+* **policy:** project football evidence inventory ([#331](https://github.com/aydabd/match-planner/issues/331)) ([6fc924d](https://github.com/aydabd/match-planner/commit/6fc924d72d88523ed6d934098dd10aa6c97433b2))
+* **policy:** project handball evidence inventory ([#329](https://github.com/aydabd/match-planner/issues/329)) ([95582db](https://github.com/aydabd/match-planner/commit/95582dbba838e5d0e7b6815c9f57af76b4076903))
+* **preview:** activate explicit sport-scoped preview publication ([#349](https://github.com/aydabd/match-planner/issues/349)) ([b3227ed](https://github.com/aydabd/match-planner/commit/b3227ed875dda3d6d9dfc55f664a7c461bdfe289))
+* **preview:** add explicit manifest create and verify command ([#336](https://github.com/aydabd/match-planner/issues/336)) ([6c736d3](https://github.com/aydabd/match-planner/commit/6c736d3320ec758054ce444c6869642354f5b405))
+* **preview:** bind publication to trusted run and artifact metadata ([#341](https://github.com/aydabd/match-planner/issues/341)) ([0aae4f4](https://github.com/aydabd/match-planner/commit/0aae4f408f0ba7b4113b9f743b43e80afc872533))
+* **preview:** define explicit immutable sport artifact contract ([#335](https://github.com/aydabd/match-planner/issues/335)) ([b83b948](https://github.com/aydabd/match-planner/commit/b83b948c21fd97596d90c01bd454098a9d8dd41b)), refs [#332](https://github.com/aydabd/match-planner/issues/332)
+* **preview:** derive explicit scope and versions from exact git objects ([#340](https://github.com/aydabd/match-planner/issues/340)) ([ebc3bec](https://github.com/aydabd/match-planner/commit/ebc3becf61ea08240de5636704ec1434ed758258))
+* **preview:** independently prepare trusted v2 artifacts ([a733123](https://github.com/aydabd/match-planner/commit/a73312373212c40733cfc914c053bc3acf184666)), refs [#332](https://github.com/aydabd/match-planner/issues/332)
+* **preview:** independently prepare verified V2 archives ([#342](https://github.com/aydabd/match-planner/issues/342)) ([a733123](https://github.com/aydabd/match-planner/commit/a73312373212c40733cfc914c053bc3acf184666))
+* **preview:** stage and verify trusted V2 publication atomically ([#343](https://github.com/aydabd/match-planner/issues/343)) ([28478d2](https://github.com/aydabd/match-planner/commit/28478d2b3ada27ee1c11911f45375e0cef28f8e9)), refs [#332](https://github.com/aydabd/match-planner/issues/332)
+* **preview:** stage verified sport bundles atomically ([#339](https://github.com/aydabd/match-planner/issues/339)) ([84c21ee](https://github.com/aydabd/match-planner/commit/84c21ee0b963ce3f72b6de368fb22f8d4d0c3b1b)), refs [#332](https://github.com/aydabd/match-planner/issues/332)
+* **preview:** validate trusted publication metadata ([0aae4f4](https://github.com/aydabd/match-planner/commit/0aae4f408f0ba7b4113b9f743b43e80afc872533)), refs [#332](https://github.com/aydabd/match-planner/issues/332)
+* **preview:** wire trusted publisher and register dormant v2 ([c92d86b](https://github.com/aydabd/match-planner/commit/c92d86bf3b84224ffbe031635a3bef4fafae1c55)), refs [#332](https://github.com/aydabd/match-planner/issues/332)
+* **preview:** wire trusted publisher and register dormant V2 ([#345](https://github.com/aydabd/match-planner/issues/345)) ([c92d86b](https://github.com/aydabd/match-planner/commit/c92d86bf3b84224ffbe031635a3bef4fafae1c55))
+* resolve isolated future compatibility version candidates ([#235](https://github.com/aydabd/match-planner/issues/235)) ([e69b044](https://github.com/aydabd/match-planner/commit/e69b044fd24cd59a96ff6643a0631d7b3aac9917)), refs [#231](https://github.com/aydabd/match-planner/issues/231)
+* select explicit sport build profile ([#267](https://github.com/aydabd/match-planner/issues/267)) ([15ee34f](https://github.com/aydabd/match-planner/commit/15ee34fcc6b7ca1b51a8624955e010ba74785acd))
+* validate isolated future candidate dependency locks ([#239](https://github.com/aydabd/match-planner/issues/239)) ([8e47467](https://github.com/aydabd/match-planner/commit/8e4746754cb88f9549a6645018de174dc8bea64a))
+* verify canonical sport artifact sidecars ([#283](https://github.com/aydabd/match-planner/issues/283)) ([c6e9125](https://github.com/aydabd/match-planner/commit/c6e91251d53d7cdd0c364598b6de57f5c9f653c9))
+* verify immutable sport artifact manifests ([#265](https://github.com/aydabd/match-planner/issues/265)) ([c21f268](https://github.com/aydabd/match-planner/commit/c21f26831e8cf9d37aeb31d1612f6dabec1f5f19))
+
+
+### Bug Fixes
+
+* **build:** validate sport-specific artifact shapes ([#304](https://github.com/aydabd/match-planner/issues/304)) ([ba45957](https://github.com/aydabd/match-planner/commit/ba459573059068cac7c7a8c89080d50ea4b57f5e)), refs [#301](https://github.com/aydabd/match-planner/issues/301)
+* **football:** describe local preview storage and imports accurately ([#358](https://github.com/aydabd/match-planner/issues/358)) ([0d43751](https://github.com/aydabd/match-planner/commit/0d43751b2aba21f2b5c374cd0bc210d20756cbef))
+* **football:** refresh verified official policy citations ([#319](https://github.com/aydabd/match-planner/issues/319)) ([5633633](https://github.com/aydabd/match-planner/commit/56336339763e315cae6c18ea02afb5b12404fd1c))
+* **football:** reject ambiguous saved-report selections ([#310](https://github.com/aydabd/match-planner/issues/310)) ([a259672](https://github.com/aydabd/match-planner/commit/a259672e55252ac2c88c1b73d552a66964e9e877)), refs [#308](https://github.com/aydabd/match-planner/issues/308)
+* isolate football offline cache and authenticated requests ([#255](https://github.com/aydabd/match-planner/issues/255)) ([5ec2f8c](https://github.com/aydabd/match-planner/commit/5ec2f8cb5b2ac503845fd5e7cf1ea298daae1745))
+* isolate football offline cache and reset boundaries ([5ec2f8c](https://github.com/aydabd/match-planner/commit/5ec2f8cb5b2ac503845fd5e7cf1ea298daae1745))
+* **preview:** accept header-safe stateless installation tokens ([#351](https://github.com/aydabd/match-planner/issues/351)) ([71e4853](https://github.com/aydabd/match-planner/commit/71e48537db311e5d06ab1dfa1b8d149f570be09a))
+* **preview:** reconcile closed previews via trusted signal ([#353](https://github.com/aydabd/match-planner/issues/353)) ([fdb6c63](https://github.com/aydabd/match-planner/commit/fdb6c63f9315c150fe220827307b5a9c5a6de0ff))
+* remediate existing CodeQL findings ([#281](https://github.com/aydabd/match-planner/issues/281)) ([dcf5f4a](https://github.com/aydabd/match-planner/commit/dcf5f4a4007a7e5fb21d21d32ed2df543fb6e316))
+* wait for match readiness in E2E setup ([#257](https://github.com/aydabd/match-planner/issues/257)) ([14b4944](https://github.com/aydabd/match-planner/commit/14b4944d79db29482eed6df6d1800e7e234d26f5))
+
 ## [0.28.0](https://github.com/aydabd/match-planner/compare/matchplanner-v0.27.2...matchplanner-v0.28.0) (2026-12-22)
 
 
