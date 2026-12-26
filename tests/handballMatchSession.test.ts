@@ -7,6 +7,7 @@ import {
 	handballParticipation,
 } from "../src/sports/handball/matchSession.js";
 
+const u11 = "handball.hf-syd-u11-2026-27.v1";
 const roster = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const starting = [1, 2, 3, 4, 5, 6, 7];
 const own = {
@@ -20,7 +21,7 @@ function run(state: HandballSession, ...actions: HandballAction[]) {
 }
 
 function ready() {
-	return createHandballSession(roster, starting, 1);
+	return createHandballSession(roster, starting, 1, u11);
 }
 
 function started() {
@@ -42,7 +43,7 @@ describe("handball match observations", () => {
 			[1, 2, 3, 4, 5.5],
 		].map((ids) => ({ ids })),
 	)("rejects invalid bounded opaque roster %j", ({ ids }) => {
-		expect(() => createHandballSession(ids, [], "unknown")).toThrow();
+		expect(() => createHandballSession(ids, [], "unknown", u11)).toThrow();
 	});
 
 	it("requires an observed keeper and at least five at the initial kickoff, not throughout play", () => {
@@ -51,12 +52,12 @@ describe("handball match observations", () => {
 			[[1, 2, 3, 4, 5], "unknown"],
 			[[1, 2, 3, 4, 5], "empty"],
 		] as const) {
-			const state = createHandballSession(roster, lineup, keeper);
+			const state = createHandballSession(roster, lineup, keeper, u11);
 			expect(() =>
 				apply(state, { type: "start-half", elapsedSeconds: 0 }),
 			).toThrow();
 		}
-		const state = createHandballSession(roster, [1, 2, 3, 4, 5], 1);
+		const state = createHandballSession(roster, [1, 2, 3, 4, 5], 1, u11);
 		expect(apply(state, { type: "start-half", elapsedSeconds: 0 }).phase).toBe(
 			"active-half",
 		);
@@ -574,7 +575,7 @@ describe("handball match observations", () => {
 
 	it("edits ready lineup without a match event and never mutates prior state or input arrays", () => {
 		const lineup = [...starting];
-		const state = createHandballSession(roster, lineup, 1);
+		const state = createHandballSession(roster, lineup, 1, u11);
 		lineup[0] = 9;
 		expect(state.lineup).toEqual(starting);
 		const edited = apply(state, {
@@ -593,5 +594,121 @@ describe("handball match observations", () => {
 				goalkeeper: 1,
 			}),
 		).toThrow();
+	});
+});
+
+describe("selected HF Syd full-court match profiles", () => {
+	it.each(["u12", "u13", "u14"] as const)(
+		"records complete %s matches under their own versioned rule identity",
+		(age) => {
+			const id = `handball.hf-syd-${age}-2026-27.v1` as const;
+			let state = createHandballSession(roster, starting, 1, id);
+			expect(state.profileId).toBe(id);
+			state = run(
+				state,
+				{ type: "start-half", elapsedSeconds: 0 },
+				{ type: "advance-clock", elapsedSeconds: 1200 },
+				{ type: "stop-clock", reason: "education", elapsedSeconds: 1250 },
+				{
+					type: "set-lineup",
+					lineup: [1, 2, 3, 4, 5, 6, 8],
+					goalkeeper: 1,
+					elapsedSeconds: 1250,
+					observation: own,
+				},
+				{ type: "resume-clock", elapsedSeconds: 1250 },
+				{ type: "end-half", elapsedSeconds: 1500 },
+				{ type: "start-half", elapsedSeconds: 0 },
+				{ type: "end-half", elapsedSeconds: 1500 },
+			);
+			expect(state.phase).toBe("complete");
+			expect(sumPlayed(state)).toBe(21000);
+			expect(
+				state.events.find((event) => event.type === "substitution"),
+			).toMatchObject({
+				elapsedSeconds: 1250,
+				substitutionAssessment: "rule-matched",
+				educationTimeoutDepartureObserved: true,
+			});
+			expect(handballParticipation(state)).toMatchObject({
+				profileId: id,
+				measuredSeconds: 3000,
+				participationQuality: "measured",
+				players: expect.arrayContaining([
+					{
+						id: 7,
+						playedSeconds: 1250,
+						restSeconds: 1750,
+						goalkeeperSeconds: 0,
+					},
+					{
+						id: 8,
+						playedSeconds: 1750,
+						restSeconds: 1250,
+						goalkeeperSeconds: 0,
+					},
+				]),
+			});
+		},
+	);
+	it("preserves explicit U11 and rejects a U12-only observation atomically", () => {
+		const state = started();
+		expect(state.profileId).toBe("handball.hf-syd-u11-2026-27.v1");
+		expect(() =>
+			apply(state, { type: "advance-clock", elapsedSeconds: 1201 }),
+		).toThrow();
+		expect(state.elapsedSeconds).toBe(0);
+	});
+	it("rejects explicitly undefined and omitted selection", () => {
+		expect(() =>
+			Reflect.apply(createHandballSession, undefined, [roster, starting, 1]),
+		).toThrow("Unknown handball profile");
+		expect(() =>
+			createHandballSession(roster, starting, 1, undefined as never),
+		).toThrow("Unknown handball profile");
+	});
+	it("rejects unsupported catalogue IDs instead of falling back", () => {
+		expect(() =>
+			createHandballSession(
+				roster,
+				starting,
+				1,
+				"handball.hf-syd-u15-2026-27.v1" as never,
+			),
+		).toThrow("Unknown handball profile");
+	});
+	it("rejects beyond the selected 25-minute half without fabricating facts", () => {
+		const state = apply(
+			createHandballSession(
+				roster,
+				starting,
+				1,
+				"handball.hf-syd-u12-2026-27.v1",
+			),
+			{ type: "start-half", elapsedSeconds: 0 },
+		);
+		expect(() =>
+			apply(state, { type: "advance-clock", elapsedSeconds: 1501 }),
+		).toThrow();
+		expect(state.measuredSeconds).toBe(0);
+	});
+});
+
+describe("live selected profile identity", () => {
+	it("cannot reassign the profile on a returned session or later transition", () => {
+		const u12 = "handball.hf-syd-u12-2026-27.v1";
+		const initial = createHandballSession(roster, starting, 1, u11);
+		expect(Reflect.set(initial, "profileId", u12)).toBe(false);
+		const active = apply(initial, { type: "start-half", elapsedSeconds: 0 });
+		expect(Reflect.set(active, "profileId", u12)).toBe(false);
+		const observed = apply(active, {
+			type: "advance-clock",
+			elapsedSeconds: 1200,
+		});
+		expect(Reflect.set(observed, "profileId", u12)).toBe(false);
+		expect(() =>
+			apply(observed, { type: "advance-clock", elapsedSeconds: 1201 }),
+		).toThrow();
+		expect(handballParticipation(observed).profileId).toBe(u11);
 	});
 });

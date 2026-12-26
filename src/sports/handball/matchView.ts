@@ -1,5 +1,5 @@
 import { type HandballSession, handballParticipation } from "./matchSession.js";
-import { HF_SYD_U11_2026_27 as profile } from "./policy.js";
+import { getHandballProfile, type HandballProfileId } from "./policy.js";
 
 export function duration(seconds: number) {
 	return `${Math.floor(seconds / 60)
@@ -7,7 +7,11 @@ export function duration(seconds: number) {
 		.padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
 }
 
-export function parseOfficialTime(text: string): number | undefined {
+export function parseOfficialTime(
+	text: string,
+	profileId: HandballProfileId,
+): number | undefined {
+	const profile = getHandballProfile(profileId);
 	if (!/^\d{1,2}:[0-5]\d$/.test(text)) return undefined;
 	const [minutes, seconds] = text.split(":").map(Number);
 	const elapsed = Number(minutes) * 60 + Number(seconds);
@@ -66,6 +70,7 @@ export function handballView(
 	state: HandballSession,
 	proposedRosterSize = state.players.length,
 ) {
+	const profile = getHandballProfile(state.profileId);
 	const ready = state.phase === "ready";
 	const active = state.phase === "active-half";
 	const finished = state.phase === "complete" || state.phase === "incomplete";

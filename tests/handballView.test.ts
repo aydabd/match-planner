@@ -8,8 +8,14 @@ import {
 	parseOfficialTime,
 } from "../src/sports/handball/matchView.js";
 
+const u11 = "handball.hf-syd-u11-2026-27.v1";
 const ready = () =>
-	createHandballSession([1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7], 1);
+	createHandballSession(
+		[1, 2, 3, 4, 5, 6, 7, 8],
+		[1, 2, 3, 4, 5, 6, 7],
+		1,
+		u11,
+	);
 
 describe("official time entry", () => {
 	it.each([
@@ -17,7 +23,7 @@ describe("official time entry", () => {
 		["09:45", 585],
 		["20:00", 1200],
 	])("accepts %s", (text, seconds) => {
-		expect(parseOfficialTime(text)).toBe(seconds);
+		expect(parseOfficialTime(text, u11)).toBe(seconds);
 	});
 	it.each([
 		"",
@@ -30,7 +36,7 @@ describe("official time entry", () => {
 		"Infinity",
 		"01:00\n",
 	])("rejects %s", (text) => {
-		expect(parseOfficialTime(text)).toBeUndefined();
+		expect(parseOfficialTime(text, u11)).toBeUndefined();
 	});
 });
 
@@ -40,7 +46,7 @@ describe("coach view", () => {
 			canStart: false,
 			rosterPending: true,
 		});
-		const empty = createHandballSession([1, 2, 3, 4, 5], [], "unknown");
+		const empty = createHandballSession([1, 2, 3, 4, 5], [], "unknown", u11);
 		expect(handballView(empty)).toMatchObject({
 			canStart: false,
 			canEdit: true,
@@ -175,6 +181,75 @@ describe("coach view", () => {
 			status: "Matchen är ofullständig",
 			partial: true,
 			canEdit: false,
+		});
+	});
+});
+
+describe("selected youth profile clock view", () => {
+	const id = "handball.hf-syd-u12-2026-27.v1";
+	it("parses official time against selected profile, never a global limit", () => {
+		expect(parseOfficialTime("25:00", id)).toBe(1500);
+		expect(parseOfficialTime("25:01", id)).toBeUndefined();
+		expect(
+			parseOfficialTime("20:01", "handball.hf-syd-u11-2026-27.v1"),
+		).toBeUndefined();
+	});
+	it("rejects explicitly undefined and omitted selection", () => {
+		expect(() =>
+			Reflect.apply(parseOfficialTime, undefined, ["20:00"]),
+		).toThrow("Unknown handball profile");
+		expect(() => parseOfficialTime("20:00", undefined as never)).toThrow(
+			"Unknown handball profile",
+		);
+	});
+	it("shows education prompt only at selected cumulative halfway time, without inventing time", () => {
+		let state = createHandballSession(
+			[1, 2, 3, 4, 5, 6, 7],
+			[1, 2, 3, 4, 5, 6, 7],
+			1,
+			id,
+		);
+		expect(handballView(state)).toMatchObject({
+			remaining: "25:00",
+			half: "0 / 2",
+		});
+		state = applyHandballAction(state, {
+			type: "start-half",
+			elapsedSeconds: 0,
+		});
+		state = applyHandballAction(state, {
+			type: "advance-clock",
+			elapsedSeconds: 749,
+		});
+		expect(handballView(state)).toMatchObject({
+			educationDue: false,
+			remaining: "12:31",
+		});
+		state = applyHandballAction(state, {
+			type: "advance-clock",
+			elapsedSeconds: 750,
+		});
+		expect(handballView(state)).toMatchObject({
+			educationDue: true,
+			elapsed: "12:30",
+			measured: "12:30",
+		});
+		state = applyHandballAction(state, {
+			type: "end-half",
+			elapsedSeconds: 1500,
+		});
+		state = applyHandballAction(state, {
+			type: "start-half",
+			elapsedSeconds: 0,
+		});
+		state = applyHandballAction(state, {
+			type: "advance-clock",
+			elapsedSeconds: 750,
+		});
+		expect(handballView(state)).toMatchObject({
+			educationDue: true,
+			elapsed: "12:30",
+			measured: "37:30",
 		});
 	});
 });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
 	assessHandballSubstitution,
+	getHandballProfile,
+	HANDBALL_PROFILES,
 	type HandballSubstitutionObservation,
 	HF_SYD_U11_2026_27,
 } from "../src/sports/handball/policy";
@@ -48,8 +50,9 @@ describe("HF Syd U11 2026–27 policy", () => {
 			url: "https://svenskhandboll.se/download/18.6db80a0119f17bc9b1e33482/1782936005569/2026-07-01%20TBBU%202026-2027%2C%20inklusive%20bilagor.pdf",
 		});
 		expect(sources.playingRules).toMatchObject({
-			id: "shf-playing-rules-2025",
+			id: "shf-playing-rules-2025-dec",
 			checked: "2026-12-26",
+			url: "https://svenskhandboll.se/download/18.6a7c26cc19b2be02af720577/1766047323416/Handbollens_Spelregler_2025%20ny%20dec.pdf",
 			section: "2:7–9, 4:1, 4:4",
 		});
 	});
@@ -157,4 +160,77 @@ describe("observed handball substitutions", () => {
 			).toBe("unassessed");
 		},
 	);
+});
+
+describe("HF Syd full-court catalogue", () => {
+	it("contains only the four verified distinct season-scoped classes", () => {
+		expect(HANDBALL_PROFILES.map(({ id }) => id)).toEqual([
+			"handball.hf-syd-u11-2026-27.v1",
+			"handball.hf-syd-u12-2026-27.v1",
+			"handball.hf-syd-u13-2026-27.v1",
+			"handball.hf-syd-u14-2026-27.v1",
+		]);
+		expect(getHandballProfile("handball.hf-syd-u11-2026-27.v1")).toBe(
+			HF_SYD_U11_2026_27,
+		);
+	});
+	it.each(["U12", "U13", "U14"])(
+		"retains the official %s full-court season rules",
+		(ageClass) => {
+			const profile = getHandballProfile(
+				`handball.hf-syd-${ageClass.toLowerCase()}-2026-27.v1`,
+			);
+			expect(profile).toMatchObject({
+				applicability: {
+					district: "HF Syd",
+					ageClass,
+					season: "2026-27",
+					competition: "series-play",
+					court: "full",
+				},
+				onCourt: 7,
+				minStartingPlayers: 5,
+				maxRoster: 16,
+				goalkeepers: 1,
+				periods: 2,
+				periodSeconds: 1500,
+				educationTimeoutDueSeconds: [750, 2250],
+				educationTimeout: "referee-led-prompt-only",
+				educationTimeoutPlayersLeaveCourt: false,
+				publicResults: true,
+				substitutions: "own-possession",
+				clockMode: "official-observation",
+				participationRecommendation: "position-development",
+				sources: {
+					tbbu: {
+						sections: {
+							participationRecommendation: "SHF youth policy p. 4, 2:9",
+						},
+					},
+				},
+			});
+			expect(profile).not.toHaveProperty("minimumPlayingTimeFraction");
+		},
+	);
+	it("keeps catalogue data immutable including source metadata and schedules", () => {
+		function expectFrozen(value: unknown): void {
+			if (value !== null && typeof value === "object") {
+				expect(Object.isFrozen(value)).toBe(true);
+				for (const child of Object.values(value)) expectFrozen(child);
+			}
+		}
+		expectFrozen(HANDBALL_PROFILES);
+	});
+	it.each([
+		undefined,
+		null,
+		{},
+		"__proto__",
+		"",
+		"handball.hf-syd-u15-2026-27.v1",
+		"handball.hf-syd-u12-2025-26.v1",
+		"HANDBALL.HF-SYD-U12-2026-27.V1",
+	])("rejects unknown runtime profile %j", (id) => {
+		expect(() => getHandballProfile(id)).toThrow("Unknown handball profile");
+	});
 });

@@ -1,8 +1,16 @@
+/** Freeze the owned catalogue data, including nested rule/source metadata. */
+function freezeProfile<P extends object>(profile: P): Readonly<P> {
+	for (const value of Object.values(profile)) {
+		if (value !== null && typeof value === "object") freezeProfile(value);
+	}
+	return Object.freeze(profile);
+}
+
 /**
  * Local HF Syd U11 2026–27 series play, not a tournament or universal profile.
  * These are observed match facts, not permission to substitute or sanctions.
  */
-export const HF_SYD_U11_2026_27 = {
+export const HF_SYD_U11_2026_27 = freezeProfile({
 	id: "handball.hf-syd-u11-2026-27.v1",
 	applicability: {
 		district: "HF Syd",
@@ -48,13 +56,60 @@ export const HF_SYD_U11_2026_27 = {
 			},
 		},
 		playingRules: {
-			id: "shf-playing-rules-2025",
+			id: "shf-playing-rules-2025-dec",
 			checked: "2026-12-26",
-			url: "https://svenskhandboll.se/download/18.5979385c197a1f9eed0d55e5/1751872705541/Handbollens_Spelregler_2025%202025-07-01.pdf",
+			url: "https://svenskhandboll.se/download/18.6a7c26cc19b2be02af720577/1766047323416/Handbollens_Spelregler_2025%20ny%20dec.pdf",
 			section: "2:7–9, 4:1, 4:4",
 		},
 	},
-} as const;
+} as const);
+
+/** HF Syd full-court U12–U14 series all have the same observed match rules. */
+function youngerYouthProfile<const Age extends "12" | "13" | "14">(age: Age) {
+	const ageClass = `U${age}` as const;
+	const child = HF_SYD_U11_2026_27;
+	return freezeProfile({
+		...child,
+		id: `handball.hf-syd-u${age}-2026-27.v1` as const,
+		applicability: { ...child.applicability, ageClass },
+		periodSeconds: 1500,
+		educationTimeoutDueSeconds: [750, 2250],
+		// TBBU 1:10 allows competition results for younger youth. This does not
+		// authorize publication by this local application.
+		publicResults: true,
+		// SHF youth policy p.4 recommends varied positions. Goalkeeper/lineup
+		// observations alone do not measure positions in attack and defence.
+		participationRecommendation: "position-development",
+		sources: {
+			...child.sources,
+			hfSyd: { ...child.sources.hfSyd, section: `${ageClass} series play` },
+			tbbu: {
+				...child.sources.tbbu,
+				sections: {
+					...child.sources.tbbu.sections,
+					participationRecommendation: "SHF youth policy p. 4, 2:9",
+				},
+			},
+		},
+	} as const);
+}
+
+export const HANDBALL_PROFILES = Object.freeze([
+	HF_SYD_U11_2026_27,
+	youngerYouthProfile("12"),
+	youngerYouthProfile("13"),
+	youngerYouthProfile("14"),
+] as const);
+
+export type HandballProfile = (typeof HANDBALL_PROFILES)[number];
+export type HandballProfileId = HandballProfile["id"];
+
+/** Resolve only exact registered profile identities. No arbitrary policy override. */
+export function getHandballProfile(id: unknown): HandballProfile {
+	const profile = HANDBALL_PROFILES.find((candidate) => candidate.id === id);
+	if (!profile) throw new Error("Unknown handball profile");
+	return profile;
+}
 
 /**
  * A plain data/JSON observation; all three facts must be own data properties.
