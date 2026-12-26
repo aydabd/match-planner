@@ -40,11 +40,9 @@ locally interpreted profiles retain source references and applicability in their
 own sport file. Do not copy external rules, numeric values or citation lists
 into prose. Review the original sources before changing a profile.
 
-- [Football](../src/sports/football/policy.ts) distinguishes documented guidance
-  from application decisions. The policy page is generated from this registry.
-- [Basketball](../src/sports/basketball/policy.ts) defines the Orange U11 profile.
-- [Handball](../src/sports/handball/policy.ts) defines HF Syd U11 series play;
-  its [match session](../src/sports/handball/matchSession.ts) records official clock observations; its local pilot is not publicly released.
+- Football: [rules and applicability](../src/sports/football/policy.ts), [source catalogue](../src/sports/football/policySources.ts). The policy page is generated from these records.
+- Basketball: [profiles](../src/sports/basketball/policy.ts), [source catalogue](../src/sports/basketball/policySources.ts).
+- Handball: [profiles](../src/sports/handball/policy.ts), [source catalogue](../src/sports/handball/policySources.ts). Its [match session](../src/sports/handball/matchSession.ts) records official clock observations; its local pilot is not publicly released.
 
 Match facts and measurements are separate from opinion, presentation and
 authorization. Missing or unsupported evidence is unassessed. Do not make up

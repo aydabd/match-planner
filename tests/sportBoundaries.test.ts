@@ -34,6 +34,7 @@ describe("sport code ownership", () => {
 
 	it.each([
 		[football, 'import "../basketball/one.js";', basketball],
+		[football, 'import "../basketball/one.ts";', basketball],
 		[basketball, 'export * from "../football/one.js";', football],
 		[basketball, 'const f = import("../../core/one.js");', legacy],
 		[basketball, 'type T = import("../football/one.js").T;', football],

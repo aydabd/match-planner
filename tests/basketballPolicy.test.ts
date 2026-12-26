@@ -1,9 +1,15 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	assessBasketballSubstitution,
+	BASKETBALL_PROFILES,
 	EASY_BASKET_ORANGE_U11,
 } from "../src/sports/basketball/policy.js";
+import {
+	BLUE_U8_U9_SOURCES,
+	BLUE_U10_SOURCES,
+	ORANGE_U11_SOURCES,
+	PURPLE_U12_SOURCES,
+} from "../src/sports/basketball/policySources.js";
 
 describe("Swedish Easy Basket Orange U11 policy", () => {
 	it("has the exact national defaults, without a playtime threshold", () => {
@@ -37,13 +43,29 @@ describe("Swedish Easy Basket Orange U11 policy", () => {
 		);
 	});
 
-	it("has no imports, and assesses no player data or other sport's rules", () => {
-		const source = readFileSync(
-			new URL("../src/sports/basketball/policy.ts", import.meta.url),
-			"utf8",
-		);
-		expect(source).not.toMatch(/\bimport\b/);
+	it("assesses substitutions from phase and profile only", () => {
 		expect(assessBasketballSubstitution.length).toBe(2);
+	});
+
+	it("uses each age's canonical source catalogue without duplicating shared documents", () => {
+		const catalogues = [
+			BLUE_U8_U9_SOURCES,
+			BLUE_U10_SOURCES,
+			ORANGE_U11_SOURCES,
+			PURPLE_U12_SOURCES,
+		] as const;
+		for (const [index, profile] of BASKETBALL_PROFILES.entries()) {
+			expect(profile.sources).toBe(catalogues[index]);
+			expect(profile.sources.competitionRules).toBe(
+				ORANGE_U11_SOURCES.competitionRules,
+			);
+			expect(profile.sources.easyBasketProvisions).toBe(
+				ORANGE_U11_SOURCES.easyBasketProvisions,
+			);
+		}
+		expect(BLUE_U10_SOURCES.skaneEasyBasket).not.toBe(
+			ORANGE_U11_SOURCES.skaneEasyBasket,
+		);
 	});
 
 	it.each([

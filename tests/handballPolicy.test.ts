@@ -6,6 +6,7 @@ import {
 	type HandballSubstitutionObservation,
 	HF_SYD_U11_2026_27,
 } from "../src/sports/handball/policy";
+import { HANDBALL_POLICY_SOURCES } from "../src/sports/handball/policySources";
 
 describe("HF Syd U11 2026–27 policy", () => {
 	it("is scoped to the local full-court format and match-time prompts", () => {
@@ -163,6 +164,16 @@ describe("observed handball substitutions", () => {
 });
 
 describe("HF Syd full-court catalogue", () => {
+	it("projects immutable sport-owned documents into every profile", () => {
+		const sources = HANDBALL_POLICY_SOURCES;
+		expect(Object.isFrozen(sources)).toBe(true);
+		for (const key of ["hfSyd", "tbbu", "playingRules"] as const) {
+			expect(Object.isFrozen(sources[key])).toBe(true);
+			for (const profile of HANDBALL_PROFILES) {
+				expect(profile.sources[key]).toMatchObject(sources[key]);
+			}
+		}
+	});
 	it("contains only the four verified distinct season-scoped classes", () => {
 		expect(HANDBALL_PROFILES.map(({ id }) => id)).toEqual([
 			"handball.hf-syd-u11-2026-27.v1",
