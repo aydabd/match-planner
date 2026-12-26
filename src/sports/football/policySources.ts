@@ -29,6 +29,11 @@ export const SOURCES = {
 		title: "Spelformer: speltid och byten",
 		url: "https://aktiva.svenskfotboll.se/tranare/spelformer/",
 	},
+	svffPitchMarkings: {
+		publisher: "Svenska Fotbollförbundet (SvFF)",
+		title: "Planstorlekar för barn- och ungdomsfotboll (PDF)",
+		url: "https://aktiva.svenskfotboll.se/49175e/globalassets/svff/dokumentdokumentblock/nationella-spelformer/planstorlekar_barn_och_ungdom_2025.pdf",
+	},
 	svff7v7: {
 		publisher: "Svenska Fotbollförbundet (SvFF)",
 		title: "Nationella spelformer: 7 mot 7 (PDF)",
@@ -109,6 +114,12 @@ export function footballSourceDocuments() {
 		rfSelection: { ...unverified, id: "football.rfSelection.web" },
 		svffYouth: { ...undated, id: "football.svffYouth.web" },
 		svffPlayFormats: { ...undated, id: "football.svffPlayFormats.web" },
+		svffPitchMarkings: {
+			...identified,
+			id: "football.svffPitchMarkings.2025",
+			editionLabel: "2025",
+			checkedAt: "2026-12-26",
+		},
 		svff7v7: { ...identified, id: "football.svff7v7.2025" },
 		svff9v9: { ...identified, id: "football.svff9v9.2025" },
 		svffPlayerDevelopment: {

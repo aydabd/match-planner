@@ -136,3 +136,59 @@ test.describe("Choosing team size and formation", () => {
 		await expectAllInside(match.pitchPlayers, match.pitchArea);
 	});
 });
+
+for (const { size, count, marks } of [
+	{ size: "5v5", count: 5, marks: [] },
+	{ size: "7v7", count: 7, marks: ["7v7"] },
+	{ size: "9v9", count: 9, marks: ["9v9"] },
+	{ size: "11v11", count: 11, marks: ["11v11"] },
+] as const) {
+	test(`${size} shows its schematic markings behind the actual player controls`, async ({
+		setup,
+		match,
+	}) => {
+		await setup.open();
+		await setup.chooseTeamSize(size);
+		await setup.addPlayers(BIG_SQUAD);
+		await setup.markGoalkeeper(BIG_SQUAD[11] as string);
+		await setup.startMatch();
+		await expect(match.pitchArea).toHaveAttribute("data-format", size);
+		const markings = match.pitchArea.locator(".pitch-markings");
+		await expect(markings).toBeVisible();
+		await expect(markings).toHaveAttribute("aria-hidden", "true");
+		await expect(markings).toHaveCSS("pointer-events", "none");
+		expect(
+			await markings
+				.locator("[data-pitch-format]:visible")
+				.evaluateAll((groups) =>
+					groups.map((group) => group.getAttribute("data-pitch-format")),
+				),
+		).toEqual(marks);
+		await expect(markings.locator(".pitch-spot:visible")).toHaveCount(
+			size === "5v5" ? 0 : 2,
+		);
+		await expect(
+			markings.locator("circle:not(.pitch-spot):visible"),
+		).toHaveCount(size === "11v11" ? 1 : 0);
+		await expect(
+			markings.locator("path[stroke-dasharray]:visible"),
+		).toHaveCount(size === "7v7" ? 1 : 0);
+		await expect(match.pitchArea.getByRole("button")).toHaveCount(count);
+		await expect(match.keeper).toHaveText(BIG_SQUAD[11] as string);
+		await expect(match.zoneLabels.first()).toHaveText("Anfall");
+		await expect(match.zoneLabels.last()).toHaveText("Målvakt");
+		expect(
+			[
+				...(await match.pitchArea.getByRole("button").allTextContents()),
+				...(await match.benchPlayers.allTextContents()),
+			].sort(),
+		).toEqual([...BIG_SQUAD].sort());
+		const first = match.pitchPlayers.first();
+		await first.click();
+		await expect(first).toHaveAttribute("aria-pressed", "true");
+		await first.focus();
+		await first.press("Enter");
+		await expect(first).toHaveAttribute("aria-pressed", "false");
+		await expect(first).toBeFocused();
+	});
+}

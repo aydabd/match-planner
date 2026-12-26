@@ -72,6 +72,7 @@ import type {
 	RotationAssignment,
 	SchedulerState,
 } from "../core/types.js";
+import { teamSizeOf } from "../sports/football/formations.js";
 import { applies } from "../sports/football/policy.js";
 import { FOOTBALL_PROFILE } from "../sports/football/profile.js";
 import { loadCoachName } from "./coachName.js";
@@ -116,6 +117,7 @@ interface Els {
 	testBtn: HTMLButtonElement;
 	newTeamBtn: HTMLButtonElement;
 	pitch: HTMLElement;
+	pitchRows: HTMLElement;
 	previewBody: HTMLElement;
 	editNextBtn: HTMLButtonElement;
 	nextEditor: HTMLElement;
@@ -166,6 +168,7 @@ function getEls(): Els {
 		testBtn: byId("testBtn"),
 		newTeamBtn: byId("newTeamBtn"),
 		pitch: byId("pitch"),
+		pitchRows: byId("pitchRows"),
 		previewBody: byId("previewBody"),
 		editNextBtn: byId("editNextBtn"),
 		nextEditor: byId("nextEditor"),
@@ -600,6 +603,7 @@ export function createMatchView(
 		const keeperId = live.schedulerState.keeperId;
 		const key = JSON.stringify([
 			live.matchId,
+			live.format.id,
 			assignments.map(({ zone, players }) => [
 				zone.id,
 				players.map((id) => [id, nameOf(id)]),
@@ -614,7 +618,8 @@ export function createMatchView(
 			pitchKey = key;
 			pitchControls = [];
 			keeperControl = null;
-			els.pitch.replaceChildren();
+			els.pitch.dataset.format = teamSizeOf(live.format.id);
+			els.pitchRows.replaceChildren();
 			for (const { zone, players } of assignments) {
 				const row = document.createElement("div");
 				row.className = "line-row";
@@ -629,7 +634,7 @@ export function createMatchView(
 					chips.appendChild(button);
 				}
 				row.append(label, chips);
-				els.pitch.appendChild(row);
+				els.pitchRows.appendChild(row);
 			}
 			if (keeperId !== null) {
 				const row = document.createElement("div");
@@ -647,7 +652,7 @@ export function createMatchView(
 				keeperControl = { id: keeperId, button: chip };
 				chips.appendChild(chip);
 				row.append(label, chips);
-				els.pitch.appendChild(row);
+				els.pitchRows.appendChild(row);
 			}
 			if (focused) focusPitchSlot(focused);
 			else if (keeperFocused)

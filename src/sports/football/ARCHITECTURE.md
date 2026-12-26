@@ -13,6 +13,8 @@ proposals. Model impossible assignments explicitly.
 implementation; the policy page is generated from these records. The
 [offline evidence projector](../../../scripts/football-policy-inventory.ts)
 preserves scope and verification status without establishing match compliance.
+The decorative pitch follows the national diagrams (`svffPitchMarkings`, pp. 4–7),
+not measured coordinates; player controls represent assigned formation lines.
 
 The [application record ports](../../application/ports/), [facts](../../application/facts/)
 and [identity](../../application/identity/) describe data contracts.

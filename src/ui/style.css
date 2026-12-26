@@ -1035,38 +1035,46 @@ button:disabled {
 		var(--pitch-2) 56px 112px
 	);
 	border-radius: var(--radius);
-	outline: 2px solid var(--pitch-line);
-	outline-offset: -8px;
 	min-height: 380px;
 	display: flex;
 	flex-direction: column;
-	justify-content: space-around;
-	gap: 8px;
 	padding: 20px 14px;
 	overflow: hidden;
 	isolation: isolate;
 }
-/* Halfway line and centre circle, purely decorative */
-.pitch::before {
-	content: "";
+/* Markings are schematic; the native player rows remain the interactive layer. */
+.pitch-markings {
 	position: absolute;
-	left: 8px;
-	right: 8px;
-	top: 50%;
-	border-top: 2px solid var(--pitch-line);
+	inset: 8px;
+	width: calc(100% - 16px);
+	height: calc(100% - 16px);
+	overflow: visible;
+	fill: none;
+	stroke: var(--pitch-line);
+	stroke-width: 2px;
+	pointer-events: none;
 	z-index: -1;
 }
-.pitch::after {
-	content: "";
-	position: absolute;
-	left: 50%;
-	top: 50%;
-	width: 88px;
-	height: 88px;
-	border: 2px solid var(--pitch-line);
-	border-radius: 50%;
-	transform: translate(-50%, -50%);
-	z-index: -1;
+.pitch-markings :is(rect, path, circle) {
+	vector-effect: non-scaling-stroke;
+}
+.pitch-markings .pitch-spot {
+	fill: var(--pitch-line);
+}
+.pitch-markings [data-pitch-format] {
+	display: none;
+}
+.pitch[data-format="7v7"] [data-pitch-format="7v7"],
+.pitch[data-format="9v9"] [data-pitch-format="9v9"],
+.pitch[data-format="11v11"] [data-pitch-format="11v11"] {
+	display: inline;
+}
+.pitch-rows {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-around;
+	gap: 8px;
 }
 .line-row {
 	display: flex;
