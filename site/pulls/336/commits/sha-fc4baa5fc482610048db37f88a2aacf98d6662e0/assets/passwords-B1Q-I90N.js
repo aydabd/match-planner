@@ -1,0 +1,1 @@
+import{y as e}from"./page-b_Iko4OF.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
