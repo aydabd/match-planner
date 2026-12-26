@@ -1,1 +1,0 @@
-import{B as e,M as t,P as n,j as r}from"./reportStorage-CQpE1Z-Z.js";import{_ as s,d,h as o,i,v as c}from"./page-DBlEu4y8.js";function l(){return r({formatId:e.id})}function u(){let e=o(s(d.draft,i()));if(e)try{return t(JSON.parse(e),{allowEmptySquad:!0})}catch{}return l()}function a(e){c(s(d.draft,i()),n(e))}export{u as n,a as r,l as t};
