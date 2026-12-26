@@ -58,6 +58,88 @@ test("keyboard controls retain focus while the clock runs", async ({
 	await expect(match.pitchPlayer("Alva")).toBeFocused();
 });
 
+test("matchday controls follow the visible order and long names remain readable", async ({
+	setup,
+	match,
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 800 });
+	await setup.open();
+	await setup.chooseTeamSize("11v11");
+	await setup.enterCustomFormation("9-1");
+	const names = Array.from(
+		{ length: 12 },
+		(_, i) => `Spelare${String(i + 1).padStart(2, "0")}${"L".repeat(31)}`,
+	);
+	await setup.addPlayers(names);
+	await setup.startMatch();
+	await expect(match.pitchPlayers).toHaveCount(10);
+	await expect(match.benchPlayers).toHaveCount(2);
+	expect(
+		[
+			...(await match.pitchPlayers.allTextContents()),
+			...(await match.benchPlayers.allTextContents()),
+		].sort(),
+	).toEqual([...names].sort());
+
+	const next = page.locator(".next-lineup summary");
+	for (const width of [320, 1280]) {
+		await page.setViewportSize({ width, height: 800 });
+		const clockBox = await match.clock.boundingBox();
+		const nextBox = await next.boundingBox();
+		const pitchBox = await match.pitchArea.boundingBox();
+		if (!clockBox || !nextBox || !pitchBox)
+			throw new Error("Matchday controls are not visible");
+		expect(nextBox.y).toBeLessThan(pitchBox.y);
+		if (width === 320)
+			expect(nextBox.y).toBeGreaterThan(clockBox.y + clockBox.height);
+		else expect(nextBox.x).toBeGreaterThan(clockBox.x + clockBox.width);
+
+		await match.startClockButton.focus();
+		await page.keyboard.press("Tab");
+		await expect(next).toBeFocused();
+		await page.keyboard.press("Enter");
+		await expect(page.locator(".next-lineup")).toHaveAttribute("open", "");
+		expect(
+			await page.evaluate(() => {
+				const problems: string[] = [];
+				if (document.documentElement.scrollWidth > innerWidth)
+					problems.push("Horizontal page overflow");
+				const players = document.querySelectorAll<HTMLButtonElement>(
+					"#pitch button, #benchList button",
+				);
+				for (const button of players) {
+					const box = button.getBoundingClientRect();
+					if (box.width < 44 || box.height < 44)
+						problems.push(`Small target: ${button.textContent}`);
+					const area = button.closest("#pitch, #benchList");
+					if (!area) throw new Error("Missing lineup area");
+					const bounds = area.getBoundingClientRect();
+					if (box.left < bounds.left || box.right > bounds.right)
+						problems.push(`Target outside lineup: ${button.textContent}`);
+				}
+				const names = document.querySelectorAll<HTMLElement>(
+					"#pitch button, #benchList button, .chip-ghost, #playtimeList .pt-name",
+				);
+				for (const element of names) {
+					if (
+						element.scrollWidth > element.clientWidth ||
+						element.scrollHeight > element.clientHeight
+					)
+						problems.push(`Clipped name: ${element.textContent}`);
+				}
+				return problems;
+			}),
+		).toEqual([]);
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("Tab");
+		await expect(match.pitchPlayers.first()).toBeFocused();
+	}
+
+	await page.setViewportSize({ width: 320, height: 800 });
+	expect(await accessibilityViolations(page)).toEqual([]);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
 	test.describe(`Accessibility in ${colorScheme} mode`, () => {
 		test.use({ colorScheme });
