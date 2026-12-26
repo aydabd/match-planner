@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -9,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 
 const workflows = new URL("../../.github/workflows/", import.meta.url);
 
@@ -351,4 +352,167 @@ test("V2 publisher prepares and verifies on the same trusted checkout and serial
 	assert.match(publisher, /OPERATION: verify-preview-v2/);
 	assert.match(publisher, /steps\.state\.outputs\['preview-v2'\] == 'true'/);
 	assert.doesNotMatch(publisher, /npm ci|npm run|head_sha.*checkout/);
+});
+
+function linkScopeFixture(
+	t: TestContext,
+	change: (repo: string, git: (...args: string[]) => string) => void,
+) {
+	const root = mkdtempSync(join(tmpdir(), "link-scope-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const repo = join(root, "repo");
+	const temp = join(root, "run");
+	mkdirSync(repo);
+	mkdirSync(temp);
+	const gitEnv = {
+		PATH: process.env.PATH,
+		GIT_CONFIG_NOSYSTEM: "1",
+		GIT_CONFIG_GLOBAL: "/dev/null",
+		GIT_AUTHOR_NAME: "Scope fixture",
+		GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+		GIT_COMMITTER_NAME: "Scope fixture",
+		GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+	};
+	const git = (...args: string[]) =>
+		execFileSync("git", args, {
+			cwd: repo,
+			env: gitEnv,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+		}).trim();
+	git("init", "-q", "-b", "main");
+	mkdirSync(join(repo, "docs"));
+	mkdirSync(join(repo, "rules/alpha"), { recursive: true });
+	mkdirSync(join(repo, ".github/workflows"), { recursive: true });
+	writeFileSync(join(repo, "README.md"), "base");
+	writeFileSync(join(repo, "CHANGELOG.md"), "history");
+	writeFileSync(join(repo, "docs/a guide.md"), "a");
+	writeFileSync(join(repo, "docs/b.md"), "b");
+	writeFileSync(join(repo, "rules/alpha/sources.ts"), "policy");
+	writeFileSync(join(repo, "links.toml"), "config");
+	writeFileSync(join(repo, ".github/workflows/link-control.yml"), "workflow");
+	git("add", ".");
+	git("commit", "-qm", "base");
+	git("checkout", "-qb", "candidate");
+	change(repo, git);
+	git("add", "-A");
+	git("commit", "-qm", "change", "--allow-empty");
+	const head = git("rev-parse", "HEAD");
+	git("checkout", "-q", "main");
+	// A base-only documentation change must not be attributed to the PR.
+	writeFileSync(join(repo, "README.md"), "updated base");
+	git("add", "README.md");
+	git("commit", "-qm", "base-only change");
+	const base = git("rev-parse", "HEAD");
+	git("merge", "--no-ff", "-qm", "merge ref", "candidate");
+	const merge = git("rev-parse", "HEAD");
+	const specs = ["*.md", "rules/*/sources.ts", ":!CHANGELOG.md"];
+	writeFileSync(
+		join(temp, "remote-links.raw"),
+		execFileSync("git", ["ls-files", "-z", "--", ...specs], {
+			cwd: repo,
+			env: gitEnv,
+		}),
+	);
+	const full = readFileSync(join(temp, "remote-links.raw"), "utf8")
+		.split("\0")
+		.filter(Boolean)
+		.map((path) => `./${path}\n`)
+		.join("");
+	writeFileSync(join(temp, "remote-links"), full);
+	const values = {
+		GIT_CONFIG_NOSYSTEM: "1",
+		GIT_CONFIG_GLOBAL: "/dev/null",
+		REMOTE_MODE: "changed",
+		SCOPE_IMPACT_PATHS: ".github/workflows/link-control*.yml",
+		REMOTE_CONFIG: "links.toml",
+		REMOTE_PATHS: specs.join("\n"),
+		GITHUB_EVENT_NAME: "pull_request",
+		GITHUB_SHA: merge,
+		PR_BASE_SHA: base,
+		PR_HEAD_SHA: head,
+		RUNNER_TEMP: temp,
+		GITHUB_OUTPUT: join(root, "output"),
+	};
+	return {
+		full,
+		values,
+		run: (overrides: Record<string, string> = {}) =>
+			execute(
+				inlineGuard(workflow("link-control-run.yml"), "LINK SCOPE"),
+				{ ...values, ...overrides },
+				repo,
+			),
+		selected: () => readFileSync(join(temp, "selected-remote-links"), "utf8"),
+		outputs: () => readFileSync(values.GITHUB_OUTPUT, "utf8"),
+	};
+}
+
+test("link scope selects exact changed tracked files, not unrelated base changes", (t) => {
+	const f = linkScopeFixture(t, (repo, git) => {
+		writeFileSync(join(repo, "docs/a guide.md"), "changed");
+		writeFileSync(join(repo, "rules/alpha/sources.ts"), "changed source");
+		git("mv", "docs/b.md", "docs/new.md");
+	});
+	assert.equal(f.run(), 0);
+	assert.equal(
+		f.selected(),
+		"./docs/a guide.md\n./docs/new.md\n./rules/alpha/sources.ts\n",
+	);
+	assert.match(f.outputs(), /has-remote=true/);
+});
+
+test("link scope explicitly skips remote traffic for a valid empty or unrelated diff", (t) => {
+	for (const change of [
+		() => {},
+		(repo: string) => writeFileSync(join(repo, "implementation.ts"), "change"),
+		(repo: string) =>
+			writeFileSync(join(repo, "CHANGELOG.md"), "history changed"),
+		(_repo: string, git: (...args: string[]) => string) =>
+			git("rm", "docs/b.md"),
+	]) {
+		const f = linkScopeFixture(t, change);
+		assert.equal(f.run(), 0);
+		assert.equal(f.selected(), "");
+		assert.match(f.outputs(), /has-remote=false/);
+	}
+});
+
+test("link scope scans full current inventory for authority changes and explicit full runs", (t) => {
+	for (const path of ["links.toml", ".github/workflows/link-control.yml"]) {
+		const f = linkScopeFixture(t, (repo) =>
+			writeFileSync(join(repo, path), "changed authority"),
+		);
+		assert.equal(f.run(), 0);
+		assert.equal(f.selected(), f.full);
+	}
+	const f = linkScopeFixture(t, () => {});
+	for (const event of ["schedule", "workflow_dispatch"]) {
+		assert.equal(
+			f.run({
+				REMOTE_MODE: "full",
+				GITHUB_EVENT_NAME: event,
+				PR_BASE_SHA: "",
+				PR_HEAD_SHA: "",
+			}),
+			0,
+		);
+		assert.equal(f.selected(), f.full);
+	}
+});
+
+test("link scope fails closed for inexact Git identity or unsupported input mode", (t) => {
+	const f = linkScopeFixture(t, () => {});
+	for (const overrides of [
+		{ PR_BASE_SHA: "bad" },
+		{ PR_HEAD_SHA: "a".repeat(40) },
+		{ GITHUB_SHA: f.values.PR_HEAD_SHA },
+		{ PR_HEAD_SHA: f.values.PR_BASE_SHA },
+		{ GITHUB_EVENT_NAME: "workflow_dispatch" },
+		{ REMOTE_MODE: "" },
+		{ SCOPE_IMPACT_PATHS: "" },
+		{ SCOPE_IMPACT_PATHS: ":!links.toml" },
+	]) {
+		assert.notEqual(f.run(overrides), 0);
+	}
 });

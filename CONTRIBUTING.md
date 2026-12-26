@@ -40,11 +40,14 @@ architecture has the commands:
 ## Link Control
 
 [Link Control CI](.github/workflows/link-control.yml) checks tracked Markdown
-links and local anchors offline on relevant pull requests and weekly on main.
-The network check reads concrete current Markdown links and literal URLs in sport
-policy TypeScript files. The generated CHANGELOG is checked separately online on
-protected main (including manual runs), not on every PR; its local links are
-still checked on PRs.
+links and local anchors offline on every pull request and weekly on main.
+Each PR checks remote URLs in current Markdown and sport policy TypeScript files
+changed by the exact GitHub merge result. Changes to link-control configuration
+or tooling trigger a full current scan. A valid empty scope makes no remote link
+requests; invalid Git identity fails the check. All current source URL scope
+checks still run offline. Scheduled and manual runs scan all current remote
+inputs; protected-main runs also audit the historical CHANGELOG. A scoped PR
+result does not certify unchanged remote links.
 
 The [remote configuration](.github/lychee.toml) limits requests to known public
 documentation and federation hosts: no redirects, URL credentials, queries or
@@ -66,7 +69,8 @@ source currency, quotation accuracy or applicability.
 The reusable [Run Link Control workflow](.github/workflows/link-control-run.yml)
 owns the checksum-pinned installation, native scan commands, and fixtures. A
 consumer supplies explicit tracked-file pathspecs, reviewed remote config,
-extensions, whether to audit history, and a query-free allowed fixture URL whose
+extensions, explicit remote mode and scan-authority pathspecs, whether to audit
+history, and a query-free allowed fixture URL whose
 `#page=1` fragment must also be allowed (neither is fetched).
 An explicitly empty required-source pathspec opts out of that coverage contract;
 MatchPlanner requires it. The caller owns triggers, scheduling and public scope.
