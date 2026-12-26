@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <title>MatchPlanner · Basket</title>
+  <script type="module" crossorigin src="./assets/index-Cyyf18qw.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-C59j3SW4.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">MatchPlanner · Basket</p>
+      <h1>Easy Basket Orange U11</h1>
+      <p id="format"></p>
+      <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
+      <p>Kontrollera lokala tävlingsregler och följ matchens tidtagare. Detta är tränarens egen matchnotering.</p>
+    </header>
+    <section aria-labelledby="clock-title">
+      <h2 id="clock-title">Matchklocka</h2>
+      <div class="clock-grid">
+        <div><span>Period</span><strong id="period" data-testid="period">—</strong></div>
+        <div><span>Spelad tid</span><strong id="elapsed" data-testid="elapsed">—</strong></div>
+        <div><span>Kvar i perioden</span><strong id="remaining" data-testid="remaining">—</strong></div>
+      </div>
+      <p id="status" role="status"></p>
+      <div class="actions">
+        <button id="start" type="button">Starta period</button>
+        <button id="stop" type="button">Stoppa klockan</button>
+        <button id="resume" type="button">Återuppta klockan</button>
+        <button id="end" type="button">Avsluta period</button>
+      </div>
+    </section>
+    <section aria-labelledby="lineup-title">
+      <h2 id="lineup-title">Laguppställning</h2>
+      <form id="roster">
+        <fieldset id="setup">
+          <label for="count">Antal spelare</label>
+          <input id="count" type="number" step="1" required />
+          <button type="submit">Skapa lag</button>
+        </fieldset>
+      </form>
+      <p id="roster-notice" role="status"></p>
+      <p>Välj först en spelare på plan, sedan en på bänken. Du bestämmer bytet; tidpunkten registreras.</p>
+      <h3>På plan</h3>
+      <div class="players" id="on-court"></div>
+      <h3>På bänk</h3>
+      <div class="players" id="bench"></div>
+      <p id="selection" role="status"></p>
+      <p id="last-event" class="notice" role="status"></p>
+    </section>
+    <section aria-labelledby="report-title">
+      <h2 id="report-title">Deltagande i matchen</h2>
+      <p>Spelad tid och vila räknas från registrerad matchtid, inte pauser mellan perioder.</p>
+      <table>
+        <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th></tr></thead>
+        <tbody id="participation"></tbody>
+      </table>
+      <h3>Registrerade byten</h3>
+      <ul id="substitutions" aria-label="Registrerade byten"></ul>
+    </section>
+  </main>
+</body>
+</html>
