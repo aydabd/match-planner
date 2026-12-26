@@ -1,6 +1,6 @@
 # Basketball architecture
 
-[Entrypoint](entrypoint.ts) owns the DOM and selects the current pilot profile.
+[Entrypoint](entrypoint.ts) owns the DOM and confirms an explicit catalogue profile before match start.
 [Match session](matchSession.ts) validates actions and keeps an in-memory
 snapshot with opaque numeric player references. [Clock controller](clockController.ts)
 adapts a monotonic local clock; [match view](matchView.ts) projects participation

@@ -1,7 +1,12 @@
 import { createBasketballController } from "./clockController.js";
 import type { BasketballAction } from "./matchSession.js";
-import { basketballView } from "./matchView.js";
-import { EASY_BASKET_ORANGE_U11 as profile } from "./policy.js";
+import { basketballProfileView, basketballView } from "./matchView.js";
+import {
+	BASKETBALL_PROFILES,
+	type BasketballProfile,
+	basketballProfile,
+	EASY_BASKET_ORANGE_U11,
+} from "./policy.js";
 
 function mount() {
 	function element<T extends HTMLElement>(id: string): T {
@@ -11,11 +16,19 @@ function mount() {
 	}
 	const count = element<HTMLInputElement>("count");
 	const maxParticipants = 20; // UI capacity, not a competition rule.
-	count.min = String(profile.onCourt);
+	const profileChoice = element<HTMLSelectElement>("profile");
+	const profileTitle = element("profile-title");
+	const profileFormat = element("format");
+	const profileScope = element("profile-scope");
+	const profileProposal = element("profile-proposal");
+	for (const profile of BASKETBALL_PROFILES) {
+		profileChoice.add(
+			new Option(basketballProfileView(profile).title, profile.id),
+		);
+	}
+	profileChoice.value = EASY_BASKET_ORANGE_U11.id;
 	count.max = String(maxParticipants);
-	count.value = String(profile.onCourt * 2);
-	element("format").textContent =
-		`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`;
+	count.value = String(EASY_BASKET_ORANGE_U11.onCourt * 2);
 	const form = element<HTMLFormElement>("roster");
 	const setup = element<HTMLFieldSetElement>("setup");
 	const rosterNotice = element("roster-notice");
@@ -34,7 +47,7 @@ function mount() {
 	const resume = element<HTMLButtonElement>("resume");
 	const end = element<HTMLButtonElement>("end");
 
-	function newController(size: number) {
+	function newController(size: number, profile: BasketballProfile) {
 		const roster = Array.from({ length: size }, (_, i) => i + 1);
 		return createBasketballController(
 			roster,
@@ -43,15 +56,42 @@ function mount() {
 			profile.id,
 		);
 	}
-	let controller = newController(count.valueAsNumber);
+	let controller = newController(count.valueAsNumber, EASY_BASKET_ORANGE_U11);
 	let outgoing: number | undefined;
 	let lastElapsed = "";
 
 	function setText(node: HTMLElement, value: string) {
 		if (node.textContent !== value) node.textContent = value;
 	}
+	function proposal() {
+		return { rosterSize: count.valueAsNumber, profileId: profileChoice.value };
+	}
+	function proposedProfile() {
+		try {
+			return basketballProfile(profileChoice.value);
+		} catch {
+			return undefined;
+		}
+	}
+	function paintSetup() {
+		const profile = basketballProfile(controller.read().profileId);
+		const display = basketballProfileView(profile);
+		setText(profileTitle, display.title);
+		setText(profileFormat, display.format);
+		setText(profileScope, display.scope);
+		const next = proposedProfile();
+		if (next) count.min = String(next.onCourt);
+		const proposed =
+			next && next.id !== profile.id ? basketballProfileView(next) : undefined;
+		setText(
+			profileProposal,
+			proposed
+				? `Förslag: ${proposed.title} · ${proposed.format}. ${proposed.scope}`
+				: "",
+		);
+	}
 	function paintClock(force = false) {
-		const view = basketballView(controller.read(), count.valueAsNumber);
+		const view = basketballView(controller.read(), proposal());
 		setText(elapsed, view.elapsed);
 		setText(remaining, view.remaining);
 		setText(period, view.period);
@@ -61,12 +101,15 @@ function mount() {
 		resume.disabled = !view.canResume;
 		end.disabled = !view.canEnd;
 		setup.disabled = !view.canSetup;
-		setText(
-			rosterNotice,
-			view.rosterPending
-				? "Bekräfta antalet spelare med Skapa lag före matchstart."
-				: "",
-		);
+		let notice = "";
+		if (view.profilePending) {
+			notice = proposedProfile()
+				? "Bekräfta matchprofilen med Skapa lag före matchstart."
+				: "Välj en stödd matchprofil.";
+		} else if (view.rosterPending) {
+			notice = "Bekräfta antalet spelare med Skapa lag före matchstart.";
+		}
+		setText(rosterNotice, notice);
 		if (force || view.elapsed !== lastElapsed) {
 			participation.replaceChildren(
 				...view.players.map((player) => {
@@ -87,7 +130,7 @@ function mount() {
 	}
 	function paintLineup(focusId?: number) {
 		const state = controller.read();
-		const view = basketballView(state);
+		const view = basketballView(state, null);
 		const current = state.lineup;
 		function playerButton(id: number, onCourt: boolean) {
 			const button = document.createElement("button");
@@ -150,7 +193,7 @@ function mount() {
 		try {
 			if (
 				action.type === "start-period" &&
-				!basketballView(controller.read(), count.valueAsNumber).canStart
+				!basketballView(controller.read(), proposal()).canStart
 			)
 				return;
 			controller.dispatch(action);
@@ -163,22 +206,30 @@ function mount() {
 	form.addEventListener("submit", (event) => {
 		event.preventDefault();
 		const size = count.valueAsNumber;
+		const profile = proposedProfile();
 		if (
-			!basketballView(controller.read()).canSetup ||
+			!basketballView(controller.read(), null).canSetup ||
+			!profile ||
 			!Number.isInteger(size) ||
 			size < profile.onCourt ||
 			size > maxParticipants
 		)
 			return;
-		controller = newController(size);
+		controller = newController(size, profile);
 		outgoing = undefined;
+		paintSetup();
 		paintLineup();
+	});
+	profileChoice.addEventListener("change", () => {
+		paintSetup();
+		paintClock();
 	});
 	count.addEventListener("input", () => paintClock());
 	start.addEventListener("click", () => dispatch({ type: "start-period" }));
 	stop.addEventListener("click", () => dispatch({ type: "stop-clock" }));
 	resume.addEventListener("click", () => dispatch({ type: "resume-clock" }));
 	end.addEventListener("click", () => dispatch({ type: "end-period" }));
+	paintSetup();
 	paintLineup();
 	window.setInterval(() => {
 		try {

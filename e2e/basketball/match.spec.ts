@@ -52,6 +52,80 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 }) => {
 	const count = page.getByLabel("Antal spelare");
 	const kickoff = page.getByRole("button", { name: "Starta period" });
+	const profile = page.getByLabel("Matchprofil");
+	const create = page.getByRole("button", { name: "Skapa lag" });
+	await expect(profile).toHaveValue("basketball.easy-basket-orange-u11.v1");
+	await expect(profile.locator("option")).toHaveText([
+		"Easy Basket Blå U8–U9",
+		"Easy Basket Blå U10",
+		"Easy Basket Orange U11",
+		"Easy Basket Lila U12",
+	]);
+	await profile.selectOption({ label: "Easy Basket Lila U12" });
+	await expect(kickoff).toBeDisabled();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Easy Basket Orange U11",
+	);
+	await create.click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Easy Basket Lila U12",
+	);
+	await expect(page.getByTestId("period")).toHaveText("0 / 8");
+	await expect(kickoff).toBeEnabled();
+	// Preserve a manually chosen lineup while testing invalid setup proposals.
+	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	const chosenPlayer = page.getByRole("button", { name: "Spelare 5 på plan" });
+	await expect(chosenPlayer).toBeVisible();
+	await profile.evaluate((element: HTMLSelectElement) => {
+		element.value = "";
+		element.dispatchEvent(new Event("change"));
+	});
+	await expect(profile).toHaveValue("");
+	expect(
+		await profile.evaluate(
+			(element: HTMLSelectElement) => element.validity.valueMissing,
+		),
+	).toBe(true);
+	await expect(kickoff).toBeDisabled();
+	await expect(page.locator("#roster-notice")).toContainText(
+		"Välj en stödd matchprofil",
+	);
+	await create.click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Easy Basket Lila U12",
+	);
+	await expect(chosenPlayer).toBeVisible();
+
+	// A nonempty injected option passes native required validation, not the catalogue check.
+	await profile.evaluate((element: HTMLSelectElement) => {
+		element.add(new Option("Unsupported test profile", "basketball.u13.v1"));
+		element.value = "basketball.u13.v1";
+		element.dispatchEvent(new Event("change"));
+	});
+	await expect(profile).toHaveValue("basketball.u13.v1");
+	expect(
+		await profile.evaluate((element: HTMLSelectElement) =>
+			element.form?.checkValidity(),
+		),
+	).toBe(true);
+	await expect(kickoff).toBeDisabled();
+	await expect(page.locator("#roster-notice")).toContainText(
+		"Välj en stödd matchprofil",
+	);
+	await create.click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Easy Basket Lila U12",
+	);
+	await expect(page.getByTestId("period")).toHaveText("0 / 8");
+	await expect(chosenPlayer).toBeVisible();
+	await expect(kickoff).toBeDisabled();
+	await profile.evaluate((element: HTMLSelectElement) => {
+		element.querySelector('option[value="basketball.u13.v1"]')?.remove();
+	});
+	await profile.selectOption({ label: "Easy Basket Orange U11" });
+	await create.click();
+	await expect(kickoff).toBeEnabled();
 	await count.fill("6");
 	await expect(kickoff).toBeDisabled();
 	await expect(page.locator("#roster-notice")).toContainText(
@@ -127,6 +201,62 @@ test("all eight periods need an explicit end and a new start", async ({
 	await expect(
 		page.getByRole("button", { name: "Starta period" }),
 	).toBeDisabled();
+});
+
+test("coach explicitly selects the national Blue profile and completes six periods", async ({
+	page,
+}) => {
+	const profile = page.getByLabel("Matchprofil");
+	const count = page.getByLabel("Antal spelare");
+	const kickoff = page.getByRole("button", { name: "Starta period" });
+	await profile.selectOption({ label: "Easy Basket Blå U10" });
+	await expect(page.locator("#profile-proposal")).toContainText(
+		"Skånes U10 Cup",
+	);
+	await expect(page.locator("#profile-proposal")).toContainText("stöds inte");
+	await expect(page.locator("#profile-proposal")).toContainText(
+		"4 mot 4 · 6 × 4 minuter",
+	);
+	await profile.selectOption({ label: "Easy Basket Blå U8–U9" });
+	await expect(count).toHaveAttribute("min", "3");
+	await expect(count).toHaveValue("8");
+	await expect(page.getByTestId("period")).toHaveText("0 / 8");
+	await expect(kickoff).toBeDisabled();
+	await count.fill("6");
+	await page.getByRole("button", { name: "Skapa lag" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Easy Basket Blå U8–U9",
+	);
+	await expect(page.locator("#format")).toHaveText("3 mot 3 · 6 × 4 minuter");
+	await expect(page.getByTestId("period")).toHaveText("0 / 6");
+	await expect(page.locator("#on-court").getByRole("button")).toHaveCount(3);
+	await expect(page.locator("#bench").getByRole("button")).toHaveCount(3);
+	for (let period = 1; period <= 6; period++) {
+		await kickoff.click();
+		await expect(profile).toBeDisabled();
+		await page.clock.fastForward(240000);
+		await expect(page.getByTestId("period")).toHaveText(`${period} / 6`);
+		await page.getByRole("button", { name: "Avsluta period" }).click();
+		await expect(profile).toBeDisabled();
+		if (period === 1) {
+			await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
+			await page.getByRole("button", { name: "Spelare 4 på bänk" }).click();
+			await expect(
+				page.getByRole("list", { name: "Registrerade byten" }),
+			).toContainText("Periodpaus");
+		}
+	}
+	await expect(
+		page.getByText("Matchen är avslutad", { exact: true }),
+	).toBeVisible();
+	await expect(page.getByTestId("elapsed")).toHaveText("24:00");
+	await expect(
+		page.getByRole("row", { name: "Spelare 1 04:00 20:00" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("row", { name: "Spelare 4 20:00 04:00" }),
+	).toBeVisible();
+	await expect(kickoff).toBeDisabled();
 });
 
 test("match remains local, preserves existing storage and is accessible", async ({

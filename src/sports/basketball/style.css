@@ -84,7 +84,8 @@ section {
 	margin-top: 0.6rem;
 }
 button,
-input {
+input,
+select {
 	font: inherit;
 	min-height: 48px;
 	border-radius: 0.4rem;
@@ -117,13 +118,21 @@ fieldset {
 	padding: 0;
 	margin: 0;
 }
-input {
-	width: 5rem;
+input,
+select {
 	padding: 0.4rem;
 	border: 1px solid #655f59;
 }
+input {
+	width: 5rem;
+}
+select {
+	max-width: 100%;
+	min-width: 0;
+}
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
 	outline: 3px solid #163b72;
 	outline-offset: 3px;
 }
