@@ -1472,6 +1472,10 @@ button:disabled {
 	font-variant-numeric: tabular-nums;
 }
 
+.bench-chip.selected :is(.bench-countdown, .bench-rest) {
+	color: var(--on-bib);
+}
+
 .app-footer {
 	display: flex;
 	flex-wrap: wrap;
