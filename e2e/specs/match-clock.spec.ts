@@ -124,6 +124,21 @@ test.describe("Running the match clock", () => {
 		await expect(match.time).toHaveText("21:00");
 	});
 
+	test("a focused bulk swap hands focus to the next period action at the break", async ({
+		startedMatch: match,
+	}) => {
+		await match.startClock();
+		await match.play(10);
+		await match.swapInNewTeamButton.focus();
+		await expect(match.swapInNewTeamButton).toBeFocused();
+		await match.play(10);
+		await expect(match.swapInNewTeamButton).toBeHidden();
+		await expect(match.nextPeriodButton).toBeFocused();
+		await expect(match.time).toHaveText("20:00");
+		await expect(match.pitchPlayers).toHaveText(KICKOFF.pitch);
+		await expect(match.swapAnnouncement).toBeEmpty();
+	});
+
 	test("after the last period the match is over and the report opens by itself", async ({
 		startedMatch: match,
 		report,
