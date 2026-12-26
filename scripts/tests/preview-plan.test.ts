@@ -81,6 +81,7 @@ test("shared changes use each selected version from the exact head, not the work
 	write("src/sports/handball/version.txt", "9.9.9");
 	assert.deepEqual(previewPlan(repo, base, head, slug, pr), {
 		common: base,
+		base,
 		commit: head,
 		repository: slug,
 		pr,
@@ -94,6 +95,7 @@ test("empty changes and unselected sport metadata need no version reads", (t) =>
 	const { repo, write, commit, base } = fixture(t, false);
 	assert.deepEqual(previewPlan(repo, base, base, slug, pr), {
 		common: base,
+		base,
 		commit: base,
 		repository: slug,
 		pr,
@@ -107,6 +109,19 @@ test("empty changes and unselected sport metadata need no version reads", (t) =>
 	assert.deepEqual(plan.football, unaffected);
 	assert.deepEqual(plan.basketball, selected(head, "basketball", "0.4.0"));
 	assert.deepEqual(plan.handball, unaffected);
+});
+
+test("plan identifies the exact base even when its merge base is older", (t) => {
+	const { repo, git, write, commit, base } = fixture(t);
+	write("src/sports/basketball/feature.ts", "// feature");
+	const head = commit("feature");
+	git("checkout", "--detach", base);
+	write("src/sports/handball/other.ts", "// other branch");
+	const newerBase = commit("base update");
+	const plan = previewPlan(repo, newerBase, head, slug, pr);
+	assert.equal(plan.common, base);
+	assert.equal(plan.base, newerBase);
+	assert.equal(plan.commit, head);
 });
 
 test("real cross-sport rename selects both owners", (t) => {

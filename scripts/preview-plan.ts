@@ -117,6 +117,7 @@ export function previewPlan(
 	}
 	return {
 		common,
+		base,
 		commit: head,
 		repository,
 		pr,
