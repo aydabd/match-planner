@@ -22,9 +22,7 @@ npm run check
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests
 npm run typecheck
 npm run test:coverage
-npm run build:football
 npx playwright install chromium   # once per pinned browser version
-npm run test:e2e:football
 ```
 
 The Python command covers the existing CI and preview regression harness; see
@@ -32,18 +30,12 @@ The Python command covers the existing CI and preview regression harness; see
 for the remaining ZIP-related exception. Do not add a
 new language or dependency for a task already covered by the pinned toolchain.
 
-For football, use `npm run dev:football` for interactive development and
-`npm run preview:football` to serve the production build. For browser-specific workflows see [E2E](e2e/README.md).
-For the independent basketball pilot, use `npm run build:basketball`,
-`npm run preview:basketball` and `npm run test:e2e:basketball`.
-For the independent handball pilot, use `npm run build:handball`,
-`npm run preview:handball` and `npm run test:e2e:handball`.
+Run the build and browser verification for each affected sport. The owning
+architecture has the commands:
 
-The source-citation check requires network access and is not part of offline CI:
-
-```sh
-npm run check:policy
-```
+- [Football](src/sports/football/ARCHITECTURE.md#local-workflow)
+- [Basketball](src/sports/basketball/ARCHITECTURE.md#local-workflow)
+- [Handball](src/sports/handball/ARCHITECTURE.md#local-workflow)
 
 ## Link Control
 

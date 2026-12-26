@@ -1,0 +1,30 @@
+# Handball architecture
+
+[Entrypoint](entrypoint.ts) owns the DOM and selects the current pilot profile.
+[Match session](matchSession.ts) validates official-clock observations and
+actions against an in-memory snapshot with opaque numeric player references.
+Clock corrections and missing observations preserve measurement uncertainty;
+[match view](matchView.ts) projects recorded events and participation.
+
+[Profiles](policy.ts) and [source catalogue](policySources.ts) own rules,
+section references and applicability. Observations are not referee decisions.
+The [offline evidence projector](../../../scripts/handball-policy-inventory.ts)
+preserves reference scope and verification status.
+
+The [entry HTML](index.html) restricts network connections and workers through
+its Content Security Policy. The [build configuration](../../../vite.handball.config.ts)
+has an independent site root and no public directory. There is no storage,
+service worker or synchronization adapter.
+
+## Local workflow
+
+From the repository root, after [shared setup](../../../CONTRIBUTING.md#local-workflow):
+
+```sh
+npm run build:handball
+npm run preview:handball
+```
+
+Open the URL printed by the preview server. Run the independent browser suite
+with `npm run test:e2e:handball`; its
+[configuration](../../../playwright.handball.config.ts) owns device and server settings.
