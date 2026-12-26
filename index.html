@@ -121,7 +121,7 @@
 
       <section class="card" aria-labelledby="squadFileTitle">
         <h2 id="squadFileTitle">Trupp</h2>
-        <p class="hint">Spara truppen som en fil och hämta den igen nästa match, så slipper du skriva in alla namn. Hämta trupp tar en truppfil eller en krypterad exportfil. Flera filer, matcher och Google Drive finns under Data.</p>
+        <p class="hint">Spara truppen som en fil och hämta den igen nästa match, så slipper du skriva in alla namn. Hämta trupp tar en truppfil eller en krypterad exportfil. Flera filer<span data-release-only>, matcher och Google Drive</span><span data-preview-only hidden> och matcher</span> finns under Data.</p>
         <div class="row-buttons">
           <button type="button" id="exportBtn" class="btn btn-secondary">Spara trupp</button>
           <label class="btn btn-secondary file-btn">
@@ -155,9 +155,9 @@
 
       <section class="card" aria-labelledby="dataEntryTitle">
         <h2 id="dataEntryTitle">Data</h2>
-        <p class="hint">Hämta in matcher och trupp från filer, skicka ut allt i en krypterad fil och säkerhetskopiera till Google Drive.</p>
+        <p class="hint">Hämta in matcher och trupp från filer, skicka ut allt i en krypterad fil<span data-release-only> och säkerhetskopiera till Google Drive</span>.</p>
         <div class="row-buttons">
-          <a id="dataOpenBtn" href="data/" class="btn btn-secondary">Hämta in, spara och synka data</a>
+          <a id="dataOpenBtn" href="data/" class="btn btn-secondary">Hämta in<span data-release-only>, spara och synka</span><span data-preview-only hidden> och spara</span> data</a>
         </div>
       </section>
 
@@ -166,7 +166,7 @@
       </div>
       <details class="card disclosure">
         <summary>Om appen och sparad data</summary>
-        <p class="hint">MatchPlanner v<span data-app-version></span> sparar truppen, en pågående match och en offlinekopia av appen i den här webbläsaren. Inget skickas någon annanstans.</p>
+        <p class="hint">MatchPlanner v<span data-app-version></span> sparar truppen<span data-release-only>, en pågående match och en offlinekopia av appen i den här webbläsaren.</span><span data-preview-only hidden> och en pågående match i den här fliken.</span> Inget skickas någon annanstans.</p>
         <p class="hint">Rensa allt om appen krånglar eller om du vill börja helt från början. Spara truppen som fil först om du vill ha kvar den.</p>
         <div class="row-buttons">
           <button type="button" id="clearAllDataBtn" class="btn btn-danger-outline">Rensa all sparad data</button>

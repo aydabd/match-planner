@@ -1,4 +1,5 @@
 import type { MergeCounts, PlacementChoice } from "../core/importTeam.js";
+import { isPreview } from "../sports/football/appStorage.js";
 import { TEXT } from "./text.js";
 
 export interface PlacementPrompt {
@@ -37,6 +38,7 @@ function element<K extends keyof HTMLElementTagNameMap>(
  */
 export function createPlacementPanel(container: HTMLElement): PlacementPanel {
 	const t = TEXT.placement;
+	const preview = isPreview();
 	const intro = element("p", "", "hint");
 	const numbers = element("p", "", "hint");
 	const newBtn = element("button", t.newTeam, "btn btn-primary");
@@ -58,7 +60,7 @@ export function createPlacementPanel(container: HTMLElement): PlacementPanel {
 		numbers,
 		choices,
 		element("p", t.newTeamHint, "hint"),
-		element("p", t.mergeHint, "hint"),
+		element("p", t.mergeHint(preview), "hint"),
 		confirm,
 	);
 
@@ -81,7 +83,9 @@ export function createPlacementPanel(container: HTMLElement): PlacementPanel {
 	mergeBtn.addEventListener("click", () => {
 		choices.hidden = true;
 		confirm.hidden = false;
-		confirmText.textContent = `${sentence} ${t.confirmNote}`;
+		confirmText.textContent = preview
+			? sentence
+			: `${sentence} ${t.confirmNote}`;
 		confirmBtn.focus();
 	});
 	confirmBtn.addEventListener("click", () => choose("merge"));

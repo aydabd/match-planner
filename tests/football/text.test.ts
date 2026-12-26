@@ -6,6 +6,17 @@ import type { SquadFileProblem } from "../../src/core/storage.js";
 import type { FormationProblem } from "../../src/sports/football/formations.js";
 import { TEXT } from "../../src/ui/text.js";
 
+describe("match import placement in Swedish", () => {
+	it("describes only the available storage mode", () => {
+		expect(TEXT.placement.mergeHint(true)).toBe(
+			"Datan slås ihop med det här laget, som får lagid från filerna.",
+		);
+		expect(TEXT.placement.mergeHint(false)).toBe(
+			"Datan slås ihop med det här laget, som får samma lagid så att senare säkerhetskopior hamnar i samma Drive-mapp.",
+		);
+	});
+});
+
 describe("formation problems in Swedish", () => {
 	it.each<[FormationProblem, string]>([
 		[

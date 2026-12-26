@@ -94,8 +94,10 @@ export const TEXT = {
 		newTeamHint:
 			"Ett nytt lag skapas på den här enheten och datan hamnar där. Det här laget lämnas som det är.",
 		merge: "Slå ihop med det här laget",
-		mergeHint:
-			"Datan slås ihop med det här laget, som får samma lagid så att senare säkerhetskopior hamnar i samma Drive-mapp.",
+		mergeHint: (preview: boolean) =>
+			preview
+				? "Datan slås ihop med det här laget, som får lagid från filerna."
+				: "Datan slås ihop med det här laget, som får samma lagid så att senare säkerhetskopior hamnar i samma Drive-mapp.",
 		confirmNote:
 			"Den gamla lagmappen i Drive, om det fanns en, lämnas där den är.",
 		confirm: "Slå ihop",
