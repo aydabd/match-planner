@@ -133,6 +133,7 @@ interface Els {
 	addLateBtn: HTMLButtonElement;
 	lateArrivalPanel: HTMLElement;
 	backToSetupBtn: HTMLButtonElement;
+	policyLink: HTMLAnchorElement;
 	endMatchBtn: HTMLButtonElement;
 	clockNotice: HTMLElement;
 	reportBtn: HTMLButtonElement;
@@ -185,6 +186,7 @@ function getEls(): Els {
 		addLateBtn: byId("addLateBtn"),
 		lateArrivalPanel: byId("lateArrivalPanel"),
 		backToSetupBtn: byId("backToSetupBtn"),
+		policyLink: byId("policyFromMatchBtn"),
 		endMatchBtn: byId("endMatchBtn"),
 		clockNotice: byId("clockNotice"),
 		reportBtn: byId("reportBtn"),
@@ -2259,16 +2261,7 @@ export function createMatchView(
 			refreshClock();
 			render();
 		});
-		// Close the match menu after any action except reset, which needs a
-		// second tap to confirm.
-		for (const item of els.matchMenu.querySelectorAll<HTMLButtonElement>(
-			".menu-item",
-		)) {
-			if (item === els.resetBtn || item === els.endMatchBtn) continue;
-			item.addEventListener("click", () => {
-				els.matchMenu.open = false;
-			});
-		}
+		const menuSummary = els.matchMenu.querySelector<HTMLElement>("summary");
 
 		// Back on the page after the screen was locked or the tab was hidden:
 		// count what the timers missed right away.
@@ -2288,7 +2281,18 @@ export function createMatchView(
 		});
 		els.startBtn.addEventListener("click", startClock);
 		els.pauseBtn.addEventListener("click", pauseClock);
-		els.testBtn.addEventListener("click", testByte);
+		els.testBtn.addEventListener("click", () => {
+			const focused = document.activeElement === els.testBtn;
+			els.matchMenu.open = false;
+			testByte();
+			if (!focused) return;
+			const swap = els.previewBody.hidden
+				? null
+				: els.previewBody.querySelector<HTMLButtonElement>("button");
+			if (swap) swap.focus();
+			else if (!els.pauseBtn.disabled) els.pauseBtn.focus();
+			else menuSummary?.focus();
+		});
 		els.newTeamBtn.addEventListener("click", advanceRotation);
 		els.nextPeriodBtn.addEventListener("click", beginNextPeriod);
 		els.breakKeeperSelect.addEventListener("change", () => {
@@ -2311,13 +2315,22 @@ export function createMatchView(
 			noteLineup();
 			render();
 		});
-		els.backToSetupBtn.addEventListener("click", () =>
-			callbacks.onExitToSetup(),
-		);
+		els.backToSetupBtn.addEventListener("click", () => {
+			els.matchMenu.open = false;
+			callbacks.onExitToSetup();
+		});
+		els.policyLink.addEventListener("click", () => {
+			els.matchMenu.open = false;
+		});
 
 		els.addLateBtn.addEventListener("click", () => {
+			const focused = document.activeElement === els.addLateBtn;
+			els.matchMenu.open = false;
 			els.lateArrivalPanel.classList.toggle("show");
-			if (!els.lateArrivalPanel.classList.contains("show")) return;
+			if (!els.lateArrivalPanel.classList.contains("show")) {
+				if (focused) menuSummary?.focus();
+				return;
+			}
 			els.lateArrivalPanel.innerHTML = "";
 			const title = document.createElement("p");
 			title.textContent = TEXT.match.lateArrivalHelp;
@@ -2354,8 +2367,11 @@ export function createMatchView(
 				});
 				live.pendingSwap = null;
 				replanLimited();
+				const focused = form.contains(document.activeElement);
 				els.lateArrivalPanel.classList.remove("show");
 				render();
+				if (focused)
+					benchControls.find((entry) => entry.id === id)?.button.focus();
 			});
 			els.lateArrivalPanel.appendChild(form);
 			input.focus();
@@ -2366,6 +2382,7 @@ export function createMatchView(
 			onConfirm: () => {
 				if (!live) return;
 				const matchId = newId();
+				const focused = document.activeElement === els.resetBtn;
 				els.matchMenu.open = false;
 				clearSession();
 				stopTimer();
@@ -2386,6 +2403,7 @@ export function createMatchView(
 				live.pendingBenchIdx = null;
 				refreshClock();
 				render();
+				if (focused) els.startBtn.focus();
 			},
 		});
 	}
