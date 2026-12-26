@@ -65,7 +65,13 @@ function mount() {
 		return handballView(state, count.valueAsNumber, profileChoice.value);
 	}
 	let outgoing: number | undefined;
-	function showError(message = "") {
+	function showError(message = "", invalidOfficialTime = false) {
+		if (invalidOfficialTime) official.setAttribute("aria-invalid", "true");
+		else official.removeAttribute("aria-invalid");
+		official.setAttribute(
+			"aria-describedby",
+			invalidOfficialTime ? "clock-note error" : "clock-note",
+		);
 		error.textContent = message;
 		error.hidden = !message;
 		if (message) error.focus();
@@ -107,6 +113,7 @@ function mount() {
 				: "";
 	}
 	function render(focusId?: number) {
+		const focused = document.activeElement;
 		const view = currentView();
 		const profile = getHandballProfile(state.profileId);
 		const { district, ageClass, season, court, competition } =
@@ -139,6 +146,7 @@ function mount() {
 			...state.lineup.map((id) => new Option(`Spelare ${id}`, String(id))),
 		);
 		keeper.value = String(state.goalkeeper);
+		element("keeper-status").textContent = `Målvakt: ${view.goalkeeperLabel}`;
 		const board = element("on-court");
 		const bench = element("bench");
 		function playerButton(id: number, onCourt: boolean) {
@@ -207,7 +215,15 @@ function mount() {
 					node.getAttribute("aria-label") === `Spelare ${focusId} på plan` ||
 					node.getAttribute("aria-label") === `Spelare ${focusId} på bänk`,
 			);
-			button?.focus({ preventScroll: true });
+			if (button && !button.disabled) button.focus();
+			else if (!keeper.disabled) keeper.focus();
+		} else if (focused instanceof HTMLButtonElement && focused.disabled) {
+			if (focused === controls.stop || focused === controls.education) {
+				if (!controls.resume.disabled) controls.resume.focus();
+				else element("status").focus();
+			} else if (!start.disabled) start.focus();
+			else if (!official.disabled) official.focus();
+			else element("status").focus();
 		}
 	}
 	function observedTime(): number | undefined {
@@ -216,6 +232,7 @@ function mount() {
 		if (elapsed === undefined)
 			showError(
 				"Ange en giltig officiell tid inom halvleken. Vid tid utanför halvleken, avsluta ofullständig vid senast registrerad tid.",
+				true,
 			);
 		return elapsed;
 	}
@@ -267,7 +284,10 @@ function mount() {
 			focusId,
 		);
 	}
-	official.addEventListener("input", renderLineupTime);
+	official.addEventListener("input", () => {
+		if (official.hasAttribute("aria-invalid")) showError();
+		renderLineupTime();
+	});
 	count.addEventListener("input", () => render());
 	profileChoice.addEventListener("change", () => {
 		if (state.phase !== "ready") {

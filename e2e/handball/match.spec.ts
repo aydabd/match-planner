@@ -334,3 +334,86 @@ test("local match does not store data, use external network or register workers"
 		}),
 	).toBe(true);
 });
+
+test("court and controls reflow and remain accessible by keyboard at narrow and wide sizes", async ({
+	browser,
+	page,
+}, testInfo) => {
+	test.skip(
+		testInfo.project.name !== "tablet",
+		"One non-touch layout and keyboard probe per revision",
+	);
+	const context = await browser.newContext({
+		viewport: { width: 1280, height: 900 },
+	});
+	try {
+		const desktop = await context.newPage();
+		await desktop.goto(page.url());
+		const court = desktop.getByTestId("court-schematic");
+		await expect(court).toBeVisible();
+		const throwOff = court.locator("circle");
+		await expect(throwOff).toHaveAttribute("cx", "20");
+		await expect(throwOff).toHaveAttribute("cy", "10");
+		await expect(throwOff).toHaveAttribute("r", "2");
+		await expect(
+			desktop.getByText("Taktiska positioner registreras inte.", {
+				exact: false,
+			}),
+		).toBeVisible();
+		await setupLineup(desktop);
+		await expect(desktop.locator("#keeper-status")).toHaveText(
+			"Målvakt: spelare 1",
+		);
+		const start = desktop.getByRole("button", { name: "Starta halvlek" });
+		await start.focus();
+		await desktop.keyboard.press("Enter");
+		const official = desktop.getByLabel("Aktuell officiell tid (mm:ss)");
+		await expect(official).toBeFocused();
+		await official.fill("invalid");
+		await click(desktop, "Stoppa klockan");
+		await expect(official).toHaveAttribute("aria-invalid", "true");
+		await expect(desktop.getByRole("alert")).toBeFocused();
+		await official.fill("00:30");
+		await expect(official).not.toHaveAttribute("aria-invalid", "true");
+		const player = desktop.getByRole("button", {
+			name: "Spelare 1 på plan",
+			exact: true,
+		});
+		await player.focus();
+		await desktop.keyboard.press("Space");
+		await expect(player).toBeFocused();
+		await expect(player).toHaveAttribute("aria-pressed", "true");
+		await click(desktop, "Spelare 8 på bänk");
+		await expect(
+			desktop.getByRole("button", { name: "Spelare 8 på plan", exact: true }),
+		).toBeFocused();
+		await expect(desktop.locator("#keeper-status")).toHaveText(
+			"Målvakt: okänd",
+		);
+		for (const viewport of [
+			{ width: 320, height: 760 },
+			{ width: 844, height: 390 },
+			{ width: 768, height: 1024 },
+			{ width: 1280, height: 900 },
+		]) {
+			await desktop.setViewportSize(viewport);
+			expect(
+				await desktop.evaluate(
+					() => document.documentElement.scrollWidth <= innerWidth,
+				),
+			).toBe(true);
+			const bounds = await court.boundingBox();
+			expect(bounds).not.toBeNull();
+			if (bounds) expect(bounds.width / bounds.height).toBeCloseTo(2, 1);
+			const control = await official.boundingBox();
+			expect(control?.height).toBeGreaterThanOrEqual(44);
+		}
+		await desktop.setViewportSize({ width: 320, height: 760 });
+		const violations = await new AxeBuilder({ page: desktop })
+			.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+			.analyze();
+		expect(violations.violations).toEqual([]);
+	} finally {
+		await context.close();
+	}
+});
