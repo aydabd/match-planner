@@ -449,3 +449,157 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	await page.keyboard.press("Enter");
 	await expect(start).toBeFocused();
 });
+
+test("optional coach placement plan is independent of lineup and match time", async ({
+	page,
+}, testInfo) => {
+	const toggle = page.getByRole("button", { name: "Planera placeringar" });
+	const apply = page.getByRole("button", { name: "Bekräfta placeringar" });
+	const position = (player: number) =>
+		page.getByLabel(`Placering för spelare ${player}`, { exact: true });
+	const confirmed = page.getByRole("list", { name: "Bekräftade placeringar" });
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await expect(position(1)).toBeHidden();
+	// The optional editor never separates primary lineup controls.
+	expect(
+		await page
+			.locator("#bench")
+			.evaluate((bench) =>
+				Boolean(
+					bench.compareDocumentPosition(
+						document.querySelector("#plan-toggle") as HTMLElement,
+					) & Node.DOCUMENT_POSITION_FOLLOWING,
+				),
+			),
+	).toBe(true);
+	await toggle.focus();
+	await page.keyboard.press("Space");
+	await expect(toggle).toHaveAttribute("aria-pressed", "true");
+	await expect(position(1)).toHaveValue("");
+	if (testInfo.project.name === "phone") {
+		await page
+			.getByLabel("Matchprofil")
+			.selectOption({ label: "Easy Basket Lila U12" });
+		await page.getByLabel("Antal spelare").fill("20");
+	}
+	await page.getByRole("button", { name: "Skapa lag" }).click();
+	if (testInfo.project.name === "phone") {
+		await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
+		await page.getByRole("button", { name: "Spelare 20 på bänk" }).click();
+	}
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await toggle.click();
+	await position(1).focus();
+	await page.keyboard.press("ArrowDown");
+	await expect(position(1)).toHaveValue("upper-left");
+	await position(2).selectOption("upper-left");
+	await apply.click();
+	await expect(page.locator("#plan-status")).toContainText(
+		"högst en spelare per plats",
+	);
+	await expect(confirmed).toContainText("Spelare 1: Ej placerad");
+	await position(2).selectOption("lower-right");
+	await apply.focus();
+	await page.keyboard.press("Enter");
+	await expect(confirmed).toContainText("Spelare 1: Övre vänster");
+	await expect(page.locator("#plan-markers")).toContainText("1");
+	await position(1).selectOption("lower-right");
+	await position(2).selectOption("upper-left");
+	await apply.click();
+	await expect(confirmed).toContainText("Spelare 2: Övre vänster");
+	await expect(confirmed).toContainText("Spelare 1: Nedre höger");
+	if (testInfo.project.name === "phone") {
+		await page.setViewportSize({ width: 320, height: 640 });
+		await position(20).selectOption("middle-left");
+		await apply.click();
+		await expect(confirmed).toContainText("Spelare 20: Mitten vänster");
+		await expect(
+			page.locator("#plan-markers span").filter({ hasText: /^20$/ }),
+		).toBeVisible();
+		expect(
+			await page.locator("#plan-markers").evaluate((grid) => {
+				const markers = Array.from(grid.children).filter(
+					(marker) => marker.textContent,
+				);
+				const bounds = grid.getBoundingClientRect();
+				return (
+					markers.length === 3 &&
+					markers.every((marker, index) => {
+						const box = marker.getBoundingClientRect();
+						return (
+							box.width >= 32 &&
+							box.height >= 32 &&
+							Number.parseFloat(getComputedStyle(marker).fontSize) >= 16 &&
+							box.left >= bounds.left &&
+							box.top >= bounds.top &&
+							box.right <= bounds.right &&
+							box.bottom <= bounds.bottom &&
+							markers.slice(index + 1).every((other) => {
+								const next = other.getBoundingClientRect();
+								return (
+									box.right <= next.left ||
+									box.left >= next.right ||
+									box.bottom <= next.top ||
+									box.top >= next.bottom
+								);
+							})
+						);
+					})
+				);
+			}),
+		).toBe(true);
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+		).toBe(true);
+	} else {
+		await page.clock.resume();
+		expect(
+			(
+				await new AxeBuilder({ page })
+					.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+					.analyze()
+			).violations,
+		).toEqual([]);
+		await page.clock.pauseAt(new Date(START.getTime() + 60000));
+	}
+	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.clock.fastForward(10000);
+	await position(2).selectOption("middle-middle");
+	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await expect(position(1)).toHaveCount(0);
+	await expect(position(5)).toHaveValue("");
+	await expect(position(2)).toHaveValue("upper-left");
+	await expect(confirmed).toContainText("Spelare 5: Ej placerad");
+	await page.clock.fastForward(10000);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:20");
+	await expect(
+		page.getByRole("row", { name: "Spelare 1 00:10 00:10" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("row", { name: "Spelare 5 00:10 00:10" }),
+	).toBeVisible();
+	await page.getByRole("button", { name: "Spelare 5 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 1 på bänk" }).click();
+	await expect(position(1)).toHaveValue("");
+	await toggle.click();
+	await expect(confirmed).toBeHidden();
+	await toggle.click();
+	await expect(position(2)).toHaveValue("");
+	await position(2).selectOption("upper-left");
+	await apply.click();
+	await page.clock.fastForward(220000);
+	await page.getByRole("button", { name: "Avsluta period" }).click();
+	await expect(confirmed).toContainText("Spelare 2: Övre vänster");
+	for (let period = 2; period <= 8; period++) {
+		await page.getByRole("button", { name: "Starta period" }).click();
+		await page.clock.fastForward(240000);
+		await page.getByRole("button", { name: "Avsluta period" }).click();
+	}
+	await expect(toggle).toBeDisabled();
+	await expect(position(2)).toBeDisabled();
+	await expect(apply).toBeDisabled();
+	await expect(confirmed).toContainText("Spelare 2: Övre vänster");
+});

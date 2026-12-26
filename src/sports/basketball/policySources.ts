@@ -1,6 +1,7 @@
 const nationalRules = {
 	url: "https://www.basket.se/wp-content/uploads/2025/04/Easy-Basket-regler-2025-04-11.pdf#page=1",
 	publishedAt: "2025-04-11",
+	defenceQuotation: "Zonpress eller zonförsvar är INTE tillåtet",
 } as const;
 const skaneEasyBasketUrl = "https://www.basket.se/skanes/vad-ar-easy-basket/";
 export const COMPETITION_RULES_SECTION = "§5 Speltid";

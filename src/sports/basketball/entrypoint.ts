@@ -8,6 +8,15 @@ import {
 	EASY_BASKET_ORANGE_U11,
 } from "./policy.js";
 
+import {
+	applySchematicDraft,
+	disabledSchematicPlan,
+	enableSchematicPlan,
+	reconcileSchematicPlan,
+	type SchematicPlan,
+	schematicSpots,
+} from "./schematicPlan.js";
+
 function mount() {
 	function element<T extends HTMLElement>(id: string): T {
 		const node = document.querySelector<T>(`#${id}`);
@@ -42,6 +51,16 @@ function mount() {
 	const courtMarkings = element("court-markings");
 	const courtFormat = element("court-format");
 	const bench = element("bench");
+	const courtPurpose = element("court-purpose");
+	const planToggle = element<HTMLButtonElement>("plan-toggle");
+	const planRuleSource = element("plan-rule-source");
+	const planDetails = element("plan-details");
+	const planMarkers = element("plan-markers");
+	const planList = element("plan-list");
+	const planForm = element<HTMLFormElement>("plan-form");
+	const planDraft = element<HTMLFieldSetElement>("plan-draft");
+	const planApply = element<HTMLButtonElement>("plan-apply");
+	const planStatus = element("plan-status");
 	const participation = element("participation");
 	const substitutions = element("substitutions");
 	const start = element<HTMLButtonElement>("start");
@@ -61,6 +80,11 @@ function mount() {
 	}
 	let controller = newController(count.valueAsNumber, EASY_BASKET_ORANGE_U11);
 	let outgoing: number | undefined;
+	let plan: SchematicPlan = disabledSchematicPlan;
+	let draftBase: SchematicPlan = plan;
+	let draftControls: readonly { player: number; select: HTMLSelectElement }[] =
+		[];
+	let planLocked = false;
 	let lastElapsed = "";
 
 	function setText(node: HTMLElement, value: string) {
@@ -84,6 +108,13 @@ function mount() {
 		setText(profileScope, display.scope);
 		courtMarkings.dataset.format = display.courtFormat;
 		setText(courtFormat, display.courtLabel);
+		const rules = profile.sources.easyBasketRules;
+		const ruleLink = document.createElement("a");
+		ruleLink.href = rules.url;
+		ruleLink.target = "_blank";
+		ruleLink.rel = "noopener noreferrer";
+		ruleLink.textContent = `SBBF:s Easy Basket-regler: ${rules.defenceQuotation}`;
+		planRuleSource.replaceChildren(ruleLink);
 		const next = proposedProfile();
 		if (next) count.min = String(next.onCourt);
 		const proposed =
@@ -136,6 +167,85 @@ function mount() {
 			lastElapsed = view.elapsed;
 		}
 	}
+	function paintPlan() {
+		const locked = controller.read().phase === "complete";
+		planToggle.disabled = locked;
+		if (draftBase === plan && planLocked === locked) return;
+		planLocked = locked;
+		draftBase = plan;
+		planToggle.setAttribute("aria-pressed", String(plan.enabled));
+		planDetails.hidden = !plan.enabled;
+		planDraft.disabled = locked;
+		planApply.disabled = locked;
+		setText(
+			courtPurpose,
+			plan.enabled
+				? "Visar tränarens planerade placeringar, inte faktiska positioner."
+				: "Visar vilka som spelar, inte deras positioner.",
+		);
+		planMarkers.replaceChildren();
+		planList.replaceChildren();
+		planDraft.replaceChildren();
+		draftControls = [];
+		if (!plan.enabled) return;
+		const placements = plan.placements;
+		for (const spot of Object.keys(schematicSpots)) {
+			const marker = document.createElement("span");
+			const placement = placements.find((item) => item.spot === spot);
+			if (placement) marker.textContent = String(placement.player);
+			planMarkers.append(marker);
+		}
+		draftControls = plan.lineup.map((player) => {
+			const placement = placements.find((item) => item.player === player);
+			const text = document.createElement("li");
+			text.textContent = `Spelare ${player}: ${placement ? schematicSpots[placement.spot] : "Ej placerad"}`;
+			planList.append(text);
+			const label = document.createElement("label");
+			label.textContent = `Placering för spelare ${player}`;
+			const select = document.createElement("select");
+			select.add(new Option("Ej placerad", ""));
+			for (const [spot, name] of Object.entries(schematicSpots))
+				select.add(new Option(name, spot));
+			select.value = placement?.spot ?? "";
+			label.append(select);
+			planDraft.append(label);
+			return { player, select };
+		});
+	}
+	planToggle.addEventListener("click", () => {
+		const state = controller.read();
+		if (state.phase === "complete") return;
+		plan = plan.enabled
+			? disabledSchematicPlan
+			: enableSchematicPlan(state.lineup);
+		setText(
+			planStatus,
+			plan.enabled
+				? "Placeringar aktiverade."
+				: "Placeringar avstängda och rensade.",
+		);
+		paintPlan();
+	});
+	planForm.addEventListener("submit", (event) => {
+		event.preventDefault();
+		if (controller.read().phase === "complete") return;
+		try {
+			plan = applySchematicDraft(
+				plan,
+				draftBase,
+				draftControls
+					.filter(({ select }) => select.value !== "")
+					.map(({ player, select }) => ({ player, spot: select.value })),
+			);
+			setText(planStatus, "Placeringar bekräftade.");
+			paintPlan();
+		} catch {
+			setText(
+				planStatus,
+				"Placeringarna kunde inte bekräftas. Välj högst en spelare per plats.",
+			);
+		}
+	});
 	function paintLineup(focusId?: number) {
 		const state = controller.read();
 		const view = basketballView(state, null);
@@ -204,7 +314,16 @@ function mount() {
 				!basketballView(controller.read(), proposal()).canStart
 			)
 				return;
-			controller.dispatch(action);
+			const next = controller.dispatch(action);
+			const reconciled = reconcileSchematicPlan(plan, next.lineup);
+			if (reconciled !== plan) {
+				plan = reconciled;
+				setText(
+					planStatus,
+					"Laguppställningen ändrades. Bekräftade placeringar för kvarvarande spelare behölls; övriga ändringar rensades.",
+				);
+			}
+			paintPlan();
 			outgoing = undefined;
 			paintLineup(focusId);
 		} catch {
@@ -224,6 +343,9 @@ function mount() {
 		)
 			return;
 		controller = newController(size, profile);
+		plan = disabledSchematicPlan;
+		setText(planStatus, "");
+		paintPlan();
 		outgoing = undefined;
 		paintSetup();
 		paintLineup();
