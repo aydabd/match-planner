@@ -7,6 +7,7 @@ import {
 import {
 	BLUE_U8_U9_SOURCES,
 	BLUE_U10_SOURCES,
+	basketballSourceDocuments,
 	ORANGE_U11_SOURCES,
 	PURPLE_U12_SOURCES,
 } from "../src/sports/basketball/policySources.js";
@@ -41,6 +42,19 @@ describe("Swedish Easy Basket Orange U11 policy", () => {
 		expect(sources.competitionRules.applicability).toBe(
 			"2026–27, §5 Speltid: locally specified match durations",
 		);
+	});
+
+	it("keeps independent evidence catalogue reads separate from the immutable profile", () => {
+		const first = basketballSourceDocuments();
+		const second = basketballSourceDocuments();
+		expect(first).toEqual(second);
+		expect(first).not.toBe(second);
+		expect(first.nationalRules).not.toBe(second.nationalRules);
+		expect(first.nationalRules.authorityIndexId).toBe(first.nationalIndex.id);
+		expect(first.nationalRules.url).toBe(
+			ORANGE_U11_SOURCES.easyBasketRules.url,
+		);
+		expect(Object.isFrozen(ORANGE_U11_SOURCES.easyBasketRules)).toBe(true);
 	});
 
 	it("assesses substitutions from phase and profile only", () => {
