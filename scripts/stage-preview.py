@@ -242,7 +242,7 @@ def version_tuple(version: str) -> tuple[int, ...]:
 @contextmanager
 def verified_release_bundle(archive: Path, *, sport: str, version: str, commit: str,
                             repository: str, archive_sha256: str,
-                            archive_size: int) -> Iterator[Path]:
+                            archive_size: int) -> Iterator[tuple[Path, str]]:
     """Verify a production bundle in isolation; its site is valid only inside the context.
 
     The caller must independently verify provider provenance and supply the expected
@@ -299,13 +299,15 @@ def verified_release_bundle(archive: Path, *, sport: str, version: str, commit: 
         script = Path(__file__).resolve().with_name("sport-verify-artifact.ts")
         base = f"/{repository}/" if sport == "football" else f"/{repository}/{sport}/"
         try:
-            subprocess.run([
+            verified = subprocess.run([
                 str(Path(node).resolve()), str(script), str(site),
                 str(bundle / "manifest.json"), sport, version, commit, base,
             ], cwd=script.parent, env={}, check=True, capture_output=True, timeout=30)
         except (OSError, subprocess.SubprocessError) as error:
             raise ValueError("Production sport artifact manifest mismatch") from error
-        yield site
+        if not re.fullmatch(rb"[0-9a-f]{64}\n", verified.stdout):
+            raise ValueError("Invalid verified manifest digest")
+        yield site, verified.stdout[:-1].decode("ascii")
 
 
 def validated_release_roots(site: Path) -> list[Path]:
@@ -348,7 +350,7 @@ def validated_release_roots(site: Path) -> list[Path]:
 @contextmanager
 def compose_release_site(site: Path, archive: Path, *, sport: str, version: str,
                          commit: str, repository: str, archive_sha256: str,
-                         archive_size: int) -> Iterator[Path]:
+                         archive_size: int) -> Iterator[tuple[Path, str]]:
     """Prepare one complete private candidate from a trusted, stable serialized site.
 
     Provider provenance and publication state remain the caller's responsibility.
@@ -357,7 +359,7 @@ def compose_release_site(site: Path, archive: Path, *, sport: str, version: str,
     with verified_release_bundle(
         archive, sport=sport, version=version, commit=commit,
         repository=repository, archive_sha256=archive_sha256, archive_size=archive_size,
-    ) as built:
+    ) as (built, digest):
         roots = validated_release_roots(site)
         with tempfile.TemporaryDirectory() as directory:
             candidate = Path(directory).resolve() / "site"
@@ -375,7 +377,7 @@ def compose_release_site(site: Path, archive: Path, *, sport: str, version: str,
                     shutil.copytree(path, target)
                 else:
                     shutil.copy2(path, target)
-            yield candidate
+            yield candidate, digest
 
 
 def stage_release(state: Path, version: str, commit: str, archive: Path) -> bool:
