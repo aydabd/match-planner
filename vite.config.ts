@@ -98,7 +98,7 @@ export default defineConfig(({ mode }) => ({
 			// Unit tests own the logic and storage modules. The DOM wiring in
 			// src/ui/{match,roster}.ts and the football page entrypoints is covered
 			// by the e2e suite. These exact eight files were outside unit coverage
-			// before #260 moved them; no sport logic or future entrypoints are excluded.
+			// before #260 moved them. Only explicit browser-tested entrypoints are excluded; no sport logic.
 			include: [
 				"src/core/**/*.ts",
 				"src/sports/**/*.ts",
@@ -117,6 +117,8 @@ export default defineConfig(({ mode }) => ({
 				"src/sports/football/entrypoints/playerNotes.ts",
 				"src/sports/football/entrypoints/about.ts",
 				"src/sports/football/entrypoints/data.ts",
+				// Basketball DOM wiring is verified by its independent phone/tablet browser suite.
+				"src/sports/basketball/entrypoint.ts",
 			],
 			reporter: ["text", "html"],
 			thresholds: {

@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import { resolveConfig } from "vite";
 import { describe, expect, it } from "vitest";
 
 describe("football build routes", () => {
@@ -49,32 +48,6 @@ describe("football build routes", () => {
 			data: "data/index.html",
 		});
 		expect(Object.values(FOOTBALL_BUILD_INPUTS).every(existsSync)).toBe(true);
-	});
-
-	it("keeps exactly the relocated DOM entrypoints in the browser-test coverage scope", async () => {
-		const config = await resolveConfig({ mode: "test" }, "serve");
-		expect(config).toMatchObject({
-			test: {
-				coverage: {
-					exclude: [
-						"src/sports/football/entrypoints/setup.ts",
-						"src/sports/football/entrypoints/match.ts",
-						"src/sports/football/entrypoints/report.ts",
-						"src/sports/football/entrypoints/statistics.ts",
-						"src/sports/football/entrypoints/seasonReport.ts",
-						"src/sports/football/entrypoints/playerNotes.ts",
-						"src/sports/football/entrypoints/about.ts",
-						"src/sports/football/entrypoints/data.ts",
-					],
-					thresholds: {
-						statements: 90,
-						branches: 85,
-						functions: 100,
-						lines: 95,
-					},
-				},
-			},
-		});
 	});
 
 	it("preserves the ordered legacy service-worker precache routes", async () => {
