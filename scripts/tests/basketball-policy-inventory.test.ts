@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { BASKETBALL_PROFILES } from "../../src/sports/basketball/policy.ts";
+import { basketballPolicyInventory } from "../basketball-policy-inventory.ts";
+import { validatePolicyInventory } from "../policy-inventory.ts";
+
+test("projects all four profiles and exactly their existing source URLs with one national index", () => {
+	const before = JSON.stringify(BASKETBALL_PROFILES);
+	const inventory = basketballPolicyInventory();
+	assert.deepEqual(validatePolicyInventory(inventory).errors, []);
+	assert.equal(
+		inventory.documents.filter(({ kind }) => kind === "index").length,
+		1,
+	);
+	const existing = new Set(
+		BASKETBALL_PROFILES.flatMap(({ sources }) =>
+			Object.values(sources).map(({ url }) => url),
+		),
+	);
+	assert.deepEqual(
+		new Set(
+			inventory.documents
+				.filter(({ kind }) => kind === "document")
+				.map(({ url }) => url),
+		),
+		existing,
+	);
+	for (const profile of BASKETBALL_PROFILES) {
+		const claims = inventory.assertions.filter(
+			({ subjectId }) => subjectId === profile.id,
+		);
+		assert.equal(claims.length, Object.keys(profile.sources).length);
+		for (const source of Object.values(profile.sources)) {
+			const document = inventory.documents.find(
+				({ url }) => url === source.url,
+			);
+			assert.ok(document);
+			const claim = claims.find(({ documentId }) => documentId === document.id);
+			assert.ok(claim);
+			assert.equal(claim.scope, source.applicability);
+			assert.equal(
+				claim.checkedAt,
+				"checkedAt" in source ? source.checkedAt : null,
+			);
+			assert.deepEqual(
+				claim.quotations,
+				"quotation" in source ? [source.quotation] : [],
+			);
+			assert.equal(
+				claim.limitation,
+				"limitation" in source ? source.limitation : null,
+			);
+		}
+	}
+	assert.equal(JSON.stringify(BASKETBALL_PROFILES), before);
+	assert.deepEqual(basketballPolicyInventory(), inventory);
+});
+test("does not upgrade historical filenames, old local citations or guidance into current rules", () => {
+	const inventory = basketballPolicyInventory();
+	const report = validatePolicyInventory(inventory);
+	const local = inventory.documents.find(({ url }) => url.includes("/skanes/"));
+	assert.ok(local);
+	assert.equal(local.edition.kind, "undated");
+	assert.equal(local.effectiveSeason, null);
+	assert.equal(local.publicationDate, null);
+	assert.equal(local.authorityIndexId, null);
+	const localClaims = inventory.assertions.filter(
+		({ documentId }) => documentId === local.id,
+	);
+	assert.equal(localClaims.length, 2);
+	for (const claim of localClaims) {
+		assert.equal(claim.kind, "description");
+		assert.equal(claim.scopeStatus, "unassessed");
+		assert.ok(report.unassessedAssertions.includes(claim));
+	}
+	const provisions = inventory.documents.find(({ url }) =>
+		url.includes("Bestammelser-for-tavlingsverksamhet"),
+	);
+	assert.ok(provisions);
+	assert.equal(provisions.edition.kind, "unverified");
+	assert.equal(provisions.publicationDate, null);
+	const guidance = inventory.assertions.filter(
+		({ documentId }) => documentId === provisions.id,
+	);
+	assert.equal(guidance.length, 4);
+	assert.ok(
+		guidance.every(
+			({ kind, evidenceStatus }) =>
+				kind === "recommendation" && evidenceStatus === "unverified",
+		),
+	);
+	const rules = inventory.documents.find(({ url }) =>
+		url.includes("Easy-Basket-regler"),
+	);
+	assert.ok(rules);
+	assert.deepEqual(rules.edition, { kind: "identified", label: "2025-04-11" });
+	assert.equal(rules.publicationDate, null);
+	const orange = inventory.assertions.find(
+		({ subjectId, documentId }) =>
+			subjectId === "basketball.easy-basket-orange-u11.v1" &&
+			documentId === rules.id,
+	);
+	assert.ok(orange);
+	assert.equal(orange.evidenceStatus, "unverified");
+	assert.equal(orange.checkedAt, null);
+	assert.deepEqual(orange.quotations, []);
+});
