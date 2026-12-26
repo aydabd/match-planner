@@ -6,17 +6,28 @@ import { FOOTBALL_BUILD_INPUTS } from "../src/sports/football/pages.js";
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("actual Vite sport selection", () => {
-	it("default and explicit football preserve the same build configuration", async () => {
+describe("actual football Vite configuration", () => {
+	it("bare Vite does not implicitly select football build inputs", async () => {
+		vi.stubEnv("MATCHPLANNER_SPORT", undefined);
+		const config = await resolveConfig({}, "build");
+		expect(config.build.rollupOptions.input).toBeUndefined();
+	});
+	it("named football configuration preserves its build with or without a matching identity", async () => {
 		vi.stubEnv("MATCHPLANNER_SPORT", undefined);
 		vi.stubEnv("BASE_PATH", "/match-planner/");
-		const defaultConfig = await resolveConfig({}, "build");
+		const namedConfig = await resolveConfig(
+			{ configFile: "vite.football.config.ts" },
+			"build",
+		);
 		vi.stubEnv("MATCHPLANNER_SPORT", "football");
-		const explicit = await resolveConfig({}, "build");
+		const explicit = await resolveConfig(
+			{ configFile: "vite.football.config.ts" },
+			"build",
+		);
 		const { version } = JSON.parse(readFileSync("package.json", "utf8")) as {
 			version: string;
 		};
-		const selected = (config: typeof defaultConfig) => ({
+		const selected = (config: typeof namedConfig) => ({
 			base: config.base,
 			publicDir: config.publicDir,
 			outDir: config.build.outDir,
@@ -30,19 +41,22 @@ describe("actual Vite sport selection", () => {
 			inputs: FOOTBALL_BUILD_INPUTS,
 			version: JSON.stringify(version),
 		};
-		expect(selected(defaultConfig)).toEqual(expected);
+		expect(selected(namedConfig)).toEqual(expected);
 		expect(selected(explicit)).toEqual(expected);
-		expect(defaultConfig.plugins.map((p) => p.name)).toEqual(
+		expect(namedConfig.plugins.map((p) => p.name)).toEqual(
 			explicit.plugins.map((p) => p.name),
 		);
 	});
 
-	it.each(["basketball", "handball", "", "Football"])(
+	it.each(["unknown", "", "Football", " football"])(
 		"rejects explicit unsupported Vite sport %j",
 		async (sport) => {
 			vi.stubEnv("MATCHPLANNER_SPORT", sport);
 			// Do not dump the full resolved configuration (including environment) on failure.
-			const outcome = await resolveConfig({}, "build").then(
+			const outcome = await resolveConfig(
+				{ configFile: "vite.football.config.ts" },
+				"build",
+			).then(
 				() => "unexpected successful resolution",
 				(error: unknown) =>
 					error instanceof Error ? error.message : "unexpected error",

@@ -76,7 +76,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-          npm run build
+          npm run build:football
           node scripts/sport-build-artifact.ts "$GITHUB_SHA" > "$RUNNER_TEMP/sport-artifact.json"
 
   # Always create the required E2E check; skip only upon an explicit safe decision.
@@ -118,7 +118,7 @@ jobs:
     name: E2E phone
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.e2e != 'false' }}
-    uses: ./.github/workflows/e2e-device.yml
+    uses: ./.github/workflows/football-e2e-device.yml
     with:
       project: phone
 
@@ -126,7 +126,7 @@ jobs:
     name: E2E tablet
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.e2e != 'false' }}
-    uses: ./.github/workflows/e2e-device.yml
+    uses: ./.github/workflows/football-e2e-device.yml
     with:
       project: tablet
 

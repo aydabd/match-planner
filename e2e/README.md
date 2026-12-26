@@ -1,12 +1,12 @@
-# End-to-end tests
+# Football end-to-end tests
 
 Playwright tests that drive the built app the way a coach does: on a phone
 (Pixel 7) and on a tablet, in Chromium.
 
 ```sh
-npm run test:e2e                       # build, serve and run everything
-npx playwright test --ui               # watch and debug interactively
-npx playwright test --repeat-each=10   # check for flakiness before pushing
+npm run test:e2e:football                       # build, serve and run everything
+npm run test:e2e:football -- --ui               # watch and debug interactively
+npm run test:e2e:football -- --repeat-each=10   # check for flakiness before pushing
 ```
 
 The suite runs by default on pull requests. Only explicitly allowlisted
@@ -29,9 +29,9 @@ gets exactly what passed here. CI builds with the GitHub Pages base path
 locally, or to test a build you already made:
 
 ```sh
-BASE_PATH=/match-planner/ npm run test:e2e
-BASE_PATH=/match-planner/ npm run build
-BASE_PATH=/match-planner/ E2E_USE_EXISTING_BUILD=1 npm run test:e2e
+BASE_PATH=/match-planner/ npm run test:e2e:football
+BASE_PATH=/match-planner/ npm run build:football
+BASE_PATH=/match-planner/ E2E_USE_EXISTING_BUILD=1 npm run test:e2e:football
 ```
 
 ## What belongs here

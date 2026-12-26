@@ -60,7 +60,10 @@ identity system. Review [football storage](../src/sports/football/appStorage.ts)
 has no security risks. Person-related data is still personal data; pseudonymous
 identifiers do not automatically make it anonymous.
 
-The [football build selector](../scripts/sport-build.ts) supports football only. [Basketball](../vite.basketball.config.ts) and [handball](../vite.handball.config.ts) use separate build configurations and in-memory sessions with no storage or service worker. The
+[Football](../vite.football.config.ts), [basketball](../vite.basketball.config.ts) and
+[handball](../vite.handball.config.ts) have explicit build configurations. The
+[football build profile](../scripts/football-build.ts) owns the football route and worker inputs.
+The other sport builds use in-memory sessions with no storage or service worker. The
 [artifact manifest](../scripts/sport-artifact.ts) and
 [raw file verifier](../scripts/sport-verify-artifact.ts) bind a stable
 pre-extracted site to explicit sport/version/commit/base identity and exact

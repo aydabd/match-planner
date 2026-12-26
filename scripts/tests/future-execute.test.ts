@@ -123,9 +123,9 @@ test("candidate execution uses strict npm, normal scripts and both device projec
 		"run check",
 		"run typecheck",
 		"run test:coverage",
-		"run build",
-		"run test:e2e -- --project=phone",
-		"run test:e2e -- --project=tablet",
+		"run build:football",
+		"run test:e2e:football -- --project=phone",
+		"run test:e2e:football -- --project=tablet",
 	])
 		assert.ok(evidence.includes(command), command);
 });
