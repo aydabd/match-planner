@@ -1,0 +1,37 @@
+name: Link Control
+
+on:
+  pull_request:
+    paths:
+      - "**/*.md"
+      - "src/sports/*/policy.ts"
+      - ".github/lychee.toml"
+      - ".lycheeignore"
+      - ".github/workflows/link-control*.yml"
+  schedule:
+    - cron: "40 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: link-control-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  links:
+    name: Verify documentation and policy links
+    uses: ./.github/workflows/link-control-run.yml
+    with:
+      local-pathspecs: "*.md"
+      remote-pathspecs: |
+        *.md
+        src/sports/*/policy.ts
+        :!CHANGELOG.md
+      required-source-pathspecs: "src/sports/*/policy.ts"
+      historical-pathspecs: "CHANGELOG.md"
+      check-history: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      remote-config: ".github/lychee.toml"
+      remote-extensions: "md,ts"
+      fixture-public-url: "https://www.rf.se/sample.pdf"

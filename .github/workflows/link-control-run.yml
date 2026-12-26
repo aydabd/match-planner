@@ -1,0 +1,279 @@
+name: Run Link Control
+
+on:
+  workflow_call:
+    inputs:
+      local-pathspecs:
+        description: Newline-delimited Git pathspecs for offline local links
+        required: true
+        type: string
+      remote-pathspecs:
+        description: Newline-delimited Git pathspecs for current remote links
+        required: true
+        type: string
+      required-source-pathspecs:
+        description: Git pathspecs for sources whose URLs must all be allowed; explicitly empty to opt out
+        required: true
+        type: string
+      historical-pathspecs:
+        description: Git pathspecs for historical remote links
+        required: true
+        type: string
+      check-history:
+        description: Whether to check historical remote links
+        required: true
+        type: boolean
+      remote-config:
+        description: Checked-in Lychee TOML configuration with reviewed public URL allowlist
+        required: true
+        type: string
+      remote-extensions:
+        description: Comma-delimited input file extensions; unknown types use plain text
+        required: true
+        type: string
+      fixture-public-url:
+        description: Query-free HTTPS URL with its page=1 fragment allowed for extraction-only fixtures
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify links
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LOCAL_PATHS: ${{ inputs.local-pathspecs }}
+      REMOTE_PATHS: ${{ inputs.remote-pathspecs }}
+      REQUIRED_SOURCE_PATHS: ${{ inputs.required-source-pathspecs }}
+      HISTORY_PATHS: ${{ inputs.historical-pathspecs }}
+      CHECK_HISTORY: ${{ inputs.check-history }}
+      REMOTE_CONFIG: ${{ inputs.remote-config }}
+      REMOTE_EXTENSIONS: ${{ inputs.remote-extensions }}
+      FIXTURE_PUBLIC_URL: ${{ inputs.fixture-public-url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install checksum-pinned Lychee
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/lychee.tar.gz"
+          directory="lychee-x86_64-unknown-linux-gnu"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-redirs 3 --connect-timeout 15 --max-time 120 \
+            'https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz' \
+            --output "$archive"
+          echo "1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" -- "$directory/lychee"
+          "$RUNNER_TEMP/$directory/lychee" --version
+          echo "$RUNNER_TEMP/$directory" >> "$GITHUB_PATH"
+
+      - name: Validate explicit inputs and prepare tracked files
+        id: prepare
+        run: |
+          set -euo pipefail
+          # Lychee loads this implicit ignore file even with an explicit config.
+          if [[ -e .lycheeignore || -L .lycheeignore ]]; then
+            echo 'Implicit .lycheeignore is not permitted; use the reviewed configuration.'
+            exit 1
+          fi
+          [[ "$REMOTE_EXTENSIONS" =~ ^[a-zA-Z0-9]+(,[a-zA-Z0-9]+)*$ ]]
+          [[ "$REMOTE_CONFIG" =~ ^[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)*$ ]]
+          [[ -f "$REMOTE_CONFIG" && ! -L "$REMOTE_CONFIG" ]]
+          [[ "$(realpath -- "$REMOTE_CONFIG")" == "$PWD/"* ]]
+          git ls-files --error-unmatch -- "$REMOTE_CONFIG" >/dev/null
+          [[ "$FIXTURE_PUBLIC_URL" =~ ^https://[a-zA-Z0-9.-]+/[^[:space:]?#]*$ ]]
+          # Only the reviewed URL-filter and reporting settings are supported;
+          # do not let an input config request preprocessing, credentials or other executable behavior.
+          python3 - "$REMOTE_CONFIG" <<'PYTHON'
+          import sys, tomllib
+          with open(sys.argv[1], "rb") as source:
+              cfg = tomllib.load(source)
+          allowed = {"scheme", "include", "exclude_all_private", "max_redirects",
+                     "max_concurrency", "host_concurrency", "timeout", "max_retries",
+                     "retry_wait_time", "accept", "no_progress", "format"}
+          safe = (set(cfg) <= allowed and cfg.get("scheme") == ["https"]
+                  and cfg.get("exclude_all_private") is True and cfg.get("max_redirects") == 0
+                  and cfg.get("accept") == ["200..=299"] and cfg.get("format") == "detailed"
+                  and isinstance(cfg.get("include"), list) and bool(cfg["include"])
+                  and all(isinstance(pattern, str) and pattern.startswith("^https://")
+                          and pattern.endswith("$") for pattern in cfg["include"]))
+          bounds = dict(max_concurrency=(1, 16), host_concurrency=(1, 4),
+                        timeout=(1, 30), max_retries=(0, 2), retry_wait_time=(1, 5))
+          safe = safe and all(type(cfg.get(key)) is int and low <= cfg[key] <= high
+                              for key, (low, high) in bounds.items())
+          if not safe:
+              sys.exit("Remote link configuration is missing required safety settings or has unsupported options.")
+          PYTHON
+
+          list_inputs() {
+            local patterns="$1" output="$2" path
+            local -a specs
+            [[ -n "$patterns" ]]
+            mapfile -t specs < <(printf '%s' "$patterns")
+            git ls-files -z -- "${specs[@]}" > "$output.raw"
+            while IFS= read -r -d '' path; do
+              [[ -f "$path" && ! -L "$path" && "$path" != *$'\n'* && "$path" != *$'\r'* ]]
+              printf './%s\n' "$path"
+            done < "$output.raw" > "$output"
+            [[ -s "$output" ]]
+          }
+
+          list_inputs "$LOCAL_PATHS" "$RUNNER_TEMP/local-links"
+          list_inputs "$REMOTE_PATHS" "$RUNNER_TEMP/remote-links"
+          if [[ -n "$REQUIRED_SOURCE_PATHS" ]]; then
+            list_inputs "$REQUIRED_SOURCE_PATHS" "$RUNNER_TEMP/source-links"
+            # Every required source must be in the actual remote scan.
+            if [[ -n "$(comm -23 <(sort -u "$RUNNER_TEMP/source-links") <(sort -u "$RUNNER_TEMP/remote-links"))" ]]; then
+              echo 'A required source is missing from the remote input paths.'
+              exit 1
+            fi
+          fi
+          if [[ "$CHECK_HISTORY" == true ]]; then
+            list_inputs "$HISTORY_PATHS" "$RUNNER_TEMP/history-links"
+          fi
+
+      - name: Verify fixtures and required source URL scope offline
+        id: fixtures
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+
+          verify_inventory() {
+            local inputs="$1"
+            shift
+            lychee "$@" --files-from "$inputs" --dump-inputs | sort -u > "$fixture/inventory"
+            diff -u <(sort -u "$inputs") "$fixture/inventory"
+          }
+          verify_inventory "$RUNNER_TEMP/local-links" --config /dev/null --offline
+          verify_inventory "$RUNNER_TEMP/remote-links" --config "$REMOTE_CONFIG" \
+            --extensions "$REMOTE_EXTENSIONS" --default-extension txt
+          if [[ "$CHECK_HISTORY" == true ]]; then
+            verify_inventory "$RUNNER_TEMP/history-links" --config "$REMOTE_CONFIG" \
+              --extensions "$REMOTE_EXTENSIONS" --default-extension txt
+          fi
+
+          # Offline output includes built-in exclusions that --dump alone omits.
+          verify_scope() {
+            local inputs="$1" extensions="$2"
+            lychee --config /dev/null --files-from "$inputs" --offline --format json \
+              --extensions "$extensions" --default-extension txt |
+              jq -er 'select(.total > 0 and .total == .excludes and .total == ([.excluded_map[][]] | length))
+                | .excluded_map[][] | .url' | sort -u > "$fixture/all" || return 1
+            lychee --config "$REMOTE_CONFIG" --files-from "$inputs" --dump \
+              --extensions "$extensions" --default-extension txt | sort -u > "$fixture/scoped" || return 1
+            if ! diff -u "$fixture/all" "$fixture/scoped"; then
+              echo 'Required source URL outside public documentation scope. It has not been verified.'
+              return 1
+            fi
+          }
+
+          # A reviewed regex can still accidentally admit query strings or userinfo.
+          # Validate every URL selected by Lychee before any live request.
+          verify_request_urls() {
+            local inputs="$1" extensions="$2" config="$3"
+            lychee --config "$config" --files-from "$inputs" --dump \
+              --extensions "$extensions" --default-extension txt |
+              python3 -c 'import sys
+          from urllib.parse import urlsplit
+          for line in sys.stdin:
+              value = line.rstrip("\n")
+              try:
+                  url = urlsplit(value)
+                  allowed = (url.scheme == "https" and bool(url.hostname)
+                             and url.username is None and url.password is None
+                             and "?" not in value.split("#", 1)[0])
+              except ValueError:
+                  allowed = False
+              if not allowed:
+                  sys.exit("Refused scoped remote URL: non-HTTPS, userinfo, query or invalid authority.")'
+          }
+
+          printf '[local](target.md#present)\n' > "$fixture/valid.md"
+          printf '# Present\n' > "$fixture/target.md"
+          printf '[missing](missing.md)\n' > "$fixture/broken.md"
+          printf '[missing anchor](target.md#unknown)\n' > "$fixture/anchor.md"
+          lychee --config /dev/null --offline --include-fragments=anchor-only --root-dir "$fixture" "$fixture/valid.md"
+          for broken in broken.md anchor.md; do
+            if lychee --config /dev/null --offline --include-fragments=anchor-only --root-dir "$fixture" "$fixture/$broken"; then
+              echo 'Broken local link was accepted.'
+              exit 1
+            else
+              [[ $? == 2 ]]
+            fi
+          done
+
+          printf '[Public](%s)\n' "$FIXTURE_PUBLIC_URL" > "$fixture/remote.md"
+          cat >> "$fixture/remote.md" <<'MARKDOWN'
+          [Private](https://127.0.0.1/private)
+          [Link local](https://169.254.169.254/private)
+          [Reserved](https://unreviewed.invalid/private)
+          MARKDOWN
+          printf '[Query](%s?key=example)\n[Credential](https://person@%s)\n[Non TLS](http://%s)\n' \
+            "$FIXTURE_PUBLIC_URL" "${FIXTURE_PUBLIC_URL#https://}" "${FIXTURE_PUBLIC_URL#https://}" >> "$fixture/remote.md"
+          host="${FIXTURE_PUBLIC_URL#https://}"
+          printf '[Lookalike](https://%s.invalid/private)\n' "${host%%/*}" >> "$fixture/remote.md"
+          printf '```text\n%s/template/<number>/\n```\n' "$FIXTURE_PUBLIC_URL" >> "$fixture/remote.md"
+          printf 'export const source = "%s#page=1";\n' "$FIXTURE_PUBLIC_URL" > "$fixture/source.ts"
+          actual=$(lychee --config "$REMOTE_CONFIG" --dump --extensions md,ts \
+            --default-extension txt "$fixture/remote.md" "$fixture/source.ts" | sort -u)
+          expected=$(printf '%s\n' "$FIXTURE_PUBLIC_URL" "$FIXTURE_PUBLIC_URL#page=1")
+          [[ "$actual" == "$expected" ]]
+
+          printf '%s\n' "$fixture/source.ts" > "$fixture/inputs"
+          verify_scope "$fixture/inputs" ts
+          for denied in 'https://unreviewed.invalid/source' "$FIXTURE_PUBLIC_URL?key=example" "http://${FIXTURE_PUBLIC_URL#https://}"; do
+            printf 'export const invalid = "%s";\n' "$denied" > "$fixture/denied.ts"
+            printf '%s\n' "$fixture/source.ts" "$fixture/denied.ts" > "$fixture/inputs"
+            if verify_scope "$fixture/inputs" ts; then
+              echo 'An excluded required source was accepted.'
+              exit 1
+            fi
+          done
+
+          # A deliberately broad secondary host pattern must not bypass the request guard.
+          # These are extraction-only fixtures, never remote requests.
+          cat > "$fixture/broad.toml" <<'TOML'
+          include = ['^https://fixture.invalid/$', '^https://.*www\.iana\.org/.*$']
+          TOML
+          printf '%s\n' "$fixture/broad.md" > "$fixture/inputs"
+          printf '[Public](https://www.iana.org/domains/reserved)\n' > "$fixture/broad.md"
+          verify_request_urls "$fixture/inputs" md "$fixture/broad.toml"
+          for denied in 'https://www.iana.org/domains/reserved?key=example' 'https://www.iana.org/domains/reserved?' 'https://person@www.iana.org/domains/reserved'; do
+            printf '[Denied](%s)\n' "$denied" > "$fixture/broad.md"
+            [[ "$(lychee --config "$fixture/broad.toml" --dump "$fixture/broad.md")" == "$denied" ]]
+            if verify_request_urls "$fixture/inputs" md "$fixture/broad.toml"; then
+              echo 'An unsafe scoped remote URL was accepted.'
+              exit 1
+            fi
+          done
+
+          if [[ -n "$REQUIRED_SOURCE_PATHS" ]]; then
+            verify_scope "$RUNNER_TEMP/source-links" "$REMOTE_EXTENSIONS"
+          fi
+          verify_request_urls "$RUNNER_TEMP/remote-links" "$REMOTE_EXTENSIONS" "$REMOTE_CONFIG"
+          if [[ "$CHECK_HISTORY" == true ]]; then
+            verify_request_urls "$RUNNER_TEMP/history-links" "$REMOTE_EXTENSIONS" "$REMOTE_CONFIG"
+          fi
+
+      - name: Verify tracked local links offline
+        run: |
+          lychee --config /dev/null --files-from "$RUNNER_TEMP/local-links" \
+            --offline --scheme file --root-dir "$PWD" --include-verbatim \
+            --include-fragments=anchor-only --no-progress
+
+      - name: Verify current public documentation and literal source URLs
+        run: |
+          lychee --config "$REMOTE_CONFIG" --verbose --files-from "$RUNNER_TEMP/remote-links" \
+            --extensions "$REMOTE_EXTENSIONS" --default-extension txt
+
+      - name: Audit historical links
+        if: ${{ !cancelled() && inputs.check-history && steps.prepare.outcome == 'success' && steps.fixtures.outcome == 'success' }}
+        run: |
+          lychee --config "$REMOTE_CONFIG" --verbose --files-from "$RUNNER_TEMP/history-links" \
+            --extensions "$REMOTE_EXTENSIONS" --default-extension txt
