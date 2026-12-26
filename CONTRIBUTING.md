@@ -36,6 +36,8 @@ Use `npm run dev` for interactive development and `npm run preview` to serve the
 production build. For browser-specific workflows see [E2E](e2e/README.md).
 For the independent basketball pilot, use `npm run build:basketball`,
 `npm run preview:basketball` and `npm run test:e2e:basketball`.
+For the independent handball pilot, use `npm run build:handball`,
+`npm run preview:handball` and `npm run test:e2e:handball`.
 
 The source-citation check requires network access and is not part of offline CI:
 

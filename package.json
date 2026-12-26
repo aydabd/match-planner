@@ -16,7 +16,10 @@
 		"test:e2e": "playwright test",
 		"build:basketball": "tsc -p tsconfig.basketball.json --noEmit && vite build --config vite.basketball.config.ts",
 		"preview:basketball": "vite preview --config vite.basketball.config.ts",
-		"test:e2e:basketball": "playwright test --config playwright.basketball.config.ts"
+		"test:e2e:basketball": "playwright test --config playwright.basketball.config.ts",
+		"build:handball": "tsc -p tsconfig.handball.json --noEmit && vite build --config vite.handball.config.ts",
+		"preview:handball": "vite preview --config vite.handball.config.ts",
+		"test:e2e:handball": "playwright test --config playwright.handball.config.ts"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "4.14.1",
