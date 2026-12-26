@@ -1,7 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
+import { basketballBrowserTarget } from "./e2e/basketball/previewProfile.js";
 
-const port = 4174;
-const url = `http://localhost:${port}/`;
+const { url, command } = basketballBrowserTarget(
+	process.env.BASKETBALL_PREVIEW_BASE_PATH,
+);
 const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
@@ -24,7 +26,7 @@ export default defineConfig({
 		},
 	],
 	webServer: {
-		command: `npm run build:basketball && npm run preview:basketball -- --port ${port} --strictPort`,
+		command,
 		url,
 		reuseExistingServer: false,
 		timeout: 120000,

@@ -134,16 +134,31 @@ test("match remains local, preserves existing storage and is accessible", async 
 }) => {
 	const requests: string[] = [];
 	const browserErrors: string[] = [];
+	const assets: string[] = [];
+	const mount = process.env.BASKETBALL_PREVIEW_BASE_PATH ?? "/";
 	page.on("pageerror", (error) => browserErrors.push(error.message));
 	page.on("console", (message) => {
 		if (message.text().includes("Content Security Policy"))
 			browserErrors.push(message.text());
 	});
 	page.on("request", (r) => requests.push(r.url()));
+	page.on("response", (response) => {
+		if (response.ok() || response.status() === 304)
+			assets.push(new URL(response.url()).pathname);
+	});
 	await page.evaluate(() =>
 		localStorage.setItem("unrelated-setting", "unchanged"),
 	);
 	await page.reload();
+	expect(new URL(page.url()).pathname).toBe(mount);
+	for (const extension of [".js", ".css"]) {
+		expect(
+			assets.some(
+				(path) =>
+					path.startsWith(`${mount}assets/`) && path.endsWith(extension),
+			),
+		).toBe(true);
+	}
 	await page.getByRole("button", { name: "Starta period" }).click();
 	await page.clock.fastForward(2000);
 	await expect(page.getByTestId("elapsed")).toHaveText("00:02");
@@ -164,7 +179,13 @@ test("match remains local, preserves existing storage and is accessible", async 
 		sentinel: "unchanged",
 	});
 	expect(
-		requests.every((url) => new URL(url).origin === new URL(page.url()).origin),
+		requests.every((url) => {
+			const target = new URL(url);
+			return (
+				target.origin === new URL(page.url()).origin &&
+				target.pathname.startsWith(mount)
+			);
+		}),
 	).toBe(true);
 	// Axe needs real browser timers; stop match time so the screen remains stable.
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
