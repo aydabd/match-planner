@@ -129,7 +129,7 @@ test("all eight periods need an explicit end and a new start", async ({
 	).toBeDisabled();
 });
 
-test("no personal storage, network, cross-sport effects or accessibility violations", async ({
+test("match remains local, preserves existing storage and is accessible", async ({
 	page,
 }) => {
 	const requests: string[] = [];
@@ -141,7 +141,7 @@ test("no personal storage, network, cross-sport effects or accessibility violati
 	});
 	page.on("request", (r) => requests.push(r.url()));
 	await page.evaluate(() =>
-		localStorage.setItem("football-sentinel", "unchanged"),
+		localStorage.setItem("unrelated-setting", "unchanged"),
 	);
 	await page.reload();
 	await page.getByRole("button", { name: "Starta period" }).click();
@@ -153,10 +153,10 @@ test("no personal storage, network, cross-sport effects or accessibility violati
 		workers: (await navigator.serviceWorker.getRegistrations()).length,
 		caches: await caches.keys(),
 		databases: await indexedDB.databases(),
-		sentinel: localStorage.getItem("football-sentinel"),
+		sentinel: localStorage.getItem("unrelated-setting"),
 	}));
 	expect(state).toEqual({
-		local: ["football-sentinel"],
+		local: ["unrelated-setting"],
 		session: [],
 		workers: 0,
 		caches: [],
