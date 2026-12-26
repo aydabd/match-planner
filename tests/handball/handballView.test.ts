@@ -45,6 +45,22 @@ describe("official time entry", () => {
 });
 
 describe("coach view", () => {
+	it("labels only the recorded goalkeeper state", () => {
+		expect(currentView(ready())).toMatchObject({
+			goalkeeperLabel: "spelare 1",
+		});
+		const empty = createHandballSession([1, 2, 3, 4, 5], [], "unknown", u11);
+		expect(currentView(empty)).toMatchObject({ goalkeeperLabel: "okänd" });
+		const noKeeper = applyHandballAction(ready(), {
+			type: "set-lineup",
+			lineup: ready().lineup,
+			goalkeeper: "empty",
+			elapsedSeconds: 0,
+		});
+		expect(currentView(noKeeper)).toMatchObject({
+			goalkeeperLabel: "tomt mål",
+		});
+	});
 	it("requires an explicitly confirmed roster and starting goalkeeper", () => {
 		expect(handballView(ready(), 9, u11)).toMatchObject({
 			canStart: false,

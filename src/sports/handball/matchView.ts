@@ -100,6 +100,7 @@ export function handballView(
 		elapsed: duration(state.elapsedSeconds),
 		remaining: duration(profile.periodSeconds - state.elapsedSeconds),
 		status,
+		goalkeeperLabel: goalkeeperLabel(state.goalkeeper),
 		rosterPending,
 		canSetup: ready,
 		canEdit: !finished && !rosterPending,
