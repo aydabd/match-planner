@@ -744,9 +744,11 @@ export function createMatchView(
 			);
 			return;
 		}
+		const wasFocused = els.keeperPanel.contains(document.activeElement);
 		keeperPanelOpen = false;
 		renderKeeperPanel();
 		render();
+		if (wasFocused) keeperControl?.button.focus();
 	}
 
 	/** During a break: keep the keeper, or pick who plays in goal next period. */
@@ -1910,6 +1912,7 @@ export function createMatchView(
 		);
 
 		// One obvious action at a time (disabled buttons are hidden).
+		const active = document.activeElement;
 		const canRun = clock.phase === "beforeKickoff" || clock.phase === "playing";
 		els.startBtn.disabled = live.running || !canRun;
 		els.startBtn.textContent =
@@ -1923,6 +1926,15 @@ export function createMatchView(
 		els.reportBtn.hidden = clock.phase !== "finished";
 		els.nextPeriodBtn.disabled = clock.phase !== "periodBreak";
 		els.nextPeriodBtn.textContent = TEXT.match.startPeriod(clock.period + 1);
+		if (
+			(active === els.startBtn && els.startBtn.disabled) ||
+			(active === els.pauseBtn && els.pauseBtn.disabled) ||
+			(active === els.nextPeriodBtn && els.nextPeriodBtn.disabled)
+		) {
+			if (!els.nextPeriodBtn.disabled) els.nextPeriodBtn.focus();
+			else if (!els.pauseBtn.disabled) els.pauseBtn.focus();
+			else if (!els.startBtn.disabled) els.startBtn.focus();
+		}
 	}
 
 	function startClock(): void {
@@ -2284,9 +2296,11 @@ export function createMatchView(
 		});
 		els.keeperPanelConfirm.addEventListener("click", confirmKeeperChange);
 		els.keeperPanelCancel.addEventListener("click", () => {
+			const wasFocused = els.keeperPanel.contains(document.activeElement);
 			keeperPanelOpen = false;
 			renderKeeperPanel();
 			renderPitch();
+			if (wasFocused) keeperControl?.button.focus();
 		});
 		els.undoBtn.addEventListener("click", () => {
 			if (!live) return;
