@@ -6,7 +6,10 @@ import {
 	type HandballSubstitutionObservation,
 	HF_SYD_U11_2026_27,
 } from "../src/sports/handball/policy";
-import { HANDBALL_POLICY_SOURCES } from "../src/sports/handball/policySources";
+import {
+	HANDBALL_POLICY_SOURCES,
+	handballSourceDocuments,
+} from "../src/sports/handball/policySources";
 
 describe("HF Syd U11 2026–27 policy", () => {
 	it("is scoped to the local full-court format and match-time prompts", () => {
@@ -56,6 +59,56 @@ describe("HF Syd U11 2026–27 policy", () => {
 			url: "https://svenskhandboll.se/download/18.6a7c26cc19b2be02af720577/1766047323416/Handbollens_Spelregler_2025%20ny%20dec.pdf",
 			section: "2:7–9, 4:1, 4:4",
 		});
+	});
+});
+
+describe("handball source document evidence", () => {
+	it("retains the exact authority relationships without guessing publication dates", () => {
+		const documents = handballSourceDocuments();
+		expect(documents).toHaveLength(6);
+		const evidence = [
+			[
+				HANDBALL_POLICY_SOURCES.hfSyd,
+				"https://svenskhandboll.se/hf-syd/tavling/seriespel-2026-2027",
+				"2026–27",
+				"2026–27",
+			],
+			[
+				HANDBALL_POLICY_SOURCES.tbbu,
+				"https://svenskhandboll.se/handboll-i-sverige/tavling/tavlingsbestammelser/tavlingsbestammelser-for-barn--ungdom",
+				"2026–27",
+				"2026–27",
+			],
+			[
+				HANDBALL_POLICY_SOURCES.playingRules,
+				"https://svenskhandboll.se/handboll-i-sverige/domare--funktionar/spelregler",
+				"December 2025",
+				null,
+			],
+		] as const;
+		for (const [source, indexUrl, edition, effectiveSeason] of evidence) {
+			const document = documents.find(({ id }) => id === source.id);
+			expect(document).toMatchObject({
+				kind: "document",
+				url: source.url,
+				checkedAt: source.checked,
+				edition: { kind: "identified", label: edition },
+				publicationDate: null,
+				effectiveSeason,
+			});
+			const index = documents.find(
+				({ id }) => id === document?.authorityIndexId,
+			);
+			expect(index).toMatchObject({
+				kind: "index",
+				url: indexUrl,
+				publisher: document?.publisher,
+				checkedAt: "2026-12-26",
+				edition: { kind: "undated", label: null },
+				publicationDate: null,
+				authorityIndexId: null,
+			});
+		}
 	});
 });
 
