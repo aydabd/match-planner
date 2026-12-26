@@ -18,6 +18,10 @@ export const ORANGE_U11_SOURCES = Object.freeze({
 	easyBasketRules: Object.freeze({
 		...nationalRules,
 		applicability: "Orange U11 column",
+		checkedAt: "2026-12-26",
+		quotation:
+			"Spelas INTE på fullstor plan utan på tvären alt. i en mindre hall",
+		courtFormat: "reduced",
 	} as const),
 	skaneEasyBasket: Object.freeze({
 		url: skaneEasyBasketUrl,
@@ -29,13 +33,23 @@ export const ORANGE_U11_SOURCES = Object.freeze({
 	easyBasketProvisions,
 });
 
-function nationalSources(applicability: string, quotation: string) {
+const blueCourt = {
+	courtFormat: "transverse",
+	courtQuotation: "På tvären, dvs. sidlinje till sidlinje",
+} as const;
+
+function nationalSources<T extends { courtFormat: "transverse" | "full" }>(
+	applicability: string,
+	quotation: string,
+	court: T,
+) {
 	return Object.freeze({
 		easyBasketRules: Object.freeze({
 			...nationalRules,
 			checkedAt: "2026-12-26",
 			applicability,
 			quotation,
+			...court,
 		}),
 		competitionRules,
 		easyBasketProvisions,
@@ -45,12 +59,14 @@ function nationalSources(applicability: string, quotation: string) {
 export const BLUE_U8_U9_SOURCES = nationalSources(
 	"Blue U8–U9 column",
 	"3 mot 3 (U8-U9)",
+	blueCourt,
 );
 
 export const BLUE_U10_SOURCES = Object.freeze({
 	...nationalSources(
 		"Blue U10 column; local applicability differs",
 		"4 mot 4 (U10)",
+		blueCourt,
 	),
 	skaneEasyBasket: Object.freeze({
 		url: skaneEasyBasketUrl,
@@ -63,6 +79,7 @@ export const BLUE_U10_SOURCES = Object.freeze({
 export const PURPLE_U12_SOURCES = nationalSources(
 	"Purple U12 column",
 	"Spelas på fullstor plan",
+	{ courtFormat: "full" } as const,
 );
 
 /** Tooling-only source facts; lazily construct so the browser build omits unused metadata. */

@@ -15,26 +15,42 @@ describe("basketball profile presentation", () => {
 			"basketball.easy-basket-blue-u8-u9.v1",
 			"Easy Basket Blå U8–U9",
 			"3 mot 3 · 6 × 4 minuter",
+			"transverse",
+			"Plan på tvären.",
 			"Nationell standard, säsong 2026–27.",
 		],
 		[
 			"basketball.easy-basket-blue-u10.v1",
 			"Easy Basket Blå U10",
 			"4 mot 4 · 6 × 4 minuter",
+			"transverse",
+			"Plan på tvären.",
 			"Nationell standard, säsong 2026–27. Skånes U10 Cup anger 3 mot 3 och stöds inte här.",
 		],
 		[
 			"basketball.easy-basket-orange-u11.v1",
 			"Easy Basket Orange U11",
 			"4 mot 4 · 8 × 4 minuter",
+			"reduced",
+			"Mindre plan (på tvären eller i en mindre hall).",
 			"Nationell standard, säsong 2026–27. Skånes översikt anger samma matchformat.",
+		],
+		[
+			"basketball.easy-basket-purple-u12.v1",
+			"Easy Basket Lila U12",
+			"4 mot 4 · 8 × 4 minuter",
+			"full",
+			"Fullstor plan.",
+			"Nationell standard, säsong 2026–27.",
 		],
 	])(
 		"displays the verified match format and scope for %s",
-		(id, title, format, scope) => {
+		(id, title, format, courtFormat, courtLabel, scope) => {
 			expect(basketballProfileView(basketballProfile(id))).toEqual({
 				title,
 				format,
+				courtFormat,
+				courtLabel,
 				scope,
 			});
 		},
