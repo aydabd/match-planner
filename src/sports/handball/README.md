@@ -1,11 +1,13 @@
 # MatchPlanner · Handball
 
-The local coach pilot uses HF Syd U11, with a Swedish interface.
+The local coach pilot supports HF Syd U11–U14 full-court series play for the
+2026–27 season, with a Swedish interface. Other ages and formats are not supported.
 It is not publicly released. Follow the [local launch instructions](ARCHITECTURE.md#local-workflow)
 to explore it with fictional player numbers only.
 
-1. Choose a player count and create the roster (**Skapa lag**). Select the
-   starting players and a goalkeeper.
+1. Choose a match profile (U11 is selected initially) and player count, then
+   confirm with **Skapa lag**. This resets the lineup. Select the starting
+   players and a goalkeeper. The confirmed profile is locked after kickoff.
 2. Start a half, then enter the official elapsed time before each event.
    Record stops, corrections and observed education timeouts as needed.
 3. Fill vacant positions, record substitutions and update the goalkeeper.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	applyHandballAction,
 	createHandballSession,
+	type HandballSession,
 } from "../../src/sports/handball/matchSession.js";
 import {
 	handballView,
@@ -16,6 +17,9 @@ const ready = () =>
 		1,
 		u11,
 	);
+
+const currentView = (state: HandballSession) =>
+	handballView(state, state.players.length, state.profileId);
 
 describe("official time entry", () => {
 	it.each([
@@ -42,21 +46,40 @@ describe("official time entry", () => {
 
 describe("coach view", () => {
 	it("requires an explicitly confirmed roster and starting goalkeeper", () => {
-		expect(handballView(ready(), 9)).toMatchObject({
+		expect(handballView(ready(), 9, u11)).toMatchObject({
 			canStart: false,
 			rosterPending: true,
 		});
 		const empty = createHandballSession([1, 2, 3, 4, 5], [], "unknown", u11);
-		expect(handballView(empty)).toMatchObject({
+		expect(currentView(empty)).toMatchObject({
 			canStart: false,
 			canEdit: true,
 		});
-		expect(handballView(ready())).toMatchObject({
+		expect(currentView(ready())).toMatchObject({
 			canStart: true,
 			elapsed: "00:00",
 			remaining: "20:00",
 		});
 	});
+	it.each(["handball.hf-syd-u12-2026-27.v1", "", "unknown", undefined])(
+		"requires confirmation of a changed or invalid proposed match profile (%s)",
+		(profileId) => {
+			const state = ready();
+			expect(
+				handballView(state, state.players.length, profileId),
+			).toMatchObject({
+				canStart: false,
+				canEdit: false,
+				rosterPending: true,
+				remaining: "20:00",
+			});
+			expect(handballView(state, state.players.length, u11)).toMatchObject({
+				canStart: true,
+				canEdit: true,
+				rosterPending: false,
+			});
+		},
+	);
 	it("shows measured intervals and education time advisory without advancing time", () => {
 		const active = applyHandballAction(ready(), {
 			type: "start-half",
@@ -66,7 +89,7 @@ describe("coach view", () => {
 			type: "advance-clock",
 			elapsedSeconds: 600,
 		});
-		expect(handballView(observed)).toMatchObject({
+		expect(currentView(observed)).toMatchObject({
 			elapsed: "10:00",
 			remaining: "10:00",
 			educationDue: true,
@@ -89,15 +112,15 @@ describe("coach view", () => {
 			lineup: [1, 2, 3, 4, 5, 6, 8],
 			goalkeeper: 1,
 		});
-		expect(handballView(replaced)).toMatchObject({
+		expect(currentView(replaced)).toMatchObject({
 			educationDue: false,
 			canResume: true,
 			canStop: false,
 		});
-		expect(handballView(replaced).events.slice(-1)[0]).toContain(
+		expect(currentView(replaced).events.slice(-1)[0]).toContain(
 			"Spelare lämnade planen under utbildningstimeout",
 		);
-		expect(handballView(replaced).events.slice(-1)[0]).toContain("Ej bedömt");
+		expect(currentView(replaced).events.slice(-1)[0]).toContain("Ej bedömt");
 	});
 	it("preserves partial measurement and unknown goalkeeper information after correction", () => {
 		let state = applyHandballAction(ready(), {
@@ -118,7 +141,7 @@ describe("coach view", () => {
 			type: "correct-clock",
 			elapsedSeconds: 15,
 		});
-		const view = handballView(state);
+		const view = currentView(state);
 		expect(view).toMatchObject({
 			elapsed: "00:15",
 			measured: "00:20",
@@ -136,7 +159,7 @@ describe("coach view", () => {
 			type: "end-half",
 			elapsedSeconds: 1200,
 		});
-		expect(handballView(state)).toMatchObject({
+		expect(currentView(state)).toMatchObject({
 			status: "Halvtid",
 			canStart: true,
 			canEdit: true,
@@ -149,7 +172,7 @@ describe("coach view", () => {
 			type: "end-half",
 			elapsedSeconds: 1200,
 		});
-		expect(handballView(state)).toMatchObject({
+		expect(currentView(state)).toMatchObject({
 			status: "Matchen är avslutad",
 			canStart: false,
 			canEdit: false,
@@ -172,12 +195,12 @@ describe("coach view", () => {
 				officialException: false,
 			},
 		});
-		expect(handballView(state).events.slice(-1)[0]).toContain("Avvikelse");
-		expect(handballView(state).events.slice(-1)[0]).toContain(
+		expect(currentView(state).events.slice(-1)[0]).toContain("Avvikelse");
+		expect(currentView(state).events.slice(-1)[0]).toContain(
 			"Målvakt: tomt mål",
 		);
 		state = applyHandballAction(state, { type: "abandon", elapsedSeconds: 30 });
-		expect(handballView(state)).toMatchObject({
+		expect(currentView(state)).toMatchObject({
 			status: "Matchen är ofullständig",
 			partial: true,
 			canEdit: false,
@@ -209,7 +232,7 @@ describe("selected youth profile clock view", () => {
 			1,
 			id,
 		);
-		expect(handballView(state)).toMatchObject({
+		expect(currentView(state)).toMatchObject({
 			remaining: "25:00",
 			half: "0 / 2",
 		});
@@ -221,7 +244,7 @@ describe("selected youth profile clock view", () => {
 			type: "advance-clock",
 			elapsedSeconds: 749,
 		});
-		expect(handballView(state)).toMatchObject({
+		expect(currentView(state)).toMatchObject({
 			educationDue: false,
 			remaining: "12:31",
 		});
@@ -229,7 +252,7 @@ describe("selected youth profile clock view", () => {
 			type: "advance-clock",
 			elapsedSeconds: 750,
 		});
-		expect(handballView(state)).toMatchObject({
+		expect(currentView(state)).toMatchObject({
 			educationDue: true,
 			elapsed: "12:30",
 			measured: "12:30",
@@ -246,7 +269,7 @@ describe("selected youth profile clock view", () => {
 			type: "advance-clock",
 			elapsedSeconds: 750,
 		});
-		expect(handballView(state)).toMatchObject({
+		expect(currentView(state)).toMatchObject({
 			educationDue: true,
 			elapsed: "12:30",
 			measured: "37:30",
