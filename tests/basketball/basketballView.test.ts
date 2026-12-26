@@ -148,6 +148,15 @@ describe("basketball match presentation", () => {
 		expect(view.events).toEqual([
 			"00:10 · Period 1 · 1 ut, 5 in · Avvikelse: byte under period",
 		]);
+		const named = basketballView(
+			act(swap, { type: "advance-clock", elapsedSeconds: 20 }),
+			null,
+			(id) => `Demo (${id})`,
+		);
+		expect(named.players).toEqual(view.players);
+		expect(named.events).toEqual([
+			"00:10 · Period 1 · Demo (1) ut, Demo (5) in · Avvikelse: byte under period",
+		]);
 	});
 	it("requires a separate period end, then allows a pause swap and new start", () => {
 		const active = act(ready, { type: "start-period" });

@@ -50,6 +50,7 @@ const assessments = {
 export function basketballView(
 	state: BasketballSession,
 	proposal: { rosterSize: number; profileId: string } | null,
+	formatEventPlayer: (id: number) => string = String,
 ) {
 	const profile = basketballProfile(state.profileId);
 	const active = state.phase === "active-period";
@@ -90,7 +91,7 @@ export function basketballView(
 		})),
 		events: state.substitutions.map(
 			(event) =>
-				`${duration(event.elapsedSeconds)} · Period ${event.period} · ${event.outgoing.join(", ")} ut, ${event.incoming.join(", ")} in · ${assessments[event.assessment]}`,
+				`${duration(event.elapsedSeconds)} · Period ${event.period} · ${event.outgoing.map(formatEventPlayer).join(", ")} ut, ${event.incoming.map(formatEventPlayer).join(", ")} in · ${assessments[event.assessment]}`,
 		),
 	};
 }
