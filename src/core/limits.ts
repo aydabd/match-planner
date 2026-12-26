@@ -55,8 +55,7 @@ export const LIMITS = {
 	importTotalBytes: 50 * 1024 * 1024,
 	/**
 	 * Players brought on in a match with limited swaps (#171). The most is
-	 * the most substitutes TB 2026 lets a district write on the player list
-	 * ("dock högst sju", rule "limitedSubstitutions").
+	 * the district player-list ceiling cited by rule "limitedSubstitutions".
 	 */
 	substitutesIn: { min: 1, max: 7 },
 	/** Substitution occasions during play with limited swaps (#171). */
