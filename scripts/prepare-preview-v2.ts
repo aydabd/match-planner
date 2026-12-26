@@ -71,7 +71,8 @@ function validateInputs(expected: RunExpectation, token: string) {
 		expected.repositoryFullName.endsWith(".") ||
 		!expected.defaultBranch ||
 		!exact(SHA, expected.headSha) ||
-		!exact(/^[A-Za-z0-9_-]+$/, token)
+		// RFC 6750 bearer syntax; credentials are opaque, not a provider format.
+		!exact(/^[A-Za-z0-9._~+/-]+=*$/, token)
 	)
 		throw new Error("Invalid trusted preview inputs");
 }
