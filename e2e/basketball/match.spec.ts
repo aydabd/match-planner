@@ -335,7 +335,7 @@ test("match remains local, preserves existing storage and is accessible", async 
 test("confirmed court schematic and native lineup controls reflow and retain focus", async ({
 	page,
 }, testInfo) => {
-	const court = page.getByRole("region", { name: "På plan" });
+	const court = page.getByRole("region", { name: "På plan", exact: true });
 	const bench = page.getByRole("region", { name: "På bänk" });
 	const markings = page.locator("#court-markings");
 	const profile = page.getByLabel("Matchprofil");
@@ -344,6 +344,49 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 		const box = await markings.boundingBox();
 		expect(box).not.toBeNull();
 		expect((box?.width ?? 0) / (box?.height ?? 1)).toBeCloseTo(ratio, 1);
+	};
+	const expectIntegratedUnassigned = async (count: number) => {
+		expect(
+			await page.locator("#court-enclosure").evaluate((enclosure, count) => {
+				const surface = enclosure
+					.querySelector("#court-markings")
+					?.getBoundingClientRect();
+				const panel = enclosure
+					.querySelector("#unassigned-panel")
+					?.getBoundingClientRect();
+				const buttons = [
+					...enclosure.querySelectorAll("#unassigned-players button"),
+				];
+				if (!surface || !panel || buttons.length !== count) return false;
+				return (
+					panel.left >= surface.left &&
+					panel.right <= surface.right &&
+					panel.top >= surface.top &&
+					panel.bottom <= surface.bottom &&
+					buttons.every((button, index) => {
+						const box = button.getBoundingClientRect();
+						return (
+							!button.hasAttribute("data-spot") &&
+							box.width >= 48 &&
+							box.height >= 48 &&
+							box.left >= panel.left &&
+							box.right <= panel.right &&
+							box.top >= panel.top &&
+							box.bottom <= panel.bottom &&
+							buttons.slice(index + 1).every((other) => {
+								const next = other.getBoundingClientRect();
+								return (
+									box.right <= next.left ||
+									box.left >= next.right ||
+									box.bottom <= next.top ||
+									box.top >= next.bottom
+								);
+							})
+						);
+					})
+				);
+			}, count),
+		).toBe(true);
 	};
 	await expect(court).toHaveAccessibleDescription(/inte deras positioner/);
 	await expect(markings).toHaveAttribute("data-format", "reduced");
@@ -355,6 +398,7 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 		await create.click();
 		await expect(court.getByRole("button")).toHaveCount(4);
 		await expect(bench.getByRole("button")).toHaveCount(16);
+		await expectIntegratedUnassigned(4);
 		await expect(
 			bench.getByRole("button", { name: "Spelare 20 på bänk" }),
 		).toBeVisible();
@@ -369,7 +413,12 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	await create.click();
 	await expect(markings).toHaveAttribute("data-format", "full");
 	await expect(court).toHaveAccessibleDescription(/Fullstor plan/);
-	await expectCourtRatio(28 / 15);
+	if (testInfo.project.name === "phone") {
+		// At 320 CSS px the full-court schematic may grow vertically for touch targets.
+		expect((await markings.boundingBox())?.height).toBeGreaterThanOrEqual(164);
+	} else {
+		await expectCourtRatio(28 / 15);
+	}
 	await profile.selectOption({ label: "Easy Basket Blå U8–U9" });
 	await page.getByLabel("Antal spelare").fill("6");
 	await create.click();
@@ -495,6 +544,7 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 			expect(box?.height).toBeGreaterThanOrEqual(48);
 		}
 		await expectCourtRatio(5 / 4);
+		await expectIntegratedUnassigned(3);
 	}
 	const start = page.getByRole("button", { name: "Starta period" });
 	const stop = page.getByRole("button", { name: "Stoppa klockan" });
@@ -528,8 +578,19 @@ test("optional coach placement plan is independent of lineup and match time", as
 	const position = (player: number) =>
 		page.getByLabel(`Placering för spelare ${player}`, { exact: true });
 	const confirmed = page.getByRole("list", { name: "Bekräftade placeringar" });
+	const assigned = page.locator("#plan-markers");
+	const unassigned = page.getByRole("region", {
+		name: "På plan utan placering",
+	});
+	const onCourt = (player: number) =>
+		page.getByRole("button", {
+			name: `Spelare ${player} på plan`,
+			exact: true,
+		});
 	await expect(toggle).toHaveAttribute("aria-pressed", "false");
 	await expect(position(1)).toBeHidden();
+	await expect(assigned.getByRole("button")).toHaveCount(0);
+	await expect(unassigned.getByRole("button")).toHaveCount(4);
 	// The optional editor never separates primary lineup controls.
 	expect(
 		await page
@@ -572,7 +633,16 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await apply.focus();
 	await page.keyboard.press("Enter");
 	await expect(confirmed).toContainText("Spelare 1: Övre vänster");
-	await expect(page.locator("#plan-markers")).toContainText("1");
+	await expect(
+		assigned.getByRole("button", { name: "Spelare 1 på plan" }),
+	).toHaveAttribute("data-spot", "upper-left");
+	await expect(onCourt(1)).toHaveCount(1);
+	await expect(
+		unassigned.getByRole("button", { name: "Spelare 1 på plan" }),
+	).toHaveCount(0);
+	await expect(onCourt(1)).toHaveAccessibleDescription(/Övre vänster/);
+	await expect(page.locator("#court-enclosure + #plan-list")).toBeVisible();
+	await expect(page.locator("#on-court").getByRole("button")).toHaveCount(4);
 	await position(1).selectOption("lower-right");
 	await position(2).selectOption("upper-left");
 	await apply.click();
@@ -595,21 +665,72 @@ test("optional coach placement plan is independent of lineup and match time", as
 		await apply.click();
 		await expect(confirmed).toContainText("Spelare 20: Mitten vänster");
 		await expect(
-			page.locator("#plan-markers span").filter({ hasText: /^20$/ }),
+			assigned.getByRole("button", { name: "Spelare 20 på plan" }),
 		).toBeVisible();
+	} else {
+		await page.clock.resume();
 		expect(
-			await page.locator("#plan-markers").evaluate((grid) => {
+			(
+				await new AxeBuilder({ page })
+					.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+					.analyze()
+			).violations,
+		).toEqual([]);
+		await page.clock.pauseAt(new Date(START.getTime() + 60000));
+	}
+	const expectedCount = testInfo.project.name === "phone" ? 3 : 2;
+	const viewports =
+		testInfo.project.name === "phone"
+			? [
+					{ width: 320, height: 640 },
+					{ width: 844, height: 390 },
+				]
+			: [
+					{ width: 820, height: 1180 },
+					{ width: 1180, height: 820 },
+					{ width: 1280, height: 900 },
+				];
+	for (const viewport of viewports) {
+		await page.setViewportSize(viewport);
+		expect(
+			await page.locator("#court-enclosure").evaluate((enclosure) => {
+				const bounds = enclosure.getBoundingClientRect();
+				const marked = enclosure
+					.querySelector("#court-markings")
+					?.getBoundingClientRect();
+				const neutral = enclosure
+					.querySelector("#unassigned-panel")
+					?.getBoundingClientRect();
+				if (!marked || !neutral) return false;
+				return (
+					neutral.top >= marked.bottom &&
+					neutral.bottom <= bounds.bottom &&
+					neutral.left >= bounds.left &&
+					neutral.right <= bounds.right
+				);
+			}),
+		).toBe(true);
+		expect(
+			await page.locator("#plan-markers").evaluate((grid, expectedCount) => {
 				const markers = Array.from(grid.children).filter(
 					(marker) => marker.textContent,
 				);
 				const bounds = grid.getBoundingClientRect();
 				return (
-					markers.length === 3 &&
+					markers.length === expectedCount &&
 					markers.every((marker, index) => {
 						const box = marker.getBoundingClientRect();
+						const x = (box.left + box.width / 2 - bounds.left) / bounds.width;
+						const y = (box.top + box.height / 2 - bounds.top) / bounds.height;
+						const spot = (marker as HTMLElement).dataset.spot;
+						const correctPosition =
+							(spot === "upper-left" && x < 1 / 3 && y < 1 / 3) ||
+							(spot === "lower-right" && x > 2 / 3 && y > 2 / 3) ||
+							(spot === "middle-left" && x < 1 / 3 && y > 1 / 3 && y < 2 / 3);
 						return (
-							box.width >= 32 &&
-							box.height >= 32 &&
+							correctPosition &&
+							box.width >= 48 &&
+							box.height >= 48 &&
 							Number.parseFloat(getComputedStyle(marker).fontSize) >= 16 &&
 							box.left >= bounds.left &&
 							box.top >= bounds.top &&
@@ -627,29 +748,41 @@ test("optional coach placement plan is independent of lineup and match time", as
 						);
 					})
 				);
-			}),
+			}, expectedCount),
 		).toBe(true);
 		expect(
 			await page.evaluate(
 				() => document.documentElement.scrollWidth <= window.innerWidth,
 			),
 		).toBe(true);
-	} else {
-		await page.clock.resume();
-		expect(
-			(
-				await new AxeBuilder({ page })
-					.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-					.analyze()
-			).violations,
-		).toEqual([]);
-		await page.clock.pauseAt(new Date(START.getTime() + 60000));
 	}
 	await page.getByRole("button", { name: "Starta period" }).click();
 	await page.clock.fastForward(10000);
 	await position(2).selectOption("middle-middle");
-	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await onCourt(1).focus();
+	await page.keyboard.press("Space");
+	await expect(onCourt(1)).toBeFocused();
+	await expect(onCourt(1)).toHaveAttribute("aria-pressed", "true");
+	expect(
+		await onCourt(1).evaluate((element) => element.matches(":focus-visible")),
+	).toBe(true);
+	const incoming = page.getByRole("button", { name: "Spelare 5 på bänk" });
+	for (let step = 0; step < 8; step++) {
+		await page.keyboard.press("Tab");
+		if (await incoming.evaluate((node) => node === document.activeElement))
+			break;
+	}
+	await expect(incoming).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(
+		unassigned.getByRole("button", { name: "Spelare 5 på plan" }),
+	).toBeFocused();
+	await expect(
+		assigned.getByRole("button", { name: "Spelare 1 på plan" }),
+	).toHaveCount(0);
+	await expect(
+		assigned.getByRole("button", { name: "Spelare 2 på plan" }),
+	).toHaveAttribute("data-spot", "upper-left");
 	await expect(position(1)).toHaveCount(0);
 	await expect(position(5)).toHaveValue("");
 	await expect(position(2)).toHaveValue("upper-left");
@@ -667,6 +800,8 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await expect(position(1)).toHaveValue("");
 	await toggle.click();
 	await expect(confirmed).toBeHidden();
+	await expect(assigned.getByRole("button")).toHaveCount(0);
+	await expect(unassigned.getByRole("button")).toHaveCount(4);
 	await toggle.click();
 	await expect(position(2)).toHaveValue("");
 	await position(2).selectOption("upper-left");
@@ -694,7 +829,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	const start = page.getByRole("button", { name: "Starta period" });
 	const name = (id: number) =>
 		page.getByLabel(`Namn för spelare ${id}`, { exact: true });
-	const court = page.getByRole("region", { name: "På plan" });
+	const court = page.getByRole("region", { name: "På plan", exact: true });
 	const bench = page.getByRole("region", { name: "På bänk" });
 	await expect(mode).toHaveValue("numbered");
 	await expect(name(1)).toBeHidden();
@@ -752,8 +887,17 @@ test("named roster confirmation preserves numeric identity and local labels", as
 		court.getByRole("button", { name: "Demo A (1) på plan" }),
 	).toBeVisible();
 	await expect(
+		page.getByRole("list", { name: "Spelare på plan", exact: true }),
+	).toContainText("Demo A (1)");
+	await expect(
+		page.getByRole("list", { name: "Spelare på plan", exact: true }),
+	).toContainText(`${long} (4)`);
+	await expect(
 		court.getByRole("button", { name: "<Test> (3) på plan" }),
 	).toBeVisible();
+	await expect(
+		page.getByRole("list", { name: "Spelare på plan", exact: true }),
+	).toContainText("<Test> (3)");
 	await expect(
 		bench.getByRole("button", { name: "Demo A (5) på bänk" }),
 	).toBeVisible();
@@ -781,6 +925,24 @@ test("named roster confirmation preserves numeric identity and local labels", as
 			),
 		).toBe(true);
 	}
+	await page.getByRole("button", { name: "Planera placeringar" }).click();
+	await page.getByLabel("Placering för Demo A (1)").selectOption("upper-left");
+	await page
+		.getByLabel(`Placering för ${long} (4)`)
+		.selectOption("lower-right");
+	await page.getByRole("button", { name: "Bekräfta placeringar" }).click();
+	const assigned = page.locator("#plan-markers");
+	const unassigned = page.getByRole("region", {
+		name: "På plan utan placering",
+	});
+	const confirmed = page.getByRole("list", { name: "Bekräftade placeringar" });
+	await expect(
+		assigned.getByRole("button", { name: "Demo A (1) på plan" }),
+	).toHaveText("1");
+	await expect(
+		assigned.getByRole("button", { name: `${long} (4) på plan` }),
+	).toHaveText("4");
+	await expect(confirmed).toContainText(`${long} (4): Nedre höger`);
 	await start.click();
 	await expect(mode).toBeDisabled();
 	await expect(name(1)).toBeDisabled();
@@ -791,8 +953,14 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	await expect(page.locator("#selection")).toContainText("Demo A (1) vald");
 	await bench.getByRole("button", { name: "Demo A (5) på bänk" }).click();
 	await expect(
-		court.getByRole("button", { name: "Demo A (5) på plan" }),
+		unassigned.getByRole("button", { name: "Demo A (5) på plan" }),
 	).toBeFocused();
+	await expect(
+		assigned.getByRole("button", { name: "Demo A (1) på plan" }),
+	).toHaveCount(0);
+	await expect(
+		assigned.getByRole("button", { name: `${long} (4) på plan` }),
+	).toHaveAttribute("data-spot", "lower-right");
 	await expect(
 		bench.getByRole("button", { name: "Demo A (1) på bänk" }),
 	).toBeVisible();
@@ -802,13 +970,14 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	await expect(
 		page.getByRole("row", { name: "Demo A (1) 00:10 00:00" }),
 	).toBeVisible();
-	await page.getByRole("button", { name: "Planera placeringar" }).click();
 	await page.getByLabel("Placering för Demo A (5)").selectOption("upper-left");
 	await page.getByRole("button", { name: "Bekräfta placeringar" }).click();
 	await expect(
 		page.getByRole("list", { name: "Bekräftade placeringar" }),
 	).toContainText("Demo A (5): Övre vänster");
-	await expect(page.locator("#plan-markers")).toContainText("5");
+	await expect(
+		assigned.getByRole("button", { name: "Demo A (5) på plan" }),
+	).toHaveText("5");
 	if (testInfo.project.name === "phone") {
 		await page.setViewportSize({ width: 320, height: 640 });
 		expect(

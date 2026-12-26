@@ -51,7 +51,9 @@ function mount() {
 	const status = element("status");
 	const selection = element("selection");
 	const lastEvent = element("last-event");
-	const court = element("on-court");
+	const unassignedPlayers = element("unassigned-players");
+	const unassignedPanel = element("unassigned-panel");
+	const courtEnclosure = element("court-enclosure");
 	const courtMarkings = element("court-markings");
 	const courtFormat = element("court-format");
 	const bench = element("bench");
@@ -250,26 +252,15 @@ function mount() {
 		setText(
 			courtPurpose,
 			plan.enabled
-				? "Visar tränarens planerade placeringar, inte faktiska positioner."
-				: "Visar vilka som spelar, inte deras positioner.",
+				? "Välj en numrerad spelare direkt på planen. Placeringarna är tränarens planering, inte faktiska positioner."
+				: "Visar vilka som spelar, inte deras positioner. Välj spelare i gruppen på planen.",
 		);
-		planMarkers.replaceChildren();
-		planList.replaceChildren();
 		planDraft.replaceChildren();
 		draftControls = [];
 		if (!plan.enabled) return;
 		const placements = plan.placements;
-		for (const spot of Object.keys(schematicSpots)) {
-			const marker = document.createElement("span");
-			const placement = placements.find((item) => item.spot === spot);
-			if (placement) marker.textContent = String(placement.player);
-			planMarkers.append(marker);
-		}
 		draftControls = plan.lineup.map((player) => {
 			const placement = placements.find((item) => item.player === player);
-			const text = document.createElement("li");
-			text.textContent = `${label(player)}: ${placement ? schematicSpots[placement.spot] : "Ej placerad"}`;
-			planList.append(text);
 			const field = document.createElement("div");
 			const fieldLabel = document.createElement("label");
 			fieldLabel.textContent =
@@ -301,6 +292,7 @@ function mount() {
 				: "Placeringar avstängda och rensade.",
 		);
 		paintPlan();
+		paintLineup();
 	});
 	planForm.addEventListener("submit", (event) => {
 		event.preventDefault();
@@ -315,6 +307,7 @@ function mount() {
 			);
 			setText(planStatus, "Placeringar bekräftade.");
 			paintPlan();
+			paintLineup();
 		} catch {
 			setText(
 				planStatus,
@@ -353,7 +346,48 @@ function mount() {
 		const benchButtons = state.players
 			.filter((p) => !current.includes(p.id))
 			.map((p) => playerButton(p.id, false));
-		court.replaceChildren(...courtButtons.map(([, button]) => button));
+		const assigned: HTMLButtonElement[] = [];
+		const unassigned: HTMLButtonElement[] = [];
+		// Render only committed placements for actual on-court identities.
+		for (const spot of Object.keys(schematicSpots)) {
+			const placement = plan.enabled
+				? plan.placements.find((item) => item.spot === spot)
+				: undefined;
+			const player = courtButtons.find(([id]) => id === placement?.player);
+			if (!player || !placement) continue;
+			const [id, button] = player;
+			button.dataset.spot = placement.spot;
+			button.textContent = String(id);
+			assigned.push(button);
+		}
+		const showLegend = plan.enabled || confirmedLabels.size > 0;
+		const legend: HTMLLIElement[] = [];
+		for (const [id, button] of courtButtons) {
+			if (!button.dataset.spot) {
+				button.textContent = String(id);
+				unassigned.push(button);
+			}
+			if (showLegend) {
+				const placement = plan.enabled
+					? plan.placements.find((item) => item.player === id)
+					: undefined;
+				const text = document.createElement("li");
+				text.id = `plan-entry-${id}`;
+				text.textContent = `${label(id)}: ${placement ? schematicSpots[placement.spot] : "Ej placerad"}`;
+				button.setAttribute("aria-describedby", text.id);
+				legend.push(text);
+			}
+		}
+		planList.hidden = !showLegend;
+		planList.setAttribute(
+			"aria-label",
+			plan.enabled ? "Bekräftade placeringar" : "Spelare på plan",
+		);
+		planList.replaceChildren(...legend);
+		courtEnclosure.dataset.assigned = String(assigned.length > 0);
+		unassignedPanel.hidden = unassigned.length === 0;
+		planMarkers.replaceChildren(...assigned);
+		unassignedPlayers.replaceChildren(...unassigned);
 		bench.replaceChildren(...benchButtons.map(([, button]) => button));
 		setText(
 			selection,

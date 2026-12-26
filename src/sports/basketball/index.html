@@ -56,17 +56,27 @@
       <section class="court-panel" aria-labelledby="court-title" aria-describedby="court-description">
         <h3 id="court-title">På plan</h3>
         <p id="court-description"><span id="court-format"></span> Schematisk plan, inte skalenlig. <span id="court-purpose">Visar vilka som spelar, inte deras positioner.</span></p>
-        <div class="court-markings" id="court-markings" aria-hidden="true">
-          <span class="key key-left"></span><span class="key key-right"></span>
-          <div id="plan-markers" class="plan-markers"></div>
+        <div id="on-court">
+          <div id="court-enclosure" class="court-enclosure" data-assigned="false">
+            <div class="court-markings" id="court-markings">
+              <div class="court-lines" aria-hidden="true">
+                <span class="key key-left"></span><span class="key key-right"></span>
+              </div>
+              <div id="plan-markers" class="plan-markers"></div>
+            </div>
+            <section id="unassigned-panel" aria-labelledby="unassigned-title">
+              <h4 id="unassigned-title">På plan utan placering</h4>
+              <div class="players" id="unassigned-players"></div>
+            </section>
+          </div>
+          <ul id="plan-list" aria-label="Bekräftade placeringar" hidden></ul>
         </div>
-        <div class="players" id="on-court"></div>
       </section>
-      <section aria-labelledby="bench-title">
+      <p id="selection" class="notice" role="status"></p>
+      <section class="bench-panel" aria-labelledby="bench-title">
         <h3 id="bench-title">På bänk</h3>
         <div class="players" id="bench"></div>
       </section>
-      <p id="selection" role="status"></p>
       <p id="last-event" class="notice" role="status"></p>
       <section aria-labelledby="plan-title">
         <h3 id="plan-title">Planerade placeringar</h3>
@@ -74,7 +84,6 @@
         <div id="plan-details" hidden>
           <p>Tränarens egna schematiska placeringar, inte faktiska positioner eller en rekommenderad formation. Avaktivering rensar alla placeringar.</p>
           <p id="plan-rule-source"></p>
-          <ul id="plan-list" aria-label="Bekräftade placeringar"></ul>
           <form id="plan-form">
             <fieldset id="plan-draft" aria-label="Ändra placeringar"></fieldset>
             <button type="submit" id="plan-apply">Bekräfta placeringar</button>
