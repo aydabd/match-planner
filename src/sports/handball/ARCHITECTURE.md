@@ -12,7 +12,9 @@ The [offline evidence projector](../../../scripts/handball-policy-inventory.ts)
 preserves reference scope and verification status.
 
 The [entry HTML](index.html) depicts a schematic full court (playing rules,
-Rule 1 in the source catalogue), not tracked tactical coordinates. It restricts
+Rule 1 in the source catalogue), not tracked tactical coordinates. The [attacking plan](attackingPlan.ts) is
+optional in-memory coach intent, reconciled against committed lineup and
+goalkeeper changes independently of participation and events. The page restricts
 network connections and workers through
 its Content Security Policy. The [build configuration](../../../vite.handball.config.ts)
 has an independent site root and no public directory. There is no storage,

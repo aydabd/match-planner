@@ -1,11 +1,29 @@
 import { HANDBALL_PROFILES } from "../src/sports/handball/policy.ts";
-import { handballSourceDocuments } from "../src/sports/handball/policySources.ts";
+import {
+	HANDBALL_POLICY_SOURCES,
+	handballSourceDocuments,
+} from "../src/sports/handball/policySources.ts";
 import type { PolicyAssertion, PolicyInventory } from "./policy-inventory.ts";
 
 /** Project existing section citations, not current match compliance. */
 export function handballPolicyInventory(): PolicyInventory {
 	const documents = handballSourceDocuments();
-	const assertions: PolicyAssertion[] = [];
+	const background = HANDBALL_POLICY_SOURCES.attackingBackground;
+	const assertions: PolicyAssertion[] = [
+		{
+			subjectId: "handball.optional-attacking-plan",
+			documentId: background.id,
+			kind: "background",
+			scope: "Conventional attacking roles",
+			scopeStatus: "unassessed",
+			evidenceStatus: "background",
+			checkedAt: background.checked,
+			quotations: [],
+			section: background.section,
+			limitation:
+				"Illustrative attacking roles, not a local youth competition rule or observed positioning.",
+		},
+	];
 	for (const profile of HANDBALL_PROFILES) {
 		const { district, ageClass, season, court, competition } =
 			profile.applicability;

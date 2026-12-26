@@ -14,8 +14,15 @@ test("projects all four series profiles and their exact sections under distinct 
 		new Set(report.unassessedDocumentIds),
 		new Set(Object.values(HANDBALL_POLICY_SOURCES).map(({ id }) => id)),
 	);
-	assert.deepEqual(report.unassessedAssertions, []);
-	assert.equal(inventory.assertions.length, 36);
+	const background = HANDBALL_POLICY_SOURCES.attackingBackground;
+	assert.equal(report.unassessedAssertions.length, 1);
+	assert.deepEqual(
+		report.unassessedAssertions[0],
+		inventory.assertions.find(({ documentId }) => documentId === background.id),
+	);
+	assert.equal(report.unassessedAssertions[0]?.kind, "background");
+	assert.equal(report.unassessedAssertions[0]?.section, background.section);
+	assert.equal(inventory.assertions.length, 37);
 	for (const profile of HANDBALL_PROFILES) {
 		const claims = inventory.assertions.filter(
 			({ subjectId }) => subjectId === profile.id,

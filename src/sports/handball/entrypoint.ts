@@ -1,4 +1,13 @@
 import {
+	ATTACK_ROLES,
+	assignRole,
+	clearRole,
+	createPlan,
+	eligiblePlayers,
+	isAttackRole,
+	reconcilePlan,
+} from "./attackingPlan.js";
+import {
 	applyHandballAction,
 	createHandballSession,
 	type HandballAction,
@@ -13,6 +22,148 @@ import {
 	type HandballSubstitutionObservation,
 	HF_SYD_U11_2026_27,
 } from "./policy.js";
+import { HANDBALL_POLICY_SOURCES } from "./policySources.js";
+
+function attackingPlanControls(
+	element: <T extends HTMLElement>(id: string) => T,
+	getState: () => HandballSession,
+	canEdit: () => boolean,
+) {
+	let plan = createPlan(false);
+	let signature = "";
+	const toggle = element<HTMLButtonElement>("attack-toggle");
+	const panel = element("attack-plan");
+	const source = document.createElement("a");
+	source.id = "attack-source";
+	source.href = HANDBALL_POLICY_SOURCES.attackingBackground.url;
+	source.target = "_blank";
+	source.rel = "noopener noreferrer";
+	source.textContent = "Bakgrund till anfallsroller (IHF, ny flik)";
+	element("attack-source-mount").append(source);
+	const player = element<HTMLSelectElement>("attack-player");
+	const role = element<HTMLSelectElement>("attack-role");
+	const assign = element<HTMLButtonElement>("attack-apply");
+	const clear = element<HTMLButtonElement>("attack-clear");
+	const message = element("attack-message");
+	const roles = Object.keys(ATTACK_ROLES).filter(isAttackRole);
+	const markers = document.querySelector<SVGGElement>("#attack-markers");
+	if (!markers) throw new Error("Missing attack markers");
+	role.replaceChildren(
+		new Option("Välj roll", ""),
+		...roles.map((id) => new Option(ATTACK_ROLES[id].label, id)),
+	);
+	function render() {
+		const state = getState();
+		const editable = canEdit();
+		const eligible = eligiblePlayers(state);
+		const nextSignature = JSON.stringify([state.lineup, state.goalkeeper]);
+		if (signature !== nextSignature) {
+			signature = nextSignature;
+			player.replaceChildren(
+				new Option("Välj spelare", ""),
+				...eligible.map((id) => new Option(`Spelare ${id}`, String(id))),
+			);
+			role.value = "";
+			message.textContent = plan.enabled
+				? "Laguppställningen ändrades. Välj spelare och roll på nytt."
+				: "";
+		}
+		toggle.textContent = plan.enabled
+			? "Avaktivera och rensa anfallsplan"
+			: "Aktivera anfallsplan";
+		toggle.setAttribute("aria-expanded", String(plan.enabled));
+		panel.hidden = !plan.enabled;
+		toggle.disabled = !editable;
+		player.disabled = role.disabled = !editable;
+		assign.disabled = !editable || player.value === "" || role.value === "";
+		clear.disabled = !editable || player.value === "";
+		const assigned = new Set(Object.values(plan.placements));
+		element("attack-roles").replaceChildren(
+			...roles.map((id) => {
+				const li = document.createElement("li");
+				const placement = plan.placements[id];
+				li.textContent = `${ATTACK_ROLES[id].label}: ${placement === undefined ? "Ej tilldelad" : `Spelare ${placement}`}`;
+				return li;
+			}),
+		);
+		const unassigned = eligible.filter((id) => !assigned.has(id));
+		element("attack-unassigned").textContent =
+			`Utan anfallsroll: ${unassigned.length ? unassigned.map((id) => `Spelare ${id}`).join(", ") : "Inga"}`;
+		markers?.replaceChildren(
+			...roles.flatMap((id) => {
+				const placement = plan.placements[id];
+				if (placement === undefined) return [];
+				const { x, y } = ATTACK_ROLES[id];
+				const group = document.createElementNS(
+					"http://www.w3.org/2000/svg",
+					"g",
+				);
+				const circle = document.createElementNS(group.namespaceURI, "circle");
+				circle.setAttribute("cx", String(x));
+				circle.setAttribute("cy", String(y));
+				circle.setAttribute("r", "1.8");
+				circle.setAttribute("class", "attack-marker");
+				const text = document.createElementNS(group.namespaceURI, "text");
+				text.setAttribute("x", String(x));
+				text.setAttribute("y", String(y));
+				text.setAttribute("class", "attack-marker-label");
+				text.textContent = String(placement);
+				group.append(circle, text);
+				return [group];
+			}),
+		);
+	}
+	toggle.addEventListener("click", () => {
+		if (!canEdit()) return;
+		plan = createPlan(!plan.enabled);
+		player.value = role.value = "";
+		message.textContent = "";
+		render();
+	});
+	player.addEventListener("change", () => {
+		message.textContent = "";
+		render();
+	});
+	role.addEventListener("change", () => {
+		message.textContent = "";
+		render();
+	});
+	assign.addEventListener("click", () => {
+		if (
+			!canEdit() ||
+			!plan.enabled ||
+			!isAttackRole(role.value) ||
+			!player.value
+		)
+			return;
+		try {
+			plan = assignRole(plan, getState(), Number(player.value), role.value);
+			message.textContent = "Anfallsrollen tilldelad.";
+		} catch {
+			message.textContent =
+				"Rollen är upptagen eller spelaren är inte tillgänglig. Rensa en upptagen roll först.";
+		}
+		render();
+	});
+	clear.addEventListener("click", () => {
+		if (!canEdit() || !plan.enabled || !player.value) return;
+		plan = clearRole(plan, Number(player.value));
+		message.textContent = "Spelarens anfallsroll rensad.";
+		render();
+	});
+	return {
+		render,
+		reconcile() {
+			plan = reconcilePlan(plan, getState());
+		},
+		reset() {
+			plan = createPlan(false);
+			signature = "";
+			player.value = role.value = "";
+			message.textContent = "";
+		},
+	};
+}
 
 function mount() {
 	function element<T extends HTMLElement>(id: string): T {
@@ -64,6 +215,11 @@ function mount() {
 	function currentView() {
 		return handballView(state, count.valueAsNumber, profileChoice.value);
 	}
+	const attack = attackingPlanControls(
+		element,
+		() => state,
+		() => currentView().canEdit,
+	);
 	let outgoing: number | undefined;
 	function showError(message = "", invalidOfficialTime = false) {
 		if (invalidOfficialTime) official.setAttribute("aria-invalid", "true");
@@ -205,6 +361,7 @@ function mount() {
 			}),
 		);
 		renderControls(view, profile);
+		attack.render();
 		renderLineupTime();
 		if (focusId !== undefined) {
 			const button = [
@@ -239,6 +396,7 @@ function mount() {
 	function apply(action: HandballAction, focusId?: number) {
 		try {
 			state = applyHandballAction(state, action);
+			attack.reconcile();
 		} catch {
 			showError(
 				"Händelsen kunde inte registreras. Kontrollera aktuell tid, laguppställning och klockstatus. Använd Korrigera klockan vid en avvikande tid.",
@@ -313,6 +471,7 @@ function mount() {
 		try {
 			const profile = getHandballProfile(profileChoice.value);
 			state = newSession(count.valueAsNumber, profile.id);
+			attack.reset();
 		} catch {
 			showError("Välj en giltig matchprofil och antal spelare.");
 			return;

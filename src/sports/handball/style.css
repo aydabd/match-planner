@@ -257,3 +257,31 @@ input[aria-invalid="true"] {
 		min-width: 0;
 	}
 }
+
+.attack-marker {
+	fill: #235a52;
+	stroke: white;
+	stroke-width: 0.12;
+}
+.attack-marker-label {
+	fill: white;
+	font-size: 2.3px;
+	font-weight: 700;
+	text-anchor: middle;
+	dominant-baseline: central;
+}
+#attack-roles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+	gap: 0.25rem 1rem;
+}
+#attack-source {
+	display: inline-block;
+	padding-block: 0.5rem;
+	min-height: 44px;
+	color: #235a52;
+}
+#attack-source:focus-visible {
+	outline: 3px solid #163b72;
+	outline-offset: 3px;
+}

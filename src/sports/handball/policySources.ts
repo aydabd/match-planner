@@ -10,6 +10,12 @@ export const HANDBALL_POLICY_SOURCES = Object.freeze({
 		checked: "2026-12-26",
 		url: "https://svenskhandboll.se/download/18.6db80a0119f17bc9b1e33482/1782936005569/2026-07-01%20TBBU%202026-2027%2C%20inklusive%20bilagor.pdf",
 	} as const),
+	attackingBackground: Object.freeze({
+		id: "ihf-handball-at-school",
+		checked: "2026-12-26",
+		url: "https://www.ihf.info/sites/default/files/2021-06/H%40SBooklet_1.pdf#page=14",
+		section: "4.1, pp. 13–14",
+	} as const),
 	playingRules: Object.freeze({
 		id: "shf-playing-rules-2025-dec",
 		checked: "2026-12-26",
@@ -53,8 +59,20 @@ export function handballSourceDocuments() {
 		edition: { kind: "identified", label: "2026–27" },
 		effectiveSeason: "2026–27",
 	} as const;
-	const { hfSyd, tbbu, playingRules } = HANDBALL_POLICY_SOURCES;
+	const { hfSyd, tbbu, playingRules, attackingBackground } =
+		HANDBALL_POLICY_SOURCES;
 	return [
+		{
+			...documentEvidence,
+			id: attackingBackground.id,
+			lineageId: "handball.ihf.handball-at-school",
+			publisher: "International Handball Federation",
+			url: attackingBackground.url,
+			edition: { kind: "undated", label: null },
+			effectiveSeason: null,
+			checkedAt: attackingBackground.checked,
+			authorityIndexId: null,
+		},
 		hfSydIndex,
 		tbbuIndex,
 		playingRulesIndex,
