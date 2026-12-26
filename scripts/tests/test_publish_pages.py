@@ -40,7 +40,19 @@ if args[:2] == ["pr", "comment"]:
     sys.exit(0)
 assert args[0] == "api", args
 url = args[2] if args[1] == "--paginate" else args[1]
-if url.endswith("/actions/runs/" + os.environ["RUN_ID"]):
+if url.endswith("/actions/workflows/preview-cleanup-signal.yml"):
+    workflow = {"id": 12345, "name": "Preview cleanup signal",
+        "path": ".github/workflows/preview-cleanup-signal.yml", "state": "active"}
+    print(json.dumps(workflow | json.loads(os.environ["TEST_WORKFLOW_OVERRIDE"])))
+elif url.endswith("/actions/runs/" + os.environ["RUN_ID"]) and os.environ["OPERATION"] == "reconcile-preview":
+    repo = {"id": 123, "full_name": os.environ["GITHUB_REPOSITORY"]}
+    run = {"id": int(os.environ["RUN_ID"]), "workflow_id": 12345, "name": "Preview cleanup signal",
+        "path": ".github/workflows/preview-cleanup-signal.yml", "run_attempt": 1,
+        "event": os.environ["RUN_EVENT"], "status": "completed", "conclusion": "success",
+        "repository": repo, "head_repository": repo,
+        "head_sha": os.environ["RUN_SHA"], "head_branch": os.environ["HEAD_BRANCH"]}
+    print(json.dumps(run | json.loads(os.environ["TEST_SIGNAL_OVERRIDE"])))
+elif url.endswith("/actions/runs/" + os.environ["RUN_ID"]):
     count = Path(os.environ["TEST_V1_RUN_COUNT"])
     current = int(count.read_text()) + 1 if count.exists() else 1
     count.write_text(str(current))
@@ -62,10 +74,21 @@ elif "/pulls?" in url:
 elif "/pulls/" in url:
     number = int(url.split("/")[-1])
     repo = {"id": 123, "full_name": os.environ["GITHUB_REPOSITORY"]}
-    print(json.dumps({"id": number + 1000, "number": number,
-        "state": "open" if number in json.loads(os.environ["TEST_OPEN"]) else "closed",
+    count = Path(os.environ["TEST_PR_COUNT"] + str(number))
+    current = int(count.read_text()) + 1 if count.exists() else 1
+    count.write_text(str(current))
+    override = json.loads(os.environ["TEST_PR_OVERRIDE"]).get(str(number), {})
+    if override in ("error", "404"):
+        print("HTTP 404" if override == "404" else "request failed", file=sys.stderr)
+        sys.exit(1)
+    if override == "malformed":
+        print("{")
+        sys.exit(0)
+    state = "open" if number in json.loads(os.environ["TEST_OPEN"]) else "closed"
+    if current == int(os.environ["TEST_REOPEN_AT"]) and number == 352: state = "open"
+    print(json.dumps({"id": number + 1000, "number": number, "state": state,
         "base": {"repo": repo, "ref": "main", "sha": os.environ["GITHUB_SHA"]},
-        "head": {"repo": repo, "ref": f"feature-{number}", "sha": os.environ["RUN_SHA"]}}))
+        "head": {"repo": repo, "ref": f"feature-{number}", "sha": os.environ["RUN_SHA"]}} | override))
 else: raise AssertionError(args)
 ''')
         gh.chmod(0o755)
@@ -115,7 +138,7 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
             text=True, stderr=subprocess.PIPE,
         )
 
-    def publish(self, operation, *, number=12, sha=None, open_prs=(12, 13), ok=True, sports=(), invalid_sport=None, fail_recheck=0, explicit=True, event_number=None, fail_v1_recheck=0):
+    def publish(self, operation, *, number=12, sha=None, open_prs=(12, 13), ok=True, sports=(), invalid_sport=None, fail_recheck=0, explicit=True, event_number=None, fail_v1_recheck=0, cleanup_event="pull_request", override=None):
         self.counter += 1
         temp = self.root / f"run-{self.counter}"
         temp.mkdir()
@@ -164,7 +187,16 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
             "TEST_FAIL_RECHECK": str(fail_recheck),
             "TEST_REMOTE": str(self.remote), "TEST_COMMENTS": str(temp / "comments"),
             "PAGE_URL": "https://example.github.io/match-planner/",
+            "RUN_EVENT": cleanup_event, "GITHUB_RUN_ATTEMPT": "1",
+            "TEST_SIGNAL_OVERRIDE": "{}", "TEST_WORKFLOW_OVERRIDE": "{}",
+            "TEST_PR_OVERRIDE": "{}", "TEST_PR_COUNT": str(temp / "pr-count-"), "TEST_REOPEN_AT": "0",
         }
+        if operation == "reconcile-preview":
+            env["RUN_WORKFLOW_ID"] = "12345"
+            env["PR_NUMBER"] = ""
+            if cleanup_event in ("schedule", "workflow_dispatch"):
+                env["HEAD_BRANCH"] = "main"
+        env.update(override or {})
         self.last_env = env
         result = subprocess.run(["bash", "scripts/publish-pages.sh"], cwd=REPO,
                                 env=env, text=True, capture_output=True)
@@ -212,7 +244,7 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
         self.assertIn("site/pulls/13/", paths)
         self.assertIn("site/pulls/12/commits/sha-" + "a" * 40, paths)
         self.assertEqual(self.content("site/index.html"), original)
-        self.assertIn("deploy=true", self.publish("cleanup", open_prs=(13,)))
+        self.assertIn("deploy=true", self.publish("reconcile-preview", open_prs=(13,)))
         paths = self.git("--git-dir", str(self.remote), "ls-tree", "-r", "--name-only", "pages-state")
         self.assertNotIn("site/pulls/12/", paths)
         self.assertIn("site/pulls/13/", paths)
@@ -282,7 +314,7 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
         before = self.git("--git-dir", str(self.remote), "rev-parse", "pages-state")
         self.assertEqual(self.publish("preview", sha="a" * 40, open_prs=(13,)), "")
         self.assertEqual(self.git("--git-dir", str(self.remote), "rev-parse", "pages-state"), before)
-        self.assertIn("deploy=true", self.publish("cleanup", open_prs=(13,)))
+        self.assertIn("deploy=true", self.publish("reconcile-preview", open_prs=(13,)))
         paths = self.git("--git-dir", str(self.remote), "ls-tree", "-r", "--name-only", "pages-state")
         self.assertNotIn("site/pulls/12/", paths)
         self.assertIn("site/pulls/13/", paths)
@@ -304,13 +336,95 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
         self.assertIn("preview=true", self.publish("preview", sha="a" * 40))
         self.assertIn("preview=true", self.publish("preview", number=13, sha="b" * 40))
         self.assertEqual(self.content("site/index.html"), production)
-        self.assertIn("deploy=true", self.publish("cleanup", open_prs=(13,)))
+        self.assertIn("deploy=true", self.publish("reconcile-preview", open_prs=(13,)))
         # Delayed build completion for the closed PR must not restore it.
         self.publish("preview", sha="a" * 40, open_prs=(13,))
         paths = self.git("--git-dir", str(self.remote), "ls-tree", "-r", "--name-only", "pages-state")
         self.assertNotIn("site/pulls/12/", paths)
         self.assertIn("site/pulls/13/", paths)
         self.assertEqual(self.content("site/index.html"), production)
+
+
+    def seed_cleanup(self):
+        self.seed()
+        self.publish("preview-v2", number=350, sports=("basketball",), open_prs=(350, 352))
+        self.publish("preview-v2", number=352, sports=("football",), open_prs=(350, 352))
+        return self.git("--git-dir", str(self.remote), "rev-parse", "pages-state")
+
+    def test_reconciliation_preserves_open_preview_and_production_with_noop_and_recovery(self):
+        self.seed_cleanup()
+        production = self.content("site/index.html")
+        release = self.content("release.json")
+        self.assertIn("deploy=true", self.publish("reconcile-preview", open_prs=(350,)))
+        paths = self.git("--git-dir", str(self.remote), "ls-tree", "-r", "--name-only", "pages-state")
+        self.assertIn("site/pulls/350/", paths)
+        self.assertNotIn("site/pulls/352/", paths)
+        self.assertEqual(self.content("site/index.html"), production)
+        self.assertEqual(self.content("release.json"), release)
+        self.assertEqual(self.publish("reconcile-preview", open_prs=(350,)), "")
+        self.assertEqual(self.publish("reconcile-preview", open_prs=(350,), cleanup_event="schedule"), "")
+        before = self.git("--git-dir", str(self.remote), "rev-parse", "pages-state")
+        self.assertIn("deploy=true", self.publish("reconcile-preview", open_prs=(350,), cleanup_event="workflow_dispatch"))
+        self.assertIn("deploy=true", self.publish("reconcile-preview", open_prs=(350,), override={"GITHUB_RUN_ATTEMPT": "2"}))
+        self.assertEqual(self.git("--git-dir", str(self.remote), "rev-parse", "pages-state"), before)
+
+    def test_reconciliation_rejects_untrusted_signal_and_changed_pr_without_push(self):
+        before = self.seed_cleanup()
+        invalid_signals = (
+            {"id": 9}, {"workflow_id": 9}, {"name": "wrong"}, {"path": "evil.yml"},
+            {"run_attempt": 2}, {"event": "push"}, {"status": "in_progress"}, {"conclusion": "failure"},
+            {"repository": {"id": 9, "full_name": REMOTE}},
+            {"head_repository": {"id": 123, "full_name": "other/repo"}},
+            {"head_sha": "b" * 40}, {"head_branch": "other"}
+        )
+        for signal in invalid_signals:
+            with self.subTest(signal=signal):
+                self.publish("reconcile-preview", open_prs=(350,), ok=False,
+                             override={"TEST_SIGNAL_OVERRIDE": json.dumps(signal)})
+        for workflow in ({"id": 9}, {"name": "wrong"}, {"path": "evil.yml"}, {"state": "disabled_manually"}):
+            self.publish("reconcile-preview", open_prs=(350,), ok=False,
+                         override={"TEST_WORKFLOW_OVERRIDE": json.dumps(workflow)})
+        for event in ("schedule", "workflow_dispatch"):
+            self.publish("reconcile-preview", open_prs=(350,), cleanup_event=event, ok=False,
+                         override={"HEAD_BRANCH": "feature"})
+        for pr in ("error", "404", "malformed", {"state": "unknown"}, {"number": 351}, {"id": 0},
+                   {"base": {"repo": {"id": 123, "full_name": REMOTE}, "ref": "other"}},
+                   {"head": {"repo": {"id": 9, "full_name": REMOTE}}}):
+            self.publish("reconcile-preview", open_prs=(350,), ok=False,
+                         override={"TEST_PR_OVERRIDE": json.dumps({"352": pr})})
+        for reopen_at in ("2", "3"):
+            self.publish("reconcile-preview", open_prs=(350,), ok=False,
+                         override={"TEST_REOPEN_AT": reopen_at})
+        self.assertEqual(self.git("--git-dir", str(self.remote), "rev-parse", "pages-state"), before)
+
+    def test_reconciliation_rejects_invalid_preview_namespace_before_push(self):
+        self.seed_cleanup()
+        checkout = self.root / "invalid-state"
+        self.git("clone", "-b", "pages-state", str(self.remote), str(checkout))
+        pulls = checkout / "site/pulls"
+        for name, symlink in ((".hidden", False), ("unexpected", False), ("353", True), ("354", False)):
+            path = pulls / name
+            if symlink:
+                path.symlink_to("../index.html")
+            else:
+                path.write_text("invalid")
+            self.git("-C", str(checkout), "add", "site/pulls")
+            self.git("-C", str(checkout), "commit", "-m", "invalid preview state")
+            self.git("-C", str(checkout), "push", "origin", "pages-state")
+            before = self.git("--git-dir", str(self.remote), "rev-parse", "pages-state")
+            self.publish("reconcile-preview", open_prs=(350,), ok=False)
+            self.assertEqual(self.git("--git-dir", str(self.remote), "rev-parse", "pages-state"), before)
+            path.unlink()
+        for number in range(500, 600):
+            directory = pulls / str(number)
+            directory.mkdir()
+            (directory / "marker").write_text("bounded")
+        self.git("-C", str(checkout), "add", "site/pulls")
+        self.git("-C", str(checkout), "commit", "-m", "over limit")
+        self.git("-C", str(checkout), "push", "origin", "pages-state")
+        before = self.git("--git-dir", str(self.remote), "rev-parse", "pages-state")
+        self.publish("reconcile-preview", open_prs=(350,), ok=False)
+        self.assertEqual(self.git("--git-dir", str(self.remote), "rev-parse", "pages-state"), before)
 
 
 if __name__ == "__main__":
