@@ -11,7 +11,8 @@
   <main>
     <header>
       <p class="eyebrow">MatchPlanner · Handboll</p>
-      <h1>HF Syd U11</h1>
+      <h1 id="profile-title">Handboll</h1>
+      <p id="profile-scope"></p>
       <p id="format"></p>
       <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
       <p>Endast fiktiva spelarnummer. Domaren och tidtagaren avgör matchens officiella tid och regler.</p>
@@ -44,10 +45,13 @@
       <h2 id="lineup-title">Laguppställning</h2>
       <form id="roster">
         <fieldset id="setup">
+          <label for="match-profile">Matchprofil</label>
+          <select id="match-profile" required aria-describedby="profile-scope"></select>
           <label for="count">Antal spelare</label>
           <input id="count" type="number" step="1" required />
           <button type="submit">Skapa lag</button>
         </fieldset>
+        <p>Skapa lag bekräftar matchprofil och antal spelare och nollställer laguppställningen.</p>
       </form>
       <p id="roster-notice" role="status"></p>
       <p>Välj spelare från bänken för att fylla ledig plats. För byte väljer du först spelare på plan och sedan en på bänken.</p>

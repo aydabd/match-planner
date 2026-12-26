@@ -6,8 +6,12 @@ import {
 } from "./matchSession.js";
 import { duration, handballView, parseOfficialTime } from "./matchView.js";
 import {
+	getHandballProfile,
+	HANDBALL_PROFILES,
+	type HandballProfile,
+	type HandballProfileId,
 	type HandballSubstitutionObservation,
-	HF_SYD_U11_2026_27 as profile,
+	HF_SYD_U11_2026_27,
 } from "./policy.js";
 
 function mount() {
@@ -17,6 +21,7 @@ function mount() {
 		return node;
 	}
 	const count = element<HTMLInputElement>("count");
+	const profileChoice = element<HTMLSelectElement>("match-profile");
 	const official = element<HTMLInputElement>("official-time");
 	const keeper = element<HTMLSelectElement>("keeper");
 	const possession = element<HTMLSelectElement>("possession");
@@ -35,27 +40,40 @@ function mount() {
 		end: element<HTMLButtonElement>("end"),
 		abandon: element<HTMLButtonElement>("abandon"),
 	};
-	count.min = String(profile.minStartingPlayers);
-	count.max = String(profile.maxRoster);
-	count.value = String(profile.onCourt * 2);
-	element("format").textContent =
-		`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`;
-	function newSession(size: number) {
+	profileChoice.replaceChildren(
+		...HANDBALL_PROFILES.map(
+			(profile) => new Option(profile.applicability.ageClass, profile.id),
+		),
+	);
+	profileChoice.value = HF_SYD_U11_2026_27.id;
+	function setRosterBounds(profile: HandballProfile) {
+		count.min = String(profile.minStartingPlayers);
+		count.max = String(profile.maxRoster);
+	}
+	setRosterBounds(HF_SYD_U11_2026_27);
+	count.value = String(HF_SYD_U11_2026_27.onCourt * 2);
+	function newSession(size: number, profileId: HandballProfileId) {
 		return createHandballSession(
 			Array.from({ length: size }, (_, i) => i + 1),
 			[],
 			"unknown",
-			profile.id,
+			profileId,
 		);
 	}
-	let state = newSession(count.valueAsNumber);
+	let state = newSession(count.valueAsNumber, HF_SYD_U11_2026_27.id);
+	function currentView() {
+		return handballView(state, count.valueAsNumber, profileChoice.value);
+	}
 	let outgoing: number | undefined;
 	function showError(message = "") {
 		error.textContent = message;
 		error.hidden = !message;
 		if (message) error.focus();
 	}
-	function renderControls(view: ReturnType<typeof handballView>) {
+	function renderControls(
+		view: ReturnType<typeof handballView>,
+		profile: HandballProfile,
+	) {
 		start.disabled = !view.canStart;
 		setup.disabled = !view.canSetup;
 		official.disabled = !view.canObserve;
@@ -71,7 +89,7 @@ function mount() {
 		for (const select of [possession, exitOrder, exception])
 			select.disabled = !view.canObserve;
 		element("roster-notice").textContent = view.rosterPending
-			? "Bekräfta antalet spelare med Skapa lag."
+			? "Bekräfta matchprofil och antal spelare med Skapa lag."
 			: view.canSetup && !view.canStart
 				? `Välj minst ${profile.minStartingPlayers} spelare och en målvakt för matchstart.`
 				: "";
@@ -89,7 +107,17 @@ function mount() {
 				: "";
 	}
 	function render(focusId?: number) {
-		const view = handballView(state, count.valueAsNumber);
+		const view = currentView();
+		const profile = getHandballProfile(state.profileId);
+		const { district, ageClass, season, court, competition } =
+			profile.applicability;
+		const courtLabels = { full: "Fullstor plan" } as const;
+		const competitionLabels = { "series-play": "Seriespel" } as const;
+		element("profile-title").textContent = `${district} ${ageClass}`;
+		element("profile-scope").textContent =
+			`${competitionLabels[competition]} · ${courtLabels[court]} · ${season}`;
+		element("format").textContent =
+			`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`;
 		element("half").textContent = view.half;
 		element("elapsed").textContent = view.elapsed;
 		element("remaining").textContent = view.remaining;
@@ -168,7 +196,7 @@ function mount() {
 				return li;
 			}),
 		);
-		renderControls(view);
+		renderControls(view, profile);
 		renderLineupTime();
 		if (focusId !== undefined) {
 			const button = [
@@ -216,7 +244,7 @@ function mount() {
 		requestedKeeper: HandballSession["goalkeeper"],
 		focusId?: number,
 	) {
-		if (!handballView(state, count.valueAsNumber).canEdit) return;
+		if (!currentView().canEdit) return;
 		const elapsedSeconds = observedTime();
 		if (elapsedSeconds === undefined) {
 			keeper.value = String(state.goalkeeper);
@@ -241,16 +269,40 @@ function mount() {
 	}
 	official.addEventListener("input", renderLineupTime);
 	count.addEventListener("input", () => render());
+	profileChoice.addEventListener("change", () => {
+		if (state.phase !== "ready") {
+			profileChoice.value = state.profileId;
+			return;
+		}
+		try {
+			setRosterBounds(getHandballProfile(profileChoice.value));
+			showError();
+		} catch {
+			showError("Välj en giltig matchprofil.");
+		}
+		render();
+	});
 	element<HTMLFormElement>("roster").addEventListener("submit", (event) => {
 		event.preventDefault();
-		if (state.phase !== "ready" || !count.checkValidity()) return;
-		state = newSession(count.valueAsNumber);
+		if (
+			state.phase !== "ready" ||
+			!count.checkValidity() ||
+			!profileChoice.checkValidity()
+		)
+			return;
+		try {
+			const profile = getHandballProfile(profileChoice.value);
+			state = newSession(count.valueAsNumber, profile.id);
+		} catch {
+			showError("Välj en giltig matchprofil och antal spelare.");
+			return;
+		}
 		outgoing = undefined;
 		showError();
 		render();
 	});
 	start.addEventListener("click", () => {
-		if (handballView(state, count.valueAsNumber).canStart)
+		if (currentView().canStart)
 			apply({ type: "start-half", elapsedSeconds: 0 });
 	});
 	function clockAction(

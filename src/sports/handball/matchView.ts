@@ -68,13 +68,17 @@ function eventLabel(event: HandballSession["events"][number]): string {
 
 export function handballView(
 	state: HandballSession,
-	proposedRosterSize = state.players.length,
+	proposedRosterSize: number,
+	proposedProfileId: unknown,
 ) {
 	const profile = getHandballProfile(state.profileId);
 	const ready = state.phase === "ready";
 	const active = state.phase === "active-half";
 	const finished = state.phase === "complete" || state.phase === "incomplete";
-	const rosterPending = ready && proposedRosterSize !== state.players.length;
+	const rosterPending =
+		ready &&
+		(proposedRosterSize !== state.players.length ||
+			proposedProfileId !== state.profileId);
 	const running = state.clock === "running";
 	const due = profile.educationTimeoutDueSeconds[state.half - 1];
 	const report = handballParticipation(state);

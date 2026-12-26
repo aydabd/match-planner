@@ -121,6 +121,73 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 	).toBe(true);
 });
 
+test("coach confirms a scoped profile before kickoff and observes its own match time", async ({
+	page,
+}) => {
+	const profile = page.getByLabel("Matchprofil", { exact: true });
+	const start = page.getByRole("button", { name: "Starta halvlek" });
+	await expect(profile.locator("option")).toHaveText([
+		"U11",
+		"U12",
+		"U13",
+		"U14",
+	]);
+	await expect(profile).toHaveValue("handball.hf-syd-u11-2026-27.v1");
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"HF Syd U11",
+	);
+	await expect(
+		page.getByText("Seriespel · Fullstor plan · 2026-27", { exact: true }),
+	).toBeVisible();
+	await setupLineup(page);
+	await expect(start).toBeEnabled();
+	await profile.selectOption("handball.hf-syd-u12-2026-27.v1");
+	await expect(start).toBeDisabled();
+	await expect(
+		page.getByRole("button", { name: "Spelare 1 på plan" }),
+	).toBeDisabled();
+	await expect(page.getByTestId("remaining")).toHaveText("20:00");
+	await expect(
+		page.getByText("Bekräfta matchprofil och antal spelare med Skapa lag.", {
+			exact: true,
+		}),
+	).toBeVisible();
+	await click(page, "Skapa lag");
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"HF Syd U12",
+	);
+	await expect(page.getByTestId("remaining")).toHaveText("25:00");
+	await expect(page.getByLabel("Antal spelare")).toHaveValue("8");
+	await expect(
+		page.getByRole("button", { name: "Spelare 1 på bänk" }),
+	).toBeEnabled();
+	await expect(start).toBeDisabled();
+	for (let id = 1; id <= 7; id++) await click(page, `Spelare ${id} på bänk`);
+	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
+	await click(page, "Starta halvlek");
+	await expect(profile).toBeDisabled();
+	await time(page, "12:29");
+	await click(page, "Registrera tid");
+	const educationTip = page.getByText(
+		"Utbildningstimeout när domaren stoppar spelet.",
+	);
+	await expect(educationTip).toBeHidden();
+	await time(page, "12:30");
+	await click(page, "Registrera tid");
+	await expect(educationTip).toBeVisible();
+	await time(page, "25:00");
+	await click(page, "Avsluta halvlek");
+	await expect(profile).toBeDisabled();
+	await click(page, "Starta halvlek");
+	await time(page, "25:00");
+	await click(page, "Avsluta halvlek");
+	await expect(
+		page.getByText("Matchen är avslutad", { exact: true }),
+	).toBeVisible();
+	await expect(page.getByTestId("measured")).toHaveText("50:00");
+	await expect(profile).toBeDisabled();
+});
+
 test("explicit education stoppage, correction and halves do not fabricate match time", async ({
 	page,
 }) => {
