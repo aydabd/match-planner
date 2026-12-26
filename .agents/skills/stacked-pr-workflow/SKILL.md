@@ -12,8 +12,8 @@ The full rules are in `AGENTS.md` at the repo root. Short version:
    `npm ci`. Never edit the main checkout.
 2. `gh stack init <first-branch>`, commit, then `gh stack add <next-branch>` for each further layer.
    One worktree holds the whole stack.
-3. Before each layer is submitted: `npm run check && npm run typecheck && npm run test:coverage && npm run build`
-   (and `npm run test:e2e` when the screens change).
+3. Before each layer is submitted: `npm run check && npm run typecheck && npm run test:coverage`, followed by each affected
+   sport's explicit build and browser test commands in `CONTRIBUTING.md`.
 4. Commit with `git commit -s`, Conventional Commit messages. No `Co-Authored-By`, no
    "Generated with" footer, no mention of AI in commits or PR text.
 5. `gh stack submit`, then use `.github/pull_request_template.md` for each PR description and

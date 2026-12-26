@@ -22,9 +22,9 @@ npm run check
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests
 npm run typecheck
 npm run test:coverage
-npm run build
+npm run build:football
 npx playwright install chromium   # once per pinned browser version
-npm run test:e2e
+npm run test:e2e:football
 ```
 
 The Python command covers the existing CI and preview regression harness; see
@@ -32,8 +32,8 @@ The Python command covers the existing CI and preview regression harness; see
 for the remaining ZIP-related exception. Do not add a
 new language or dependency for a task already covered by the pinned toolchain.
 
-Use `npm run dev` for interactive development and `npm run preview` to serve the
-production build. For browser-specific workflows see [E2E](e2e/README.md).
+For football, use `npm run dev:football` for interactive development and
+`npm run preview:football` to serve the production build. For browser-specific workflows see [E2E](e2e/README.md).
 For the independent basketball pilot, use `npm run build:basketball`,
 `npm run preview:basketball` and `npm run test:e2e:basketball`.
 For the independent handball pilot, use `npm run build:handball`,

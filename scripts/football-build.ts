@@ -9,10 +9,9 @@ import {
 } from "../src/sports/football/pages.ts";
 import { FOOTBALL_BUILD_METADATA } from "./sport-build-metadata.ts";
 
-// Football Vite composition only; artifact metadata is sport-neutral.
-export function selectSportBuild(requested: string | undefined) {
-	if (requested !== "football") {
-		throw new Error("Unsupported sport build; only football is implemented");
+export function footballBuild(requested?: string) {
+	if (requested !== undefined && requested !== "football") {
+		throw new Error("Conflicting football sport build configuration");
 	}
 	return {
 		...FOOTBALL_BUILD_METADATA,

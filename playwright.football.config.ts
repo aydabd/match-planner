@@ -7,7 +7,7 @@ const BASE_PATH = process.env.BASE_PATH ?? "/";
 // Test an existing dist/ instead of building first, e.g. a local production build.
 const useExistingBuild = Boolean(process.env.E2E_USE_EXISTING_BUILD);
 const appUrl = `http://localhost:${PORT}${BASE_PATH}`;
-const preview = `npm run preview -- --port ${PORT} --strictPort`;
+const preview = `npm run preview:football -- --port ${PORT} --strictPort`;
 
 /**
  * End-to-end tests run against the production build (vite preview), on the
@@ -57,7 +57,9 @@ export default defineConfig({
 		},
 	],
 	webServer: {
-		command: useExistingBuild ? preview : `npm run build && ${preview}`,
+		command: useExistingBuild
+			? preview
+			: `npm run build:football && ${preview}`,
 		url: appUrl,
 		reuseExistingServer: !isCI,
 		timeout: 120_000,

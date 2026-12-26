@@ -10,10 +10,11 @@ import {
 	FOOTBALL_BUILD_INPUTS,
 	FOOTBALL_PRECACHE_PATHS,
 } from "../../src/sports/football/pages.ts";
-import { selectSportBuild } from "../sport-build.ts";
+import { footballBuild } from "../football-build.ts";
 
-test("explicit football selects only the existing football build profile", () => {
-	const football = selectSportBuild("football");
+test("the football build has explicit route and artifact ownership", () => {
+	const football = footballBuild();
+	assert.deepEqual(footballBuild("football"), football);
 	assert.equal(football.sport, "football");
 	assert.equal(football.versionFile, "package.json");
 	assert.equal(football.outputDir, "dist");
@@ -34,12 +35,9 @@ test("explicit football selects only the existing football build profile", () =>
 		assert.ok(existsSync(path), path);
 });
 
-test("explicit unreleased, unknown or ambiguous sport selection never falls back to football", () => {
+test("conflicting or malformed build identity is rejected", () => {
 	for (const sport of [
-		undefined,
-		"basketball",
-		"handball",
-		"volleyball",
+		"unknown",
 		"Football",
 		" football",
 		"football ",
@@ -50,7 +48,7 @@ test("explicit unreleased, unknown or ambiguous sport selection never falls back
 		"constructor",
 	]) {
 		assert.throws(
-			() => selectSportBuild(sport),
+			() => footballBuild(sport),
 			/sport build/i,
 			JSON.stringify(sport),
 		);

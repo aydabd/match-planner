@@ -130,7 +130,12 @@ or `task.yml` for everything else, from a one-line fix to a multi-PR slice of wo
   module specifiers; computed imports and aliases are not supported by the guard.
   `tests/sportBoundaries.test.ts` enforces these edges across the entire source tree.
   This is a code boundary, not a browser/storage or runtime security boundary.
-- Sport-owned code, comments and tests describe their own behavior. Cross-sport
+- Sport-owned code, comments, tests, documentation and sport-level agent instructions
+  describe only their own sport and do not mention or depend on other sports. Each
+  sport owns its user and architecture documentation; shared platform architecture
+  describes only interconnection and neutral contracts. Genuinely neutral reusable
+  implementation and explicit shared composition boundaries may reference sports
+  where their shared contract requires it. Cross-sport
   contracts belong in neutral integration tests. Test observable requirements
   at the smallest useful layer; avoid assertions that duplicate another test
   or implementation detail. Prefer native provider enforcement over custom
