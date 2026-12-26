@@ -40,11 +40,18 @@
           <select id="profile" aria-describedby="profile-proposal" required></select>
           <label for="count">Antal spelare</label>
           <input id="count" type="number" step="1" required />
+          <label for="roster-label-mode">Spelarnamn</label>
+          <select id="roster-label-mode" autocomplete="off">
+            <option value="numbered">Numrerade spelare</option>
+            <option value="named">Ange spelarnamn</option>
+          </select>
+          <div id="roster-names" hidden></div>
           <button type="submit">Skapa lag</button>
         </fieldset>
       </form>
       <p id="profile-proposal" role="status"></p>
       <p id="roster-notice" role="status"></p>
+      <p>MatchPlanner sparar eller skickar inte spelarnamn. De försvinner vid omladdning. Enhetens tangentbord eller tillägg kan hantera text separat. Undvik fullständiga namn.</p>
       <p>Välj först en spelare på plan, sedan en på bänken. Du bestämmer bytet; tidpunkten registreras.</p>
       <section class="court-panel" aria-labelledby="court-title" aria-describedby="court-description">
         <h3 id="court-title">På plan</h3>

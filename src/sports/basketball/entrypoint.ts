@@ -7,6 +7,7 @@ import {
 	basketballProfile,
 	EASY_BASKET_ORANGE_U11,
 } from "./policy.js";
+import { playerLabel, rosterLabels } from "./rosterLabels.js";
 
 import {
 	applySchematicDraft,
@@ -24,6 +25,9 @@ function mount() {
 		return node;
 	}
 	const count = element<HTMLInputElement>("count");
+	const labelMode = element<HTMLSelectElement>("roster-label-mode");
+	const nameFields = element("roster-names");
+	labelMode.value = "numbered";
 	const maxParticipants = 20; // UI capacity, not a competition rule.
 	const profileChoice = element<HTMLSelectElement>("profile");
 	const profileTitle = element("profile-title");
@@ -86,6 +90,64 @@ function mount() {
 		[];
 	let planLocked = false;
 	let lastElapsed = "";
+	let confirmedLabels: ReadonlyMap<number, string> = new Map();
+	let nameInputs: HTMLInputElement[] = [];
+
+	function label(id: number) {
+		return playerLabel(confirmedLabels, id);
+	}
+	function eventLabel(id: number) {
+		return confirmedLabels.size === 0 ? String(id) : label(id);
+	}
+	function draftLabels() {
+		return rosterLabels(
+			labelMode.value,
+			count.valueAsNumber,
+			nameInputs.map((input) => input.value),
+		);
+	}
+	function labelsPending(next = draftLabels()) {
+		if (controller.read().phase !== "ready") return false;
+		return (
+			!next ||
+			next.size !== confirmedLabels.size ||
+			[...next].some(([id, name]) => confirmedLabels.get(id) !== name)
+		);
+	}
+	function paintNameInputs() {
+		const named = labelMode.value === "named";
+		nameFields.hidden = !named;
+		if (!named) {
+			nameInputs = [];
+			nameFields.replaceChildren();
+			return;
+		}
+		const size = count.valueAsNumber;
+		if (!Number.isInteger(size) || size < 1 || size > maxParticipants) return;
+		while (nameInputs.length > size) {
+			nameInputs.pop()?.parentElement?.remove();
+		}
+		for (let index = nameInputs.length; index < size; index++) {
+			const id = index + 1;
+			const field = document.createElement("div");
+			const label = document.createElement("label");
+			const input = document.createElement("input");
+			input.type = "text";
+			input.id = `roster-name-${id}`;
+			input.required = true;
+			input.maxLength = 40;
+			input.autocomplete = "off";
+			input.spellcheck = false;
+			input.setAttribute("autocorrect", "off");
+			input.setAttribute("autocapitalize", "none");
+			label.htmlFor = input.id;
+			label.textContent = `Namn för spelare ${id}`;
+			input.addEventListener("input", () => paintClock());
+			field.append(label, input);
+			nameFields.append(field);
+			nameInputs.push(input);
+		}
+	}
 
 	function setText(node: HTMLElement, value: string) {
 		if (node.textContent !== value) node.textContent = value;
@@ -133,7 +195,9 @@ function mount() {
 		setText(period, view.period);
 		setText(status, view.status);
 		const focused = document.activeElement;
-		start.disabled = !view.canStart;
+		const nextLabels = draftLabels();
+		const pendingLabels = labelsPending(nextLabels);
+		start.disabled = !view.canStart || pendingLabels;
 		stop.disabled = !view.canStop;
 		resume.disabled = !view.canResume;
 		end.disabled = !view.canEnd;
@@ -145,8 +209,14 @@ function mount() {
 			notice = proposedProfile()
 				? "Bekräfta matchprofilen med Skapa lag före matchstart."
 				: "Välj en stödd matchprofil.";
+		} else if (view.rosterPending && !count.validity.valid) {
+			notice = "Bekräfta antalet spelare med Skapa lag före matchstart.";
+		} else if (pendingLabels && !nextLabels) {
+			notice = "Ange ett namn med 1–40 tecken för varje spelare.";
 		} else if (view.rosterPending) {
 			notice = "Bekräfta antalet spelare med Skapa lag före matchstart.";
+		} else if (pendingLabels) {
+			notice = "Bekräfta spelarnamnen med Skapa lag före matchstart.";
 		}
 		setText(rosterNotice, notice);
 		if (force || view.elapsed !== lastElapsed) {
@@ -155,7 +225,7 @@ function mount() {
 					const row = document.createElement("tr");
 					const name = document.createElement("th");
 					name.scope = "row";
-					name.textContent = `Spelare ${player.id}`;
+					name.textContent = label(player.id);
 					const played = document.createElement("td");
 					played.textContent = player.played;
 					const rest = document.createElement("td");
@@ -198,19 +268,22 @@ function mount() {
 		draftControls = plan.lineup.map((player) => {
 			const placement = placements.find((item) => item.player === player);
 			const text = document.createElement("li");
-			text.textContent = `Spelare ${player}: ${placement ? schematicSpots[placement.spot] : "Ej placerad"}`;
+			text.textContent = `${label(player)}: ${placement ? schematicSpots[placement.spot] : "Ej placerad"}`;
 			planList.append(text);
 			const field = document.createElement("div");
-			const label = document.createElement("label");
-			label.textContent = `Placering för spelare ${player}`;
+			const fieldLabel = document.createElement("label");
+			fieldLabel.textContent =
+				confirmedLabels.size === 0
+					? `Placering för spelare ${player}`
+					: `Placering för ${label(player)}`;
 			const select = document.createElement("select");
 			select.id = `plan-position-${player}`;
-			label.htmlFor = select.id;
+			fieldLabel.htmlFor = select.id;
 			select.add(new Option("Ej placerad", ""));
 			for (const [spot, name] of Object.entries(schematicSpots))
 				select.add(new Option(name, spot));
 			select.value = placement?.spot ?? "";
-			field.append(label, select);
+			field.append(fieldLabel, select);
 			planDraft.append(field);
 			return { player, select };
 		});
@@ -251,15 +324,15 @@ function mount() {
 	});
 	function paintLineup(focusId?: number) {
 		const state = controller.read();
-		const view = basketballView(state, null);
+		const view = basketballView(state, null, eventLabel);
 		const current = state.lineup;
 		function playerButton(id: number, onCourt: boolean) {
 			const button = document.createElement("button");
 			button.type = "button";
-			button.textContent = `Spelare ${id}`;
+			button.textContent = label(id);
 			button.setAttribute(
 				"aria-label",
-				`Spelare ${id} på ${onCourt ? "plan" : "bänk"}`,
+				`${label(id)} på ${onCourt ? "plan" : "bänk"}`,
 			);
 			if (onCourt) button.setAttribute("aria-pressed", String(outgoing === id));
 			button.disabled = !view.canEdit || (!onCourt && outgoing === undefined);
@@ -288,7 +361,7 @@ function mount() {
 				? "Laguppställningen är låst."
 				: outgoing === undefined
 					? "Välj en spelare på plan."
-					: `Spelare ${outgoing} vald. Välj en avbytare.`,
+					: `${label(outgoing)} vald. Välj en avbytare.`,
 		);
 		if (focusId !== undefined)
 			[...courtButtons, ...benchButtons]
@@ -314,7 +387,8 @@ function mount() {
 		try {
 			if (
 				action.type === "start-period" &&
-				!basketballView(controller.read(), proposal()).canStart
+				(!basketballView(controller.read(), proposal()).canStart ||
+					labelsPending())
 			)
 				return;
 			const next = controller.dispatch(action);
@@ -337,15 +411,18 @@ function mount() {
 		event.preventDefault();
 		const size = count.valueAsNumber;
 		const profile = proposedProfile();
+		const nextLabels = draftLabels();
 		if (
 			!basketballView(controller.read(), null).canSetup ||
 			!profile ||
+			!nextLabels ||
 			!Number.isInteger(size) ||
 			size < profile.onCourt ||
 			size > maxParticipants
 		)
 			return;
 		controller = newController(size, profile);
+		confirmedLabels = nextLabels;
 		plan = disabledSchematicPlan;
 		setText(planStatus, "");
 		paintPlan();
@@ -357,7 +434,14 @@ function mount() {
 		paintSetup();
 		paintClock();
 	});
-	count.addEventListener("input", () => paintClock());
+	count.addEventListener("input", () => {
+		paintNameInputs();
+		paintClock();
+	});
+	labelMode.addEventListener("change", () => {
+		paintNameInputs();
+		paintClock();
+	});
 	start.addEventListener("click", () => dispatch({ type: "start-period" }));
 	stop.addEventListener("click", () => dispatch({ type: "stop-clock" }));
 	resume.addEventListener("click", () => dispatch({ type: "resume-clock" }));

@@ -684,3 +684,151 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await expect(apply).toBeDisabled();
 	await expect(confirmed).toContainText("Spelare 2: Övre vänster");
 });
+
+test("named roster confirmation preserves numeric identity and local labels", async ({
+	page,
+}, testInfo) => {
+	const mode = page.getByLabel("Spelarnamn");
+	const count = page.getByLabel("Antal spelare");
+	const create = page.getByRole("button", { name: "Skapa lag" });
+	const start = page.getByRole("button", { name: "Starta period" });
+	const name = (id: number) =>
+		page.getByLabel(`Namn för spelare ${id}`, { exact: true });
+	const court = page.getByRole("region", { name: "På plan" });
+	const bench = page.getByRole("region", { name: "På bänk" });
+	await expect(mode).toHaveValue("numbered");
+	await expect(name(1)).toBeHidden();
+	await count.fill("6");
+	await mode.selectOption("named");
+	await expect(name(1)).toHaveValue("");
+	for (let id = 1; id <= 6; id++) {
+		const input = name(id);
+		await expect(input).toHaveAttribute("autocomplete", "off");
+		await expect(input).toHaveAttribute("spellcheck", "false");
+		await expect(input).toHaveAttribute("autocorrect", "off");
+		await expect(input).toHaveAttribute("autocapitalize", "none");
+		expect(
+			await input.evaluate((element) => element.hasAttribute("name")),
+		).toBe(false);
+	}
+	await expect(start).toBeDisabled();
+	await create.click();
+	await expect(
+		court.getByRole("button", { name: "Spelare 1 på plan" }),
+	).toBeVisible();
+	const long = "X".repeat(40);
+	const values = ["  Demo A ", "Demo B", "<Test>", long, "Demo A", "Demo F"];
+	for (const [index, value] of values.entries())
+		await name(index + 1).fill(value);
+	await name(1).fill("   ");
+	await expect(start).toBeDisabled();
+	await expect(page.locator("#roster-notice")).toContainText("1–40");
+	await name(1).evaluate((element: HTMLInputElement) => {
+		element.value = "X".repeat(41);
+		element.dispatchEvent(new Event("input"));
+	});
+	await expect(start).toBeDisabled();
+	await create.click();
+	await expect(
+		court.getByRole("button", { name: "Spelare 1 på plan" }),
+	).toBeVisible();
+	await name(1).fill("  Demo A ");
+	await count.fill("7");
+	await expect(name(7)).toHaveValue("");
+	await expect(name(1)).toHaveValue("  Demo A ");
+	await count.fill("6");
+	await expect(name(7)).toHaveCount(0);
+	await expect(start).toBeDisabled();
+	await create.click();
+	await expect(start).toBeEnabled();
+	await name(2).fill("Demo B edited");
+	await expect(start).toBeDisabled();
+	await expect(
+		court.getByRole("button", { name: "Demo B (2) på plan" }),
+	).toBeVisible();
+	await name(2).fill("Demo B");
+	await expect(start).toBeEnabled();
+	await expect(
+		court.getByRole("button", { name: "Demo A (1) på plan" }),
+	).toBeVisible();
+	await expect(
+		court.getByRole("button", { name: "<Test> (3) på plan" }),
+	).toBeVisible();
+	await expect(
+		bench.getByRole("button", { name: "Demo A (5) på bänk" }),
+	).toBeVisible();
+	await mode.selectOption("numbered");
+	await expect(start).toBeDisabled();
+	await expect(
+		court.getByRole("button", { name: "Demo A (1) på plan" }),
+	).toBeVisible();
+	await create.click();
+	await expect(
+		court.getByRole("button", { name: "Spelare 1 på plan" }),
+	).toBeVisible();
+	await mode.selectOption("named");
+	for (const [index, value] of values.entries())
+		await name(index + 1).fill(value);
+	await create.click();
+	if (testInfo.project.name === "phone") {
+		await page.setViewportSize({ width: 320, height: 640 });
+		const box = await name(4).boundingBox();
+		expect(box?.width).toBeGreaterThanOrEqual(48);
+		expect(box?.height).toBeGreaterThanOrEqual(48);
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+		).toBe(true);
+	}
+	await start.click();
+	await expect(mode).toBeDisabled();
+	await expect(name(1)).toBeDisabled();
+	await page.clock.fastForward(10000);
+	const outgoing = court.getByRole("button", { name: "Demo A (1) på plan" });
+	await outgoing.focus();
+	await page.keyboard.press("Space");
+	await expect(page.locator("#selection")).toContainText("Demo A (1) vald");
+	await bench.getByRole("button", { name: "Demo A (5) på bänk" }).click();
+	await expect(
+		court.getByRole("button", { name: "Demo A (5) på plan" }),
+	).toBeFocused();
+	await expect(
+		bench.getByRole("button", { name: "Demo A (1) på bänk" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("list", { name: "Registrerade byten" }),
+	).toContainText("Demo A (1) ut, Demo A (5) in");
+	await expect(
+		page.getByRole("row", { name: "Demo A (1) 00:10 00:00" }),
+	).toBeVisible();
+	await page.getByRole("button", { name: "Planera placeringar" }).click();
+	await page.getByLabel("Placering för Demo A (5)").selectOption("upper-left");
+	await page.getByRole("button", { name: "Bekräfta placeringar" }).click();
+	await expect(
+		page.getByRole("list", { name: "Bekräftade placeringar" }),
+	).toContainText("Demo A (5): Övre vänster");
+	await expect(page.locator("#plan-markers")).toContainText("5");
+	if (testInfo.project.name === "phone") {
+		await page.setViewportSize({ width: 320, height: 640 });
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+		).toBe(true);
+		const box = await court
+			.getByRole("button", { name: `${long} (4) på plan` })
+			.boundingBox();
+		expect(box?.height).toBeGreaterThanOrEqual(48);
+		expect(box?.width).toBeGreaterThanOrEqual(48);
+	}
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await page.clock.resume();
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await page.reload();
+	await expect(mode).toHaveValue("numbered");
+	await expect(name(1)).toBeHidden();
+	await expect(
+		court.getByRole("button", { name: "Spelare 1 på plan" }),
+	).toBeVisible();
+});

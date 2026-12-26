@@ -308,3 +308,27 @@ ul {
 	color: #163b72;
 	overflow-wrap: anywhere;
 }
+
+#roster-names:not([hidden]) {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+	gap: 0.5rem;
+	flex-basis: 100%;
+	min-width: 0;
+}
+#roster-names > div {
+	display: grid;
+	gap: 0.25rem;
+	min-width: 0;
+}
+#roster-names input {
+	width: 100%;
+}
+#participation th,
+#plan-draft label,
+#plan-list,
+#substitutions,
+#selection,
+#last-event {
+	overflow-wrap: anywhere;
+}
