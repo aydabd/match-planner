@@ -5,6 +5,7 @@ import {
 	createBasketballSession as create,
 } from "../src/sports/basketball/matchSession.js";
 
+const u11 = "basketball.easy-basket-orange-u11.v1";
 const roster = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const first = [1, 2, 3, 4];
 const second = [5, 6, 7, 8];
@@ -20,10 +21,11 @@ describe("basketball match session", () => {
 	it("creates a ready session from local opaque references without aliasing the input", () => {
 		const ids = [...roster];
 		const onCourt = [...first];
-		const state = create(ids, onCourt);
+		const state = create(ids, onCourt, u11);
 		ids[0] = 100;
 		onCourt[0] = 100;
 		expect(state).toEqual({
+			profileId: "basketball.easy-basket-orange-u11.v1",
 			phase: "ready",
 			period: 0,
 			clockRunning: false,
@@ -53,18 +55,18 @@ describe("basketball match session", () => {
 	] as const)(
 		"rejects an invalid roster or lineup (%j, %j)",
 		(ids, players) => {
-			expect(() => create(ids, players)).toThrow();
+			expect(() => create(ids, players, u11)).toThrow();
 		},
 	);
 
 	it("rejects a sparse roster even if its defined entries contain a full lineup", () => {
 		const ids = [...roster];
 		ids.length += 1;
-		expect(() => create(ids, first)).toThrow();
+		expect(() => create(ids, first, u11)).toThrow();
 	});
 
 	it("fails closed on an unexpected action without changing the existing session", () => {
-		const state = create(roster, first);
+		const state = create(roster, first, u11);
 		const original = structuredClone(state);
 		// @ts-expect-error Invalid runtime action is not part of the domain contract.
 		expect(() => apply(state, { type: "reset-clock" })).toThrow();
@@ -72,7 +74,7 @@ describe("basketball match session", () => {
 	});
 
 	it("allows a ready lineup edit without fabricating a match substitution", () => {
-		const ready = create(roster, first);
+		const ready = create(roster, first, u11);
 		const edited = lineup(ready, second);
 		expect(edited.lineup).toEqual(second);
 		expect(edited.substitutions).toEqual([]);
@@ -86,7 +88,7 @@ describe("basketball match session", () => {
 	});
 
 	it("records actual early substitutions without resetting the running clock or attributing time twice", () => {
-		const state = elapsed(start(create(roster, first)), 37);
+		const state = elapsed(start(create(roster, first, u11)), 37);
 		const edited = lineup(state, [1, 2, 3, 5]);
 		expect(edited.substitutions).toEqual([
 			{
@@ -111,7 +113,7 @@ describe("basketball match session", () => {
 	});
 
 	it("distinguishes a stopped active clock from a period pause", () => {
-		const stopped = apply(elapsed(start(create(roster, first)), 11), {
+		const stopped = apply(elapsed(start(create(roster, first, u11)), 11), {
 			type: "stop-clock",
 		});
 		expect(stopped).toMatchObject({
@@ -153,7 +155,7 @@ describe("basketball match session", () => {
 	});
 
 	it("ignores reordered same-player lineups and records real same-time edits without extra play time", () => {
-		const state = elapsed(start(create(roster, first)), 25);
+		const state = elapsed(start(create(roster, first, u11)), 25);
 		expect(lineup(state, [4, 3, 2, 1])).toBe(state);
 		expect(elapsed(state, 25)).toBe(state);
 		const edited = lineup(lineup(state, second), first);
@@ -167,7 +169,7 @@ describe("basketball match session", () => {
 	it.each([0, 8, -1, 10.1, Number.NaN, Number.POSITIVE_INFINITY, 241])(
 		"rejects invalid elapsed time %s atomically",
 		(seconds) => {
-			const state = elapsed(start(create(roster, first)), 10);
+			const state = elapsed(start(create(roster, first, u11)), 10);
 			const original = structuredClone(state);
 			expect(() => elapsed(state, seconds)).toThrow();
 			expect(state).toEqual(original);
@@ -182,14 +184,14 @@ describe("basketball match session", () => {
 			[1, 2, 3, 4, 5],
 		].map((players) => ({ players })),
 	)("rejects invalid changes to an active lineup ($players)", ({ players }) => {
-		const state = elapsed(start(create(roster, first)), 15);
+		const state = elapsed(start(create(roster, first, u11)), 15);
 		const original = structuredClone(state);
 		expect(() => lineup(state, players)).toThrow();
 		expect(state).toEqual(original);
 	});
 
 	it("rejects invalid state transitions and never silently ends or starts a period", () => {
-		const ready = create(roster, first);
+		const ready = create(roster, first, u11);
 		expect(() => elapsed(ready, 0)).toThrow();
 		expect(() => end(ready)).toThrow();
 		expect(() => apply(ready, { type: "stop-clock" })).toThrow();
@@ -211,7 +213,7 @@ describe("basketball match session", () => {
 	});
 
 	it("conserves participation over eight explicit periods, including a zero-minute player", () => {
-		let state = create(roster, first);
+		let state = create(roster, first, u11);
 		for (let period = 1; period <= 8; period++) {
 			if (period > 1) state = lineup(state, period % 2 === 0 ? second : first);
 			state = start(state);

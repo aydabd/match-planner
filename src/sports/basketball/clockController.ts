@@ -3,7 +3,7 @@ import {
 	type BasketballAction,
 	createBasketballSession,
 } from "./matchSession.js";
-import { EASY_BASKET_ORANGE_U11 as profile } from "./policy.js";
+import { type BasketballProfileId, basketballProfile } from "./policy.js";
 
 type CoachAction = Exclude<BasketballAction, { type: "advance-clock" }>;
 
@@ -12,8 +12,10 @@ export function createBasketballController(
 	roster: readonly number[],
 	lineup: readonly number[],
 	now: () => number,
+	profileId: BasketballProfileId,
 ) {
-	let state = createBasketballSession(roster, lineup);
+	let state = createBasketballSession(roster, lineup, profileId);
+	const profile = basketballProfile(state.profileId);
 	let lastObservation = 0;
 	let elapsedAtStartMs = 0;
 	let runningSince: number | undefined;
