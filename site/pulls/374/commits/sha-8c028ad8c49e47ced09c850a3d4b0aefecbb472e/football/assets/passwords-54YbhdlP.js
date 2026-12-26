@@ -1,0 +1,1 @@
+import{y as e}from"./page-Dq3AUmDC.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
