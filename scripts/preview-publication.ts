@@ -1,8 +1,14 @@
+import {
+	DIGEST,
+	exact,
+	MAX_ARCHIVE_BYTES,
+	positiveInteger,
+	record,
+	SHA,
+} from "./github-publication-metadata.ts";
 import { stableVersion } from "./versions.ts";
 
-const SHA = /^[a-f0-9]{40}$/;
-const DIGEST = /^sha256:[a-f0-9]{64}$/;
-export const MAX_ARCHIVE_BYTES = 20 * 1024 * 1024;
+export { MAX_ARCHIVE_BYTES } from "./github-publication-metadata.ts";
 export const V2_WORKFLOW = ".github/workflows/preview-build-v2.yml";
 const SPORTS = ["football", "basketball", "handball"] as const;
 type Sport = (typeof SPORTS)[number];
@@ -26,25 +32,6 @@ interface VerifiedArtifact {
 	digest: string;
 	version: string;
 	basePath: string;
-}
-
-function exact(pattern: RegExp, value: unknown): value is string {
-	return typeof value === "string" && pattern.exec(value)?.[0] === value;
-}
-
-function positiveInteger(value: unknown): value is number {
-	return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
-function record(value: unknown): Record<string, unknown> {
-	if (
-		!value ||
-		typeof value !== "object" ||
-		Object.getPrototypeOf(value) !== Object.prototype
-	) {
-		throw new Error("Expected a publication metadata object");
-	}
-	return value as Record<string, unknown>;
 }
 
 function ref(value: unknown): value is string {
