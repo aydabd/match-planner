@@ -95,7 +95,7 @@ test.describe("Why does it work like this?", () => {
 			name: "Varför fungerar det så här?",
 		});
 		const [about] = await Promise.all([
-			page.waitForEvent("popup"),
+			page.context().waitForEvent("page"),
 			policyLink.click({ modifiers: ["ControlOrMeta"] }),
 		]);
 		await expect(about).toHaveURL(/\/about\/$/);

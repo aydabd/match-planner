@@ -1,5 +1,5 @@
 import { expect, test } from "../fixtures.js";
-import { SQUAD } from "../support/squads.js";
+import { SECOND_SWAP, SQUAD } from "../support/squads.js";
 
 test.describe("Match menu", () => {
 	test("a late arrival joins the bench and the playtime list", async ({
@@ -39,7 +39,7 @@ test.describe("Match menu", () => {
 		await expect(summary).toBeFocused();
 	});
 
-	test("testing a swap focuses its first action without changing match time", async ({
+	test("testing a swap at kickoff keeps focus on Pause when the same team continues", async ({
 		startedMatch: match,
 	}) => {
 		const menu = match.root.locator("#matchMenu");
@@ -48,12 +48,42 @@ test.describe("Match menu", () => {
 			.getByRole("button", { name: "Testa ett byte (hoppa till slutet)" })
 			.press("Enter");
 		await expect(menu).not.toHaveAttribute("open");
-		const firstSwap = match.swapRows.first().getByRole("button");
-		await expect(firstSwap).toBeFocused();
+		await expect(match.swapRows).toHaveCount(0);
+		await expect(match.root.locator(".preview-none")).toHaveText(
+			"Samma lag fortsätter.",
+		);
+		await expect(match.pauseButton).toBeFocused();
 		await expect(match.time).toHaveText("00:00");
 		await match.play(2 / 60);
-		await expect(firstSwap).toBeFocused();
+		await expect(match.pauseButton).toBeFocused();
 		await expect(match.time).toHaveText("00:02");
+		await expect(match.swapInNewTeamButton).toBeVisible();
+	});
+
+	test("testing a swap during play focuses its first action without restarting match time", async ({
+		startedMatch: match,
+	}) => {
+		await match.startClock();
+		await match.play(1 / 60);
+		await expect(match.time).toHaveText("00:01");
+		await expect(match.nextIn).toHaveText(SECOND_SWAP.comingIn);
+		await expect(match.nextOut).toHaveText(SECOND_SWAP.goingOut);
+
+		const menu = match.root.locator("#matchMenu");
+		await menu.locator("summary").press("Enter");
+		await menu
+			.getByRole("button", { name: "Testa ett byte (hoppa till slutet)" })
+			.press("Enter");
+		await expect(menu).not.toHaveAttribute("open");
+		await expect(match.swapRows.locator(".swap-title")).toHaveText(
+			SECOND_SWAP.substitutions,
+		);
+		const firstSwap = match.swapRows.first().getByRole("button");
+		await expect(firstSwap).toBeFocused();
+		await expect(match.time).toHaveText("00:01");
+		await match.play(2 / 60);
+		await expect(firstSwap).toBeFocused();
+		await expect(match.time).toHaveText("00:03");
 		await expect(match.swapInNewTeamButton).toBeVisible();
 	});
 
