@@ -650,16 +650,29 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await expect(confirmed).toContainText("Spelare 1: Nedre höger");
 	if (testInfo.project.name === "phone") {
 		await page.setViewportSize({ width: 320, height: 640 });
+		// Check the requested CSS width, not an expanded mobile layout viewport.
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(320);
 		// The enabled setup and placement editor controls must also fit at 320 CSS px.
 		for (const control of await page
 			.locator("button:enabled, input:enabled, select:enabled")
 			.all()) {
 			const box = await control.boundingBox();
-			expect(box).not.toBeNull();
-			expect(box?.width).toBeGreaterThanOrEqual(48);
-			expect(box?.height).toBeGreaterThanOrEqual(48);
-			expect(box?.x).toBeGreaterThanOrEqual(0);
-			expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);
+			const identifier = await control.evaluate(
+				(element) =>
+					element.id ||
+					element.getAttribute("aria-label") ||
+					element.textContent,
+			);
+			expect(box, identifier ?? "control").not.toBeNull();
+			expect(box?.width, identifier ?? "control").toBeGreaterThanOrEqual(48);
+			expect(box?.height, identifier ?? "control").toBeGreaterThanOrEqual(48);
+			expect(box?.x, identifier ?? "control").toBeGreaterThanOrEqual(0);
+			expect(
+				(box?.x ?? 0) + (box?.width ?? 0),
+				identifier ?? "control",
+			).toBeLessThanOrEqual(320);
 		}
 		await position(20).selectOption("middle-left");
 		await apply.click();

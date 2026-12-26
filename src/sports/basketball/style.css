@@ -177,6 +177,7 @@ ul {
 	position: relative;
 	grid-area: markings;
 	width: 100%;
+	min-width: 0;
 	max-width: 20rem;
 	/* Three 49px button rows, two gaps, grid padding and court border. */
 	min-height: 167px;
@@ -329,7 +330,10 @@ ul {
 }
 .court-enclosure {
 	display: grid;
+	/* Schematic minimum height must not widen the court via its aspect ratio. */
+	grid-template-columns: minmax(0, 1fr);
 	grid-template-areas: "markings";
+	min-width: 0;
 	justify-items: center;
 	align-items: center;
 	margin: 0.75rem auto;
