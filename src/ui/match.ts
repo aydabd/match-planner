@@ -119,6 +119,7 @@ interface Els {
 	pitch: HTMLElement;
 	pitchRows: HTMLElement;
 	previewBody: HTMLElement;
+	nextTitle: HTMLElement;
 	editNextBtn: HTMLButtonElement;
 	nextEditor: HTMLElement;
 	livePositionHint: HTMLElement;
@@ -170,6 +171,7 @@ function getEls(): Els {
 		pitch: byId("pitch"),
 		pitchRows: byId("pitchRows"),
 		previewBody: byId("previewBody"),
+		nextTitle: byId("nextTitle"),
 		editNextBtn: byId("editNextBtn"),
 		nextEditor: byId("nextEditor"),
 		livePositionHint: byId("livePositionHint"),
@@ -265,6 +267,8 @@ export function createMatchView(
 	let caughtUpTimer: ReturnType<typeof setTimeout> | null = null;
 	let editing: PendingSwap | null = null;
 	let draftSelection: string | null = null;
+	let freePreviewKey: string | null = null;
+	const previewFocusKeys = new WeakMap<HTMLElement, string>();
 	let restCache: { key: string; rests: Record<string, Rest[]> } | null = null;
 
 	function nameOf(id: string): string {
@@ -1081,6 +1085,7 @@ export function createMatchView(
 					done.type = "button";
 					done.className = "btn btn-primary";
 					done.textContent = TEXT.match.confirmPositions;
+					previewFocusKeys.set(done, "confirm-positions");
 					done.addEventListener("click", () => {
 						finishSwap();
 						refreshClock();
@@ -1141,6 +1146,7 @@ export function createMatchView(
 			done.type = "button";
 			done.className = "btn btn-primary";
 			done.textContent = TEXT.match.done;
+			previewFocusKeys.set(done, JSON.stringify([chain.inId, chain.outId]));
 			done.setAttribute(
 				"aria-label",
 				TEXT.match.doneLabel(nameOf(chain.inId), nameOf(chain.outId)),
@@ -1204,6 +1210,7 @@ export function createMatchView(
 				button.type = "button";
 				button.className = "btn-chip";
 				button.textContent = nameOf(id);
+				previewFocusKeys.set(button, JSON.stringify([id]));
 				button.setAttribute("aria-pressed", String(draftSelection === id));
 				button.addEventListener("click", () => {
 					if (!pending || live?.pendingSwap !== pending || editing !== pending)
@@ -1215,10 +1222,6 @@ export function createMatchView(
 						draftSelection = null;
 					}
 					render();
-					// Restore keyboard focus after replacing the editor buttons.
-					[...els.nextEditor.querySelectorAll("button")]
-						.find((b) => b.textContent === button.textContent)
-						?.focus();
 				});
 				line.append(button);
 			}
@@ -1233,6 +1236,7 @@ export function createMatchView(
 		reset.type = "button";
 		reset.className = "btn-chip";
 		reset.textContent = TEXT.match.resetNext;
+		previewFocusKeys.set(reset, "reset");
 		reset.addEventListener("click", () => {
 			if (live?.pendingSwap !== pending || !pending.automatic) return;
 			pending.next = cloneAssignment(pending.automatic);
@@ -1243,11 +1247,11 @@ export function createMatchView(
 		done.type = "button";
 		done.className = "btn btn-primary";
 		done.textContent = TEXT.match.doneEditing;
+		previewFocusKeys.set(done, "done");
 		done.addEventListener("click", () => {
 			closeNextEditor();
 			refreshClock();
 			render();
-			els.editNextBtn.focus();
 		});
 		controls.append(reset, done);
 		group.append(controls);
@@ -1256,6 +1260,46 @@ export function createMatchView(
 
 	function renderPreview(): void {
 		if (!live) return;
+		const active = document.activeElement;
+		const inEditor = els.nextEditor.contains(active);
+		const inPreview = els.previewBody.contains(active);
+		if (active !== els.editNextBtn && !inEditor && !inPreview) {
+			renderPreviewContent();
+			return;
+		}
+
+		renderPreviewContent();
+		if (
+			active instanceof HTMLElement &&
+			active.isConnected &&
+			!active.hidden &&
+			!(inEditor && els.nextEditor.hidden) &&
+			!(inPreview && els.previewBody.hidden)
+		)
+			return;
+
+		// Move focus only when the focused control was removed or hidden.
+		const focusKey =
+			active instanceof HTMLElement ? previewFocusKeys.get(active) : undefined;
+		const visible = els.nextEditor.hidden ? els.previewBody : els.nextEditor;
+		const controls = [
+			...visible.querySelectorAll<HTMLElement>("button, summary"),
+		];
+		const same = focusKey
+			? controls.find((control) => previewFocusKeys.get(control) === focusKey)
+			: undefined;
+		const edit = els.editNextBtn.hidden ? undefined : els.editNextBtn;
+		(
+			same ??
+			(inEditor ? edit : undefined) ??
+			controls[0] ??
+			edit ??
+			els.nextTitle
+		).focus();
+	}
+
+	function renderPreviewContent(): void {
+		if (!live) return;
 		renderNextEditor();
 		els.previewBody.parentElement?.classList.toggle(
 			"heads-up",
@@ -1263,35 +1307,48 @@ export function createMatchView(
 		);
 		if (live.pendingSwap) {
 			delete els.previewBody.dataset.plan;
+			freePreviewKey = null;
 			renderSwapWarning();
 			return;
 		}
 		delete els.previewBody.dataset.rows;
 		delete els.swapAnnouncer.dataset.key;
 		if (live.limited) {
+			freePreviewKey = null;
 			renderLimitedPlan();
 			return;
 		}
 		delete els.previewBody.dataset.plan;
-		// Keep the full-lineup disclosure open across clock ticks.
-		const wasOpen =
-			els.previewBody.querySelector<HTMLDetailsElement>(".next-lineup")?.open ??
-			false;
-		els.previewBody.innerHTML = "";
 		let next: RotationAssignment;
 		try {
 			next = generateRotation(live.schedulerState);
 		} catch (err) {
+			freePreviewKey = null;
 			const p = document.createElement("p");
 			p.className = "preview-none";
 			p.textContent =
 				err instanceof SchedulingError
 					? TEXT.match.schedulingProblem(err.problem)
 					: TEXT.match.cannotPlanNextSwap;
-			els.previewBody.appendChild(p);
+			els.previewBody.replaceChildren(p);
 			return;
 		}
 		const { comingIn, goingOut } = lineupChanges(live.currentAssignment, next);
+		const zonesTopFirst = [...live.format.zones].reverse();
+		const players = (ids: readonly string[]) =>
+			ids.map((id) => [id, nameOf(id)]);
+		const key = JSON.stringify([
+			live.matchId,
+			zonesTopFirst.map((zone) => [
+				zone.id,
+				players(next.zones[zone.id] ?? []),
+			]),
+			players(next.bench),
+			players(comingIn),
+			players(goingOut),
+		]);
+		if (freePreviewKey === key) return;
+		freePreviewKey = key;
 
 		const summary = document.createElement("div");
 		summary.className = "next-summary";
@@ -1311,16 +1368,20 @@ export function createMatchView(
 				TEXT.match.noneGoingOut,
 			),
 		);
-		els.previewBody.appendChild(summary);
-
-		const lineup = document.createElement("details");
-		lineup.className = "next-lineup";
-		lineup.open = wasOpen;
-		const lineupSummary = document.createElement("summary");
-		lineupSummary.textContent = TEXT.match.showFullLineup;
-		lineup.appendChild(lineupSummary);
-
-		const zonesTopFirst = [...live.format.zones].reverse();
+		let lineup =
+			els.previewBody.querySelector<HTMLDetailsElement>(".next-lineup");
+		if (lineup) {
+			els.previewBody.querySelector(".next-summary")?.replaceWith(summary);
+			// Keep the native disclosure and its focused summary mounted.
+			while (lineup.childElementCount > 1) lineup.lastElementChild?.remove();
+		} else {
+			lineup = document.createElement("details");
+			lineup.className = "next-lineup";
+			const lineupSummary = document.createElement("summary");
+			lineupSummary.textContent = TEXT.match.showFullLineup;
+			lineup.appendChild(lineupSummary);
+			els.previewBody.replaceChildren(summary, lineup);
+		}
 		for (const zone of zonesTopFirst) {
 			const row = document.createElement("div");
 			row.className = "preview-line";
@@ -1362,7 +1423,6 @@ export function createMatchView(
 		legend.className = "hint";
 		legend.textContent = TEXT.match.comingInLegend;
 		lineup.appendChild(legend);
-		els.previewBody.appendChild(lineup);
 	}
 
 	function renderPlaytime(): void {

@@ -158,6 +158,9 @@ for (const colorScheme of ["light", "dark"] as const) {
 			page,
 		}) => {
 			await expect(startedMatch.startClockButton).toBeVisible();
+			const details = startedMatch.root.locator(".next-lineup");
+			await details.locator("summary").press("Enter");
+			await expect(details).toHaveAttribute("open", "");
 			expect(await accessibilityViolations(page)).toEqual([]);
 		});
 
