@@ -9,18 +9,20 @@ branch=pages-state
 
 prepared="$RUNNER_TEMP/matchplanner-preview-v2.json"
 preview_args() {
+  [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
   source_args=("$REPOSITORY_ID" "$GITHUB_REPOSITORY" "$DEFAULT_BRANCH" "$RUN_ID" "$RUN_ATTEMPT" "$RUN_SHA" "$RUNNER_TEMP")
 }
 read_prepared() {
+  local prepared_pr
   [[ -f "$prepared" && ! -L "$prepared" ]]
   jq -e --arg sha "$RUN_SHA" '
     .headSha == $sha and (.pr | type == "number") and
     (.baseSha | type == "string" and test("^[a-f0-9]{40}$")) and
     has("football") and has("basketball") and has("handball")
   ' "$prepared" >/dev/null
-  PR_NUMBER=$(jq -er '.pr' "$prepared")
+  prepared_pr=$(jq -er '.pr' "$prepared")
   base_sha=$(jq -er '.baseSha' "$prepared")
-  [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$base_sha" =~ ^[a-f0-9]{40}$ ]]
+  [[ "$prepared_pr" == "$PR_NUMBER" && "$base_sha" =~ ^[a-f0-9]{40}$ ]]
 }
 recheck_preview() {
   node scripts/prepare-preview-v2.ts --recheck "${source_args[@]}" "$base_sha" "$PR_NUMBER"
@@ -28,6 +30,45 @@ recheck_preview() {
 selected_sport() {
   jq -e --arg sport "$1" '.[$sport] != null' "$prepared" >/dev/null
 }
+recheck_v1() {
+  [[ "$RUN_ID" =~ ^[1-9][0-9]*$ && "$RUN_SHA" =~ ^[a-f0-9]{40}$ &&
+     "$RUN_ATTEMPT" == 1 && "$RUN_WORKFLOW_ID" =~ ^[1-9][0-9]*$ &&
+     "$REPOSITORY_ID" =~ ^[1-9][0-9]*$ && "$PR_NUMBER" =~ ^[1-9][0-9]*$ &&
+     -n "$HEAD_BRANCH" && "$HEAD_BRANCH" != future/* ]]
+  local run pr_id base
+  run=$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")
+  jq -e --argjson id "$RUN_ID" --argjson workflow "$RUN_WORKFLOW_ID" \
+    --argjson repo_id "$REPOSITORY_ID" --argjson pr "$PR_NUMBER" \
+    --arg repo "$GITHUB_REPOSITORY" --arg branch "$DEFAULT_BRANCH" \
+    --arg head "$HEAD_BRANCH" --arg sha "$RUN_SHA" '
+      .id == $id and .workflow_id == $workflow and .path == ".github/workflows/preview-build.yml" and
+      .run_attempt == 1 and .event == "pull_request" and .status == "completed" and .conclusion == "success" and
+      .repository.id == $repo_id and .repository.full_name == $repo and
+      .head_repository.id == $repo_id and .head_repository.full_name == $repo and
+      .head_sha == $sha and .head_branch == $head and
+      (.pull_requests | type == "array" and length == 1) and
+      .pull_requests[0].number == $pr and
+      .pull_requests[0].base.repo.id == $repo_id and .pull_requests[0].base.ref == $branch and
+      .pull_requests[0].head.repo.id == $repo_id and .pull_requests[0].head.ref == $head and
+      .pull_requests[0].head.sha == $sha
+    ' <<< "$run" >/dev/null
+  pr_id=$(jq -er '.pull_requests[0].id' <<< "$run")
+  base=$(jq -er '.pull_requests[0].base.sha' <<< "$run")
+  [[ "$pr_id" =~ ^[1-9][0-9]*$ && "$base" =~ ^[a-f0-9]{40}$ ]]
+  timeout 30 gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" | jq -e \
+    --argjson id "$pr_id" --argjson pr "$PR_NUMBER" --argjson repo_id "$REPOSITORY_ID" \
+    --arg repo "$GITHUB_REPOSITORY" --arg branch "$DEFAULT_BRANCH" \
+    --arg head "$HEAD_BRANCH" --arg sha "$RUN_SHA" --arg base "$base" '
+      .id == $id and .number == $pr and .state == "open" and
+      .base.repo.id == $repo_id and .base.repo.full_name == $repo and .base.ref == $branch and .base.sha == $base and
+      .head.repo.id == $repo_id and .head.repo.full_name == $repo and .head.ref == $head and .head.sha == $sha
+    ' >/dev/null
+}
+if [[ "$OPERATION" == check-preview-v1 ]]; then
+  [[ "$GITHUB_EVENT_NAME" == workflow_run ]]
+  recheck_v1
+  exit 0
+fi
 recheck_cleanup() {
   local current
   current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
@@ -121,7 +162,7 @@ case "$OPERATION" in
       [[ "$(jq -er .head.ref <<< "$info")" == "$HEAD_BRANCH" ]]
     fi
     case $(jq -er .state <<< "$info") in
-      closed) OPERATION=cleanup ;;
+      closed) [[ "$OPERATION" == cleanup ]] || exit 0 ;;
       open)
         [[ "$OPERATION" == preview ]] || exit 0
         [[ "$(jq -er .head.sha <<< "$info")" == "$RUN_SHA" ]]
@@ -158,6 +199,7 @@ if [[ "$OPERATION" != release && "$OPERATION" != recover ]] && ! jq -e '.publish
 fi
 
 if [[ "$OPERATION" == release || "$OPERATION" == preview ]]; then
+  if [[ "$OPERATION" == preview ]]; then recheck_v1; fi
   [[ "$RUN_ID" =~ ^[0-9]+$ && "$RUN_SHA" =~ ^[a-f0-9]{40}$ ]]
   artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" \
     --jq ".artifacts[] | select(.name == \"$artifact_name\" and .expired == false) | .id")
@@ -230,10 +272,13 @@ git -C "$state" add -A -- site release.json
 if ! git -C "$state" diff --cached --quiet; then
   git -C "$state" commit --quiet -m "chore: update Pages state ($OPERATION)"
   if [[ "$OPERATION" == preview-v2 ]]; then recheck_preview; fi
+  if [[ "$OPERATION" == preview ]]; then recheck_v1; fi
   if [[ "$OPERATION" == cleanup ]]; then recheck_cleanup; fi
   git -C "$state" push --quiet origin "HEAD:refs/heads/$branch"
 elif [[ "$OPERATION" == preview-v2 ]]; then
   recheck_preview
+elif [[ "$OPERATION" == preview ]]; then
+  recheck_v1
 fi
 
 echo "deploy=true" >> "$GITHUB_OUTPUT"

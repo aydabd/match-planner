@@ -40,15 +40,32 @@ if args[:2] == ["pr", "comment"]:
     sys.exit(0)
 assert args[0] == "api", args
 url = args[2] if args[1] == "--paginate" else args[1]
-if "/actions/runs/" in url:
+if url.endswith("/actions/runs/" + os.environ["RUN_ID"]):
+    count = Path(os.environ["TEST_V1_RUN_COUNT"])
+    current = int(count.read_text()) + 1 if count.exists() else 1
+    count.write_text(str(current))
+    attempt = 2 if current == int(os.environ["TEST_FAIL_V1_RECHECK"]) else 1
+    number = int(os.environ["TEST_NUMBER"])
+    repo = {"id": 123, "full_name": os.environ["GITHUB_REPOSITORY"]}
+    base = {"repo": repo, "ref": "main", "sha": os.environ["GITHUB_SHA"]}
+    head = {"repo": repo, "ref": f"feature-{number}", "sha": os.environ["RUN_SHA"]}
+    print(json.dumps({"id": int(os.environ["RUN_ID"]), "run_attempt": attempt, "workflow_id": 464118794,
+        "path": ".github/workflows/preview-build.yml", "event": "pull_request",
+        "status": "completed", "conclusion": "success", "repository": repo, "head_repository": repo,
+        "head_sha": head["sha"], "head_branch": head["ref"],
+        "pull_requests": [{"id": number + 1000, "number": number, "base": base, "head": head}]}))
+elif "/actions/runs/" in url:
     print("1")
 elif "/actions/artifacts/1/zip" in url: sys.stdout.buffer.write(Path(os.environ["TEST_ARCHIVE"]).read_bytes())
 elif "/pulls?" in url:
     for number in json.loads(os.environ["TEST_OPEN"]): print(number)
 elif "/pulls/" in url:
     number = int(url.split("/")[-1])
-    repo = {"full_name": os.environ["GITHUB_REPOSITORY"]}
-    print(json.dumps({"state": "open" if number in json.loads(os.environ["TEST_OPEN"]) else "closed", "base": {"repo": repo, "ref": "main"}, "head": {"repo": repo, "ref": f"feature-{number}", "sha": os.environ["RUN_SHA"]}}))
+    repo = {"id": 123, "full_name": os.environ["GITHUB_REPOSITORY"]}
+    print(json.dumps({"id": number + 1000, "number": number,
+        "state": "open" if number in json.loads(os.environ["TEST_OPEN"]) else "closed",
+        "base": {"repo": repo, "ref": "main", "sha": os.environ["GITHUB_SHA"]},
+        "head": {"repo": repo, "ref": f"feature-{number}", "sha": os.environ["RUN_SHA"]}}))
 else: raise AssertionError(args)
 ''')
         gh.chmod(0o755)
@@ -98,7 +115,7 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
             text=True, stderr=subprocess.PIPE,
         )
 
-    def publish(self, operation, *, number=12, sha=None, open_prs=(12, 13), ok=True, sports=(), invalid_sport=None, fail_recheck=0, explicit=True):
+    def publish(self, operation, *, number=12, sha=None, open_prs=(12, 13), ok=True, sports=(), invalid_sport=None, fail_recheck=0, explicit=True, event_number=None, fail_v1_recheck=0):
         self.counter += 1
         temp = self.root / f"run-{self.counter}"
         temp.mkdir()
@@ -135,12 +152,14 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
             "GITHUB_EVENT_NAME": "push" if operation in ("release", "recover") else "workflow_run",
             "GITHUB_REF": "refs/heads/main", "GITHUB_SHA": self.sha,
             "GITHUB_RUN_ID": "42", "RUN_ID": "42", "RUN_SHA": sha or self.sha,
-            "PR_NUMBER": str(number) if explicit else "", "RELEASE_VERSION": "1.0.0", "OPERATION": operation,
+            "PR_NUMBER": str(number if event_number is None else event_number) if explicit else "", "RELEASE_VERSION": "1.0.0", "OPERATION": operation,
             "DEFAULT_BRANCH": "main", "RUNNER_TEMP": str(temp),
             "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(temp / "summary"),
             "TEST_OPEN": json.dumps(open_prs), "TEST_ARCHIVE": str(archive),
             "TEST_NUMBER": str(number), "HEAD_BRANCH": f"feature-{number}",
-            "REPOSITORY_ID": "123", "RUN_ATTEMPT": "1",
+            "REPOSITORY_ID": "123", "RUN_ATTEMPT": "1", "RUN_WORKFLOW_ID": "464118794",
+            "TEST_V1_RUN_COUNT": str(temp / "v1-run-count"),
+            "TEST_FAIL_V1_RECHECK": str(fail_v1_recheck),
             "TEST_PREPARED": str(prepared_file), "TEST_RECHECK_COUNT": str(temp / "recheck-count"),
             "TEST_FAIL_RECHECK": str(fail_recheck),
             "TEST_REMOTE": str(self.remote), "TEST_COMMENTS": str(temp / "comments"),
@@ -208,8 +227,10 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
         self.publish("preview", explicit=False, ok=False)
         self.assertEqual(self.git("--git-dir", str(self.remote), "rev-parse", "pages-state"), before)
 
-    def verify(self, *, bad_marker="", newline_marker="", ok=True):
+    def verify(self, *, bad_marker="", newline_marker="", ok=True, event_number=None):
         env = self.last_env | {"OPERATION": "verify-preview-v2", "TEST_BAD_MARKER": bad_marker, "TEST_NEWLINE_MARKER": newline_marker}
+        if event_number is not None:
+            env["PR_NUMBER"] = str(event_number)
         result = subprocess.run(["bash", "scripts/publish-pages.sh"], cwd=REPO,
                                 env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode == 0, ok, result.stderr + result.stdout)
@@ -230,6 +251,41 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
         self.assertEqual(comment.count("[football]"), 1)
         self.assertEqual(comment.count("[handball]"), 1)
         self.assertNotIn("basketball", comment)
+
+    def test_v2_requires_same_explicit_event_pr_before_write_and_comment(self):
+        self.seed()
+        before = self.git("--git-dir", str(self.remote), "rev-parse", "pages-state")
+        self.publish("preview-v2", sports=("football",), event_number=13, ok=False)
+        self.publish("preview-v2", sports=("football",), explicit=False, ok=False)
+        self.assertEqual(self.git("--git-dir", str(self.remote), "rev-parse", "pages-state"), before)
+        self.publish("preview-v2", sports=("football",))
+        self.assertEqual(self.verify(event_number=13, ok=False), "")
+        self.assertEqual(self.verify(event_number="", ok=False), "")
+
+    def test_v1_requires_current_source_attempt_before_download_push_and_comment(self):
+        self.seed()
+        before = self.git("--git-dir", str(self.remote), "rev-parse", "pages-state")
+        self.publish("preview", sha="a" * 40, fail_v1_recheck=1, ok=False)
+        self.publish("preview", sha="a" * 40, fail_v1_recheck=2, ok=False)
+        self.assertEqual(self.git("--git-dir", str(self.remote), "rev-parse", "pages-state"), before)
+        self.publish("preview", sha="a" * 40, fail_v1_recheck=3)
+        result = subprocess.run(["bash", "scripts/publish-pages.sh"], cwd=REPO,
+                                env=self.last_env | {"OPERATION": "check-preview-v1"},
+                                text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(Path(self.last_env["TEST_COMMENTS"]).exists())
+
+    def test_closed_v1_source_cannot_implicitly_clean_existing_preview(self):
+        self.seed()
+        self.publish("preview", sha="a" * 40)
+        self.publish("preview", number=13, sha="b" * 40)
+        before = self.git("--git-dir", str(self.remote), "rev-parse", "pages-state")
+        self.assertEqual(self.publish("preview", sha="a" * 40, open_prs=(13,)), "")
+        self.assertEqual(self.git("--git-dir", str(self.remote), "rev-parse", "pages-state"), before)
+        self.assertIn("deploy=true", self.publish("cleanup", open_prs=(13,)))
+        paths = self.git("--git-dir", str(self.remote), "ls-tree", "-r", "--name-only", "pages-state")
+        self.assertNotIn("site/pulls/12/", paths)
+        self.assertIn("site/pulls/13/", paths)
 
     def test_seed_release_then_publish_and_cleanup(self):
         self.assertEqual(self.publish("preview", sha="a" * 40), "")

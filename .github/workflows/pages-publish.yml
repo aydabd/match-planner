@@ -9,6 +9,12 @@ on:
       run-id:
         type: string
         default: ""
+      source-attempt:
+        type: string
+        default: ""
+      source-workflow-id:
+        type: string
+        default: ""
       commit:
         type: string
         default: ""
@@ -49,12 +55,29 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Read trusted Node version for V2 preview publication
+        if: inputs.operation == 'preview-v2'
+        id: node
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          version=$(sed -n 's/^node = "\([0-9][0-9.]*\)"$/\1/p' mise.toml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: inputs.operation == 'preview-v2'
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
       - name: Assemble complete site from release and preview state
         id: state
         env:
           GH_TOKEN: ${{ github.token }}
           OPERATION: ${{ inputs.operation }}
           RUN_ID: ${{ inputs.run-id }}
+          RUN_ATTEMPT: ${{ inputs.source-attempt }}
+          RUN_WORKFLOW_ID: ${{ inputs.source-workflow-id }}
+          REPOSITORY_ID: ${{ github.event.repository.id }}
           RUN_SHA: ${{ inputs.commit }}
           PR_NUMBER: ${{ inputs.pr }}
           RELEASE_VERSION: ${{ inputs.version }}
@@ -117,17 +140,27 @@ jobs:
             git -C "$state" push --quiet origin HEAD:refs/heads/pages-state
           fi
       - name: Verify the deployed preview and post its link
-        if: steps.state.outputs.preview == 'true'
+        if: inputs.operation == 'preview' && steps.state.outputs.preview == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ steps.state.outputs.pr }}
+          OPERATION: check-preview-v1
+          PR_NUMBER: ${{ inputs.pr }}
+          REPOSITORY_ID: ${{ github.event.repository.id }}
+          RUN_ID: ${{ inputs.run-id }}
+          RUN_ATTEMPT: ${{ inputs.source-attempt }}
+          RUN_WORKFLOW_ID: ${{ inputs.source-workflow-id }}
           RUN_SHA: ${{ inputs.commit }}
+          HEAD_BRANCH: ${{ inputs.head-branch }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PAGE_URL: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
         run: |
           set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$RUN_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "${PAGE_URL%/}" == "https://${GITHUB_REPOSITORY%/*}.github.io/${GITHUB_REPOSITORY#*/}" ]]
           url="${PAGE_URL%/}/pulls/$PR_NUMBER/commits/sha-$RUN_SHA/"
           for _ in {1..18}; do
-            if curl -fsS --max-time 10 "${url}preview-version.json" | jq -e --arg sha "$RUN_SHA" '.commit == $sha' >/dev/null; then
+            if curl -q --proto '=https' -fsS --max-time 10 --max-filesize 4096 "${url}preview-version.json" | jq -se --arg sha "$RUN_SHA" 'length == 1 and .[0] == {commit: $sha}' >/dev/null; then
+              bash scripts/publish-pages.sh
               echo "[Open preview for PR #$PR_NUMBER · ${RUN_SHA:0:12}]($url)" >> "$GITHUB_STEP_SUMMARY"
               gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "[Testa preview · \`${RUN_SHA:0:12}\`]($url) · Använd endast fiktiva spelare."
               exit 0
@@ -136,3 +169,16 @@ jobs:
           done
           echo "GitHub Pages has not served the expected preview yet."
           exit 1
+      - name: Verify every deployed V2 sport preview and post its links
+        if: inputs.operation == 'preview-v2' && steps.state.outputs['preview-v2'] == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: verify-preview-v2
+          REPOSITORY_ID: ${{ github.event.repository.id }}
+          RUN_ID: ${{ inputs.run-id }}
+          RUN_ATTEMPT: ${{ inputs.source-attempt }}
+          RUN_SHA: ${{ inputs.commit }}
+          PR_NUMBER: ${{ inputs.pr }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
+        run: bash scripts/publish-pages.sh
