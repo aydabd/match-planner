@@ -879,12 +879,12 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	await name(2).fill("Demo B edited");
 	await expect(start).toBeDisabled();
 	await expect(
-		court.getByRole("button", { name: "Demo B (2) på plan" }),
+		court.getByRole("button", { name: "Spelare 2: Demo B på plan" }),
 	).toBeVisible();
 	await name(2).fill("Demo B");
 	await expect(start).toBeEnabled();
 	await expect(
-		court.getByRole("button", { name: "Demo A (1) på plan" }),
+		court.getByRole("button", { name: "Spelare 1: Demo A på plan" }),
 	).toBeVisible();
 	await expect(
 		page.getByRole("list", { name: "Spelare på plan", exact: true }),
@@ -893,7 +893,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 		page.getByRole("list", { name: "Spelare på plan", exact: true }),
 	).toContainText(`${long} (4)`);
 	await expect(
-		court.getByRole("button", { name: "<Test> (3) på plan" }),
+		court.getByRole("button", { name: "Spelare 3: <Test> på plan" }),
 	).toBeVisible();
 	await expect(
 		page.getByRole("list", { name: "Spelare på plan", exact: true }),
@@ -904,7 +904,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	await mode.selectOption("numbered");
 	await expect(start).toBeDisabled();
 	await expect(
-		court.getByRole("button", { name: "Demo A (1) på plan" }),
+		court.getByRole("button", { name: "Spelare 1: Demo A på plan" }),
 	).toBeVisible();
 	await create.click();
 	await expect(
@@ -937,29 +937,31 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	});
 	const confirmed = page.getByRole("list", { name: "Bekräftade placeringar" });
 	await expect(
-		assigned.getByRole("button", { name: "Demo A (1) på plan" }),
+		assigned.getByRole("button", { name: "Spelare 1: Demo A på plan" }),
 	).toHaveText("1");
 	await expect(
-		assigned.getByRole("button", { name: `${long} (4) på plan` }),
+		assigned.getByRole("button", { name: `Spelare 4: ${long} på plan` }),
 	).toHaveText("4");
 	await expect(confirmed).toContainText(`${long} (4): Nedre höger`);
 	await start.click();
 	await expect(mode).toBeDisabled();
 	await expect(name(1)).toBeDisabled();
 	await page.clock.fastForward(10000);
-	const outgoing = court.getByRole("button", { name: "Demo A (1) på plan" });
+	const outgoing = court.getByRole("button", {
+		name: "Spelare 1: Demo A på plan",
+	});
 	await outgoing.focus();
 	await page.keyboard.press("Space");
 	await expect(page.locator("#selection")).toContainText("Demo A (1) vald");
 	await bench.getByRole("button", { name: "Demo A (5) på bänk" }).click();
 	await expect(
-		unassigned.getByRole("button", { name: "Demo A (5) på plan" }),
+		unassigned.getByRole("button", { name: "Spelare 5: Demo A på plan" }),
 	).toBeFocused();
 	await expect(
-		assigned.getByRole("button", { name: "Demo A (1) på plan" }),
+		assigned.getByRole("button", { name: "Spelare 1: Demo A på plan" }),
 	).toHaveCount(0);
 	await expect(
-		assigned.getByRole("button", { name: `${long} (4) på plan` }),
+		assigned.getByRole("button", { name: `Spelare 4: ${long} på plan` }),
 	).toHaveAttribute("data-spot", "lower-right");
 	await expect(
 		bench.getByRole("button", { name: "Demo A (1) på bänk" }),
@@ -976,7 +978,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 		page.getByRole("list", { name: "Bekräftade placeringar" }),
 	).toContainText("Demo A (5): Övre vänster");
 	await expect(
-		assigned.getByRole("button", { name: "Demo A (5) på plan" }),
+		assigned.getByRole("button", { name: "Spelare 5: Demo A på plan" }),
 	).toHaveText("5");
 	if (testInfo.project.name === "phone") {
 		await page.setViewportSize({ width: 320, height: 640 });
@@ -986,7 +988,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 			),
 		).toBe(true);
 		const box = await court
-			.getByRole("button", { name: `${long} (4) på plan` })
+			.getByRole("button", { name: `Spelare 4: ${long} på plan` })
 			.boundingBox();
 		expect(box?.height).toBeGreaterThanOrEqual(48);
 		expect(box?.width).toBeGreaterThanOrEqual(48);

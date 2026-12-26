@@ -88,7 +88,7 @@ input,
 select {
 	font: inherit;
 	min-width: 0;
-	min-height: 48px;
+	min-height: 49px;
 	border-radius: 0.4rem;
 }
 button {
@@ -178,8 +178,8 @@ ul {
 	grid-area: markings;
 	width: 100%;
 	max-width: 20rem;
-	/* Three 48px button rows, two gaps, grid padding and court border. */
-	min-height: 164px;
+	/* Three 49px button rows, two gaps, grid padding and court border. */
+	min-height: 167px;
 	background: #e8b87b;
 	border: 2px solid #603b1d;
 	color: #603b1d;
@@ -275,7 +275,7 @@ ul {
 	z-index: 1;
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
-	grid-template-rows: repeat(3, minmax(48px, 1fr));
+	grid-template-rows: repeat(3, minmax(49px, 1fr));
 	grid-template-areas:
 		"upper-left upper-middle upper-right"
 		"middle-left middle-middle middle-right"
@@ -285,8 +285,8 @@ ul {
 	place-items: center;
 }
 .plan-markers button {
-	width: 48px;
-	min-height: 48px;
+	width: 49px;
+	min-height: 49px;
 	border-radius: 50%;
 	padding: 0;
 	line-height: 1;
@@ -350,10 +350,9 @@ ul {
 	grid-area: markings;
 	z-index: 2;
 	width: calc(100% - 1rem);
-	max-width: 12rem;
+	max-width: 9rem;
 	padding: 4px;
-	background: #faf2e5;
-	border: 2px solid #603b1d;
+	border: 2px dashed #603b1d;
 	border-radius: 0.4rem;
 	text-align: center;
 }
@@ -361,14 +360,18 @@ ul {
 	grid-area: neutral;
 	width: 100%;
 	max-width: none;
+	background: #faf2e5;
+	border-style: solid;
 }
 #unassigned-title {
 	margin: 0;
+	background: #faf2e5;
+	border-radius: 0.25rem;
 	font-size: 0.875rem;
 	line-height: 1.2;
 }
 #unassigned-players {
-	grid-template-columns: repeat(2, 48px);
+	grid-template-columns: repeat(2, 49px);
 	justify-content: center;
 	gap: 4px;
 	margin-top: 4px;

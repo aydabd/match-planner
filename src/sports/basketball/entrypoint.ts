@@ -323,9 +323,12 @@ function mount() {
 			const button = document.createElement("button");
 			button.type = "button";
 			button.textContent = label(id);
+			const name = confirmedLabels.get(id);
 			button.setAttribute(
 				"aria-label",
-				`${label(id)} på ${onCourt ? "plan" : "bänk"}`,
+				onCourt && name !== undefined
+					? `Spelare ${id}: ${name} på plan`
+					: `${label(id)} på ${onCourt ? "plan" : "bänk"}`,
 			);
 			if (onCourt) button.setAttribute("aria-pressed", String(outgoing === id));
 			button.disabled = !view.canEdit || (!onCourt && outgoing === undefined);
