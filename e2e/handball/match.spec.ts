@@ -15,8 +15,10 @@ async function kickoff(page: Page) {
 	await setupLineup(page);
 	await click(page, "Starta halvlek");
 }
+const previewMount = process.env.HANDBALL_PREVIEW_BASE_PATH ?? "/";
 test.beforeEach(async ({ page }) => {
 	await page.goto("./");
+	expect(new URL(page.url()).pathname).toBe(previewMount);
 });
 
 test("coach chooses actual kickoff group and swaps at the official observation", async ({
@@ -189,8 +191,13 @@ test("local match does not store data, use external network or register workers"
 	page,
 }) => {
 	const requests: string[] = [];
+	const assets: string[] = [];
 	const errors: string[] = [];
-	page.on("request", (r) => requests.push(r.url()));
+	page.on("request", (request) => requests.push(request.url()));
+	page.on("response", (response) => {
+		if (response.ok() || response.status() === 304)
+			assets.push(new URL(response.url()).pathname);
+	});
 	page.on("pageerror", (e) => errors.push(e.message));
 	page.on("console", (m) => {
 		if (m.text().includes("Content Security Policy")) errors.push(m.text());
@@ -199,6 +206,15 @@ test("local match does not store data, use external network or register workers"
 		localStorage.setItem("unrelated-setting", "unchanged"),
 	);
 	await page.reload();
+	expect(new URL(page.url()).pathname).toBe(previewMount);
+	for (const extension of [".js", ".css"]) {
+		expect(
+			assets.some(
+				(path) =>
+					path.startsWith(`${previewMount}assets/`) && path.endsWith(extension),
+			),
+		).toBe(true);
+	}
 	await kickoff(page);
 	await time(page, "01:00");
 	await click(page, "Stoppa klockan");
@@ -219,9 +235,7 @@ test("local match does not store data, use external network or register workers"
 		databases: [],
 		sentinel: "unchanged",
 	});
-	expect(
-		requests.every((url) => new URL(url).origin === new URL(page.url()).origin),
-	).toBe(true);
+
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	expect(errors).toEqual([]);
 	// Attempt a same-origin connection that the policy must prevent before any request.
@@ -243,4 +257,13 @@ test("local match does not store data, use external network or register workers"
 			{ exact: true },
 		),
 	).toBeVisible();
+	expect(
+		requests.every((url) => {
+			const target = new URL(url);
+			return (
+				target.origin === new URL(page.url()).origin &&
+				target.pathname.startsWith(previewMount)
+			);
+		}),
+	).toBe(true);
 });

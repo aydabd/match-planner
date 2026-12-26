@@ -1,7 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const port = 4175;
-const url = `http://localhost:${port}/`;
+import { handballPreviewProfile } from "./e2e/handball/previewProfile.js";
+
+const { url, command } = handballPreviewProfile(
+	process.env.HANDBALL_PREVIEW_BASE_PATH,
+);
 const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
@@ -24,7 +27,7 @@ export default defineConfig({
 		},
 	],
 	webServer: {
-		command: `npm run build:handball && npm run preview:handball -- --port ${port} --strictPort`,
+		command,
 		url,
 		reuseExistingServer: false,
 		timeout: 120000,
