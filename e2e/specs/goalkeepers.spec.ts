@@ -54,7 +54,9 @@ test.describe("Goalkeepers", () => {
 		await setup.markGoalkeeper("Greta");
 		await setup.startMatch();
 		await match.playRotationAndSwap();
+		await match.keeper.focus();
 		await match.play(10);
+		await expect(match.keeper).toBeFocused();
 		await expect(match.nextPeriodKeeper).toBeVisible();
 
 		await match.nextPeriodKeeper.selectOption({ label: "Greta (målvakt)" });
@@ -78,11 +80,78 @@ test.describe("Goalkeepers", () => {
 		await match.startClock();
 		await match.play(3);
 
-		await match.changeKeeperTo("Greta");
+		const panel = match.root.locator("#keeperPanel");
+		await match.keeper.press("Enter");
+		await expect(panel).toBeVisible();
+		const select = panel.getByLabel("Ny målvakt");
+		await select.selectOption({ label: "Greta" });
+		await panel.getByRole("button", { name: "Avbryt" }).press("Enter");
+		await expect(panel).toBeHidden();
+		await expect(match.keeper).toHaveText("Hugo");
+		await expect(match.keeper).toBeFocused();
+		await expect(match.time).toHaveText("03:00");
+
+		await match.keeper.press("Enter");
+		await expect(panel).toBeVisible();
+		await select.selectOption({ label: "Greta" });
+		const confirm = panel.getByRole("button", { name: "Byt målvakt" });
+		await confirm.focus();
+		await match.play(1 / 60);
+		await expect(confirm).toBeFocused();
+		await expect(select.locator("option:checked")).toHaveText("Greta");
+		await confirm.press("Enter");
+		await expect(panel).toBeHidden();
+		await expect(match.keeper).toBeFocused();
+		await expect(match.time).toHaveText("03:01");
 
 		await expect(match.keeper).toHaveText("Greta");
 		await expect(match.pitchPlayers.or(match.benchPlayers)).toContainText([
 			"Hugo",
 		]);
+	});
+	test("a blocked keeper change keeps the selected player, status and keyboard focus", async ({
+		setup,
+		match,
+	}) => {
+		await setup.removePlayer("Greta");
+		await setup.markGoalkeeper("Hugo");
+		await setup.startMatch();
+		await match.startClock();
+		await match.play(1 / 60);
+		await expect(match.benchPlayers).toHaveCount(0);
+
+		// With seven players and no bench, a defender who has played cannot
+		// then take the attacker's seat when changing keeper.
+		const panel = match.root.locator("#keeperPanel");
+		const select = panel.getByLabel("Ny målvakt");
+		const confirm = panel.getByRole("button", { name: "Byt målvakt" });
+		await match.keeper.press("Enter");
+		await select.selectOption({ label: "Alva" });
+		await confirm.press("Enter");
+		await expect(match.keeper).toHaveText("Alva");
+		await expect(match.keeper).toBeFocused();
+		const lineup = await match.pitchPlayers.allTextContents();
+
+		await match.keeper.press("Enter");
+		await select.selectOption({ label: "Cleo" });
+		await confirm.press("Enter");
+
+		await expect(panel).toBeVisible();
+		await expect(select.locator("option:checked")).toHaveText("Cleo");
+		await expect(confirm).toBeFocused();
+		await expect(panel.getByRole("status")).toContainText(
+			"Cleo kan inte gå i mål just nu",
+		);
+		await expect(match.keeper).toHaveText("Alva");
+		await expect(match.pitchPlayers).toHaveText(lineup);
+		await expect(match.benchPlayers).toHaveCount(0);
+		await expect(match.time).toHaveText("00:01");
+		await match.play(1 / 60);
+		await expect(confirm).toBeFocused();
+		await expect(select.locator("option:checked")).toHaveText("Cleo");
+		await expect(panel.getByRole("status")).toContainText(
+			"Cleo kan inte gå i mål just nu",
+		);
+		await expect(match.time).toHaveText("00:02");
 	});
 });

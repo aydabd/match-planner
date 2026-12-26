@@ -12,6 +12,9 @@ on:
       source-attempt:
         type: string
         default: ""
+      source-event:
+        type: string
+        default: ""
       source-workflow-id:
         type: string
         default: ""
@@ -77,6 +80,7 @@ jobs:
           RUN_ID: ${{ inputs.run-id }}
           RUN_ATTEMPT: ${{ inputs.source-attempt }}
           RUN_WORKFLOW_ID: ${{ inputs.source-workflow-id }}
+          RUN_EVENT: ${{ inputs.source-event }}
           REPOSITORY_ID: ${{ github.event.repository.id }}
           RUN_SHA: ${{ inputs.commit }}
           PR_NUMBER: ${{ inputs.pr }}

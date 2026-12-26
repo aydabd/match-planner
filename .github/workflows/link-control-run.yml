@@ -11,6 +11,14 @@ on:
         description: Newline-delimited Git pathspecs for current remote links
         required: true
         type: string
+      remote-mode:
+        description: Explicit changed PR merge scope or full current remote scan
+        required: true
+        type: string
+      scope-impact-pathspecs:
+        description: Positive Git pathspecs for changes to scan authority requiring a full remote scan
+        required: true
+        type: string
       required-source-pathspecs:
         description: Git pathspecs for sources whose URLs must all be allowed; explicitly empty to opt out
         required: true
@@ -47,6 +55,10 @@ jobs:
     env:
       LOCAL_PATHS: ${{ inputs.local-pathspecs }}
       REMOTE_PATHS: ${{ inputs.remote-pathspecs }}
+      REMOTE_MODE: ${{ inputs.remote-mode }}
+      SCOPE_IMPACT_PATHS: ${{ inputs.scope-impact-pathspecs }}
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       REQUIRED_SOURCE_PATHS: ${{ inputs.required-source-pathspecs }}
       HISTORY_PATHS: ${{ inputs.historical-pathspecs }}
       CHECK_HISTORY: ${{ inputs.check-history }}
@@ -56,6 +68,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: ${{ inputs.remote-mode == 'changed' && '0' || '1' }}
           persist-credentials: false
 
       - name: Install checksum-pinned Lychee
@@ -137,6 +150,49 @@ jobs:
             list_inputs "$HISTORY_PATHS" "$RUNNER_TEMP/history-links"
           fi
 
+          # BEGIN LINK SCOPE
+          set -euo pipefail
+          [[ "$REMOTE_MODE" == changed || "$REMOTE_MODE" == full ]]
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git cat-file -t "$GITHUB_SHA")" == commit && -n "$SCOPE_IMPACT_PATHS" ]]
+          mapfile -t scope_specs < <(printf '%s' "$SCOPE_IMPACT_PATHS")
+          for spec in "${scope_specs[@]}"; do
+            [[ -n "$spec" && "$spec" != :* ]]
+          done
+          scope="$REMOTE_MODE"
+          if [[ "$scope" == changed ]]; then
+            [[ "$GITHUB_EVENT_NAME" == pull_request ]]
+            [[ "$PR_BASE_SHA" =~ ^[a-f0-9]{40}$ && "$PR_HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+            [[ "$(git cat-file -t "$PR_BASE_SHA")" == commit && "$(git cat-file -t "$PR_HEAD_SHA")" == commit ]]
+            [[ "$(git rev-list --parents -n 1 "$GITHUB_SHA")" == "$GITHUB_SHA $PR_BASE_SHA $PR_HEAD_SHA" ]]
+            git diff --no-renames --name-only -z "$PR_BASE_SHA" "$GITHUB_SHA" -- \
+              "$REMOTE_CONFIG" .lycheeignore "${scope_specs[@]}" > "$RUNNER_TEMP/scope-impact.raw"
+            if [[ -s "$RUNNER_TEMP/scope-impact.raw" ]]; then
+              scope=full
+              echo "Scan authority changed; full current remote scan required."
+            fi
+          fi
+          selected="$RUNNER_TEMP/selected-remote-links"
+          if [[ "$scope" == full ]]; then
+            cp "$RUNNER_TEMP/remote-links" "$selected"
+          else
+            git diff --no-renames --name-only -z "$PR_BASE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/changed-remote.raw"
+            LC_ALL=C sort -zu "$RUNNER_TEMP/changed-remote.raw" > "$RUNNER_TEMP/changed-remote.sorted"
+            LC_ALL=C sort -zu "$RUNNER_TEMP/remote-links.raw" > "$RUNNER_TEMP/current-remote.sorted"
+            LC_ALL=C comm -z -12 "$RUNNER_TEMP/changed-remote.sorted" "$RUNNER_TEMP/current-remote.sorted" > "$RUNNER_TEMP/selected-remote.raw"
+            while IFS= read -r -d '' path; do
+              printf './%s\n' "$path"
+            done < "$RUNNER_TEMP/selected-remote.raw" > "$selected"
+          fi
+          echo "Current remote link scope: $scope ($(wc -l < "$selected") files)."
+          if [[ -s "$selected" ]]; then
+            echo 'has-remote=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'No current remote input files selected; no remote link requests will be made.'
+            echo 'has-remote=false' >> "$GITHUB_OUTPUT"
+          fi
+          # END LINK SCOPE
+
       - name: Verify fixtures and required source URL scope offline
         id: fixtures
         run: |
@@ -153,6 +209,10 @@ jobs:
           verify_inventory "$RUNNER_TEMP/local-links" --config /dev/null --offline
           verify_inventory "$RUNNER_TEMP/remote-links" --config "$REMOTE_CONFIG" \
             --extensions "$REMOTE_EXTENSIONS" --default-extension txt
+          if [[ -s "$RUNNER_TEMP/selected-remote-links" ]]; then
+            verify_inventory "$RUNNER_TEMP/selected-remote-links" --config "$REMOTE_CONFIG" \
+              --extensions "$REMOTE_EXTENSIONS" --default-extension txt
+          fi
           if [[ "$CHECK_HISTORY" == true ]]; then
             verify_inventory "$RUNNER_TEMP/history-links" --config "$REMOTE_CONFIG" \
               --extensions "$REMOTE_EXTENSIONS" --default-extension txt
@@ -267,9 +327,10 @@ jobs:
             --offline --scheme file --root-dir "$PWD" --include-verbatim \
             --include-fragments=anchor-only --no-progress
 
-      - name: Verify current public documentation and literal source URLs
+      - name: Verify selected public documentation and literal source URLs
+        if: steps.prepare.outputs.has-remote == 'true'
         run: |
-          lychee --config "$REMOTE_CONFIG" --verbose --files-from "$RUNNER_TEMP/remote-links" \
+          lychee --config "$REMOTE_CONFIG" --verbose --files-from "$RUNNER_TEMP/selected-remote-links" \
             --extensions "$REMOTE_EXTENSIONS" --default-extension txt
 
       - name: Audit historical links

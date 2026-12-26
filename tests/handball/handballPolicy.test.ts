@@ -65,7 +65,7 @@ describe("HF Syd U11 2026–27 policy", () => {
 describe("handball source document evidence", () => {
 	it("retains the exact authority relationships without guessing publication dates", () => {
 		const documents = handballSourceDocuments();
-		expect(documents).toHaveLength(6);
+		expect(documents).toHaveLength(7);
 		const evidence = [
 			[
 				HANDBALL_POLICY_SOURCES.hfSyd,

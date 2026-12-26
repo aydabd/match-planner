@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 
 // Browser time is controlled independently of the real test runner time.
 const START = new Date("2026-09-05T09:00:00");
@@ -52,6 +52,80 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 }) => {
 	const count = page.getByLabel("Antal spelare");
 	const kickoff = page.getByRole("button", { name: "Starta period" });
+	const profile = page.getByLabel("Matchprofil");
+	const create = page.getByRole("button", { name: "Skapa lag" });
+	await expect(profile).toHaveValue("basketball.easy-basket-orange-u11.v1");
+	await expect(profile.locator("option")).toHaveText([
+		"Easy Basket Blå U8–U9",
+		"Easy Basket Blå U10",
+		"Easy Basket Orange U11",
+		"Easy Basket Lila U12",
+	]);
+	await profile.selectOption({ label: "Easy Basket Lila U12" });
+	await expect(kickoff).toBeDisabled();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Easy Basket Orange U11",
+	);
+	await create.click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Easy Basket Lila U12",
+	);
+	await expect(page.getByTestId("period")).toHaveText("0 / 8");
+	await expect(kickoff).toBeEnabled();
+	// Preserve a manually chosen lineup while testing invalid setup proposals.
+	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	const chosenPlayer = page.getByRole("button", { name: "Spelare 5 på plan" });
+	await expect(chosenPlayer).toBeVisible();
+	await profile.evaluate((element: HTMLSelectElement) => {
+		element.value = "";
+		element.dispatchEvent(new Event("change"));
+	});
+	await expect(profile).toHaveValue("");
+	expect(
+		await profile.evaluate(
+			(element: HTMLSelectElement) => element.validity.valueMissing,
+		),
+	).toBe(true);
+	await expect(kickoff).toBeDisabled();
+	await expect(page.locator("#roster-notice")).toContainText(
+		"Välj en stödd matchprofil",
+	);
+	await create.click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Easy Basket Lila U12",
+	);
+	await expect(chosenPlayer).toBeVisible();
+
+	// A nonempty injected option passes native required validation, not the catalogue check.
+	await profile.evaluate((element: HTMLSelectElement) => {
+		element.add(new Option("Unsupported test profile", "basketball.u13.v1"));
+		element.value = "basketball.u13.v1";
+		element.dispatchEvent(new Event("change"));
+	});
+	await expect(profile).toHaveValue("basketball.u13.v1");
+	expect(
+		await profile.evaluate((element: HTMLSelectElement) =>
+			element.form?.checkValidity(),
+		),
+	).toBe(true);
+	await expect(kickoff).toBeDisabled();
+	await expect(page.locator("#roster-notice")).toContainText(
+		"Välj en stödd matchprofil",
+	);
+	await create.click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Easy Basket Lila U12",
+	);
+	await expect(page.getByTestId("period")).toHaveText("0 / 8");
+	await expect(chosenPlayer).toBeVisible();
+	await expect(kickoff).toBeDisabled();
+	await profile.evaluate((element: HTMLSelectElement) => {
+		element.querySelector('option[value="basketball.u13.v1"]')?.remove();
+	});
+	await profile.selectOption({ label: "Easy Basket Orange U11" });
+	await create.click();
+	await expect(kickoff).toBeEnabled();
 	await count.fill("6");
 	await expect(kickoff).toBeDisabled();
 	await expect(page.locator("#roster-notice")).toContainText(
@@ -129,6 +203,62 @@ test("all eight periods need an explicit end and a new start", async ({
 	).toBeDisabled();
 });
 
+test("coach explicitly selects the national Blue profile and completes six periods", async ({
+	page,
+}) => {
+	const profile = page.getByLabel("Matchprofil");
+	const count = page.getByLabel("Antal spelare");
+	const kickoff = page.getByRole("button", { name: "Starta period" });
+	await profile.selectOption({ label: "Easy Basket Blå U10" });
+	await expect(page.locator("#profile-proposal")).toContainText(
+		"Skånes U10 Cup",
+	);
+	await expect(page.locator("#profile-proposal")).toContainText("stöds inte");
+	await expect(page.locator("#profile-proposal")).toContainText(
+		"4 mot 4 · 6 × 4 minuter",
+	);
+	await profile.selectOption({ label: "Easy Basket Blå U8–U9" });
+	await expect(count).toHaveAttribute("min", "3");
+	await expect(count).toHaveValue("8");
+	await expect(page.getByTestId("period")).toHaveText("0 / 8");
+	await expect(kickoff).toBeDisabled();
+	await count.fill("6");
+	await page.getByRole("button", { name: "Skapa lag" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Easy Basket Blå U8–U9",
+	);
+	await expect(page.locator("#format")).toHaveText("3 mot 3 · 6 × 4 minuter");
+	await expect(page.getByTestId("period")).toHaveText("0 / 6");
+	await expect(page.locator("#on-court").getByRole("button")).toHaveCount(3);
+	await expect(page.locator("#bench").getByRole("button")).toHaveCount(3);
+	for (let period = 1; period <= 6; period++) {
+		await kickoff.click();
+		await expect(profile).toBeDisabled();
+		await page.clock.fastForward(240000);
+		await expect(page.getByTestId("period")).toHaveText(`${period} / 6`);
+		await page.getByRole("button", { name: "Avsluta period" }).click();
+		await expect(profile).toBeDisabled();
+		if (period === 1) {
+			await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
+			await page.getByRole("button", { name: "Spelare 4 på bänk" }).click();
+			await expect(
+				page.getByRole("list", { name: "Registrerade byten" }),
+			).toContainText("Periodpaus");
+		}
+	}
+	await expect(
+		page.getByText("Matchen är avslutad", { exact: true }),
+	).toBeVisible();
+	await expect(page.getByTestId("elapsed")).toHaveText("24:00");
+	await expect(
+		page.getByRole("row", { name: "Spelare 1 04:00 20:00" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("row", { name: "Spelare 4 20:00 04:00" }),
+	).toBeVisible();
+	await expect(kickoff).toBeDisabled();
+});
+
 test("match remains local, preserves existing storage and is accessible", async ({
 	page,
 }) => {
@@ -199,5 +329,506 @@ test("match remains local, preserves existing storage and is accessible", async 
 			"Matchen sparas inte. Om du laddar om sidan försvinner den.",
 			{ exact: true },
 		),
+	).toBeVisible();
+});
+
+test("confirmed court schematic and native lineup controls reflow and retain focus", async ({
+	page,
+}, testInfo) => {
+	const court = page.getByRole("region", { name: "På plan" });
+	const bench = page.getByRole("region", { name: "På bänk" });
+	const markings = page.locator("#court-markings");
+	const profile = page.getByLabel("Matchprofil");
+	const create = page.getByRole("button", { name: "Skapa lag" });
+	const expectCourtRatio = async (ratio: number) => {
+		const box = await markings.boundingBox();
+		expect(box).not.toBeNull();
+		expect((box?.width ?? 0) / (box?.height ?? 1)).toBeCloseTo(ratio, 1);
+	};
+	await expect(court).toHaveAccessibleDescription(/inte deras positioner/);
+	await expect(markings).toHaveAttribute("data-format", "reduced");
+	// Verify the diagram proportions, not the dimensions of a real court.
+	await expectCourtRatio(3 / 2);
+	if (testInfo.project.name === "phone") {
+		await page.setViewportSize({ width: 320, height: 640 });
+		await page.getByLabel("Antal spelare").fill("20");
+		await create.click();
+		await expect(court.getByRole("button")).toHaveCount(4);
+		await expect(bench.getByRole("button")).toHaveCount(16);
+		await expect(
+			bench.getByRole("button", { name: "Spelare 20 på bänk" }),
+		).toBeVisible();
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+		).toBe(true);
+	}
+	await profile.selectOption({ label: "Easy Basket Lila U12" });
+	await expect(markings).toHaveAttribute("data-format", "reduced");
+	await create.click();
+	await expect(markings).toHaveAttribute("data-format", "full");
+	await expect(court).toHaveAccessibleDescription(/Fullstor plan/);
+	await expectCourtRatio(28 / 15);
+	await profile.selectOption({ label: "Easy Basket Blå U8–U9" });
+	await page.getByLabel("Antal spelare").fill("6");
+	await create.click();
+	await expect(markings).toHaveAttribute("data-format", "transverse");
+	await expect(court).toHaveAccessibleDescription(/Plan på tvären/);
+	await expect(court.getByRole("button")).toHaveCount(3);
+	await expect(bench.getByRole("button")).toHaveCount(3);
+	const keyboardFocus = async (control: Locator) => {
+		await expect(control).toBeFocused();
+		expect(
+			await control.evaluate((element) => {
+				const style = getComputedStyle(element);
+				const surface =
+					element.closest(".court-panel") ?? element.closest("main > section");
+				if (!surface) return false;
+				const luminance = (color: string) => {
+					// Fail closed if a computed color is not opaque sRGB.
+					const rgb = color.match(
+						/^rgb\((\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3})\)$/,
+					);
+					if (!rgb) return undefined;
+					const channels = rgb.slice(1).map(Number);
+					if (channels.some((channel) => channel > 255)) return undefined;
+					return channels.reduce((sum, value, index) => {
+						const channel = value / 255;
+						const linear =
+							channel <= 0.04045
+								? channel / 12.92
+								: ((channel + 0.055) / 1.055) ** 2.4;
+						return sum + linear * ([0.2126, 0.7152, 0.0722][index] ?? 0);
+					}, 0);
+				};
+				const outline = luminance(style.outlineColor);
+				const background = luminance(getComputedStyle(surface).backgroundColor);
+				if (outline === undefined || background === undefined) return false;
+				return (
+					element.matches(":focus-visible") &&
+					style.outlineStyle === "solid" &&
+					Number.parseFloat(style.outlineWidth) >= 2 &&
+					(Math.max(outline, background) + 0.05) /
+						(Math.min(outline, background) + 0.05) >=
+						3
+				);
+			}),
+		).toBe(true);
+	};
+	const tabTo = async (control: Locator, key: "Tab" | "Shift+Tab") => {
+		// Traverse actual reachable controls, not synthetic focus calls.
+		for (let step = 0; step < 8; step++) {
+			await page.keyboard.press(key);
+			if (await control.evaluate((node) => node === document.activeElement))
+				break;
+		}
+		await keyboardFocus(control);
+	};
+	const outgoing = court.getByRole("button", { name: "Spelare 1 på plan" });
+	const incoming = bench.getByRole("button", { name: "Spelare 4 på bänk" });
+	if (testInfo.project.name === "tablet") {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await expect(create).toBeFocused();
+		await page.keyboard.press("Tab");
+		await keyboardFocus(outgoing);
+	} else {
+		await outgoing.focus();
+	}
+	await page.keyboard.press("Space");
+	await expect(outgoing).toBeFocused();
+	await expect(outgoing).toHaveAttribute("aria-pressed", "true");
+	await expect(page.locator("#selection")).toContainText("Spelare 1 vald");
+	if (testInfo.project.name === "tablet") {
+		await page.clock.resume();
+		expect(
+			(
+				await new AxeBuilder({ page })
+					.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+					.analyze()
+			).violations,
+		).toEqual([]);
+		await page.clock.pauseAt(new Date(START.getTime() + 60000));
+	}
+	if (testInfo.project.name === "tablet") {
+		await tabTo(incoming, "Tab");
+		await page.keyboard.press("Shift+Tab");
+		await keyboardFocus(
+			court.getByRole("button", { name: "Spelare 3 på plan" }),
+		);
+		await page.keyboard.press("Tab");
+		await keyboardFocus(incoming);
+	} else {
+		await incoming.focus();
+	}
+	await page.keyboard.press("Enter");
+	const replacement = court.getByRole("button", { name: "Spelare 4 på plan" });
+	await expect(replacement).toBeFocused();
+	if (testInfo.project.name === "tablet") await keyboardFocus(replacement);
+	await expect(
+		bench.getByRole("button", { name: "Spelare 1 på bänk" }),
+	).toHaveCount(1);
+	await expect(court.getByRole("button")).toHaveCount(3);
+	await expect(bench.getByRole("button")).toHaveCount(3);
+	const dimensions =
+		testInfo.project.name === "phone"
+			? [
+					{ width: 320, height: 640 },
+					{ width: 844, height: 390 },
+				]
+			: [
+					{ width: 820, height: 1180 },
+					{ width: 1280, height: 900 },
+					{ width: 640, height: 450 },
+				];
+	for (const viewport of dimensions) {
+		await page.setViewportSize(viewport);
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+		).toBe(true);
+		for (const button of await page.getByRole("button").all()) {
+			const box = await button.boundingBox();
+			expect(box).not.toBeNull();
+			expect(box?.width).toBeGreaterThanOrEqual(48);
+			expect(box?.height).toBeGreaterThanOrEqual(48);
+		}
+		await expectCourtRatio(5 / 4);
+	}
+	const start = page.getByRole("button", { name: "Starta period" });
+	const stop = page.getByRole("button", { name: "Stoppa klockan" });
+	if (testInfo.project.name === "tablet") {
+		await tabTo(start, "Shift+Tab");
+	} else {
+		await start.focus();
+	}
+	await page.keyboard.press("Enter");
+	await expect(stop).toBeFocused();
+	if (testInfo.project.name === "tablet") await keyboardFocus(stop);
+	await page.keyboard.press("Enter");
+	await expect(
+		page.getByRole("button", { name: "Återuppta klockan" }),
+	).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(stop).toBeFocused();
+	await page.clock.fastForward(240000);
+	await expect(
+		page.getByRole("button", { name: "Avsluta period" }),
+	).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(start).toBeFocused();
+});
+
+test("optional coach placement plan is independent of lineup and match time", async ({
+	page,
+}, testInfo) => {
+	const toggle = page.getByRole("button", { name: "Planera placeringar" });
+	const apply = page.getByRole("button", { name: "Bekräfta placeringar" });
+	const position = (player: number) =>
+		page.getByLabel(`Placering för spelare ${player}`, { exact: true });
+	const confirmed = page.getByRole("list", { name: "Bekräftade placeringar" });
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await expect(position(1)).toBeHidden();
+	// The optional editor never separates primary lineup controls.
+	expect(
+		await page
+			.locator("#bench")
+			.evaluate((bench) =>
+				Boolean(
+					bench.compareDocumentPosition(
+						document.querySelector("#plan-toggle") as HTMLElement,
+					) & Node.DOCUMENT_POSITION_FOLLOWING,
+				),
+			),
+	).toBe(true);
+	await toggle.focus();
+	await page.keyboard.press("Space");
+	await expect(toggle).toHaveAttribute("aria-pressed", "true");
+	await expect(position(1)).toHaveValue("");
+	if (testInfo.project.name === "phone") {
+		await page
+			.getByLabel("Matchprofil")
+			.selectOption({ label: "Easy Basket Lila U12" });
+		await page.getByLabel("Antal spelare").fill("20");
+	}
+	await page.getByRole("button", { name: "Skapa lag" }).click();
+	if (testInfo.project.name === "phone") {
+		await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
+		await page.getByRole("button", { name: "Spelare 20 på bänk" }).click();
+	}
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await toggle.click();
+	await position(1).focus();
+	await page.keyboard.press("ArrowDown");
+	await expect(position(1)).toHaveValue("upper-left");
+	await position(2).selectOption("upper-left");
+	await apply.click();
+	await expect(page.locator("#plan-status")).toContainText(
+		"högst en spelare per plats",
+	);
+	await expect(confirmed).toContainText("Spelare 1: Ej placerad");
+	await position(2).selectOption("lower-right");
+	await apply.focus();
+	await page.keyboard.press("Enter");
+	await expect(confirmed).toContainText("Spelare 1: Övre vänster");
+	await expect(page.locator("#plan-markers")).toContainText("1");
+	await position(1).selectOption("lower-right");
+	await position(2).selectOption("upper-left");
+	await apply.click();
+	await expect(confirmed).toContainText("Spelare 2: Övre vänster");
+	await expect(confirmed).toContainText("Spelare 1: Nedre höger");
+	if (testInfo.project.name === "phone") {
+		await page.setViewportSize({ width: 320, height: 640 });
+		// The enabled setup and placement editor controls must also fit at 320 CSS px.
+		for (const control of await page
+			.locator("button:enabled, input:enabled, select:enabled")
+			.all()) {
+			const box = await control.boundingBox();
+			expect(box).not.toBeNull();
+			expect(box?.width).toBeGreaterThanOrEqual(48);
+			expect(box?.height).toBeGreaterThanOrEqual(48);
+			expect(box?.x).toBeGreaterThanOrEqual(0);
+			expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);
+		}
+		await position(20).selectOption("middle-left");
+		await apply.click();
+		await expect(confirmed).toContainText("Spelare 20: Mitten vänster");
+		await expect(
+			page.locator("#plan-markers span").filter({ hasText: /^20$/ }),
+		).toBeVisible();
+		expect(
+			await page.locator("#plan-markers").evaluate((grid) => {
+				const markers = Array.from(grid.children).filter(
+					(marker) => marker.textContent,
+				);
+				const bounds = grid.getBoundingClientRect();
+				return (
+					markers.length === 3 &&
+					markers.every((marker, index) => {
+						const box = marker.getBoundingClientRect();
+						return (
+							box.width >= 32 &&
+							box.height >= 32 &&
+							Number.parseFloat(getComputedStyle(marker).fontSize) >= 16 &&
+							box.left >= bounds.left &&
+							box.top >= bounds.top &&
+							box.right <= bounds.right &&
+							box.bottom <= bounds.bottom &&
+							markers.slice(index + 1).every((other) => {
+								const next = other.getBoundingClientRect();
+								return (
+									box.right <= next.left ||
+									box.left >= next.right ||
+									box.bottom <= next.top ||
+									box.top >= next.bottom
+								);
+							})
+						);
+					})
+				);
+			}),
+		).toBe(true);
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+		).toBe(true);
+	} else {
+		await page.clock.resume();
+		expect(
+			(
+				await new AxeBuilder({ page })
+					.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+					.analyze()
+			).violations,
+		).toEqual([]);
+		await page.clock.pauseAt(new Date(START.getTime() + 60000));
+	}
+	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.clock.fastForward(10000);
+	await position(2).selectOption("middle-middle");
+	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await expect(position(1)).toHaveCount(0);
+	await expect(position(5)).toHaveValue("");
+	await expect(position(2)).toHaveValue("upper-left");
+	await expect(confirmed).toContainText("Spelare 5: Ej placerad");
+	await page.clock.fastForward(10000);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:20");
+	await expect(
+		page.getByRole("row", { name: "Spelare 1 00:10 00:10" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("row", { name: "Spelare 5 00:10 00:10" }),
+	).toBeVisible();
+	await page.getByRole("button", { name: "Spelare 5 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 1 på bänk" }).click();
+	await expect(position(1)).toHaveValue("");
+	await toggle.click();
+	await expect(confirmed).toBeHidden();
+	await toggle.click();
+	await expect(position(2)).toHaveValue("");
+	await position(2).selectOption("upper-left");
+	await apply.click();
+	await page.clock.fastForward(220000);
+	await page.getByRole("button", { name: "Avsluta period" }).click();
+	await expect(confirmed).toContainText("Spelare 2: Övre vänster");
+	for (let period = 2; period <= 8; period++) {
+		await page.getByRole("button", { name: "Starta period" }).click();
+		await page.clock.fastForward(240000);
+		await page.getByRole("button", { name: "Avsluta period" }).click();
+	}
+	await expect(toggle).toBeDisabled();
+	await expect(position(2)).toBeDisabled();
+	await expect(apply).toBeDisabled();
+	await expect(confirmed).toContainText("Spelare 2: Övre vänster");
+});
+
+test("named roster confirmation preserves numeric identity and local labels", async ({
+	page,
+}, testInfo) => {
+	const mode = page.getByLabel("Spelarnamn");
+	const count = page.getByLabel("Antal spelare");
+	const create = page.getByRole("button", { name: "Skapa lag" });
+	const start = page.getByRole("button", { name: "Starta period" });
+	const name = (id: number) =>
+		page.getByLabel(`Namn för spelare ${id}`, { exact: true });
+	const court = page.getByRole("region", { name: "På plan" });
+	const bench = page.getByRole("region", { name: "På bänk" });
+	await expect(mode).toHaveValue("numbered");
+	await expect(name(1)).toBeHidden();
+	await count.fill("6");
+	await mode.selectOption("named");
+	await expect(name(1)).toHaveValue("");
+	for (let id = 1; id <= 6; id++) {
+		const input = name(id);
+		await expect(input).toHaveAttribute("autocomplete", "off");
+		await expect(input).toHaveAttribute("spellcheck", "false");
+		await expect(input).toHaveAttribute("autocorrect", "off");
+		await expect(input).toHaveAttribute("autocapitalize", "none");
+		expect(
+			await input.evaluate((element) => element.hasAttribute("name")),
+		).toBe(false);
+	}
+	await expect(start).toBeDisabled();
+	await create.click();
+	await expect(
+		court.getByRole("button", { name: "Spelare 1 på plan" }),
+	).toBeVisible();
+	const long = "X".repeat(40);
+	const values = ["  Demo A ", "Demo B", "<Test>", long, "Demo A", "Demo F"];
+	for (const [index, value] of values.entries())
+		await name(index + 1).fill(value);
+	await name(1).fill("   ");
+	await expect(start).toBeDisabled();
+	await expect(page.locator("#roster-notice")).toContainText("1–40");
+	await name(1).evaluate((element: HTMLInputElement) => {
+		element.value = "X".repeat(41);
+		element.dispatchEvent(new Event("input"));
+	});
+	await expect(start).toBeDisabled();
+	await create.click();
+	await expect(
+		court.getByRole("button", { name: "Spelare 1 på plan" }),
+	).toBeVisible();
+	await name(1).fill("  Demo A ");
+	await count.fill("7");
+	await expect(name(7)).toHaveValue("");
+	await expect(name(1)).toHaveValue("  Demo A ");
+	await count.fill("6");
+	await expect(name(7)).toHaveCount(0);
+	await expect(start).toBeDisabled();
+	await create.click();
+	await expect(start).toBeEnabled();
+	await name(2).fill("Demo B edited");
+	await expect(start).toBeDisabled();
+	await expect(
+		court.getByRole("button", { name: "Demo B (2) på plan" }),
+	).toBeVisible();
+	await name(2).fill("Demo B");
+	await expect(start).toBeEnabled();
+	await expect(
+		court.getByRole("button", { name: "Demo A (1) på plan" }),
+	).toBeVisible();
+	await expect(
+		court.getByRole("button", { name: "<Test> (3) på plan" }),
+	).toBeVisible();
+	await expect(
+		bench.getByRole("button", { name: "Demo A (5) på bänk" }),
+	).toBeVisible();
+	await mode.selectOption("numbered");
+	await expect(start).toBeDisabled();
+	await expect(
+		court.getByRole("button", { name: "Demo A (1) på plan" }),
+	).toBeVisible();
+	await create.click();
+	await expect(
+		court.getByRole("button", { name: "Spelare 1 på plan" }),
+	).toBeVisible();
+	await mode.selectOption("named");
+	for (const [index, value] of values.entries())
+		await name(index + 1).fill(value);
+	await create.click();
+	if (testInfo.project.name === "phone") {
+		await page.setViewportSize({ width: 320, height: 640 });
+		const box = await name(4).boundingBox();
+		expect(box?.width).toBeGreaterThanOrEqual(48);
+		expect(box?.height).toBeGreaterThanOrEqual(48);
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+		).toBe(true);
+	}
+	await start.click();
+	await expect(mode).toBeDisabled();
+	await expect(name(1)).toBeDisabled();
+	await page.clock.fastForward(10000);
+	const outgoing = court.getByRole("button", { name: "Demo A (1) på plan" });
+	await outgoing.focus();
+	await page.keyboard.press("Space");
+	await expect(page.locator("#selection")).toContainText("Demo A (1) vald");
+	await bench.getByRole("button", { name: "Demo A (5) på bänk" }).click();
+	await expect(
+		court.getByRole("button", { name: "Demo A (5) på plan" }),
+	).toBeFocused();
+	await expect(
+		bench.getByRole("button", { name: "Demo A (1) på bänk" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("list", { name: "Registrerade byten" }),
+	).toContainText("Demo A (1) ut, Demo A (5) in");
+	await expect(
+		page.getByRole("row", { name: "Demo A (1) 00:10 00:00" }),
+	).toBeVisible();
+	await page.getByRole("button", { name: "Planera placeringar" }).click();
+	await page.getByLabel("Placering för Demo A (5)").selectOption("upper-left");
+	await page.getByRole("button", { name: "Bekräfta placeringar" }).click();
+	await expect(
+		page.getByRole("list", { name: "Bekräftade placeringar" }),
+	).toContainText("Demo A (5): Övre vänster");
+	await expect(page.locator("#plan-markers")).toContainText("5");
+	if (testInfo.project.name === "phone") {
+		await page.setViewportSize({ width: 320, height: 640 });
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+		).toBe(true);
+		const box = await court
+			.getByRole("button", { name: `${long} (4) på plan` })
+			.boundingBox();
+		expect(box?.height).toBeGreaterThanOrEqual(48);
+		expect(box?.width).toBeGreaterThanOrEqual(48);
+	}
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await page.clock.resume();
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await page.reload();
+	await expect(mode).toHaveValue("numbered");
+	await expect(name(1)).toBeHidden();
+	await expect(
+		court.getByRole("button", { name: "Spelare 1 på plan" }),
 	).toBeVisible();
 });

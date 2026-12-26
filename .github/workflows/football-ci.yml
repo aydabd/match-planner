@@ -1,157 +1,20 @@
 name: Football CI
 
-# Pull requests only: this is where code is tested before it reaches main.
-# Merges to main are not re-tested (the ruleset requires up-to-date branches, so
-# main gets exactly what passed here); release.yml only checks and builds a release.
-#
-# Static/unit/build checks always run. Full E2E is the default; only the
-# conservative, tested change classifier can explicitly allow a skip.
 on:
-  pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
-# Cancel superseded CI for this PR only; previews and releases are separate.
-concurrency:
-  group: ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
-  test:
-    name: Check
-    runs-on: ubuntu-latest
-    steps:
-      - name: Refuse direct promotion of a future branch
-        env:
-          SOURCE_BRANCH: ${{ github.head_ref }}
-          BASE_BRANCH: ${{ github.base_ref }}
-        run: |
-          # BEGIN FUTURE BRANCH GUARD
-          set -euo pipefail
-          if [[ -z "$SOURCE_BRANCH" || -z "$BASE_BRANCH" ]]; then
-            echo "Missing branch context."
-            exit 1
-          fi
-          if [[ "$BASE_BRANCH" == main && "${SOURCE_BRANCH,,}" == future/* ]]; then
-            echo "Future branches are compatibility experiments, never promotion sources."
-            exit 1
-          fi
-          # END FUTURE BRANCH GUARD
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # mise.toml is the single Node version source (bumped by Renovate); setup-node
-      # cannot parse it itself, so read the pin here.
-      - name: Read Node version
-        id: node
-        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          cache: "npm"
-
-      - run: node scripts/check-dependencies.ts
-      - run: node --test scripts/tests/*.test.ts
-      - run: npm ci --ignore-scripts
-
-      - name: Static checks
-        run: npm run check
-
-      - name: CI and preview script unit tests
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Unit tests with coverage
-        run: npm run test:coverage
-
-      - name: Build and verify selected sport artifact
-        env:
-          MATCHPLANNER_SPORT: football
-          BASE_PATH: /
-        run: |
-          set -euo pipefail
-          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-          npm run build:football
-          node scripts/sport-build-artifact.ts "$GITHUB_SHA" > "$RUNNER_TEMP/sport-artifact.json"
-
-  # Always create the required E2E check; skip only upon an explicit safe decision.
-  changes:
-    name: Detect changes
-    runs-on: ubuntu-latest
-    outputs:
-      e2e: ${{ steps.filter.outputs.e2e }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Read Node version
-        id: node
-        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          package-manager-cache: false
-
-      - name: Classify exact changed paths and release metadata
-        id: filter
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          RELEASE_CANDIDATE: >-
-            ${{ github.base_ref == 'main'
-            && startsWith(github.head_ref, 'release-please--')
-            && github.event.pull_request.user.login == 'github-actions[bot]'
-            && github.event.pull_request.head.repo.full_name == github.repository }}
-        run: node scripts/ci-changes.ts
-
-  # Separate device jobs retain the complete Playwright project inventories.
-  # Their reports are independent; the stable required E2E check is below.
   e2e_phone:
     name: E2E phone
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.e2e != 'false' }}
     uses: ./.github/workflows/football-e2e-device.yml
     with:
       project: phone
 
   e2e_tablet:
     name: E2E tablet
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.e2e != 'false' }}
     uses: ./.github/workflows/football-e2e-device.yml
     with:
       project: tablet
-
-  e2e:
-    name: E2E
-    needs: [changes, e2e_phone, e2e_tablet]
-    # The required gate cannot be silently skipped after a child fails.
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require both device results or an explicit safe skip
-        env:
-          DETECTION: ${{ needs.changes.result }}
-          DECISION: ${{ needs.changes.outputs.e2e }}
-          PHONE: ${{ needs.e2e_phone.result }}
-          TABLET: ${{ needs.e2e_tablet.result }}
-        # No checkout or other action is needed to evaluate these statuses.
-        run: |
-          # BEGIN E2E GATE
-          if [[ "$DETECTION" == success && "$DECISION" == true && "$PHONE" == success && "$TABLET" == success ]]; then
-            echo "Both device suites passed."
-          elif [[ "$DETECTION" == success && "$DECISION" == false && "$PHONE" == skipped && "$TABLET" == skipped ]]; then
-            echo "E2E safely skipped by classification."
-          else
-            echo "E2E gate failed: classification or device checks did not complete as required."
-            exit 1
-          fi
-          # END E2E GATE

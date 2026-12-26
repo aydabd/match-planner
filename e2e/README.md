@@ -9,15 +9,12 @@ npm run test:e2e:football -- --ui               # watch and debug interactively
 npm run test:e2e:football -- --repeat-each=10   # check for flakiness before pushing
 ```
 
-The suite runs by default on pull requests. Only explicitly allowlisted
-documentation paths and genuine release PRs with verified version-only metadata
-may skip E2E (see `scripts/ci-changes.ts`). Changes to workflows, build inputs,
-shared test fixtures and unknown paths always run E2E. Static, unit, coverage
-and build checks run on every PR, including release PRs. Superseded CI runs for
-the same PR are cancelled; preview publishing is independent. Phone and tablet
-run in parallel on separate CI runners. The required **E2E** gate accepts
-only two passing device jobs (or both explicitly skipped by successful
-classification). Failure reports are uploaded separately per device. The CI list
+Pull requests select this suite when the tested merge changes football-owned,
+shared or unknown paths. Static, unit, coverage and build checks run on every
+PR. Superseded CI runs for the same PR are cancelled; preview publishing is
+independent. Phone and tablet run in parallel on separate CI runners. The
+required **E2E** gate accepts the passing football workflow (or an explicit
+unselected result). Failure reports are uploaded separately per device. The CI list
 reporter also records individual test durations in the job logs. Compare
 timings for the same project and test across successful runs before changing
 fixtures or simulated clock behavior.

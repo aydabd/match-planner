@@ -3,7 +3,59 @@ import {
 	applyBasketballAction as act,
 	createBasketballSession,
 } from "../../src/sports/basketball/matchSession.js";
-import { basketballView } from "../../src/sports/basketball/matchView.js";
+import {
+	basketballProfileView,
+	basketballView,
+} from "../../src/sports/basketball/matchView.js";
+import { basketballProfile } from "../../src/sports/basketball/policy.js";
+
+describe("basketball profile presentation", () => {
+	it.each([
+		[
+			"basketball.easy-basket-blue-u8-u9.v1",
+			"Easy Basket Blå U8–U9",
+			"3 mot 3 · 6 × 4 minuter",
+			"transverse",
+			"Plan på tvären.",
+			"Nationell standard, säsong 2026–27.",
+		],
+		[
+			"basketball.easy-basket-blue-u10.v1",
+			"Easy Basket Blå U10",
+			"4 mot 4 · 6 × 4 minuter",
+			"transverse",
+			"Plan på tvären.",
+			"Nationell standard, säsong 2026–27. Skånes U10 Cup anger 3 mot 3 och stöds inte här.",
+		],
+		[
+			"basketball.easy-basket-orange-u11.v1",
+			"Easy Basket Orange U11",
+			"4 mot 4 · 8 × 4 minuter",
+			"reduced",
+			"Mindre plan (på tvären eller i en mindre hall).",
+			"Nationell standard, säsong 2026–27. Skånes översikt anger samma matchformat.",
+		],
+		[
+			"basketball.easy-basket-purple-u12.v1",
+			"Easy Basket Lila U12",
+			"4 mot 4 · 8 × 4 minuter",
+			"full",
+			"Fullstor plan.",
+			"Nationell standard, säsong 2026–27.",
+		],
+	])(
+		"displays the verified match format and scope for %s",
+		(id, title, format, courtFormat, courtLabel, scope) => {
+			expect(basketballProfileView(basketballProfile(id))).toEqual({
+				title,
+				format,
+				courtFormat,
+				courtLabel,
+				scope,
+			});
+		},
+	);
+});
 
 describe("basketball match presentation", () => {
 	const ready = createBasketballSession(
@@ -12,7 +64,7 @@ describe("basketball match presentation", () => {
 		"basketball.easy-basket-orange-u11.v1",
 	);
 	it("enables setup, edit and start before kickoff", () => {
-		expect(basketballView(ready)).toMatchObject({
+		expect(basketballView(ready, null)).toMatchObject({
 			period: "0 / 8",
 			elapsed: "00:00",
 			remaining: "04:00",
@@ -27,12 +79,39 @@ describe("basketball match presentation", () => {
 	});
 	it("requires explicit roster confirmation before kickoff", () => {
 		for (const size of [6, 3, 21, Number.NaN]) {
-			expect(basketballView(ready, size)).toMatchObject({
+			expect(
+				basketballView(ready, { rosterSize: size, profileId: ready.profileId }),
+			).toMatchObject({
 				rosterPending: true,
 				canStart: false,
 			});
 		}
-		expect(basketballView(ready, 5)).toMatchObject({
+		expect(
+			basketballView(ready, { rosterSize: 5, profileId: ready.profileId }),
+		).toMatchObject({
+			rosterPending: false,
+			canStart: true,
+		});
+	});
+	it("requires explicit profile confirmation even with an unchanged roster size", () => {
+		for (const profileId of [
+			"basketball.easy-basket-purple-u12.v1",
+			"",
+			"basketball.u13.v1",
+		]) {
+			expect(basketballView(ready, { rosterSize: 5, profileId })).toMatchObject(
+				{
+					profilePending: true,
+					rosterPending: false,
+					canStart: false,
+					period: "0 / 8",
+				},
+			);
+		}
+		expect(
+			basketballView(ready, { rosterSize: 5, profileId: ready.profileId }),
+		).toMatchObject({
+			profilePending: false,
 			rosterPending: false,
 			canStart: true,
 		});
@@ -43,6 +122,7 @@ describe("basketball match presentation", () => {
 		const swap = act(advance, { type: "set-lineup", lineup: [5, 2, 3, 4] });
 		const view = basketballView(
 			act(swap, { type: "advance-clock", elapsedSeconds: 20 }),
+			null,
 		);
 		expect(view).toMatchObject({
 			period: "1 / 8",
@@ -68,11 +148,20 @@ describe("basketball match presentation", () => {
 		expect(view.events).toEqual([
 			"00:10 · Period 1 · 1 ut, 5 in · Avvikelse: byte under period",
 		]);
+		const named = basketballView(
+			act(swap, { type: "advance-clock", elapsedSeconds: 20 }),
+			null,
+			(id) => `Demo (${id})`,
+		);
+		expect(named.players).toEqual(view.players);
+		expect(named.events).toEqual([
+			"00:10 · Period 1 · Demo (1) ut, Demo (5) in · Avvikelse: byte under period",
+		]);
 	});
 	it("requires a separate period end, then allows a pause swap and new start", () => {
 		const active = act(ready, { type: "start-period" });
 		const stopped = act(active, { type: "stop-clock" });
-		expect(basketballView(stopped)).toMatchObject({
+		expect(basketballView(stopped, null)).toMatchObject({
 			status: "Klockan är stoppad",
 			canStop: false,
 			canResume: true,
@@ -82,7 +171,7 @@ describe("basketball match presentation", () => {
 			type: "advance-clock",
 			elapsedSeconds: 240,
 		});
-		expect(basketballView(boundary)).toMatchObject({
+		expect(basketballView(boundary, null)).toMatchObject({
 			status: "Periodtiden är slut",
 			remaining: "00:00",
 			canStop: false,
@@ -91,12 +180,15 @@ describe("basketball match presentation", () => {
 			canStart: false,
 		});
 		const pause = act(boundary, { type: "end-period" });
-		expect(basketballView(pause, Number.NaN)).toMatchObject({
+		expect(
+			basketballView(pause, { rosterSize: Number.NaN, profileId: "" }),
+		).toMatchObject({
 			rosterPending: false,
+			profilePending: false,
 			canStart: true,
 		});
 		const swap = act(pause, { type: "set-lineup", lineup: [5, 2, 3, 4] });
-		expect(basketballView(swap)).toMatchObject({
+		expect(basketballView(swap, null)).toMatchObject({
 			status: "Periodpaus",
 			canStart: true,
 			canEdit: true,
@@ -110,7 +202,7 @@ describe("basketball match presentation", () => {
 			match = act(match, { type: "advance-clock", elapsedSeconds: i * 240 });
 			match = act(match, { type: "end-period" });
 		}
-		expect(basketballView(match)).toMatchObject({
+		expect(basketballView(match, null)).toMatchObject({
 			status: "Matchen är avslutad",
 			elapsed: "32:00",
 			remaining: "00:00",

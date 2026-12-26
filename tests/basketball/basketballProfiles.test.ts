@@ -62,7 +62,7 @@ describe("basketball selected age profile", () => {
 			const second = roster.slice(onCourt, onCourt * 2);
 			const ready = createBasketballSession(roster, first, id);
 			expect(ready.profileId).toBe(id);
-			expect(basketballView(ready).period).toBe(`0 / ${periods}`);
+			expect(basketballView(ready, null).period).toBe(`0 / ${periods}`);
 			expect(() =>
 				createBasketballSession(roster, roster.slice(0, onCourt + 1), id),
 			).toThrow();
@@ -101,7 +101,7 @@ describe("basketball selected age profile", () => {
 			expect(state.substitutions.map(({ assessment }) => assessment)).toEqual(
 				Array(periods - 1).fill("rule-matched"),
 			);
-			expect(basketballView(state)).toMatchObject({
+			expect(basketballView(state, null)).toMatchObject({
 				period: `${periods} / ${periods}`,
 				elapsed: periods === 6 ? "24:00" : "32:00",
 				canStart: false,
@@ -183,7 +183,7 @@ describe("basketball selected age profile", () => {
 		).toBe(false);
 		now = 300000;
 		const observed = controller.read();
-		expect(basketballView(observed)).toMatchObject({
+		expect(basketballView(observed, null)).toMatchObject({
 			period: "1 / 6",
 			elapsed: "04:00",
 			canEnd: true,

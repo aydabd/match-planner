@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 import stat
@@ -170,12 +171,12 @@ class SportPreviewTest(unittest.TestCase):
                 archive = self.bundle("handball", change=lambda entries: entries + extra)
                 bundle = self.root / "extracted"
                 with self.assertRaises(ValueError):
-                    stage_preview.extract_preview_bundle(archive, bundle)
+                    stage_preview.extract_site_bundle(archive, bundle)
                 self.assertFalse(bundle.exists())
         with self.assertWarns(UserWarning):
             duplicate = self.bundle("handball", change=lambda entries: entries + entries[:1])
         with self.assertRaises(ValueError):
-            stage_preview.extract_preview_bundle(duplicate, self.root / "extracted")
+            stage_preview.extract_site_bundle(duplicate, self.root / "extracted")
         self.assertFalse((self.root / "extracted").exists())
         for bad in ("site/pulls/index.html", "site/a/Preview-Version.json", "site/assets/SW.js"):
             archive = self.bundle("handball", change=lambda entries: entries + [(bad, "")])
@@ -203,7 +204,7 @@ class SportPreviewTest(unittest.TestCase):
             with self.subTest(supported=compression):
                 archive = self.bundle("handball", compression=compression)
                 bundle = self.root / f"supported-{compression}"
-                stage_preview.extract_preview_bundle(archive, bundle)
+                stage_preview.extract_site_bundle(archive, bundle)
                 self.assertEqual((bundle / "site/index.html").read_text(), "preview")
         for compression in (ZIP_LZMA, ZIP_BZIP2):
             for name in ("site/assets/app.js", "site/assets/"):
@@ -214,9 +215,45 @@ class SportPreviewTest(unittest.TestCase):
                         (member if path == name else path, body) for path, body in entries
                     ])
                     bundle = self.root / f"unsupported-{compression}-{name.endswith('/')}"
-                    with self.assertRaisesRegex(ValueError, "Unsupported preview ZIP compression"):
-                        stage_preview.extract_preview_bundle(archive, bundle)
+                    with self.assertRaisesRegex(ValueError, "Unsupported site ZIP compression"):
+                        stage_preview.extract_site_bundle(archive, bundle)
                     self.assertFalse(bundle.exists())
+
+    def test_unsupported_zip_flags_are_rejected_before_extraction(self):
+        archive = self.bundle("handball")
+        original = archive.read_bytes()
+        with ZipFile(archive) as zipped:
+            offsets = {}
+            central = zipped.start_dir
+            for item in zipped.infolist():
+                offsets[item.filename] = (item.header_offset + 6, central + 8)
+                central += 46 + len(item.filename.encode("utf-8")) + len(item.extra) + len(item.comment)
+
+        for member in ("site/assets/", "site/assets/app.js"):
+            for flag in (1, 1 << 5, 1 << 6, 1 << 13):
+                with self.subTest(member=member, flag=flag):
+                    raw = bytearray(original)
+                    for offset in offsets[member]:
+                        raw[offset:offset + 2] = (
+                            int.from_bytes(raw[offset:offset + 2], "little") | flag
+                        ).to_bytes(2, "little")
+                    archive.write_bytes(raw)
+                    bundle = self.root / f"unsupported-flag-{flag}-{member.endswith('/')}"
+                    with self.assertRaisesRegex(ValueError, "Unsupported site ZIP flags"):
+                        stage_preview.extract_site_bundle(archive, bundle)
+                    self.assertFalse(bundle.exists())
+
+    def test_directory_local_name_must_match_central_directory(self):
+        archive = self.bundle("handball")
+        with ZipFile(archive) as zipped:
+            offset = zipped.getinfo("site/assets/").header_offset + 30
+        raw = bytearray(archive.read_bytes())
+        raw[offset:offset + len("site/assets/")] = b"site/ASSETS/"
+        archive.write_bytes(raw)
+        bundle = self.root / "extracted"
+        with self.assertRaises(ValueError):
+            stage_preview.extract_site_bundle(archive, bundle)
+        self.assertFalse(bundle.exists())
 
     def test_archive_byte_budget_is_checked_before_opening_zip(self):
         archive = self.bundle("handball")
@@ -224,7 +261,7 @@ class SportPreviewTest(unittest.TestCase):
         archive.write_bytes(b"x" * (20 * 1024 * 1024) + archive.read_bytes())
         bundle = self.root / "extracted"
         with self.assertRaisesRegex(ValueError, "archive exceeds"):
-            stage_preview.extract_preview_bundle(archive, bundle)
+            stage_preview.extract_site_bundle(archive, bundle)
         self.assertFalse(bundle.exists())
 
     def test_implicit_directory_budget_is_checked_before_extraction(self):
@@ -233,7 +270,7 @@ class SportPreviewTest(unittest.TestCase):
         archive = self.bundle("handball", change=lambda entries: entries + [(path_a, ""), (path_b, "")])
         bundle = self.root / "extracted"
         with self.assertRaisesRegex(ValueError, "entry limit"):
-            stage_preview.extract_preview_bundle(archive, bundle)
+            stage_preview.extract_site_bundle(archive, bundle)
         self.assertFalse(bundle.exists())
 
     def test_immutable_rerun_requires_valid_bundle_and_exact_scope(self):
@@ -382,6 +419,158 @@ class ReleaseTest(unittest.TestCase):
         self.write_zip({"index.html": "preview"})
         with self.assertRaises(ValueError):
             stage_preview.stage(self.root / "missing", "12", "a" * 40, self.archive)
+
+
+class VerifiedReleaseBundleTest(unittest.TestCase):
+    setUp = PreviewTest.setUp
+    commit = "a" * 40
+    repository = "match-planner"
+    version = "1.0.0"
+    manifest_script = Path(__file__).resolve().parents[1] / "sport-artifact.ts"
+
+    def bundle(self, sport, *, base=None, extra=(), change=None, preview=False):
+        with tempfile.TemporaryDirectory(dir=self.root) as directory:
+            root = Path(directory)
+            site = root / "site"
+            site.mkdir()
+            entries = [("index.html", "production"),
+                       ("assets/app.js", 'throw new Error("must not execute");')]
+            if sport == "football":
+                entries.append(("sw.js", "worker"))
+            if preview:
+                entries = [("index.html", "preview"), ("assets/app.js", "preview")]
+            entries.extend(extra)
+            for name, body in entries:
+                target = site / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(body)
+            if base is None:
+                base = (f"/{self.repository}/" if sport == "football"
+                        else f"/{self.repository}/{sport}/")
+            generator = ("createPreviewSportArtifactManifest" if preview
+                         else "createSportArtifactManifest")
+            identity = json.dumps(dict(sport=sport, version=self.version,
+                                       commit=self.commit, basePath=base))
+            manifest = subprocess.run(
+                ["node", "--input-type=module", "--eval",
+                 f'import {{ {generator}, serializeSportArtifactManifest }} '
+                 f'from {json.dumps(self.manifest_script.as_uri())};'
+                 f'process.stdout.write(serializeSportArtifactManifest('
+                 f'{generator}({json.dumps(str(site))}, {identity})));'],
+                check=True, capture_output=True,
+            ).stdout
+            archive_entries = [(f"site/{name}", body) for name, body in entries]
+            archive_entries.append(("manifest.json", manifest))
+            if change is not None:
+                archive_entries = change(archive_entries)
+            archive = root.with_suffix(".zip")
+            with ZipFile(archive, "w", compression=ZIP_DEFLATED) as zipped:
+                for name, body in archive_entries:
+                    zipped.writestr(name, body)
+            return archive
+
+    def verified(self, archive, selected_sport, **overrides):
+        raw = archive.read_bytes()
+        expected = dict(sport=selected_sport, version=self.version, commit=self.commit,
+                        repository=self.repository, archive_sha256=hashlib.sha256(raw).hexdigest(),
+                        archive_size=len(raw))
+        expected.update(overrides)
+        return stage_preview.verified_release_bundle(archive, **expected)
+
+    def test_exact_verified_site_has_private_lifetime(self):
+        for sport in ("football", "basketball", "handball"):
+            with self.subTest(sport=sport):
+                archive = self.bundle(sport)
+                with self.verified(archive, sport) as site:
+                    private_root = site.parent.parent
+                    self.assertEqual(stat.S_IMODE(private_root.stat().st_mode) & 0o077, 0)
+                    self.assertEqual((site / "index.html").read_text(), "production")
+                    self.assertEqual((site / "assets/app.js").read_text(),
+                                     'throw new Error("must not execute");')
+                    self.assertEqual((site / "sw.js").is_file(), sport == "football")
+                    self.assertFalse((site / "manifest.json").exists())
+                    archive.write_bytes(b"changed after verification")
+                    self.assertEqual((site / "index.html").read_text(), "production")
+                self.assertFalse(private_root.exists())
+        archive = self.bundle("handball")
+        with self.assertRaisesRegex(RuntimeError, "consumer failed"):
+            with self.verified(archive, "handball") as site:
+                raise RuntimeError("consumer failed")
+        self.assertFalse(site.parent.parent.exists())
+
+    def test_rejects_mismatched_raw_archive_and_invalid_identity(self):
+        archive = self.bundle("handball")
+        for overrides in ({"archive_size": archive.stat().st_size + 1},
+                          {"archive_size": 0}, {"archive_size": True},
+                          {"archive_size": stage_preview.MAX_BYTES + 1},
+                          {"archive_sha256": "0" * 64}, {"archive_sha256": "bad"},
+                          {"version": "01.0.0"}, {"commit": "abc"},
+                          {"sport": "unknown"}, {"repository": "../bad"},
+                          {"repository": "invalid."}):
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                with self.verified(archive, "handball", **overrides):
+                    self.fail("Invalid identity or raw archive accepted")
+        corrupt = self.root / "corrupt.zip"
+        corrupt.write_bytes(b"not an archive")
+        with self.assertRaisesRegex(ValueError, "digest or size mismatch"):
+            with self.verified(corrupt, "handball", archive_sha256="0" * 64):
+                self.fail("Unverified ZIP bytes reached extraction")
+        link = self.root / "symlink.zip"
+        link.symlink_to(archive)
+        with self.assertRaises(ValueError), self.verified(link, "handball"):
+            self.fail("Symbolic archive accepted")
+        hardlink = self.root / "hardlink.zip"
+        hardlink.hardlink_to(archive)
+        with self.assertRaises(ValueError), self.verified(hardlink, "handball"):
+            self.fail("Hardlinked archive accepted")
+
+    def test_matching_archive_bytes_do_not_override_manifest_identity(self):
+        for overrides in ({"sport": "basketball"}, {"version": "1.0.1"},
+                          {"commit": "b" * 40}, {"repository": "another-repo"}):
+            archive = self.bundle("handball")
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                with self.verified(archive, "handball", **overrides):
+                    self.fail("Wrong manifest identity accepted")
+        for sport, base in (("football", "/match-planner/football/"),
+                            ("basketball", "/match-planner/"),
+                            ("handball", "/match-planner/pulls/12/")):
+            archive = self.bundle(sport, base=base)
+            with self.subTest(base=base), self.assertRaises(ValueError):
+                with self.verified(archive, sport):
+                    self.fail("Wrong production base accepted")
+        archive = self.bundle("handball", preview=True,
+                              base=f"/{self.repository}/pulls/12/commits/sha-{self.commit}/handball/")
+        with self.assertRaises(ValueError), self.verified(archive, "handball"):
+            self.fail("Preview manifest accepted")
+
+    def test_matching_archive_bytes_do_not_override_manifest_inventory(self):
+        for change in (
+                lambda entries: [(name, "tampered" if name == "site/index.html" else body)
+                                 for name, body in entries],
+                lambda entries: entries + [("site/extra.txt", "extra")],
+                lambda entries: [(name, body) for name, body in entries
+                                 if name != "site/assets/app.js"]):
+            archive = self.bundle("handball", change=change)
+            with self.assertRaises(ValueError), self.verified(archive, "handball"):
+                self.fail("Manifest inventory mismatch accepted")
+
+    def test_rejects_reserved_roots_and_worker_paths_even_with_matching_manifest(self):
+        for sport, path in (("football", "Basketball/index.html"),
+                            ("football", "Handball/index.html"),
+                            ("football", "Football/index.html"),
+                            ("football", "Directory/index.html"),
+                            ("football", "assets/sw.js"),
+                            ("basketball", "assets/SW.js"),
+                            ("handball", "assets/sw.js")):
+            archive = self.bundle(sport, extra=[(path, "reserved")])
+            with self.subTest(sport=sport, path=path), self.assertRaises(ValueError):
+                with self.verified(archive, sport):
+                    self.fail("Reserved mount or service worker accepted")
+        for path in ("site/PuLlS/index.html", "site/assets/Preview-Version.json", "site/SW.js"):
+            archive = self.bundle("basketball", change=lambda entries: entries + [(path, "reserved")])
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                with self.verified(archive, "basketball"):
+                    self.fail("Reserved marker or worker accepted")
 
 
 if __name__ == "__main__":

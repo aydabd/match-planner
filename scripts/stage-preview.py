@@ -1,12 +1,16 @@
 """Stage or remove one MatchPlanner preview without executing artifact contents."""
 
 import argparse
+import hashlib
 import json
+import os
 import re
 import shutil
 import stat
 import subprocess
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
@@ -89,12 +93,12 @@ def extract(archive: Path, staged: Path, *, preview: bool) -> None:
         raise ValueError("Expected the correct site build and service worker mode")
 
 
-def extract_preview_bundle(archive: Path, bundle: Path) -> None:
+def extract_site_bundle(archive: Path, bundle: Path) -> None:
     """Validate the V2 envelope and all ZIP paths before extracting any entries."""
     if not archive.is_file() or archive.is_symlink():
-        raise ValueError("Missing or invalid preview artifact archive")
+        raise ValueError("Missing or invalid site artifact archive")
     if archive.stat().st_size > MAX_BYTES:
-        raise ValueError("Preview archive exceeds its size limit")
+        raise ValueError("Site archive exceeds its size limit")
     try:
         with ZipFile(archive) as zipped:
             files = zipped.infolist()
@@ -105,7 +109,10 @@ def extract_preview_bundle(archive: Path, bundle: Path) -> None:
             validated: list[tuple[ZipInfo, Path]] = []
             for item in files:
                 if item.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
-                    raise ValueError("Unsupported preview ZIP compression")
+                    raise ValueError("Unsupported site ZIP compression")
+                # Encryption, compressed patch data, strong encryption, masked local headers.
+                if item.flag_bits & (1 | (1 << 5) | (1 << 6) | (1 << 13)):
+                    raise ValueError("Unsupported site ZIP flags")
                 directory = item.is_dir()
                 name = item.filename[:-1] if directory else item.filename
                 parts = name.split("/")
@@ -120,18 +127,22 @@ def extract_preview_bundle(archive: Path, bundle: Path) -> None:
                 seen.add(name)
                 if not ((parts[0] == "site" and (directory or len(parts) > 1))
                         or (name == "manifest.json" and not directory)):
-                    raise ValueError("Unexpected preview bundle envelope")
+                    raise ValueError("Unexpected site bundle envelope")
                 for index in range(1, len(parts) + 1):
                     path = "/".join(parts[:index])
                     entry = (path, directory or index < len(parts))
                     if paths.setdefault(path.lower(), entry) != entry:
-                        raise ValueError("Conflicting preview artifact paths")
+                        raise ValueError("Conflicting site artifact paths")
                     if len(paths) > MAX_FILES:
                         raise ValueError("Artifact exceeds entry limit")
+                # Even empty directories must pass ZipFile's local-header checks.
+                if directory:
+                    with zipped.open(item):
+                        pass
                 validated.append((item, bundle.joinpath(*parts)))
             if (paths.get("site/index.html") != ("site/index.html", False)
                     or paths.get("manifest.json") != ("manifest.json", False)):
-                raise ValueError("Incomplete preview bundle")
+                raise ValueError("Incomplete site bundle")
             for item, path in validated:
                 if item.is_dir():
                     path.mkdir(parents=True, exist_ok=True)
@@ -140,7 +151,7 @@ def extract_preview_bundle(archive: Path, bundle: Path) -> None:
                     with zipped.open(item) as source, path.open("xb") as destination:
                         shutil.copyfileobj(source, destination)
     except (BadZipFile, OSError, RuntimeError) as error:
-        raise ValueError("Invalid preview artifact archive") from error
+        raise ValueError("Invalid site artifact archive") from error
 
 
 def verify_preview_bundle(bundle: Path, sport: str, version: str, commit: str,
@@ -200,7 +211,7 @@ def stage_v2(site: Path, pr: str, commit: str, repository: str, *,
         staged.mkdir()
         for sport, (version, archive) in selected:
             bundle = Path(directory) / sport
-            extract_preview_bundle(archive, bundle)
+            extract_site_bundle(archive, bundle)
             verify_preview_bundle(bundle, sport, version, commit, repository, pr)
             built = bundle / "site"
             (built / "preview-version.json").write_text(json.dumps({"commit": commit, "sport": sport}))
@@ -222,6 +233,76 @@ def version_tuple(version: str) -> tuple[int, ...]:
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version):
         raise ValueError("Expected a stable release version")
     return tuple(map(int, version.split(".")))
+
+
+@contextmanager
+def verified_release_bundle(archive: Path, *, sport: str, version: str, commit: str,
+                            repository: str, archive_sha256: str,
+                            archive_size: int) -> Iterator[Path]:
+    """Verify a production bundle in isolation; its site is valid only inside the context.
+
+    The caller must independently verify provider provenance and supply the expected
+    raw ZIP identity. No release state or publication operation is performed here.
+    """
+    if sport not in ("football", "basketball", "handball"):
+        raise ValueError("Expected an explicit supported release sport")
+    if (not isinstance(repository, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", repository)
+            or repository.endswith(".")):
+        raise ValueError("Invalid repository slug")
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("Expected the release commit SHA")
+    if not isinstance(version, str):
+        raise ValueError("Expected a stable release version")
+    version_tuple(version)
+    if (type(archive_size) is not int or not 0 < archive_size <= MAX_BYTES
+            or not isinstance(archive_sha256, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", archive_sha256)):
+        raise ValueError("Expected bounded raw archive size and SHA-256")
+
+    # Open only an ordinary, non-symbolic input and bound any concurrent growth.
+    # Extract the private bytes actually hashed, never reopen the source path.
+    try:
+        with open(archive, "rb", opener=lambda path, flags: os.open(
+                path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as source:
+            info = os.fstat(source.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or info.st_size != archive_size):
+                raise ValueError("Release archive is not the expected ordinary file")
+            raw = source.read(archive_size + 1)
+    except OSError as error:
+        raise ValueError("Invalid release artifact archive") from error
+    if len(raw) != archive_size or hashlib.sha256(raw).hexdigest() != archive_sha256:
+        raise ValueError("Release archive digest or size mismatch")
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory).resolve()
+        snapshot = root / "verified.zip"
+        snapshot.write_bytes(raw)
+        bundle = root / "bundle"
+        extract_site_bundle(snapshot, bundle)
+        site = bundle / "site"
+        reserved = {"pulls", "football", "basketball", "handball", "directory"}
+        if any(path.name.lower() in reserved for path in site.iterdir()):
+            raise ValueError("Reserved production mount")
+        for path in site.rglob("*"):
+            if (path.name.lower() == "sw.js"
+                    and (sport != "football" or path != site / "sw.js" or not path.is_file())):
+                raise ValueError("Unexpected production service worker path")
+
+        node = shutil.which("node")
+        if node is None:
+            raise ValueError("Expected the trusted Node runtime")
+        script = Path(__file__).resolve().with_name("sport-verify-artifact.ts")
+        base = f"/{repository}/" if sport == "football" else f"/{repository}/{sport}/"
+        try:
+            subprocess.run([
+                str(Path(node).resolve()), str(script), str(site),
+                str(bundle / "manifest.json"), sport, version, commit, base,
+            ], cwd=script.parent, env={}, check=True, capture_output=True, timeout=30)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ValueError("Production sport artifact manifest mismatch") from error
+        yield site
 
 
 def stage_release(state: Path, version: str, commit: str, archive: Path) -> bool:

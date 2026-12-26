@@ -1,3 +1,12 @@
+import {
+	type DrivePayload,
+	payloadFileName,
+} from "../../src/core/drivePayload.js";
+import {
+	encryptJson,
+	securePackageToJson,
+} from "../../src/core/securePackage.js";
+import { makeMatchFile } from "../../tests/support/matchFiles.js";
 import { expect, test } from "../fixtures.js";
 
 test.skip(
@@ -25,8 +34,65 @@ test("preview keeps the release storage, other previews and offline data untouch
 		page.getByRole("textbox", { name: "Namn, spelare 1" }),
 	).toHaveValue("Demo 1");
 
+	await page.getByText("Om appen och sparad data", { exact: true }).click();
+	await expect(page.locator("body")).not.toContainText(/Drive|offlinekopia/, {
+		useInnerText: true,
+	});
+	await expect(
+		page.getByRole("link", { name: "Hämta in och spara data", exact: true }),
+	).toBeVisible();
+	await page.goto("statistics/");
+	await expect(page.getByText(/^Förhandsvisning/)).toBeVisible();
+	await expect(
+		page.getByRole("link", { name: "Hämta in och spara data", exact: true }),
+	).toBeVisible();
+	await page.goto("about/");
+	await expect(page.getByText(/^Förhandsvisning/)).toBeVisible();
+	await expect(page.locator("body")).not.toContainText(
+		"Sidan fungerar utan nät.",
+		{ useInnerText: true },
+	);
+
 	await data.goto();
+	await expect(page.getByText(/^Förhandsvisning/)).toBeVisible();
 	await expect(data.driveConnectButton).toBeHidden();
+	await expect(page.locator("body")).not.toContainText("Drive", {
+		useInnerText: true,
+	});
+	const payload: DrivePayload = {
+		schemaVersion: 1,
+		kind: "match",
+		teamId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+		match: makeMatchFile({
+			matchId: "demo-preview-match",
+			names: Array.from({ length: 9 }, (_, i) => `Demo ${i + 1}`),
+		}),
+	};
+	const password = "fiktiv-testkod";
+	await data.chooseFiles([
+		{
+			name: await payloadFileName(payload),
+			contents: securePackageToJson(await encryptJson(password, payload)),
+		},
+	]);
+	await expect(data.importPasswordField).toBeVisible();
+	await data.unlock(password);
+	await expect(data.importApplyButton).toBeEnabled();
+	await data.importApplyButton.click();
+	await expect(data.importPlacement).toBeVisible();
+	await expect(data.importPlacement).not.toContainText("Drive", {
+		useInnerText: true,
+	});
+	await data
+		.placementButton(data.importPlacement, "Slå ihop med det här laget")
+		.click();
+	await expect(data.importPlacement).not.toContainText("Drive", {
+		useInnerText: true,
+	});
+	await data.placementButton(data.importPlacement, "Slå ihop").click();
+	await expect(data.messages).toHaveText(["1 ny match lästes in."]);
+	await expect(data.count).toHaveText("1 match över 1 månad.");
+	await expect(data.importDriveHint).toBeHidden();
 	const storage = await page.evaluate(async () => ({
 		release: localStorage.getItem("matchplanner:teams:v1"),
 		other: sessionStorage.getItem("preview:/other/:matchplanner:teams:v1"),

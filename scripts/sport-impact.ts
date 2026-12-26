@@ -38,6 +38,7 @@ const footballFiles = new Set([
 	"scripts/tests/football-build.test.ts",
 	"scripts/tests/football-policy-inventory.test.ts",
 	".github/workflows/football-e2e-device.yml",
+	".github/workflows/football-ci.yml",
 ]);
 const basketballDirectories = [
 	"src/sports/basketball/",

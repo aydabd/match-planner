@@ -190,10 +190,19 @@ export function initPage(
 	stampVersion();
 	stampCopyright();
 	if (isPreview()) {
+		for (const el of document.querySelectorAll("[data-release-only]"))
+			el.remove();
+		for (const el of document.querySelectorAll<HTMLElement>(
+			"[data-preview-only]",
+		))
+			el.hidden = false;
 		const notice = document.createElement("p");
 		notice.className = "hint";
 		notice.textContent = TEXT.previewNotice;
 		document.getElementById("app")?.prepend(notice);
+	} else {
+		for (const el of document.querySelectorAll("[data-preview-only]"))
+			el.remove();
 	}
 	renderLinks("pageNav", "page-nav-link", PAGES, current);
 	// The secondary strip exists only in the three statistics pages' HTML (#119).

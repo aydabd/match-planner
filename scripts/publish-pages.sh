@@ -69,13 +69,76 @@ if [[ "$OPERATION" == check-preview-v1 ]]; then
   recheck_v1
   exit 0
 fi
-recheck_cleanup() {
-  local current
-  current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
-  jq -e --arg repo "$GITHUB_REPOSITORY" --arg branch "$DEFAULT_BRANCH" '
-    .state == "closed" and .base.repo.full_name == $repo and
-    .head.repo.full_name == $repo and .base.ref == $branch
-  ' <<< "$current" >/dev/null
+validate_cleanup_signal() {
+  [[ "$GITHUB_EVENT_NAME" == workflow_run && "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" &&
+     "$RUN_ID" =~ ^[1-9][0-9]*$ &&
+     "$RUN_WORKFLOW_ID" =~ ^[1-9][0-9]*$ && "$RUN_ATTEMPT" == 1 &&
+     "$REPOSITORY_ID" =~ ^[1-9][0-9]*$ && "$RUN_SHA" =~ ^[a-f0-9]{40}$ &&
+     -n "$HEAD_BRANCH" && -n "$DEFAULT_BRANCH" &&
+     "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+  case "$RUN_EVENT" in
+    pull_request) ;;
+    schedule|workflow_dispatch) [[ "$HEAD_BRANCH" == "$DEFAULT_BRANCH" ]] ;;
+    *) return 1 ;;
+  esac
+  local workflow run
+  workflow=$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/actions/workflows/preview-cleanup-signal.yml")
+  jq -se --argjson workflow "$RUN_WORKFLOW_ID" '
+    length == 1 and (.[0] | .id == $workflow and .name == "Preview cleanup signal" and
+    .path == ".github/workflows/preview-cleanup-signal.yml" and .state == "active")
+  ' <<< "$workflow" >/dev/null
+  run=$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")
+  jq -se --argjson id "$RUN_ID" --argjson workflow "$RUN_WORKFLOW_ID" --argjson repo_id "$REPOSITORY_ID" \
+    --arg repo "$GITHUB_REPOSITORY" --arg event "$RUN_EVENT" --arg head "$HEAD_BRANCH" --arg sha "$RUN_SHA" '
+    length == 1 and (.[0] | .id == $id and .workflow_id == $workflow and .name == "Preview cleanup signal" and
+    .path == ".github/workflows/preview-cleanup-signal.yml" and .event == $event and
+    .run_attempt == 1 and .status == "completed" and .conclusion == "success" and
+    .repository.id == $repo_id and .repository.full_name == $repo and
+    .head_repository.id == $repo_id and .head_repository.full_name == $repo and
+    .head_sha == $sha and .head_branch == $head)
+  ' <<< "$run" >/dev/null
+}
+cleanup_pr_state() {
+  local number="$1" current
+  current=$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/pulls/$number") || return 1
+  jq -ser --argjson number "$number" --argjson repo_id "$REPOSITORY_ID" \
+    --arg repo "$GITHUB_REPOSITORY" --arg branch "$DEFAULT_BRANCH" '
+      select(length == 1) | .[0] |
+      select(.number == $number and (.id | type == "number" and . > 0 and floor == .) and
+        (.state == "open" or .state == "closed") and
+        .base.repo.id == $repo_id and .base.repo.full_name == $repo and .base.ref == $branch and
+        .head.repo.id == $repo_id and .head.repo.full_name == $repo) |
+      [.state, (.id | tostring)] | @tsv
+    ' <<< "$current"
+}
+collect_closed_previews() {
+  local root="$state/site/pulls" directory number info status id
+  closed_numbers=()
+  closed_ids=()
+  [[ -d "$state/site" && ! -L "$state/site" && ! -L "$root" ]]
+  [[ -e "$root" ]] || return 0
+  [[ -d "$root" ]]
+  shopt -s nullglob dotglob
+  local directories=("$root"/*)
+  shopt -u nullglob dotglob
+  [[ "${#directories[@]}" -le 100 ]]
+  for directory in "${directories[@]}"; do
+    number="${directory##*/}"
+    [[ "$number" =~ ^[1-9][0-9]{0,9}$ && -d "$directory" && ! -L "$directory" ]]
+    info=$(cleanup_pr_state "$number")
+    read -r status id <<< "$info"
+    if [[ "$status" == closed ]]; then
+      closed_numbers+=("$number")
+      closed_ids+=("$id")
+    fi
+  done
+}
+recheck_closed_previews() {
+  local index info
+  for index in "${!closed_numbers[@]}"; do
+    info=$(cleanup_pr_state "${closed_numbers[$index]}")
+    [[ "$info" == "closed"$'\t'"${closed_ids[$index]}" ]]
+  done
 }
 verify_marker() {
   local marker="$1" response
@@ -145,10 +208,11 @@ case "$OPERATION" in
     read_prepared
     if ! selected_sport football && ! selected_sport basketball && ! selected_sport handball; then exit 0; fi
     ;;
-  preview|cleanup)
-    if [[ "$OPERATION" == preview ]]; then
-      [[ "$RUN_ID" =~ ^[0-9]+$ && "$RUN_SHA" =~ ^[a-f0-9]{40}$ && -n "$HEAD_BRANCH" ]]
-    fi
+  reconcile-preview)
+    validate_cleanup_signal
+    ;;
+  preview)
+    [[ "$RUN_ID" =~ ^[0-9]+$ && "$RUN_SHA" =~ ^[a-f0-9]{40}$ && -n "$HEAD_BRANCH" ]]
     # Only the trusted workflow event may identify the pull request.
     [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
     info=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
@@ -158,13 +222,10 @@ case "$OPERATION" in
       echo "Only same-repository PRs into the default branch receive previews."
       exit 0
     fi
-    if [[ "$OPERATION" == preview ]]; then
-      [[ "$(jq -er .head.ref <<< "$info")" == "$HEAD_BRANCH" ]]
-    fi
+    [[ "$(jq -er .head.ref <<< "$info")" == "$HEAD_BRANCH" ]]
     case $(jq -er .state <<< "$info") in
-      closed) [[ "$OPERATION" == cleanup ]] || exit 0 ;;
+      closed) exit 0 ;;
       open)
-        [[ "$OPERATION" == preview ]] || exit 0
         [[ "$(jq -er .head.sha <<< "$info")" == "$RUN_SHA" ]]
         ;;
       *) exit 1 ;;
@@ -242,9 +303,16 @@ case "$OPERATION" in
     python3 scripts/stage-preview.py "${stage_args[@]}"
     ;;
   preview) python3 scripts/stage-preview.py preview "$state/site" "$PR_NUMBER" "$RUN_SHA" "$archive" ;;
-  cleanup)
-    recheck_cleanup
-    python3 scripts/stage-preview.py preview "$state/site" "$PR_NUMBER"
+  reconcile-preview)
+    collect_closed_previews
+    if [[ "${#closed_numbers[@]}" == 0 && "$RUN_EVENT" != workflow_dispatch && "$GITHUB_RUN_ATTEMPT" == 1 ]]; then
+      echo "No closed previews to remove." >> "$GITHUB_STEP_SUMMARY"
+      exit 0
+    fi
+    recheck_closed_previews
+    for number in "${closed_numbers[@]}"; do
+      python3 scripts/stage-preview.py preview "$state/site" "$number"
+    done
     ;;
 esac
 
@@ -273,7 +341,7 @@ if ! git -C "$state" diff --cached --quiet; then
   git -C "$state" commit --quiet -m "chore: update Pages state ($OPERATION)"
   if [[ "$OPERATION" == preview-v2 ]]; then recheck_preview; fi
   if [[ "$OPERATION" == preview ]]; then recheck_v1; fi
-  if [[ "$OPERATION" == cleanup ]]; then recheck_cleanup; fi
+  if [[ "$OPERATION" == reconcile-preview ]]; then recheck_closed_previews; fi
   git -C "$state" push --quiet origin "HEAD:refs/heads/$branch"
 elif [[ "$OPERATION" == preview-v2 ]]; then
   recheck_preview

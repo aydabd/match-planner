@@ -2,13 +2,6 @@ name: Link Control
 
 on:
   pull_request:
-    paths:
-      - "**/*.md"
-      - "src/sports/*/policy.ts"
-      - "src/sports/*/policySources.ts"
-      - ".github/lychee.toml"
-      - ".lycheeignore"
-      - ".github/workflows/link-control*.yml"
   schedule:
     - cron: "40 5 * * 1"
   workflow_dispatch:
@@ -31,6 +24,8 @@ jobs:
         src/sports/*/policy.ts
         src/sports/*/policySources.ts
         :!CHANGELOG.md
+      remote-mode: ${{ github.event_name == 'pull_request' && 'changed' || 'full' }}
+      scope-impact-pathspecs: ".github/workflows/link-control*.yml"
       required-source-pathspecs: |
         src/sports/*/policy.ts
         src/sports/*/policySources.ts

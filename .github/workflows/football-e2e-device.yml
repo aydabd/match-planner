@@ -32,6 +32,17 @@ jobs:
       - run: node scripts/check-dependencies.ts
       - run: npm ci --ignore-scripts
 
+      - name: Build and verify selected sport artifact
+        if: inputs.project == 'phone'
+        env:
+          MATCHPLANNER_SPORT: football
+          BASE_PATH: /
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          npm run build:football
+          node scripts/sport-build-artifact.ts "$GITHUB_SHA" > "$RUNNER_TEMP/sport-artifact.json"
+
       - name: Install Chromium
         run: ./node_modules/.bin/playwright install --with-deps chromium
 
@@ -46,8 +57,9 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ inputs.project }}
+          name: playwright-failure-football-${{ inputs.project }}-${{ github.run_attempt }}
           path: |
             playwright-report/
             test-results/
-          retention-days: 14
+          if-no-files-found: warn
+          retention-days: 7

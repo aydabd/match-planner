@@ -11,8 +11,9 @@
   <main>
     <header>
       <p class="eyebrow">MatchPlanner · Basket</p>
-      <h1>Easy Basket Orange U11</h1>
+      <h1 id="profile-title">Easy Basket</h1>
       <p id="format"></p>
+      <p id="profile-scope"></p>
       <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
       <p>Kontrollera lokala tävlingsregler och följ matchens tidtagare. Detta är tränarens egen matchnotering.</p>
     </header>
@@ -23,7 +24,7 @@
         <div><span>Spelad tid</span><strong id="elapsed" data-testid="elapsed">—</strong></div>
         <div><span>Kvar i perioden</span><strong id="remaining" data-testid="remaining">—</strong></div>
       </div>
-      <p id="status" role="status"></p>
+      <p id="status" role="status" tabindex="-1"></p>
       <div class="actions">
         <button id="start" type="button">Starta period</button>
         <button id="stop" type="button">Stoppa klockan</button>
@@ -35,19 +36,52 @@
       <h2 id="lineup-title">Laguppställning</h2>
       <form id="roster">
         <fieldset id="setup">
+          <label for="profile">Matchprofil</label>
+          <select id="profile" aria-describedby="profile-proposal" required></select>
           <label for="count">Antal spelare</label>
           <input id="count" type="number" step="1" required />
+          <label for="roster-label-mode">Spelarnamn</label>
+          <select id="roster-label-mode" autocomplete="off">
+            <option value="numbered">Numrerade spelare</option>
+            <option value="named">Ange spelarnamn</option>
+          </select>
+          <div id="roster-names" hidden></div>
           <button type="submit">Skapa lag</button>
         </fieldset>
       </form>
+      <p id="profile-proposal" role="status"></p>
       <p id="roster-notice" role="status"></p>
+      <p>MatchPlanner sparar eller skickar inte spelarnamn. De försvinner vid omladdning. Enhetens tangentbord eller tillägg kan hantera text separat. Undvik fullständiga namn.</p>
       <p>Välj först en spelare på plan, sedan en på bänken. Du bestämmer bytet; tidpunkten registreras.</p>
-      <h3>På plan</h3>
-      <div class="players" id="on-court"></div>
-      <h3>På bänk</h3>
-      <div class="players" id="bench"></div>
+      <section class="court-panel" aria-labelledby="court-title" aria-describedby="court-description">
+        <h3 id="court-title">På plan</h3>
+        <p id="court-description"><span id="court-format"></span> Schematisk plan, inte skalenlig. <span id="court-purpose">Visar vilka som spelar, inte deras positioner.</span></p>
+        <div class="court-markings" id="court-markings" aria-hidden="true">
+          <span class="key key-left"></span><span class="key key-right"></span>
+          <div id="plan-markers" class="plan-markers"></div>
+        </div>
+        <div class="players" id="on-court"></div>
+      </section>
+      <section aria-labelledby="bench-title">
+        <h3 id="bench-title">På bänk</h3>
+        <div class="players" id="bench"></div>
+      </section>
       <p id="selection" role="status"></p>
       <p id="last-event" class="notice" role="status"></p>
+      <section aria-labelledby="plan-title">
+        <h3 id="plan-title">Planerade placeringar</h3>
+        <button id="plan-toggle" type="button" aria-pressed="false">Planera placeringar</button>
+        <div id="plan-details" hidden>
+          <p>Tränarens egna schematiska placeringar, inte faktiska positioner eller en rekommenderad formation. Avaktivering rensar alla placeringar.</p>
+          <p id="plan-rule-source"></p>
+          <ul id="plan-list" aria-label="Bekräftade placeringar"></ul>
+          <form id="plan-form">
+            <fieldset id="plan-draft" aria-label="Ändra placeringar"></fieldset>
+            <button type="submit" id="plan-apply">Bekräfta placeringar</button>
+          </form>
+        </div>
+        <p id="plan-status" role="status"></p>
+      </section>
     </section>
     <section aria-labelledby="report-title">
       <h2 id="report-title">Deltagande i matchen</h2>

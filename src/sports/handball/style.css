@@ -109,6 +109,7 @@ button[aria-pressed="true"] {
 	border-color: #242323;
 }
 fieldset {
+	min-inline-size: 0;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.5rem;
@@ -179,4 +180,108 @@ summary:focus-visible {
 #official-time {
 	width: 6rem;
 	font-variant-numeric: tabular-nums;
+}
+
+/* Court markings are a schematic, not tracked coordinates. */
+.court {
+	margin: 1rem 0;
+}
+.court svg {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+.court figcaption {
+	font-size: 0.9rem;
+}
+.keeper-status {
+	font-weight: 650;
+}
+.actions button:not(:disabled) {
+	color: #235a52;
+	background: white;
+}
+.actions #start:not(:disabled),
+.actions #observe:not(:disabled),
+.actions #resume:not(:disabled) {
+	color: white;
+	background: #235a52;
+}
+.actions #abandon {
+	grid-column: 1 / -1;
+}
+.actions #abandon:not(:disabled) {
+	color: #8a2929;
+	border-color: #8a2929;
+}
+#error {
+	border-color: #8a2929;
+	color: #8a2929;
+}
+input[aria-invalid="true"] {
+	border: 2px solid #8a2929;
+}
+#error:focus,
+#status:focus {
+	outline: 3px solid #163b72;
+	outline-offset: 3px;
+}
+@media (max-width: 24rem) {
+	.clock-grid,
+	.actions {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.clock-grid strong {
+		white-space: normal;
+	}
+	th,
+	td {
+		font-size: 0.875rem;
+		padding-inline: 0.125rem;
+	}
+}
+@media (min-width: 64rem) {
+	main {
+		max-width: 68rem;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+		align-items: start;
+		gap: 1rem;
+	}
+	main > header,
+	.report-panel {
+		grid-column: 1 / -1;
+	}
+	section {
+		margin: 0;
+		min-width: 0;
+	}
+}
+
+.attack-marker {
+	fill: #235a52;
+	stroke: white;
+	stroke-width: 0.12;
+}
+.attack-marker-label {
+	fill: white;
+	font-size: 2.3px;
+	font-weight: 700;
+	text-anchor: middle;
+	dominant-baseline: central;
+}
+#attack-roles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+	gap: 0.25rem 1rem;
+}
+#attack-source {
+	display: inline-block;
+	padding-block: 0.5rem;
+	min-height: 44px;
+	color: #235a52;
+}
+#attack-source:focus-visible {
+	outline: 3px solid #163b72;
+	outline-offset: 3px;
 }

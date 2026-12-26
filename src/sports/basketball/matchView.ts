@@ -1,5 +1,38 @@
 import type { BasketballSession } from "./matchSession.js";
-import { basketballProfile } from "./policy.js";
+import {
+	type BasketballProfile,
+	type BasketballProfileId,
+	basketballProfile,
+} from "./policy.js";
+
+const profileLabels: Record<BasketballProfileId, string> = {
+	"basketball.easy-basket-blue-u8-u9.v1": "Easy Basket Blå U8–U9",
+	"basketball.easy-basket-blue-u10.v1": "Easy Basket Blå U10",
+	"basketball.easy-basket-orange-u11.v1": "Easy Basket Orange U11",
+	"basketball.easy-basket-purple-u12.v1": "Easy Basket Lila U12",
+};
+
+const courtLabels = {
+	transverse: "Plan på tvären.",
+	reduced: "Mindre plan (på tvären eller i en mindre hall).",
+	full: "Fullstor plan.",
+} as const;
+
+export function basketballProfileView(profile: BasketballProfile) {
+	let scope = `Nationell standard, säsong ${profile.season}.`;
+	if (profile.id === "basketball.easy-basket-blue-u10.v1")
+		scope += ` Skånes U10 Cup anger ${profile.sources.skaneEasyBasket.quotation} och stöds inte här.`;
+	if (profile.id === "basketball.easy-basket-orange-u11.v1")
+		scope += " Skånes översikt anger samma matchformat.";
+	const courtFormat = profile.sources.easyBasketRules.courtFormat;
+	return {
+		title: profileLabels[profile.id],
+		format: `${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`,
+		scope,
+		courtFormat,
+		courtLabel: courtLabels[courtFormat],
+	};
+}
 
 function duration(seconds: number) {
 	return `${Math.floor(seconds / 60)
@@ -16,13 +49,17 @@ const assessments = {
 /** Swedish display projection. Never computes match facts or policy itself. */
 export function basketballView(
 	state: BasketballSession,
-	proposedRosterSize = state.players.length,
+	proposal: { rosterSize: number; profileId: string } | null,
+	formatEventPlayer: (id: number) => string = String,
 ) {
 	const profile = basketballProfile(state.profileId);
 	const active = state.phase === "active-period";
 	const ready = state.phase === "ready";
 	const complete = state.phase === "complete";
-	const rosterPending = ready && proposedRosterSize !== state.players.length;
+	const rosterPending =
+		ready && proposal !== null && proposal.rosterSize !== state.players.length;
+	const profilePending =
+		ready && proposal !== null && proposal.profileId !== state.profileId;
 	const remainingSeconds =
 		(ready ? 1 : state.period) * profile.periodSeconds - state.elapsedSeconds;
 	const atEnd = active && remainingSeconds === 0;
@@ -40,7 +77,10 @@ export function basketballView(
 		canSetup: ready,
 		canEdit: !complete,
 		rosterPending,
-		canStart: (ready && !rosterPending) || state.phase === "period-pause",
+		profilePending,
+		canStart:
+			(ready && !rosterPending && !profilePending) ||
+			state.phase === "period-pause",
 		canStop: active && !atEnd && state.clockRunning,
 		canResume: active && !atEnd && !state.clockRunning,
 		canEnd: atEnd,
@@ -51,7 +91,7 @@ export function basketballView(
 		})),
 		events: state.substitutions.map(
 			(event) =>
-				`${duration(event.elapsedSeconds)} · Period ${event.period} · ${event.outgoing.join(", ")} ut, ${event.incoming.join(", ")} in · ${assessments[event.assessment]}`,
+				`${duration(event.elapsedSeconds)} · Period ${event.period} · ${event.outgoing.map(formatEventPlayer).join(", ")} ut, ${event.incoming.map(formatEventPlayer).join(", ")} in · ${assessments[event.assessment]}`,
 		),
 	};
 }

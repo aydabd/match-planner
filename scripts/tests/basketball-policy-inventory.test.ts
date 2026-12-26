@@ -42,10 +42,11 @@ test("projects all four profiles and exactly their existing source URLs with one
 				claim.checkedAt,
 				"checkedAt" in source ? source.checkedAt : null,
 			);
-			assert.deepEqual(
-				claim.quotations,
-				"quotation" in source ? [source.quotation] : [],
-			);
+			assert.deepEqual(claim.quotations, [
+				...("quotation" in source ? [source.quotation] : []),
+				...("courtQuotation" in source ? [source.courtQuotation] : []),
+				...("defenceQuotation" in source ? [source.defenceQuotation] : []),
+			]);
 			assert.equal(
 				claim.limitation,
 				"limitation" in source ? source.limitation : null,
@@ -101,7 +102,10 @@ test("does not upgrade historical filenames, old local citations or guidance int
 			documentId === rules.id,
 	);
 	assert.ok(orange);
-	assert.equal(orange.evidenceStatus, "unverified");
-	assert.equal(orange.checkedAt, null);
-	assert.deepEqual(orange.quotations, []);
+	assert.equal(orange.evidenceStatus, "quoted");
+	assert.equal(orange.checkedAt, "2026-12-26");
+	assert.deepEqual(orange.quotations, [
+		"Spelas INTE på fullstor plan utan på tvären alt. i en mindre hall",
+		"Zonpress eller zonförsvar är INTE tillåtet",
+	]);
 });

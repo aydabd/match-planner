@@ -72,6 +72,7 @@ import type {
 	RotationAssignment,
 	SchedulerState,
 } from "../core/types.js";
+import { teamSizeOf } from "../sports/football/formations.js";
 import { applies } from "../sports/football/policy.js";
 import { FOOTBALL_PROFILE } from "../sports/football/profile.js";
 import { loadCoachName } from "./coachName.js";
@@ -116,7 +117,9 @@ interface Els {
 	testBtn: HTMLButtonElement;
 	newTeamBtn: HTMLButtonElement;
 	pitch: HTMLElement;
+	pitchRows: HTMLElement;
 	previewBody: HTMLElement;
+	nextTitle: HTMLElement;
 	editNextBtn: HTMLButtonElement;
 	nextEditor: HTMLElement;
 	livePositionHint: HTMLElement;
@@ -130,6 +133,7 @@ interface Els {
 	addLateBtn: HTMLButtonElement;
 	lateArrivalPanel: HTMLElement;
 	backToSetupBtn: HTMLButtonElement;
+	policyLink: HTMLAnchorElement;
 	endMatchBtn: HTMLButtonElement;
 	clockNotice: HTMLElement;
 	reportBtn: HTMLButtonElement;
@@ -166,7 +170,9 @@ function getEls(): Els {
 		testBtn: byId("testBtn"),
 		newTeamBtn: byId("newTeamBtn"),
 		pitch: byId("pitch"),
+		pitchRows: byId("pitchRows"),
 		previewBody: byId("previewBody"),
+		nextTitle: byId("nextTitle"),
 		editNextBtn: byId("editNextBtn"),
 		nextEditor: byId("nextEditor"),
 		livePositionHint: byId("livePositionHint"),
@@ -180,6 +186,7 @@ function getEls(): Els {
 		addLateBtn: byId("addLateBtn"),
 		lateArrivalPanel: byId("lateArrivalPanel"),
 		backToSetupBtn: byId("backToSetupBtn"),
+		policyLink: byId("policyFromMatchBtn"),
 		endMatchBtn: byId("endMatchBtn"),
 		clockNotice: byId("clockNotice"),
 		reportBtn: byId("reportBtn"),
@@ -262,6 +269,8 @@ export function createMatchView(
 	let caughtUpTimer: ReturnType<typeof setTimeout> | null = null;
 	let editing: PendingSwap | null = null;
 	let draftSelection: string | null = null;
+	let freePreviewKey: string | null = null;
+	const previewFocusKeys = new WeakMap<HTMLElement, string>();
 	let restCache: { key: string; rests: Record<string, Rest[]> } | null = null;
 
 	function nameOf(id: string): string {
@@ -488,14 +497,52 @@ export function createMatchView(
 
 	// ---------------- rendering ----------------
 
-	function pitchChip(id: string, zoneId: string, idx: number): HTMLElement {
+	// Keep interactive controls mounted while clock-only renders update their state.
+	type PitchSlot = NonNullable<LiveMatch["selected"]>;
+	let pitchKey = "";
+	let pitchControls: ({ id: string; button: HTMLButtonElement } & PitchSlot)[] =
+		[];
+	let keeperControl: { id: string; button: HTMLButtonElement } | null = null;
+	let benchKey = "";
+	let benchControls: { id: string; button: HTMLButtonElement }[] = [];
+	let swapPanelKey = "";
+	let swapPanelSlot: PitchSlot | null = null;
+
+	function setAttribute(
+		element: HTMLElement,
+		name: string,
+		value: string,
+	): void {
+		if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+	}
+
+	function setSelected(button: HTMLButtonElement, selected: boolean): void {
+		button.classList.toggle("selected", selected);
+		setAttribute(button, "aria-pressed", String(selected));
+	}
+
+	function focusPitchSlot(slot: PitchSlot | null): void {
+		const target =
+			slot === null
+				? undefined
+				: pitchControls.find(
+						(entry) => entry.zoneId === slot.zoneId && entry.idx === slot.idx,
+					);
+		(
+			target?.button ??
+			pitchControls[0]?.button ??
+			keeperControl?.button
+		)?.focus();
+	}
+
+	function pitchChip(
+		id: string,
+		zoneId: string,
+		idx: number,
+	): HTMLButtonElement {
 		const el = document.createElement("button");
 		el.type = "button";
 		el.className = "chip";
-		const isSelected =
-			live?.selected?.zoneId === zoneId && live.selected.idx === idx;
-		if (isSelected) el.classList.add("selected");
-		el.setAttribute("aria-pressed", String(isSelected));
 		el.textContent = nameOf(id);
 		el.addEventListener("click", () => onPitchClick(zoneId, idx));
 		return el;
@@ -516,85 +563,119 @@ export function createMatchView(
 		return restCache.rests;
 	}
 
-	function benchChip(
-		id: string,
-		idx: number,
-		rests: Record<string, Rest[]>,
-	): HTMLElement {
-		const wrap = document.createElement("button");
-		wrap.type = "button";
-		wrap.className = "bench-chip";
-		const isSelected = live?.pendingBenchIdx === idx;
-		if (isSelected) wrap.classList.add("selected");
-		else if (live?.selected) wrap.classList.add("is-target");
-		wrap.setAttribute("aria-pressed", String(isSelected));
+	function benchChip(id: string, idx: number): HTMLButtonElement {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "bench-chip";
 		const name = document.createElement("span");
 		name.className = "bench-name";
 		name.textContent = nameOf(id);
-		wrap.appendChild(name);
-		// A player resting on a temporary swap shows when they go back on.
-		const activeTemp = live?.tempSwaps.find((t) => t.outId === id);
-		if (activeTemp) {
-			const cd = document.createElement("span");
-			cd.className = "bench-countdown";
-			cd.textContent = TEXT.match.backIn(
-				formatTime(activeTemp.remainingSeconds),
+		button.appendChild(name);
+		button.addEventListener("click", () => onBenchClick(idx));
+		return button;
+	}
+
+	function updateBenchText(
+		button: HTMLButtonElement,
+		className: string,
+		text: string | null,
+	): void {
+		let element = button.querySelector<HTMLElement>(`.${className}`);
+		if (text === null) {
+			element?.remove();
+			return;
+		}
+		if (!element) {
+			element = document.createElement("span");
+			element.className = className;
+			button.insertBefore(
+				element,
+				className === "bench-countdown"
+					? button.querySelector(".bench-rest")
+					: null,
 			);
-			wrap.appendChild(cd);
 		}
-		// How long the player has been resting, and whether that is too long.
-		const ongoing = rests[id]?.find((r) => r.endedAt === null);
-		if (ongoing) {
-			const rest = document.createElement("span");
-			rest.className = "bench-rest";
-			rest.textContent = TEXT.rest.resting(formatTime(ongoing.seconds));
-			wrap.appendChild(rest);
-		}
-		wrap.addEventListener("click", () => onBenchClick(idx));
-		return wrap;
+		if (element.textContent !== text) element.textContent = text;
 	}
 
 	function renderPitch(): void {
 		if (!live) return;
-		els.pitch.innerHTML = "";
 		const zonesTopFirst = [...live.format.zones].reverse();
-		for (const zone of zonesTopFirst) {
-			const row = document.createElement("div");
-			row.className = "line-row";
-			const label = document.createElement("span");
-			label.className = "zone-label";
-			label.textContent = TEXT.match.zoneName(zone.id);
-			const chips = document.createElement("div");
-			chips.className = "line-chips";
-			for (const [idx, id] of (
-				live.currentAssignment.zones[zone.id] ?? []
-			).entries()) {
-				chips.appendChild(pitchChip(id, zone.id, idx));
-			}
-			row.appendChild(label);
-			row.appendChild(chips);
-			els.pitch.appendChild(row);
-		}
+		const assignment = live.currentAssignment;
+		const assignments = zonesTopFirst.map((zone) => ({
+			zone,
+			players: assignment.zones[zone.id] ?? [],
+		}));
 		const keeperId = live.schedulerState.keeperId;
-		if (keeperId !== null) {
-			const row = document.createElement("div");
-			row.className = "line-row";
-			const label = document.createElement("span");
-			label.className = "zone-label";
-			label.textContent = TEXT.match.keeperLine;
-			const chips = document.createElement("div");
-			chips.className = "line-chips";
-			const chip = document.createElement("button");
-			chip.type = "button";
-			chip.className = "chip gk";
-			chip.textContent = nameOf(keeperId);
-			chip.setAttribute("aria-expanded", String(keeperPanelOpen));
-			chip.addEventListener("click", toggleKeeperPanel);
-			chips.appendChild(chip);
-			row.appendChild(label);
-			row.appendChild(chips);
-			els.pitch.appendChild(row);
+		const key = JSON.stringify([
+			live.matchId,
+			live.format.id,
+			assignments.map(({ zone, players }) => [
+				zone.id,
+				players.map((id) => [id, nameOf(id)]),
+			]),
+			keeperId === null ? null : [keeperId, nameOf(keeperId)],
+		]);
+		if (pitchKey !== key) {
+			const focused = pitchControls.find(
+				(entry) => entry.button === document.activeElement,
+			);
+			const keeperFocused = keeperControl?.button === document.activeElement;
+			pitchKey = key;
+			pitchControls = [];
+			keeperControl = null;
+			els.pitch.dataset.format = teamSizeOf(live.format.id);
+			els.pitchRows.replaceChildren();
+			for (const { zone, players } of assignments) {
+				const row = document.createElement("div");
+				row.className = "line-row";
+				const label = document.createElement("span");
+				label.className = "zone-label";
+				label.textContent = TEXT.match.zoneName(zone.id);
+				const chips = document.createElement("div");
+				chips.className = "line-chips";
+				for (const [idx, id] of players.entries()) {
+					const button = pitchChip(id, zone.id, idx);
+					pitchControls.push({ zoneId: zone.id, idx, id, button });
+					chips.appendChild(button);
+				}
+				row.append(label, chips);
+				els.pitchRows.appendChild(row);
+			}
+			if (keeperId !== null) {
+				const row = document.createElement("div");
+				row.className = "line-row";
+				const label = document.createElement("span");
+				label.className = "zone-label";
+				label.textContent = TEXT.match.keeperLine;
+				const chips = document.createElement("div");
+				chips.className = "line-chips";
+				const chip = document.createElement("button");
+				chip.type = "button";
+				chip.className = "chip gk";
+				chip.textContent = nameOf(keeperId);
+				chip.addEventListener("click", toggleKeeperPanel);
+				keeperControl = { id: keeperId, button: chip };
+				chips.appendChild(chip);
+				row.append(label, chips);
+				els.pitchRows.appendChild(row);
+			}
+			if (focused) focusPitchSlot(focused);
+			else if (keeperFocused)
+				(keeperControl?.button ?? pitchControls[0]?.button)?.focus();
 		}
+		for (const entry of pitchControls)
+			setSelected(
+				entry.button,
+				live.selected?.zoneId === entry.zoneId &&
+					live.selected.idx === entry.idx,
+			);
+		if (keeperControl)
+			setAttribute(
+				keeperControl.button,
+				"aria-expanded",
+				String(keeperPanelOpen),
+			);
 	}
 
 	// ---------------- goalkeeper ----------------
@@ -665,9 +746,11 @@ export function createMatchView(
 			);
 			return;
 		}
+		const wasFocused = els.keeperPanel.contains(document.activeElement);
 		keeperPanelOpen = false;
 		renderKeeperPanel();
 		render();
+		if (wasFocused) keeperControl?.button.focus();
 	}
 
 	/** During a break: keep the keeper, or pick who plays in goal next period. */
@@ -686,17 +769,59 @@ export function createMatchView(
 
 	function renderBench(): void {
 		if (!live) return;
-		els.benchList.innerHTML = "";
-		if (live.currentAssignment.bench.length === 0) {
-			const empty = document.createElement("p");
-			empty.className = "empty-state";
-			empty.textContent = TEXT.match.emptyBench;
-			els.benchList.appendChild(empty);
-			return;
+		const key = JSON.stringify([
+			live.matchId,
+			live.currentAssignment.bench.map((id) => [id, nameOf(id)]),
+		]);
+		if (benchKey !== key) {
+			const focused = benchControls.find(
+				(entry) => entry.button === document.activeElement,
+			);
+			benchKey = key;
+			benchControls = [];
+			els.benchList.replaceChildren();
+			if (live.currentAssignment.bench.length === 0) {
+				const empty = document.createElement("p");
+				empty.className = "empty-state";
+				empty.textContent = TEXT.match.emptyBench;
+				els.benchList.appendChild(empty);
+			}
+			for (const [idx, id] of live.currentAssignment.bench.entries()) {
+				const button = benchChip(id, idx);
+				benchControls.push({ id, button });
+				els.benchList.appendChild(button);
+			}
+			if (focused) {
+				const target =
+					benchControls.find((entry) => entry.id === focused.id)?.button ??
+					pitchControls.find((entry) => entry.id === focused.id)?.button ??
+					(keeperControl?.id === focused.id
+						? keeperControl.button
+						: undefined) ??
+					benchControls[0]?.button;
+				if (target) target.focus();
+				else focusPitchSlot(null);
+			}
 		}
 		const rests = currentRests();
-		for (const [idx, id] of live.currentAssignment.bench.entries()) {
-			els.benchList.appendChild(benchChip(id, idx, rests));
+		for (const [idx, { id, button }] of benchControls.entries()) {
+			const selected = live.pendingBenchIdx === idx;
+			setSelected(button, selected);
+			button.classList.toggle("is-target", !selected && live.selected !== null);
+			const activeTemp = live.tempSwaps.find((t) => t.outId === id);
+			updateBenchText(
+				button,
+				"bench-countdown",
+				activeTemp
+					? TEXT.match.backIn(formatTime(activeTemp.remainingSeconds))
+					: null,
+			);
+			const ongoing = rests[id]?.find((r) => r.endedAt === null);
+			updateBenchText(
+				button,
+				"bench-rest",
+				ongoing ? TEXT.rest.resting(formatTime(ongoing.seconds)) : null,
+			);
 		}
 	}
 
@@ -718,16 +843,44 @@ export function createMatchView(
 
 	function renderSwapPanel(): void {
 		if (!live) return;
-		els.swapPanel.innerHTML = "";
-		if (!live.selected) {
-			els.swapPanel.classList.remove("show");
-			return;
-		}
-		const outId =
-			live.currentAssignment.zones[live.selected.zoneId]?.[live.selected.idx];
-		if (outId === undefined) {
+		let selected = live.selected;
+		const outId = selected
+			? live.currentAssignment.zones[selected.zoneId]?.[selected.idx]
+			: undefined;
+		if (selected && outId === undefined) {
 			live.selected = null;
+			live.pendingBenchIdx = null;
+			selected = null;
+		}
+		const inId =
+			selected && live.pendingBenchIdx !== null
+				? live.currentAssignment.bench[live.pendingBenchIdx]
+				: undefined;
+		if (selected && live.pendingBenchIdx !== null && inId === undefined)
+			live.pendingBenchIdx = null;
+		const beforeKickoff = live.clock.phase === "beforeKickoff";
+		const limited = live.limited !== null;
+		const key = JSON.stringify([
+			live.matchId,
+			selected?.zoneId,
+			selected?.idx,
+			outId,
+			outId === undefined ? null : nameOf(outId),
+			live.pendingBenchIdx,
+			inId,
+			inId === undefined ? null : nameOf(inId),
+			beforeKickoff,
+			limited,
+		]);
+		if (swapPanelKey === key) return;
+		const focused = els.swapPanel.contains(document.activeElement);
+		const previousSlot = swapPanelSlot;
+		swapPanelKey = key;
+		swapPanelSlot = selected;
+		els.swapPanel.replaceChildren();
+		if (!selected || outId === undefined) {
 			els.swapPanel.classList.remove("show");
+			if (focused) focusPitchSlot(previousSlot);
 			return;
 		}
 		els.swapPanel.classList.add("show");
@@ -742,10 +895,9 @@ export function createMatchView(
 			outBtn.type = "button";
 			outBtn.className = "btn-danger";
 			outBtn.textContent = TEXT.match.outForMatch;
-			const selected = live.selected;
-			if (!selected) return;
+			const slot = selected;
 			outBtn.addEventListener("click", () =>
-				markUnavailable(selected.zoneId, selected.idx),
+				markUnavailable(slot.zoneId, slot.idx),
 			);
 			const cancelBtn = document.createElement("button");
 			cancelBtn.type = "button";
@@ -758,15 +910,7 @@ export function createMatchView(
 			row.appendChild(outBtn);
 			row.appendChild(cancelBtn);
 			els.swapPanel.appendChild(row);
-		} else {
-			const inId = live.currentAssignment.bench[live.pendingBenchIdx];
-			if (inId === undefined) {
-				live.pendingBenchIdx = null;
-				render();
-				return;
-			}
-			const beforeKickoff = live.clock.phase === "beforeKickoff";
-			const limited = live.limited !== null;
+		} else if (inId !== undefined) {
 			els.swapPanel.appendChild(
 				sentence([
 					{ bold: nameOf(inId) },
@@ -816,6 +960,7 @@ export function createMatchView(
 			row.appendChild(cancelBtn);
 			els.swapPanel.appendChild(row);
 		}
+		if (focused) focusPitchSlot(previousSlot ?? selected);
 	}
 
 	function renderAlertBanner(): void {
@@ -944,6 +1089,7 @@ export function createMatchView(
 					done.type = "button";
 					done.className = "btn btn-primary";
 					done.textContent = TEXT.match.confirmPositions;
+					previewFocusKeys.set(done, "confirm-positions");
 					done.addEventListener("click", () => {
 						finishSwap();
 						refreshClock();
@@ -1004,6 +1150,7 @@ export function createMatchView(
 			done.type = "button";
 			done.className = "btn btn-primary";
 			done.textContent = TEXT.match.done;
+			previewFocusKeys.set(done, JSON.stringify([chain.inId, chain.outId]));
 			done.setAttribute(
 				"aria-label",
 				TEXT.match.doneLabel(nameOf(chain.inId), nameOf(chain.outId)),
@@ -1067,6 +1214,7 @@ export function createMatchView(
 				button.type = "button";
 				button.className = "btn-chip";
 				button.textContent = nameOf(id);
+				previewFocusKeys.set(button, JSON.stringify([id]));
 				button.setAttribute("aria-pressed", String(draftSelection === id));
 				button.addEventListener("click", () => {
 					if (!pending || live?.pendingSwap !== pending || editing !== pending)
@@ -1078,10 +1226,6 @@ export function createMatchView(
 						draftSelection = null;
 					}
 					render();
-					// Restore keyboard focus after replacing the editor buttons.
-					[...els.nextEditor.querySelectorAll("button")]
-						.find((b) => b.textContent === button.textContent)
-						?.focus();
 				});
 				line.append(button);
 			}
@@ -1096,6 +1240,7 @@ export function createMatchView(
 		reset.type = "button";
 		reset.className = "btn-chip";
 		reset.textContent = TEXT.match.resetNext;
+		previewFocusKeys.set(reset, "reset");
 		reset.addEventListener("click", () => {
 			if (live?.pendingSwap !== pending || !pending.automatic) return;
 			pending.next = cloneAssignment(pending.automatic);
@@ -1106,11 +1251,11 @@ export function createMatchView(
 		done.type = "button";
 		done.className = "btn btn-primary";
 		done.textContent = TEXT.match.doneEditing;
+		previewFocusKeys.set(done, "done");
 		done.addEventListener("click", () => {
 			closeNextEditor();
 			refreshClock();
 			render();
-			els.editNextBtn.focus();
 		});
 		controls.append(reset, done);
 		group.append(controls);
@@ -1119,6 +1264,46 @@ export function createMatchView(
 
 	function renderPreview(): void {
 		if (!live) return;
+		const active = document.activeElement;
+		const inEditor = els.nextEditor.contains(active);
+		const inPreview = els.previewBody.contains(active);
+		if (active !== els.editNextBtn && !inEditor && !inPreview) {
+			renderPreviewContent();
+			return;
+		}
+
+		renderPreviewContent();
+		if (
+			active instanceof HTMLElement &&
+			active.isConnected &&
+			!active.hidden &&
+			!(inEditor && els.nextEditor.hidden) &&
+			!(inPreview && els.previewBody.hidden)
+		)
+			return;
+
+		// Move focus only when the focused control was removed or hidden.
+		const focusKey =
+			active instanceof HTMLElement ? previewFocusKeys.get(active) : undefined;
+		const visible = els.nextEditor.hidden ? els.previewBody : els.nextEditor;
+		const controls = [
+			...visible.querySelectorAll<HTMLElement>("button, summary"),
+		];
+		const same = focusKey
+			? controls.find((control) => previewFocusKeys.get(control) === focusKey)
+			: undefined;
+		const edit = els.editNextBtn.hidden ? undefined : els.editNextBtn;
+		(
+			same ??
+			(inEditor ? edit : undefined) ??
+			controls[0] ??
+			edit ??
+			els.nextTitle
+		).focus();
+	}
+
+	function renderPreviewContent(): void {
+		if (!live) return;
 		renderNextEditor();
 		els.previewBody.parentElement?.classList.toggle(
 			"heads-up",
@@ -1126,35 +1311,50 @@ export function createMatchView(
 		);
 		if (live.pendingSwap) {
 			delete els.previewBody.dataset.plan;
+			freePreviewKey = null;
 			renderSwapWarning();
 			return;
 		}
 		delete els.previewBody.dataset.rows;
 		delete els.swapAnnouncer.dataset.key;
+		if (els.swapAnnouncer.textContent !== "")
+			els.swapAnnouncer.textContent = "";
 		if (live.limited) {
+			freePreviewKey = null;
 			renderLimitedPlan();
 			return;
 		}
 		delete els.previewBody.dataset.plan;
-		// Keep the full-lineup disclosure open across clock ticks.
-		const wasOpen =
-			els.previewBody.querySelector<HTMLDetailsElement>(".next-lineup")?.open ??
-			false;
-		els.previewBody.innerHTML = "";
 		let next: RotationAssignment;
 		try {
 			next = generateRotation(live.schedulerState);
 		} catch (err) {
+			freePreviewKey = null;
 			const p = document.createElement("p");
 			p.className = "preview-none";
 			p.textContent =
 				err instanceof SchedulingError
 					? TEXT.match.schedulingProblem(err.problem)
 					: TEXT.match.cannotPlanNextSwap;
-			els.previewBody.appendChild(p);
+			els.previewBody.replaceChildren(p);
 			return;
 		}
 		const { comingIn, goingOut } = lineupChanges(live.currentAssignment, next);
+		const zonesTopFirst = [...live.format.zones].reverse();
+		const players = (ids: readonly string[]) =>
+			ids.map((id) => [id, nameOf(id)]);
+		const key = JSON.stringify([
+			live.matchId,
+			zonesTopFirst.map((zone) => [
+				zone.id,
+				players(next.zones[zone.id] ?? []),
+			]),
+			players(next.bench),
+			players(comingIn),
+			players(goingOut),
+		]);
+		if (freePreviewKey === key) return;
+		freePreviewKey = key;
 
 		const summary = document.createElement("div");
 		summary.className = "next-summary";
@@ -1174,16 +1374,20 @@ export function createMatchView(
 				TEXT.match.noneGoingOut,
 			),
 		);
-		els.previewBody.appendChild(summary);
-
-		const lineup = document.createElement("details");
-		lineup.className = "next-lineup";
-		lineup.open = wasOpen;
-		const lineupSummary = document.createElement("summary");
-		lineupSummary.textContent = TEXT.match.showFullLineup;
-		lineup.appendChild(lineupSummary);
-
-		const zonesTopFirst = [...live.format.zones].reverse();
+		let lineup =
+			els.previewBody.querySelector<HTMLDetailsElement>(".next-lineup");
+		if (lineup) {
+			els.previewBody.querySelector(".next-summary")?.replaceWith(summary);
+			// Keep the native disclosure and its focused summary mounted.
+			while (lineup.childElementCount > 1) lineup.lastElementChild?.remove();
+		} else {
+			lineup = document.createElement("details");
+			lineup.className = "next-lineup";
+			const lineupSummary = document.createElement("summary");
+			lineupSummary.textContent = TEXT.match.showFullLineup;
+			lineup.appendChild(lineupSummary);
+			els.previewBody.replaceChildren(summary, lineup);
+		}
 		for (const zone of zonesTopFirst) {
 			const row = document.createElement("div");
 			row.className = "preview-line";
@@ -1225,7 +1429,6 @@ export function createMatchView(
 		legend.className = "hint";
 		legend.textContent = TEXT.match.comingInLegend;
 		lineup.appendChild(legend);
-		els.previewBody.appendChild(lineup);
 	}
 
 	function renderPlaytime(): void {
@@ -1713,19 +1916,31 @@ export function createMatchView(
 		);
 
 		// One obvious action at a time (disabled buttons are hidden).
+		const active = document.activeElement;
 		const canRun = clock.phase === "beforeKickoff" || clock.phase === "playing";
+		const showBulkSwap = due && editing === null;
 		els.startBtn.disabled = live.running || !canRun;
 		els.startBtn.textContent =
 			clock.phase === "beforeKickoff"
 				? TEXT.match.kickoff
 				: TEXT.match.continueClock;
 		els.pauseBtn.disabled = !live.running;
-		els.newTeamBtn.classList.toggle("show", due && editing === null);
+		els.newTeamBtn.classList.toggle("show", showBulkSwap);
 		els.endMatchBtn.disabled =
 			clock.phase === "beforeKickoff" || clock.phase === "finished";
 		els.reportBtn.hidden = clock.phase !== "finished";
 		els.nextPeriodBtn.disabled = clock.phase !== "periodBreak";
 		els.nextPeriodBtn.textContent = TEXT.match.startPeriod(clock.period + 1);
+		if (
+			(active === els.startBtn && els.startBtn.disabled) ||
+			(active === els.pauseBtn && els.pauseBtn.disabled) ||
+			(active === els.nextPeriodBtn && els.nextPeriodBtn.disabled) ||
+			(active === els.newTeamBtn && !showBulkSwap)
+		) {
+			if (!els.nextPeriodBtn.disabled) els.nextPeriodBtn.focus();
+			else if (!els.pauseBtn.disabled) els.pauseBtn.focus();
+			else if (!els.startBtn.disabled) els.startBtn.focus();
+		}
 	}
 
 	function startClock(): void {
@@ -2050,16 +2265,7 @@ export function createMatchView(
 			refreshClock();
 			render();
 		});
-		// Close the match menu after any action except reset, which needs a
-		// second tap to confirm.
-		for (const item of els.matchMenu.querySelectorAll<HTMLButtonElement>(
-			".menu-item",
-		)) {
-			if (item === els.resetBtn || item === els.endMatchBtn) continue;
-			item.addEventListener("click", () => {
-				els.matchMenu.open = false;
-			});
-		}
+		const menuSummary = els.matchMenu.querySelector<HTMLElement>("summary");
 
 		// Back on the page after the screen was locked or the tab was hidden:
 		// count what the timers missed right away.
@@ -2079,7 +2285,18 @@ export function createMatchView(
 		});
 		els.startBtn.addEventListener("click", startClock);
 		els.pauseBtn.addEventListener("click", pauseClock);
-		els.testBtn.addEventListener("click", testByte);
+		els.testBtn.addEventListener("click", () => {
+			const focused = document.activeElement === els.testBtn;
+			els.matchMenu.open = false;
+			testByte();
+			if (!focused) return;
+			const swap = els.previewBody.hidden
+				? null
+				: els.previewBody.querySelector<HTMLButtonElement>("button");
+			if (swap) swap.focus();
+			else if (!els.pauseBtn.disabled) els.pauseBtn.focus();
+			else menuSummary?.focus();
+		});
 		els.newTeamBtn.addEventListener("click", advanceRotation);
 		els.nextPeriodBtn.addEventListener("click", beginNextPeriod);
 		els.breakKeeperSelect.addEventListener("change", () => {
@@ -2087,9 +2304,11 @@ export function createMatchView(
 		});
 		els.keeperPanelConfirm.addEventListener("click", confirmKeeperChange);
 		els.keeperPanelCancel.addEventListener("click", () => {
+			const wasFocused = els.keeperPanel.contains(document.activeElement);
 			keeperPanelOpen = false;
 			renderKeeperPanel();
 			renderPitch();
+			if (wasFocused) keeperControl?.button.focus();
 		});
 		els.undoBtn.addEventListener("click", () => {
 			if (!live) return;
@@ -2100,13 +2319,22 @@ export function createMatchView(
 			noteLineup();
 			render();
 		});
-		els.backToSetupBtn.addEventListener("click", () =>
-			callbacks.onExitToSetup(),
-		);
+		els.backToSetupBtn.addEventListener("click", () => {
+			els.matchMenu.open = false;
+			callbacks.onExitToSetup();
+		});
+		els.policyLink.addEventListener("click", () => {
+			els.matchMenu.open = false;
+		});
 
 		els.addLateBtn.addEventListener("click", () => {
+			const focused = document.activeElement === els.addLateBtn;
+			els.matchMenu.open = false;
 			els.lateArrivalPanel.classList.toggle("show");
-			if (!els.lateArrivalPanel.classList.contains("show")) return;
+			if (!els.lateArrivalPanel.classList.contains("show")) {
+				if (focused) menuSummary?.focus();
+				return;
+			}
 			els.lateArrivalPanel.innerHTML = "";
 			const title = document.createElement("p");
 			title.textContent = TEXT.match.lateArrivalHelp;
@@ -2143,8 +2371,11 @@ export function createMatchView(
 				});
 				live.pendingSwap = null;
 				replanLimited();
+				const focused = form.contains(document.activeElement);
 				els.lateArrivalPanel.classList.remove("show");
 				render();
+				if (focused)
+					benchControls.find((entry) => entry.id === id)?.button.focus();
 			});
 			els.lateArrivalPanel.appendChild(form);
 			input.focus();
@@ -2155,6 +2386,7 @@ export function createMatchView(
 			onConfirm: () => {
 				if (!live) return;
 				const matchId = newId();
+				const focused = document.activeElement === els.resetBtn;
 				els.matchMenu.open = false;
 				clearSession();
 				stopTimer();
@@ -2175,6 +2407,7 @@ export function createMatchView(
 				live.pendingBenchIdx = null;
 				refreshClock();
 				render();
+				if (focused) els.startBtn.focus();
 			},
 		});
 	}

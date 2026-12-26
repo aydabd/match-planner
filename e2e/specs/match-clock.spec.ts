@@ -19,17 +19,24 @@ test.describe("Running the match clock", () => {
 	test("the clock starts, pauses and continues", async ({
 		startedMatch: match,
 	}) => {
-		await match.startClock();
+		await match.startClockButton.press("Enter");
+		await expect(match.pauseButton).toBeFocused();
 		await match.play(2);
+		await expect(match.pauseButton).toBeFocused();
 		await expect(match.time).toHaveText("02:00");
 		await expect(match.periodTimeLeft).toHaveText("18:00 kvar av perioden");
 
-		await match.pauseButton.click();
+		await match.pauseButton.press("Enter");
+		await expect(match.continueButton).toBeFocused();
 		await match.play(1);
 		await expect(match.time).toHaveText("02:00");
 
-		await match.continueButton.click();
+		await match.continueButton.press("Enter");
+		await expect(match.pauseButton).toBeFocused();
+		const player = match.pitchPlayer("Alva");
+		await player.focus();
 		await match.play(1);
+		await expect(player).toBeFocused();
 		await expect(match.time).toHaveText("03:00");
 	});
 
@@ -94,21 +101,42 @@ test.describe("Running the match clock", () => {
 		startedMatch: match,
 	}) => {
 		await match.playRotationAndSwap();
-		await match.play(10);
+		await match.pauseButton.focus();
+		await match.play(9 + 59 / 60);
+		await expect(match.pauseButton).toBeFocused();
+		await match.play(1 / 60);
 
+		await expect(match.nextPeriodButton).toBeFocused();
 		await expect(match.timeLeft).toHaveText("Period 1 är slut.");
 		await expect(match.pauseButton).toBeHidden();
 		await expect(match.startClockButton).toBeHidden();
 		await match.play(5);
 		await expect(match.periodTimeLeft).toHaveText("00:00 kvar av perioden");
 
-		await match.nextPeriodButton.click();
+		await expect(match.nextPeriodButton).toBeFocused();
+		await match.nextPeriodButton.press("Enter");
+		await expect(match.pauseButton).toBeFocused();
 
 		await expect(match.periodAndSwap).toHaveText("Period 2 av 3, byte 3");
 		await expect(match.periodTimeLeft).toHaveText("20:00 kvar av perioden");
 		await expect(match.time).toHaveText("20:00");
 		await match.play(1);
 		await expect(match.time).toHaveText("21:00");
+	});
+
+	test("a focused bulk swap hands focus to the next period action at the break", async ({
+		startedMatch: match,
+	}) => {
+		await match.startClock();
+		await match.play(10);
+		await match.swapInNewTeamButton.focus();
+		await expect(match.swapInNewTeamButton).toBeFocused();
+		await match.play(10);
+		await expect(match.swapInNewTeamButton).toBeHidden();
+		await expect(match.nextPeriodButton).toBeFocused();
+		await expect(match.time).toHaveText("20:00");
+		await expect(match.pitchPlayers).toHaveText(KICKOFF.pitch);
+		await expect(match.swapAnnouncement).toBeEmpty();
 	});
 
 	test("after the last period the match is over and the report opens by itself", async ({

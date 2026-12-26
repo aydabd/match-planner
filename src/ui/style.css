@@ -745,41 +745,23 @@ button:disabled {
 }
 
 /* ---------- match layout ---------- */
-/* Phone: one column in priority order (clock, next swap, pitch, bench,
-   playtime). Tablet: pitch column left, planning column right. */
+/* Reading and keyboard order follow the same layout on every screen. */
 .match-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: 16px;
+	overflow-wrap: anywhere;
+}
+.match-lineup {
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
-}
-.match-col {
-	display: contents;
-}
-.clock {
-	order: 1;
-}
-.next {
-	order: 2;
-}
-.pitch-card {
-	order: 3;
-}
-.bench-card {
-	order: 4;
-}
-.playtime-card {
-	order: 5;
+	min-width: 0;
 }
 @media (min-width: 900px) {
 	.match-grid {
-		display: grid;
 		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-		align-items: start;
-	}
-	.match-col {
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
 	}
 }
 /* ---------- clock: the one loud element ---------- */
@@ -863,7 +845,10 @@ button:disabled {
 	background: var(--ink);
 	color: var(--bg);
 	font-size: 1.1875rem;
-	animation: pulse 1.6s infinite;
+}
+/* Keep the due cue static for everyone without replacing the keyboard halo. */
+.btn-newteam:not(:focus-visible) {
+	box-shadow: 0 0 0 4px rgba(15, 42, 28, 0.35);
 }
 .clock.is-due .btn-newteam {
 	background: #0f2a1c;
@@ -871,17 +856,6 @@ button:disabled {
 }
 .btn-newteam.show {
 	display: block;
-}
-@keyframes pulse {
-	0% {
-		box-shadow: 0 0 0 0 rgba(15, 42, 28, 0.5);
-	}
-	70% {
-		box-shadow: 0 0 0 14px rgba(15, 42, 28, 0);
-	}
-	100% {
-		box-shadow: 0 0 0 0 rgba(15, 42, 28, 0);
-	}
 }
 
 /* ---------- alerts ---------- */
@@ -989,6 +963,7 @@ button:disabled {
 	font-weight: 600;
 }
 .chip-ghost {
+	max-width: 100%;
 	background: var(--surface-2);
 	color: var(--ink);
 	padding: 3px 9px;
@@ -1052,38 +1027,46 @@ button:disabled {
 		var(--pitch-2) 56px 112px
 	);
 	border-radius: var(--radius);
-	outline: 2px solid var(--pitch-line);
-	outline-offset: -8px;
 	min-height: 380px;
 	display: flex;
 	flex-direction: column;
-	justify-content: space-around;
-	gap: 8px;
 	padding: 20px 14px;
 	overflow: hidden;
 	isolation: isolate;
 }
-/* Halfway line and centre circle, purely decorative */
-.pitch::before {
-	content: "";
+/* Markings are schematic; the native player rows remain the interactive layer. */
+.pitch-markings {
 	position: absolute;
-	left: 8px;
-	right: 8px;
-	top: 50%;
-	border-top: 2px solid var(--pitch-line);
+	inset: 8px;
+	width: calc(100% - 16px);
+	height: calc(100% - 16px);
+	overflow: visible;
+	fill: none;
+	stroke: var(--pitch-line);
+	stroke-width: 2px;
+	pointer-events: none;
 	z-index: -1;
 }
-.pitch::after {
-	content: "";
-	position: absolute;
-	left: 50%;
-	top: 50%;
-	width: 88px;
-	height: 88px;
-	border: 2px solid var(--pitch-line);
-	border-radius: 50%;
-	transform: translate(-50%, -50%);
-	z-index: -1;
+.pitch-markings :is(rect, path, circle) {
+	vector-effect: non-scaling-stroke;
+}
+.pitch-markings .pitch-spot {
+	fill: var(--pitch-line);
+}
+.pitch-markings [data-pitch-format] {
+	display: none;
+}
+.pitch[data-format="7v7"] [data-pitch-format="7v7"],
+.pitch[data-format="9v9"] [data-pitch-format="9v9"],
+.pitch[data-format="11v11"] [data-pitch-format="11v11"] {
+	display: inline;
+}
+.pitch-rows {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-around;
+	gap: 8px;
 }
 .line-row {
 	display: flex;
@@ -1099,10 +1082,11 @@ button:disabled {
 	padding: 1px 8px;
 	border-radius: 999px;
 }
-/* Up to five players in a line fit side by side on a phone */
+/* Dense formations wrap within their existing labeled line on narrow screens. */
 .line-chips {
 	display: flex;
 	justify-content: center;
+	flex-wrap: wrap;
 	gap: 6px;
 	width: 100%;
 }
@@ -1110,14 +1094,12 @@ button:disabled {
 	background: #ffffff;
 	color: #0f2a1c;
 	min-height: 44px;
-	flex: 0 1 88px;
-	min-width: 0;
+	flex: 0 1 auto;
+	min-width: 44px;
+	max-width: 100%;
 	padding: 8px 6px;
 	border-radius: 999px;
 	font-size: 0.9375rem;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 	font-weight: 700;
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 	transition:
@@ -1155,6 +1137,8 @@ button:disabled {
 	background: var(--surface);
 	color: var(--ink);
 	border: 1.5px dashed var(--ink-2);
+	min-width: 44px;
+	max-width: 100%;
 	min-height: 44px;
 	padding: 8px 14px;
 	border-radius: 999px;
@@ -1237,11 +1221,6 @@ button:disabled {
 	align-items: baseline;
 	font-size: 0.9375rem;
 }
-.pt-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
 .pt-name.on-pitch {
 	font-weight: 700;
 }
@@ -1289,11 +1268,6 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	/* Keep the "swap now" cue visible with a static ring instead of a pulse */
-	.btn-newteam {
-		animation: none;
-		box-shadow: 0 0 0 4px rgba(15, 42, 28, 0.35);
-	}
 	.chip,
 	.bench-chip,
 	.clock,
@@ -1351,6 +1325,11 @@ button:disabled {
 .policy-links {
 	margin: 0;
 	padding-left: 18px;
+}
+.policy-links a {
+	display: inline-block;
+	min-height: 24px;
+	padding-block: 4px;
 }
 
 /* ---------- match report ---------- */
@@ -1470,6 +1449,10 @@ button:disabled {
 	font-weight: 600;
 	color: var(--ink-2);
 	font-variant-numeric: tabular-nums;
+}
+
+.bench-chip.selected :is(.bench-countdown, .bench-rest) {
+	color: var(--on-bib);
 }
 
 .app-footer {
