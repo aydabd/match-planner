@@ -80,15 +80,11 @@ function requireMatchingRef(
 	requireMatchingRepository(reference.repo, expected, fullName);
 }
 
-/** Validate API metadata only; the caller must compute the plan from the independently
- * fetched exact base/head Git objects, verify downloaded bytes, and recheck the
- * current PR and run attempt immediately before any publication. */
-export function validatePreviewPublication(
+/** Validate the current source identity; the run association is not immutable history. */
+export function validatePreviewSource(
 	expected: PreviewPublicationExpectation,
 	runValue: unknown,
 	pullRequestValue: unknown,
-	planValue: unknown,
-	artifactsValue: unknown,
 ) {
 	const slug = expected.repositoryFullName.split("/")[1];
 	if (
@@ -169,13 +165,32 @@ export function validatePreviewPublication(
 		false,
 	);
 
+	return { number: pr.number, headBranch: run.head_branch, slug };
+}
+
+/** Validate API metadata only; the caller must compute the plan from the independently
+ * fetched exact base/head Git objects, verify downloaded bytes, and recheck the
+ * current PR and run attempt immediately before any publication. */
+export function validatePreviewPublication(
+	expected: PreviewPublicationExpectation,
+	runValue: unknown,
+	pullRequestValue: unknown,
+	planValue: unknown,
+	artifactsValue: unknown,
+) {
+	const { number, headBranch, slug } = validatePreviewSource(
+		expected,
+		runValue,
+		pullRequestValue,
+	);
+
 	const plan = record(planValue);
 	if (
 		!exact(SHA, plan.common) ||
 		plan.base !== expected.baseSha ||
 		plan.commit !== expected.headSha ||
 		plan.repository !== slug ||
-		plan.pr !== String(pr.number)
+		plan.pr !== String(number)
 	) {
 		throw new Error("Preview plan identity mismatch");
 	}
@@ -187,7 +202,7 @@ export function validatePreviewPublication(
 		const selection = record(plan[sport]);
 		if (selection.affected === false && selection.reason === "unaffected")
 			continue;
-		const basePath = `/${slug}/pulls/${pr.number}/commits/sha-${expected.headSha}/${sport}/`;
+		const basePath = `/${slug}/pulls/${number}/commits/sha-${expected.headSha}/${sport}/`;
 		if (
 			selection.affected !== true ||
 			(selection.reason !== "owned-path" &&
@@ -198,7 +213,7 @@ export function validatePreviewPublication(
 			selection.basePath !== basePath
 		)
 			throw new Error("Invalid preview plan selection");
-		selections.set(`preview-v2-${pr.number}-${expected.headSha}-${sport}`, {
+		selections.set(`preview-v2-${number}-${expected.headSha}-${sport}`, {
 			sport,
 			version: selection.version,
 			basePath,
@@ -241,7 +256,7 @@ export function validatePreviewPublication(
 			source.id !== expected.runId ||
 			source.repository_id !== expected.repositoryId ||
 			source.head_repository_id !== expected.repositoryId ||
-			source.head_branch !== run.head_branch ||
+			source.head_branch !== headBranch ||
 			source.head_sha !== expected.headSha
 		)
 			throw new Error("Preview artifact provenance mismatch");
@@ -256,7 +271,7 @@ export function validatePreviewPublication(
 		};
 	}
 	return {
-		pr: pr.number,
+		pr: number,
 		baseSha: expected.baseSha,
 		headSha: expected.headSha,
 		...verified,

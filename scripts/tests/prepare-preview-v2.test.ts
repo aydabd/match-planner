@@ -16,6 +16,7 @@ import {
 	type Command,
 	type CommandRunner,
 	preparePreviewV2,
+	recheckPreviewV2,
 } from "../prepare-preview-v2.ts";
 
 const token = "test-token";
@@ -203,6 +204,15 @@ function fixture(t: TestContext, selected: readonly Sport[]) {
 			corruptSecond = true;
 		},
 		expected,
+		recheck: (prepared: ReturnType<typeof preparePreviewV2>) =>
+			recheckPreviewV2(
+				expected,
+				token,
+				staging,
+				prepared.baseSha,
+				prepared.pr,
+				runner,
+			),
 	};
 }
 
@@ -311,4 +321,31 @@ test("only accepts source attempt one, even if a later attempt is current", (t) 
 	assert.throws(f.invoke);
 	assert.equal(f.commands.length, 0);
 	assert.deepEqual(readdirSync(f.staging), []);
+});
+
+test("rechecks current source without fetching or downloading and rejects drift", (t) => {
+	for (const change of [
+		(f: ReturnType<typeof fixture>) => {
+			f.current.state = "closed";
+		},
+		(f: ReturnType<typeof fixture>) => {
+			f.current.base = { ...f.current.base, sha: "b".repeat(40) };
+		},
+		(f: ReturnType<typeof fixture>) => {
+			f.current.head = { ...f.current.head, sha: "b".repeat(40) };
+		},
+		(f: ReturnType<typeof fixture>) => {
+			f.run.run_attempt++;
+		},
+	]) {
+		const f = fixture(t, ["football"]);
+		const result = f.invoke();
+		f.commands.length = 0;
+		f.recheck(result);
+		assert.ok(f.commands.every((command) => command.file === "gh"));
+		change(f);
+		f.commands.length = 0;
+		assert.throws(() => f.recheck(result));
+		assert.ok(f.commands.every((command) => command.file === "gh"));
+	}
 });

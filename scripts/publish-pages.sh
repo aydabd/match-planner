@@ -7,6 +7,80 @@ archive="$RUNNER_TEMP/matchplanner-site.zip"
 remote="https://github.com/$GITHUB_REPOSITORY.git"
 branch=pages-state
 
+prepared="$RUNNER_TEMP/matchplanner-preview-v2.json"
+preview_args() {
+  source_args=("$REPOSITORY_ID" "$GITHUB_REPOSITORY" "$DEFAULT_BRANCH" "$RUN_ID" "$RUN_ATTEMPT" "$RUN_SHA" "$RUNNER_TEMP")
+}
+read_prepared() {
+  [[ -f "$prepared" && ! -L "$prepared" ]]
+  jq -e --arg sha "$RUN_SHA" '
+    .headSha == $sha and (.pr | type == "number") and
+    (.baseSha | type == "string" and test("^[a-f0-9]{40}$")) and
+    has("football") and has("basketball") and has("handball")
+  ' "$prepared" >/dev/null
+  PR_NUMBER=$(jq -er '.pr' "$prepared")
+  base_sha=$(jq -er '.baseSha' "$prepared")
+  [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$base_sha" =~ ^[a-f0-9]{40}$ ]]
+}
+recheck_preview() {
+  node scripts/prepare-preview-v2.ts --recheck "${source_args[@]}" "$base_sha" "$PR_NUMBER"
+}
+selected_sport() {
+  jq -e --arg sport "$1" '.[$sport] != null' "$prepared" >/dev/null
+}
+recheck_cleanup() {
+  local current
+  current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+  jq -e --arg repo "$GITHUB_REPOSITORY" --arg branch "$DEFAULT_BRANCH" '
+    .state == "closed" and .base.repo.full_name == $repo and
+    .head.repo.full_name == $repo and .base.ref == $branch
+  ' <<< "$current" >/dev/null
+}
+verify_marker() {
+  local marker="$1" response
+  [[ -f "$target/$marker" && ! -L "$target/$marker" ]] || return 1
+  response=$(mktemp "$RUNNER_TEMP/preview-marker.XXXXXX") || return 1
+  if curl -q --proto '=https' --fail --silent --show-error --max-time 10 --max-filesize 4096 --output "$response" "$url$marker" &&
+     cmp -s "$target/$marker" "$response"; then
+    rm -f "$response"
+    return 0
+  fi
+  rm -f "$response"
+  return 1
+}
+verify_sport() {
+  local sport="$1"
+  if selected_sport "$sport"; then verify_marker "$sport/preview-version.json"; fi
+}
+preview_link() {
+  local sport="$1"
+  if selected_sport "$sport"; then printf -- '- [%s](%s%s/)\n' "$sport" "$url" "$sport"; fi
+}
+if [[ "$OPERATION" == verify-preview-v2 ]]; then
+  [[ "$GITHUB_EVENT_NAME" == workflow_run ]]
+  preview_args
+  read_prepared
+  repository="${GITHUB_REPOSITORY#*/}"
+  [[ "${PAGE_URL%/}" == "https://${GITHUB_REPOSITORY%/*}.github.io/$repository" ]]
+  url="${PAGE_URL%/}/pulls/$PR_NUMBER/commits/sha-$RUN_SHA/"
+  target="$state/site/pulls/$PR_NUMBER/commits/sha-$RUN_SHA"
+  if ! selected_sport football && ! selected_sport basketball && ! selected_sport handball; then exit 1; fi
+  recheck_preview
+  for _ in {1..18}; do
+    if verify_marker "preview-version.json" &&
+       verify_sport football && verify_sport basketball && verify_sport handball; then
+      links=$(preview_link football; preview_link basketball; preview_link handball)
+      recheck_preview
+      gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$(printf 'Preview · `%s` · Använd endast fiktiva spelare.\n%s' "${RUN_SHA:0:12}" "$links")"
+      printf '%s\n' "$links" >> "$GITHUB_STEP_SUMMARY"
+      exit 0
+    fi
+    sleep 10
+  done
+  echo "GitHub Pages has not served every selected preview marker."
+  exit 1
+fi
+
 case "$OPERATION" in
   release|recover)
     [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]
@@ -22,19 +96,19 @@ case "$OPERATION" in
       artifact_name="release-site-$RUN_SHA"
     fi
     ;;
+  preview-v2)
+    [[ "$GITHUB_EVENT_NAME" == workflow_run ]]
+    preview_args
+    [[ ! -e "$prepared" && ! -L "$prepared" ]]
+    (umask 077; node scripts/prepare-preview-v2.ts "${source_args[@]}" > "$prepared")
+    read_prepared
+    if ! selected_sport football && ! selected_sport basketball && ! selected_sport handball; then exit 0; fi
+    ;;
   preview|cleanup)
     if [[ "$OPERATION" == preview ]]; then
       [[ "$RUN_ID" =~ ^[0-9]+$ && "$RUN_SHA" =~ ^[a-f0-9]{40}$ && -n "$HEAD_BRANCH" ]]
-      # An older successful commit may no longer be linked by workflow_run's
-      # pull_requests array. Recover the PR from the exact run's artifact name,
-      # then verify its source branch against GitHub's PR metadata.
-      name=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" \
-        --jq ".artifacts[] | select(.expired == false and (.name | test(\"^preview-[1-9][0-9]*-$RUN_SHA$\"))) | .name")
-      [[ "$name" =~ ^preview-([1-9][0-9]*)-$RUN_SHA$ ]]
-      number="${BASH_REMATCH[1]}"
-      [[ -z "$PR_NUMBER" || "$PR_NUMBER" == "$number" ]]
-      PR_NUMBER="$number"
     fi
+    # Only the trusted workflow event may identify the pull request.
     [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
     info=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
     if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg branch "$DEFAULT_BRANCH" \
@@ -48,7 +122,10 @@ case "$OPERATION" in
     fi
     case $(jq -er .state <<< "$info") in
       closed) OPERATION=cleanup ;;
-      open) [[ "$OPERATION" == preview ]] || exit 0 ;;
+      open)
+        [[ "$OPERATION" == preview ]] || exit 0
+        [[ "$(jq -er .head.sha <<< "$info")" == "$RUN_SHA" ]]
+        ;;
       *) exit 1 ;;
     esac
     artifact_name="preview-$PR_NUMBER-$RUN_SHA"
@@ -108,22 +185,41 @@ case "$OPERATION" in
       "$state/release.json" >/dev/null
     [[ -f "$state/site/index.html" && -f "$state/site/sw.js" ]]
     ;;
+  preview-v2)
+    stage_args=(preview-v2 "$state/site" "$PR_NUMBER" "$RUN_SHA" "${GITHUB_REPOSITORY#*/}")
+    if selected_sport football; then
+      stage_args+=(--football "$(jq -er '.football.version' "$prepared")" "$(jq -er '.football.archivePath' "$prepared")")
+    fi
+    if selected_sport basketball; then
+      stage_args+=(--basketball "$(jq -er '.basketball.version' "$prepared")" "$(jq -er '.basketball.archivePath' "$prepared")")
+    fi
+    if selected_sport handball; then
+      stage_args+=(--handball "$(jq -er '.handball.version' "$prepared")" "$(jq -er '.handball.archivePath' "$prepared")")
+    fi
+    recheck_preview
+    python3 scripts/stage-preview.py "${stage_args[@]}"
+    ;;
   preview) python3 scripts/stage-preview.py preview "$state/site" "$PR_NUMBER" "$RUN_SHA" "$archive" ;;
-  cleanup) python3 scripts/stage-preview.py preview "$state/site" "$PR_NUMBER" ;;
+  cleanup)
+    recheck_cleanup
+    python3 scripts/stage-preview.py preview "$state/site" "$PR_NUMBER"
+    ;;
 esac
 
 # Reconcile cleanup even if a close event was interrupted or arrived before the
 # first release. Fetch the complete open-PR list; a failed API call fails closed.
-open=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
-  --jq '.[] | select(.head.repo.full_name == .base.repo.full_name and .base.ref == "main") | .number')
-for directory in "$state/site/pulls/"*; do
-  [[ -e "$directory" ]] || continue
-  number="${directory##*/}"
-  [[ "$number" =~ ^[1-9][0-9]*$ ]]
-  if ! grep -Fxq "$number" <<< "$open"; then
-    python3 scripts/stage-preview.py preview "$state/site" "$number"
-  fi
-done
+if [[ "$OPERATION" == release || "$OPERATION" == recover ]]; then
+  open=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+    --jq '.[] | select(.head.repo.full_name == .base.repo.full_name and .base.ref == "main") | .number')
+  for directory in "$state/site/pulls/"*; do
+    [[ -e "$directory" ]] || continue
+    number="${directory##*/}"
+    [[ "$number" =~ ^[1-9][0-9]*$ ]]
+    if ! grep -Fxq "$number" <<< "$open"; then
+      python3 scripts/stage-preview.py preview "$state/site" "$number"
+    fi
+  done
+fi
 
 # Page content is durable before deployment. An interrupted deployment can be
 # retried using the same snapshot; non-fast-forward pushes fail rather than
@@ -133,10 +229,18 @@ git -C "$state" config user.email "41898282+github-actions[bot]@users.noreply.gi
 git -C "$state" add -A -- site release.json
 if ! git -C "$state" diff --cached --quiet; then
   git -C "$state" commit --quiet -m "chore: update Pages state ($OPERATION)"
+  if [[ "$OPERATION" == preview-v2 ]]; then recheck_preview; fi
+  if [[ "$OPERATION" == cleanup ]]; then recheck_cleanup; fi
   git -C "$state" push --quiet origin "HEAD:refs/heads/$branch"
+elif [[ "$OPERATION" == preview-v2 ]]; then
+  recheck_preview
 fi
 
 echo "deploy=true" >> "$GITHUB_OUTPUT"
+if [[ "$OPERATION" == preview-v2 ]]; then
+  echo "preview-v2=true" >> "$GITHUB_OUTPUT"
+  echo "pr=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+fi
 if [[ "$OPERATION" == preview && -f "$state/site/pulls/$PR_NUMBER/commits/sha-$RUN_SHA/preview-version.json" ]]; then
   echo "preview=true" >> "$GITHUB_OUTPUT"
   echo "pr=$PR_NUMBER" >> "$GITHUB_OUTPUT"
