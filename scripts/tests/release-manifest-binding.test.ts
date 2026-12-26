@@ -109,7 +109,7 @@ test("required PR Check exercises the exact binding without artifact upload or p
 		/sport-artifact\.json|release-manifest-football/,
 	);
 	assert.doesNotMatch(
-		read("preview-build.yml"),
+		read("preview-build-v2.yml"),
 		/sport-artifact\.json|release-manifest-football/,
 	);
 });

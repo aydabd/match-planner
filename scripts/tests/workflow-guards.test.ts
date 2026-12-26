@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -192,7 +198,7 @@ test("raw package version is not normalized by shell substitution", (t) => {
 });
 
 test("future previews cannot reach the privileged publisher", () => {
-	const build = workflow("preview-build.yml");
+	const build = workflow("preview-build-v2.yml");
 	const publish = workflow("pr-preview.yml");
 	assert.ok(build.includes("branches: [main]"));
 	assert.ok(build.includes("!startsWith(github.head_ref, 'future/')"));
@@ -200,7 +206,7 @@ test("future previews cannot reach the privileged publisher", () => {
 		"!startsWith(github.event.pull_request.head.ref, 'future/')",
 		"!startsWith(github.event.workflow_run.head_branch, 'future/')",
 		"github.event.workflow_run.head_branch != ''",
-		"github.event.workflow_run.path == '.github/workflows/preview-build.yml'",
+		"github.event.workflow_run.path == '.github/workflows/preview-build-v2.yml'",
 	])
 		assert.ok(publish.includes(expected), expected);
 	assertBefore(
@@ -218,38 +224,115 @@ test("future guard is in the required Check job before checkout", () => {
 	assert.ok(ci.includes(`BASE_BRANCH: \${{ github.base_ref }}`));
 });
 
-test("dormant V2 registration cannot build PR artifacts before cutover", () => {
-	const registration = workflow("preview-build-v2.yml");
-	assert.match(registration, /\non:\n {2}workflow_dispatch:\n/);
-	assert.doesNotMatch(
-		registration,
-		/pull_request|upload-artifact|actions\/checkout|npm /,
+test("V2 is the only active preview producer and publisher", () => {
+	const producer = workflow("preview-build-v2.yml");
+	assert.match(producer, /\non:\n {2}pull_request:\n {4}branches: \[main\]/);
+	assert.match(
+		producer,
+		/\n {2}aggregate:\n {4}name: Build preview artifact\n/,
 	);
+	const contexts = readdirSync(workflows)
+		.filter((file) => file.endsWith(".yml"))
+		.flatMap((file) =>
+			Array.from(
+				workflow(file).matchAll(/^\s+name: Build preview artifact$/gm),
+				() => file,
+			),
+		);
+	assert.deepEqual(contexts, ["preview-build-v2.yml"]);
+	assert.ok(!readdirSync(workflows).includes("preview-build.yml"));
 	const publisher = workflow("pr-preview.yml");
-	const dormantGate = publisher
+	assert.match(publisher, /workflows: \[Preview build V2\]/);
+	assert.doesNotMatch(publisher, /publish-v1:|operation: preview\n/);
+	const gate = publisher
 		.split("\n  publish-v2:\n")[1]
 		?.split("\n    permissions:")[0];
-	assert.ok(dormantGate);
-	assert.match(dormantGate, /\$\{\{\s*false &&/);
-	assert.match(
-		publisher,
-		/github\.event\.workflow_run\.workflow_id == 464118794/,
-	);
-	for (const job of ["publish-v1", "publish-v2"]) {
-		const gate = publisher
-			.split(`\n  ${job}:\n`)[1]
-			?.split("\n    permissions:")[0];
-		assert.ok(gate, job);
-		assert.match(gate, /github\.event\.workflow_run\.run_attempt == 1/);
-		assert.match(
-			gate,
-			/github\.event\.workflow_run\.pull_requests\[1\] == null/,
-		);
-		assert.match(
-			gate,
-			/github\.event\.workflow_run\.pull_requests\[0\]\.head\.sha == github\.event\.workflow_run\.head_sha/,
-		);
+	assert.ok(gate);
+	assert.doesNotMatch(gate, /false &&/);
+	for (const expected of [
+		"github.event.workflow_run.name == 'Preview build V2'",
+		"github.event.workflow_run.path == '.github/workflows/preview-build-v2.yml'",
+		"github.event.workflow_run.run_attempt == 1",
+		"github.event.workflow_run.pull_requests[1] == null",
+		"github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha",
+	]) {
+		assert.ok(gate.includes(expected), expected);
 	}
+	assert.match(publisher, /operation: preview-v2\n/);
+	assert.match(publisher, /operation: cleanup\n/);
+});
+
+test("actual preview aggregate gate requires the exact planned results", () => {
+	const parts = workflow("preview-build-v2.yml").split("\n  aggregate:\n");
+	assert.equal(parts.length, 2);
+	const run = parts[1]?.split("\n        run: |\n");
+	assert.equal(run?.length, 2);
+	assert.ok(run?.[1]);
+	const script = run[1]
+		.trimEnd()
+		.split("\n")
+		.map((line) => {
+			assert.ok(line.startsWith("          "));
+			return line.slice(10);
+		})
+		.join("\n");
+	const selected = {
+		ELIGIBLE: "true",
+		RUN_ATTEMPT: "1",
+		PLAN_RESULT: "success",
+		FOOTBALL_SELECTED: "true",
+		BASKETBALL_SELECTED: "false",
+		HANDBALL_SELECTED: "true",
+		FOOTBALL_RESULT: "success",
+		BASKETBALL_RESULT: "skipped",
+		HANDBALL_RESULT: "success",
+	};
+	const ineligible = {
+		...selected,
+		ELIGIBLE: "false",
+		FOOTBALL_SELECTED: "",
+		BASKETBALL_SELECTED: "",
+		HANDBALL_SELECTED: "",
+		FOOTBALL_RESULT: "skipped",
+		HANDBALL_RESULT: "skipped",
+	};
+	const cases: [Record<string, string>, number][] = [
+		[selected, 0],
+		[
+			{
+				...selected,
+				FOOTBALL_SELECTED: "false",
+				FOOTBALL_RESULT: "skipped",
+				HANDBALL_SELECTED: "false",
+				HANDBALL_RESULT: "skipped",
+			},
+			0,
+		],
+		[
+			{
+				...selected,
+				BASKETBALL_SELECTED: "true",
+				BASKETBALL_RESULT: "success",
+			},
+			0,
+		],
+		[{ ...selected, FOOTBALL_SELECTED: "" }, 1],
+		[{ ...selected, BASKETBALL_SELECTED: "unexpected" }, 1],
+		[{ ...selected, HANDBALL_SELECTED: "false" }, 1],
+		[{ ...selected, RUN_ATTEMPT: "2" }, 1],
+		[{ ...selected, FOOTBALL_RESULT: "failure" }, 1],
+		[{ ...selected, HANDBALL_RESULT: "cancelled" }, 1],
+		[{ ...selected, HANDBALL_RESULT: "skipped" }, 1],
+		[{ ...selected, BASKETBALL_RESULT: "success" }, 1],
+		[{ ...selected, PLAN_RESULT: "failure" }, 1],
+		[{ ...selected, ELIGIBLE: "unexpected" }, 1],
+		[ineligible, 0],
+		[{ ...ineligible, FOOTBALL_SELECTED: "false" }, 1],
+		[{ ...ineligible, HANDBALL_RESULT: "success" }, 1],
+		[{ ...ineligible, PLAN_RESULT: "cancelled" }, 1],
+	];
+	for (const [values, expected] of cases)
+		assert.equal(execute(script, values), expected, JSON.stringify(values));
 });
 
 test("V2 publisher prepares and verifies on the same trusted checkout and serial writer", () => {
