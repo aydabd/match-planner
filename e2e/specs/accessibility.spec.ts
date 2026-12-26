@@ -83,15 +83,20 @@ test("matchday controls follow the visible order and long names remain readable"
 	).toEqual([...names].sort());
 
 	const next = page.locator(".next-lineup summary");
-	for (const width of [320, 1280]) {
-		await page.setViewportSize({ width, height: 800 });
+	for (const viewport of [
+		{ width: 320, height: 800 },
+		{ width: 844, height: 390 }, // Phone landscape.
+		{ width: 768, height: 1024 }, // Tablet portrait.
+		{ width: 1280, height: 800 },
+	]) {
+		await page.setViewportSize(viewport);
 		const clockBox = await match.clock.boundingBox();
 		const nextBox = await next.boundingBox();
 		const pitchBox = await match.pitchArea.boundingBox();
 		if (!clockBox || !nextBox || !pitchBox)
 			throw new Error("Matchday controls are not visible");
 		expect(nextBox.y).toBeLessThan(pitchBox.y);
-		if (width === 320)
+		if (viewport.width < 900)
 			expect(nextBox.y).toBeGreaterThan(clockBox.y + clockBox.height);
 		else expect(nextBox.x).toBeGreaterThan(clockBox.x + clockBox.width);
 
@@ -230,7 +235,23 @@ for (const colorScheme of ["light", "dark"] as const) {
 		}) => {
 			await startedMatch.startClock();
 			await startedMatch.play(10);
-			await expect(startedMatch.swapInNewTeamButton).toBeVisible();
+			const swap = startedMatch.swapInNewTeamButton;
+			await expect(swap).toBeVisible();
+			for (const reducedMotion of ["no-preference", "reduce"] as const) {
+				await page.emulateMedia({ reducedMotion });
+				await startedMatch.pauseButton.focus();
+				await expect(swap).toHaveCSS("animation-name", "none");
+				await expect(swap).not.toHaveCSS("box-shadow", "none");
+				const staticCue = await swap.evaluate(
+					(button) => getComputedStyle(button).boxShadow,
+				);
+				await page.keyboard.press("Tab");
+				await expect(swap).toBeFocused();
+				await expect(swap).toHaveCSS("outline-style", "solid");
+				await expect(swap).toHaveCSS("outline-width", "3px");
+				await expect(swap).not.toHaveCSS("box-shadow", staticCue);
+				await expect(swap).not.toHaveCSS("box-shadow", "none");
+			}
 			expect(await accessibilityViolations(page)).toEqual([]);
 		});
 	});
