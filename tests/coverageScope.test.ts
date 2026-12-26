@@ -2,7 +2,10 @@ import { resolveConfig } from "vite";
 import { expect, it } from "vitest";
 
 it("keeps exactly the explicitly browser-tested DOM entrypoints in the browser-test coverage scope", async () => {
-	const config = await resolveConfig({ mode: "test" }, "serve");
+	const config = await resolveConfig(
+		{ configFile: "vitest.config.ts", mode: "test" },
+		"serve",
+	);
 	expect(config).toMatchObject({
 		test: {
 			coverage: {

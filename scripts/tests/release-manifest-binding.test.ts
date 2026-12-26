@@ -26,7 +26,7 @@ const ciCheck = ci.split("\n  test:\n")[1]?.split("\n  changes:\n")[0] ?? "";
 const command = [
 	"set -euo pipefail",
 	'[[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]',
-	"npm run build",
+	"npm run build:football",
 	'node scripts/sport-build-artifact.ts "$GITHUB_SHA" > "$RUNNER_TEMP/sport-artifact.json"',
 ].join("\n          ");
 
@@ -142,7 +142,7 @@ test("binding step rejects wrong checkout and stops if build or manifest fails",
 		mkdirSync(temp);
 		writeFileSync(
 			join(bin, "npm"),
-			'#!/bin/sh\n[ "$1 $2" = "run build" ] || exit 10\n[ "$FAIL_BUILD" != 1 ] || exit 11\nprintf built > "$RUNNER_TEMP/built"\n',
+			'#!/bin/sh\n[ "$1 $2" = "run build:football" ] || exit 10\n[ "$FAIL_BUILD" != 1 ] || exit 11\nprintf built > "$RUNNER_TEMP/built"\n',
 			{ mode: 0o700 },
 		);
 		writeFileSync(

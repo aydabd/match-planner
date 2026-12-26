@@ -28,7 +28,7 @@ test("canonical pins deduplicated and conflicts rejected", () => {
 	assert.deepEqual(
 		[
 			...actionPins([
-				`- uses: actions/example@${sha} # v1.2.3\n    uses: ./.github/workflows/e2e-device.yml`,
+				`- uses: actions/example@${sha} # v1.2.3\n    uses: ./.github/workflows/football-e2e-device.yml`,
 				`- uses: actions/example@${sha} # v1.2.3`,
 			]),
 		],

@@ -1,4 +1,4 @@
-name: E2E device
+name: Football E2E device
 
 on:
   workflow_call:
@@ -40,7 +40,7 @@ jobs:
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
           PROJECT: ${{ inputs.project }}
-        run: npm run test:e2e -- --project="$PROJECT"
+        run: npm run test:e2e:football -- --project="$PROJECT"
 
       - name: Upload report on failure
         if: failure()
