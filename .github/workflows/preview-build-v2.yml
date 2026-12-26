@@ -1,0 +1,13 @@
+name: Preview build V2
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  register:
+    name: Register inactive V2 preview producer
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "V2 preview producer is not activated."

@@ -217,3 +217,55 @@ test("future guard is in the required Check job before checkout", () => {
 	assert.ok(ci.includes(`SOURCE_BRANCH: \${{ github.head_ref }}`));
 	assert.ok(ci.includes(`BASE_BRANCH: \${{ github.base_ref }}`));
 });
+
+test("dormant V2 registration cannot build PR artifacts before cutover", () => {
+	const registration = workflow("preview-build-v2.yml");
+	assert.match(registration, /\non:\n {2}workflow_dispatch:\n/);
+	assert.doesNotMatch(
+		registration,
+		/pull_request|upload-artifact|actions\/checkout|npm /,
+	);
+	const publisher = workflow("pr-preview.yml");
+	const dormantGate = publisher
+		.split("\n  publish-v2:\n")[1]
+		?.split("\n    permissions:")[0];
+	assert.ok(dormantGate);
+	assert.match(dormantGate, /\$\{\{\s*false &&/);
+	assert.match(
+		publisher,
+		/github\.event\.workflow_run\.workflow_id == 464118794/,
+	);
+	for (const job of ["publish-v1", "publish-v2"]) {
+		const gate = publisher
+			.split(`\n  ${job}:\n`)[1]
+			?.split("\n    permissions:")[0];
+		assert.ok(gate, job);
+		assert.match(gate, /github\.event\.workflow_run\.run_attempt == 1/);
+		assert.match(
+			gate,
+			/github\.event\.workflow_run\.pull_requests\[1\] == null/,
+		);
+		assert.match(
+			gate,
+			/github\.event\.workflow_run\.pull_requests\[0\]\.head\.sha == github\.event\.workflow_run\.head_sha/,
+		);
+	}
+});
+
+test("V2 publisher prepares and verifies on the same trusted checkout and serial writer", () => {
+	const publisher = workflow("pages-publish.yml");
+	assert.match(
+		publisher,
+		/group: matchplanner-pages-publisher\n {2}queue: max/,
+	);
+
+	assert.match(publisher, /ref: \$\{\{ github\.sha \}\}/);
+	assert.match(publisher, /RUN_ATTEMPT: \$\{\{ inputs\.source-attempt \}\}/);
+	assert.match(
+		publisher,
+		/REPOSITORY_ID: \$\{\{ github\.event\.repository\.id \}\}/,
+	);
+	assert.match(publisher, /OPERATION: verify-preview-v2/);
+	assert.match(publisher, /steps\.state\.outputs\['preview-v2'\] == 'true'/);
+	assert.doesNotMatch(publisher, /npm ci|npm run|head_sha.*checkout/);
+});

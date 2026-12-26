@@ -2,7 +2,7 @@ name: Publish PR preview
 
 on:
   workflow_run:
-    workflows: [Preview build]
+    workflows: [Preview build, Preview build V2]
     types: [completed]
   pull_request_target:
     types: [closed]
@@ -10,19 +10,27 @@ on:
 permissions: {}
 
 jobs:
-  publish:
+  publish-v1:
     if: >-
-      ${{ (github.event_name == 'pull_request_target' &&
-           github.event.pull_request.head.repo.full_name == github.repository &&
-           !startsWith(github.event.pull_request.head.ref, 'future/') &&
-           github.event.pull_request.base.ref == github.event.repository.default_branch) ||
-          (github.event_name == 'workflow_run' &&
-           github.event.workflow_run.event == 'pull_request' &&
-           github.event.workflow_run.conclusion == 'success' &&
-           github.event.workflow_run.head_repository.full_name == github.repository &&
-           github.event.workflow_run.head_branch != '' &&
-           !startsWith(github.event.workflow_run.head_branch, 'future/') &&
-           github.event.workflow_run.path == '.github/workflows/preview-build.yml') }}
+      ${{ github.event_name == 'workflow_run' &&
+          github.event.workflow_run.name == 'Preview build' &&
+          github.event.workflow_run.workflow_id == 464118794 &&
+          github.event.workflow_run.path == '.github/workflows/preview-build.yml' &&
+          github.event.workflow_run.run_attempt == 1 &&
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.repository.id == github.event.repository.id &&
+          github.event.workflow_run.head_repository.id == github.event.repository.id &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.head_branch != '' &&
+          !startsWith(github.event.workflow_run.head_branch, 'future/') &&
+          github.event.workflow_run.pull_requests[0].number > 0 &&
+          github.event.workflow_run.pull_requests[1] == null &&
+          github.event.workflow_run.pull_requests[0].head.repo.id == github.event.repository.id &&
+          github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id &&
+          github.event.workflow_run.pull_requests[0].base.ref == github.event.repository.default_branch &&
+          github.event.workflow_run.pull_requests[0].head.ref == github.event.workflow_run.head_branch &&
+          github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha }}
     permissions:
       contents: write
       actions: read
@@ -31,8 +39,63 @@ jobs:
       id-token: write
     uses: ./.github/workflows/pages-publish.yml
     with:
-      operation: ${{ github.event_name == 'pull_request_target' && 'cleanup' || 'preview' }}
-      pr: ${{ format('{0}', github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number) }}
+      operation: preview
+      source-workflow-id: ${{ format('{0}', github.event.workflow_run.workflow_id) }}
+      pr: ${{ format('{0}', github.event.workflow_run.pull_requests[0].number) }}
       run-id: ${{ format('{0}', github.event.workflow_run.id) }}
+      source-attempt: ${{ format('{0}', github.event.workflow_run.run_attempt) }}
       commit: ${{ github.event.workflow_run.head_sha }}
       head-branch: ${{ github.event.workflow_run.head_branch }}
+
+  # Stay disabled until the reviewed cutover enables V2 and retires V1.
+  publish-v2:
+    if: >-
+      ${{ false && github.event_name == 'workflow_run' &&
+          github.event.workflow_run.name == 'Preview build V2' &&
+          github.event.workflow_run.path == '.github/workflows/preview-build-v2.yml' &&
+          github.event.workflow_run.run_attempt == 1 &&
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.repository.id == github.event.repository.id &&
+          github.event.workflow_run.head_repository.id == github.event.repository.id &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.head_branch != '' &&
+          !startsWith(github.event.workflow_run.head_branch, 'future/') &&
+          github.event.workflow_run.pull_requests[0].number > 0 &&
+          github.event.workflow_run.pull_requests[1] == null &&
+          github.event.workflow_run.pull_requests[0].head.repo.id == github.event.repository.id &&
+          github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id &&
+          github.event.workflow_run.pull_requests[0].base.ref == github.event.repository.default_branch &&
+          github.event.workflow_run.pull_requests[0].head.ref == github.event.workflow_run.head_branch &&
+          github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha }}
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages-publish.yml
+    with:
+      operation: preview-v2
+      pr: ${{ format('{0}', github.event.workflow_run.pull_requests[0].number) }}
+      run-id: ${{ format('{0}', github.event.workflow_run.id) }}
+      source-attempt: ${{ format('{0}', github.event.workflow_run.run_attempt) }}
+      commit: ${{ github.event.workflow_run.head_sha }}
+      head-branch: ${{ github.event.workflow_run.head_branch }}
+
+  cleanup:
+    if: >-
+      ${{ github.event_name == 'pull_request_target' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          !startsWith(github.event.pull_request.head.ref, 'future/') &&
+          github.event.pull_request.base.ref == github.event.repository.default_branch }}
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages-publish.yml
+    with:
+      operation: cleanup
+      pr: ${{ format('{0}', github.event.pull_request.number) }}
