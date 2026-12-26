@@ -52,12 +52,25 @@ test.describe("The swap warning with a screen reader or keyboard", () => {
 		startedMatch: match,
 	}) => {
 		await match.startClock();
-		await match.play(9.5);
+		await match.play(9);
+		const details = match.root.locator(".next-lineup");
+		const summary = details.locator("summary");
+		await summary.focus();
+		await summary.press("Enter");
+		await expect(details).toHaveAttribute("open", "");
+		const disclosure = await summary.elementHandle();
+		expect(disclosure).not.toBeNull();
+		await match.play(2 / 60);
+		await expect(summary).toBeFocused();
+		await expect(details).toHaveAttribute("open", "");
+		expect(await disclosure?.evaluate((node) => node.isConnected)).toBe(true);
+
+		await match.play(28 / 60);
 		await expect(match.swapAnnouncement).toHaveText(
 			"Byte snart: Greta in för Ebba, Hugo in för Filip.",
 		);
 		const klart = match.swapRows.first().getByRole("button");
-		await klart.focus();
+		await expect(klart).toBeFocused();
 
 		await match.play(5 / 60);
 
@@ -71,6 +84,13 @@ test.describe("The swap warning with a screen reader or keyboard", () => {
 		await expect(match.swapAnnouncement).toHaveText(
 			"Dags att byta, en i taget eller alla på en gång",
 		);
+		await expect(klart).toBeFocused();
+		await klart.press("Enter");
+		const remaining = match.swapRows.getByRole("button");
+		await expect(remaining).toBeFocused();
+		await remaining.press("Enter");
+		await expect(summary).toBeFocused();
+		await expect(match.time).toHaveText("10:00");
 	});
 });
 
@@ -266,14 +286,31 @@ test("coach reset restores the original proposal and never changes the live line
 }) => {
 	await match.startClock();
 	await match.play(9.5);
-	await page.getByRole("button", { name: "Ändra nästa uppställning" }).click();
+	const edit = page.getByRole("button", { name: "Ändra nästa uppställning" });
+	await edit.focus();
+	await edit.press("Enter");
 	const editor = page.getByRole("group", { name: "Nästa uppställning" });
-	await editor.getByRole("button", { name: "Hugo", exact: true }).click();
-	await editor.getByRole("button", { name: "Ebba", exact: true }).click();
-	await editor
-		.getByRole("button", { name: "Återställ automatiskt förslag" })
-		.click();
-	await editor.getByRole("button", { name: "Klar med ändringar" }).click();
+	await expect(editor.getByRole("button").first()).toBeFocused();
+	const hugo = editor.getByRole("button", { name: "Hugo", exact: true });
+	await hugo.focus();
+	await hugo.press("Enter");
+	await expect(hugo).toBeFocused();
+	const ebba = editor.getByRole("button", { name: "Ebba", exact: true });
+	await ebba.focus();
+	await ebba.press("Enter");
+	await expect(ebba).toBeFocused();
+	const reset = editor.getByRole("button", {
+		name: "Återställ automatiskt förslag",
+	});
+	await reset.focus();
+	await reset.press("Enter");
+	await expect(reset).toBeFocused();
+	await match.play(1 / 60);
+	await expect(reset).toBeFocused();
+	const done = editor.getByRole("button", { name: "Klar med ändringar" });
+	await done.focus();
+	await done.press("Enter");
+	await expect(edit).toBeFocused();
 	await expect(match.swapRows.locator(".swap-title")).toHaveText(
 		SECOND_SWAP.substitutions,
 	);
@@ -284,6 +321,43 @@ test("coach reset restores the original proposal and never changes the live line
 		"Planerat byte 10:00 blev inte helt bekräftat",
 	);
 	await expect(page.locator("#matchFileSaveBtn")).toBeEnabled();
+});
+
+test("the period break closes a focused next-lineup editor without applying its draft", async ({
+	setup,
+	match,
+	page,
+}) => {
+	await setup.open();
+	await setup.setMatchLength(2, 5);
+	await setup.addPlayers(SQUAD);
+	await setup.startMatch();
+	await match.startClock();
+	await match.play(4 + 58 / 60);
+	await expect(match.time).toHaveText("04:58");
+	const before = await savedMatch(page);
+
+	const edit = page.getByRole("button", { name: "Ändra nästa uppställning" });
+	await edit.press("Enter");
+	const editor = page.getByRole("group", { name: "Nästa uppställning" });
+	const hugo = editor.getByRole("button", { name: "Hugo", exact: true });
+	await hugo.press("Enter");
+	const ebba = editor.getByRole("button", { name: "Ebba", exact: true });
+	await ebba.press("Enter");
+	await expect(ebba).toBeFocused();
+	await match.play(1 / 60);
+	await expect(ebba).toBeFocused();
+
+	await match.play(1 / 60);
+	await expect(editor).toBeHidden();
+	await expect(edit).toBeHidden();
+	await expect(match.root.locator(".next-lineup summary")).toBeFocused();
+	await expect(match.nextPeriodButton).toBeVisible();
+	await expect(match.time).toHaveText("05:00");
+	await expect(match.periodTimeLeft).toHaveText("00:00 kvar av perioden");
+	const after = await savedMatch(page);
+	expect(after.currentAssignment).toEqual(before.currentAssignment);
+	expect(after.pendingSwap).toBeNull();
 });
 
 test("coach chooses a different bench player and retains the edited plan after reload", async ({
