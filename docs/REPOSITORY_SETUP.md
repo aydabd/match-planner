@@ -48,7 +48,7 @@ pull requests only when the repository policy requires it.
 
 Use the [ruleset handoff](../.github/rulesets/README.md) for payload details.
 Check job names against [Football CI](../.github/workflows/football-ci.yml), [commit policy](../.github/workflows/commit-policy.yml)
-and [preview build](../.github/workflows/preview-build.yml), including required
+and [preview build](../.github/workflows/preview-build-v2.yml), including required
 CodeQL in the live settings. Keep the active rules and approved desired
 configuration consistent. The [dependency audit](../.github/workflows/dependency-audit.yml)
 and [Renovate configuration](../renovate.json) are the executable maintenance
@@ -71,19 +71,22 @@ reviewed task (see [architecture](ARCHITECTURE.md)).
 
 ## Pull-request previews
 
-Each eligible trusted same-repository PR commit can receive its own immutable
-public URL:
+Each affected sport in an eligible trusted same-repository PR commit can receive
+its own immutable public URL:
 
 ```text
-https://aydabd.github.io/match-planner/pulls/<number>/commits/sha-<full-commit-sha>/
+https://aydabd.github.io/match-planner/pulls/<number>/commits/sha-<full-commit-sha>/<sport>/
 ```
 
-[Preview build](../.github/workflows/preview-build.yml) builds and tests each
-commit separately; [PR preview](../.github/workflows/pr-preview.yml) coordinates publication. A new commit does not overwrite an old preview. Closing or
-merging a PR removes only that PR's preview tree. Production remains separate
-in the publisher, but paths on the same origin are not a security boundary.
-Use only fictional players. Preview data is tab-scoped; Drive and PWA offline
-cache are disabled. The current production service worker ignores preview paths;
+[Preview build](../.github/workflows/preview-build-v2.yml) builds and tests each
+affected sport separately; [PR preview](../.github/workflows/pr-preview.yml)
+coordinates publication. Shared or unknown valid changes select every registered
+sport. A new commit does not overwrite old previews. Closing or merging a PR
+removes only that PR's preview tree, including previously published legacy links.
+Production remains separate in the publisher, but paths on the same origin are
+not a security boundary. Use only fictional players. Football preview data is
+tab-scoped; Drive and PWA offline cache are disabled. Local pilot match data
+stays in memory. The current production service worker ignores preview paths;
 older installed workers may cache them until updated.
 
 For a new installation, first publish an approved ordinary release so the

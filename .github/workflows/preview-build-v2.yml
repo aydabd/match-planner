@@ -1,13 +1,257 @@
 name: Preview build V2
 
 on:
-  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
 
-permissions: {}
+permissions:
+  contents: read
+
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  REPOSITORY_NAME: ${{ github.event.repository.name }}
+  PR_NUMBER: ${{ github.event.pull_request.number }}
+  ELIGIBLE: ${{ github.event.pull_request.head.repo.id == github.event.repository.id && github.event.pull_request.base.repo.id == github.event.repository.id && github.base_ref == github.event.repository.default_branch && !startsWith(github.head_ref, 'future/') }}
 
 jobs:
-  register:
-    name: Register inactive V2 preview producer
+  plan:
+    name: Plan preview
+    runs-on: ubuntu-latest
+    outputs:
+      football: ${{ steps.plan.outputs.football }}
+      basketball: ${{ steps.plan.outputs.basketball }}
+      handball: ${{ steps.plan.outputs.handball }}
+      football-base: ${{ steps.plan.outputs.football-base }}
+      basketball-base: ${{ steps.plan.outputs.basketball-base }}
+      handball-base: ${{ steps.plan.outputs.handball-base }}
+      football-version: ${{ steps.plan.outputs.football-version }}
+      basketball-version: ${{ steps.plan.outputs.basketball-version }}
+      handball-version: ${{ steps.plan.outputs.handball-version }}
+    steps:
+      - name: Exclude unsupported preview sources
+        if: env.ELIGIBLE == 'false'
+        run: echo "Preview requires a same-repository, non-future pull request to the default branch."
+      - name: Require first source attempt
+        if: env.ELIGIBLE == 'true'
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo "A preview requires a fresh PR head, not a workflow rerun."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.ELIGIBLE == 'true'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read Node version
+        id: node
+        if: env.ELIGIBLE == 'true'
+        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.ELIGIBLE == 'true'
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+      - name: Plan the exact changed-sport scope
+        id: plan
+        if: env.ELIGIBLE == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$HEAD_SHA" ]]
+          plan=$(node scripts/preview-plan.ts "$PWD" "$BASE_SHA" "$HEAD_SHA" "$REPOSITORY_NAME" "$PR_NUMBER")
+          jq -e --arg base "$BASE_SHA" --arg head "$HEAD_SHA" --arg repository "$REPOSITORY_NAME" --arg pr "$PR_NUMBER" '
+            .base == $base and .commit == $head and .repository == $repository and .pr == $pr and
+            (.football.affected | type == "boolean") and (.basketball.affected | type == "boolean") and (.handball.affected | type == "boolean")
+          ' <<< "$plan" >/dev/null
+          {
+            printf 'football=%s\n' "$(jq -r '.football.affected' <<< "$plan")"
+            printf 'basketball=%s\n' "$(jq -r '.basketball.affected' <<< "$plan")"
+            printf 'handball=%s\n' "$(jq -r '.handball.affected' <<< "$plan")"
+            printf 'football-base=%s\n' "$(jq -r 'if .football.affected then .football.basePath else "" end' <<< "$plan")"
+            printf 'basketball-base=%s\n' "$(jq -r 'if .basketball.affected then .basketball.basePath else "" end' <<< "$plan")"
+            printf 'handball-base=%s\n' "$(jq -r 'if .handball.affected then .handball.basePath else "" end' <<< "$plan")"
+            printf 'football-version=%s\n' "$(jq -r 'if .football.affected then .football.version else "" end' <<< "$plan")"
+            printf 'basketball-version=%s\n' "$(jq -r 'if .basketball.affected then .basketball.version else "" end' <<< "$plan")"
+            printf 'handball-version=%s\n' "$(jq -r 'if .handball.affected then .handball.version else "" end' <<< "$plan")"
+          } >> "$GITHUB_OUTPUT"
+
+  football:
+    name: Football preview
+    needs: plan
+    if: ${{ needs.plan.outputs.football == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      BASE_PATH: ${{ needs.plan.outputs.football-base }}
+      VERSION: ${{ needs.plan.outputs.football-version }}
+      MATCHPLANNER_SPORT: football
+      VITE_MATCHPLANNER_PREVIEW: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Read Node version
+        id: node
+        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+      - run: node scripts/check-dependencies.ts
+      - run: npm ci --ignore-scripts
+      - name: Build exact football preview
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$(git rev-parse HEAD)" == "$HEAD_SHA" ]]
+          [[ "$BASE_PATH" == "/$REPOSITORY_NAME/pulls/$PR_NUMBER/commits/sha-$HEAD_SHA/football/" ]]
+          npm run build:football
+      - name: Verify the existing football preview in a mobile browser
+        env:
+          E2E_USE_EXISTING_BUILD: "1"
+        run: |
+          ./node_modules/.bin/playwright install --with-deps chromium
+          npm run test:e2e:football -- e2e/specs/preview.spec.ts --project=phone
+      - name: Create the football preview bundle
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/preview-football"
+          mkdir "$bundle"
+          mv dist "$bundle/site"
+          node scripts/sport-preview-artifact.ts create "$bundle/site" "$bundle/manifest.json" football "$VERSION" "$HEAD_SHA" "$REPOSITORY_NAME" "$PR_NUMBER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-football
+          path: ${{ runner.temp }}/preview-football/
+          if-no-files-found: error
+          retention-days: 7
+
+  basketball:
+    name: Basketball preview
+    needs: plan
+    if: ${{ needs.plan.outputs.basketball == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      BASE_PATH: ${{ needs.plan.outputs.basketball-base }}
+      VERSION: ${{ needs.plan.outputs.basketball-version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Read Node version
+        id: node
+        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+      - run: node scripts/check-dependencies.ts
+      - run: npm ci --ignore-scripts
+      - name: Build exact basketball preview
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$(git rev-parse HEAD)" == "$HEAD_SHA" ]]
+          [[ "$BASE_PATH" == "/$REPOSITORY_NAME/pulls/$PR_NUMBER/commits/sha-$HEAD_SHA/basketball/" ]]
+          npm run build:basketball
+      - name: Verify the existing basketball preview in a mobile browser
+        env:
+          BASKETBALL_PREVIEW_BASE_PATH: ${{ needs.plan.outputs.basketball-base }}
+        run: |
+          ./node_modules/.bin/playwright install --with-deps chromium
+          npm run test:e2e:basketball -- --project=phone
+      - name: Create the basketball preview bundle
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/preview-basketball"
+          mkdir "$bundle"
+          mv dist-basketball "$bundle/site"
+          node scripts/sport-preview-artifact.ts create "$bundle/site" "$bundle/manifest.json" basketball "$VERSION" "$HEAD_SHA" "$REPOSITORY_NAME" "$PR_NUMBER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-basketball
+          path: ${{ runner.temp }}/preview-basketball/
+          if-no-files-found: error
+          retention-days: 7
+
+  handball:
+    name: Handball preview
+    needs: plan
+    if: ${{ needs.plan.outputs.handball == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      BASE_PATH: ${{ needs.plan.outputs.handball-base }}
+      VERSION: ${{ needs.plan.outputs.handball-version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Read Node version
+        id: node
+        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+      - run: node scripts/check-dependencies.ts
+      - run: npm ci --ignore-scripts
+      - name: Build exact handball preview
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$(git rev-parse HEAD)" == "$HEAD_SHA" ]]
+          [[ "$BASE_PATH" == "/$REPOSITORY_NAME/pulls/$PR_NUMBER/commits/sha-$HEAD_SHA/handball/" ]]
+          npm run build:handball
+      - name: Verify the existing handball preview in a mobile browser
+        env:
+          HANDBALL_PREVIEW_BASE_PATH: ${{ needs.plan.outputs.handball-base }}
+        run: |
+          ./node_modules/.bin/playwright install --with-deps chromium
+          npm run test:e2e:handball -- --project=phone
+      - name: Create the handball preview bundle
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/preview-handball"
+          mkdir "$bundle"
+          mv dist-handball "$bundle/site"
+          node scripts/sport-preview-artifact.ts create "$bundle/site" "$bundle/manifest.json" handball "$VERSION" "$HEAD_SHA" "$REPOSITORY_NAME" "$PR_NUMBER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-handball
+          path: ${{ runner.temp }}/preview-handball/
+          if-no-files-found: error
+          retention-days: 7
+
+  aggregate:
+    name: Build preview artifact
+    needs: [plan, football, basketball, handball]
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - run: echo "V2 preview producer is not activated."
+      - name: Require the explicit planned result of each sport
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          FOOTBALL_SELECTED: ${{ needs.plan.outputs.football }}
+          BASKETBALL_SELECTED: ${{ needs.plan.outputs.basketball }}
+          HANDBALL_SELECTED: ${{ needs.plan.outputs.handball }}
+          FOOTBALL_RESULT: ${{ needs.football.result }}
+          BASKETBALL_RESULT: ${{ needs.basketball.result }}
+          HANDBALL_RESULT: ${{ needs.handball.result }}
+        run: |
+          set -euo pipefail
+          [[ "$PLAN_RESULT" == success ]]
+          if [[ "$ELIGIBLE" == false ]]; then
+            [[ -z "$FOOTBALL_SELECTED" && -z "$BASKETBALL_SELECTED" && -z "$HANDBALL_SELECTED" ]]
+            [[ "$FOOTBALL_RESULT" == skipped && "$BASKETBALL_RESULT" == skipped && "$HANDBALL_RESULT" == skipped ]]
+            exit 0
+          fi
+          [[ "$ELIGIBLE" == true && "$RUN_ATTEMPT" == 1 ]]
+          valid_result() {
+            case "$1:$2" in
+              true:success|false:skipped) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          valid_result "$FOOTBALL_SELECTED" "$FOOTBALL_RESULT"
+          valid_result "$BASKETBALL_SELECTED" "$BASKETBALL_RESULT"
+          valid_result "$HANDBALL_SELECTED" "$HANDBALL_RESULT"

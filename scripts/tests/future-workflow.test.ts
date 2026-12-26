@@ -54,7 +54,7 @@ test("future workflow is read-only, exact-main scheduled/manual and never a prod
 		"release.yml",
 		"pr-preview.yml",
 		"pages-publish.yml",
-		"preview-build.yml",
+		"preview-build-v2.yml",
 	]) {
 		const source = readFileSync(resolve(workflows, file), "utf8");
 		assert.doesNotMatch(
