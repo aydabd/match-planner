@@ -15,7 +15,7 @@
       <p id="profile-scope"></p>
       <p id="format"></p>
       <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
-      <p>Endast fiktiva spelarnummer. Domaren och tidtagaren avgör matchens officiella tid och regler.</p>
+      <p>Spelarnummer är standard. Appen sparar inte frivilliga namn utanför matchen och skickar inte namn. Enhetens tangentbord och webbläsartillägg kan hantera text separat. Domaren och tidtagaren avgör matchens officiella tid och regler.</p>
     </header>
     <section class="clock-panel" aria-labelledby="clock-title">
       <h2 id="clock-title">Matchklocka</h2>
@@ -49,6 +49,9 @@
           <select id="match-profile" required aria-describedby="profile-scope"></select>
           <label for="count">Antal spelare</label>
           <input id="count" type="number" step="1" required />
+          <label for="roster-mode">Spelarnamn</label>
+          <select id="roster-mode"><option value="numbered">Endast spelarnummer</option><option value="named">Namn och spelarnummer</option></select>
+          <fieldset id="roster-names" hidden disabled><legend>Namn (högst 40 tecken per spelare)</legend><div id="name-fields"></div></fieldset>
           <button type="submit">Skapa lag</button>
         </fieldset>
         <p>Skapa lag bekräftar matchprofil och antal spelare och nollställer laguppställningen och anfallsplanen.</p>
@@ -122,7 +125,7 @@
         <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th><th scope="col">Målvakt</th></tr></thead>
         <tbody id="participation"></tbody>
       </table>
-      <h3>Registrerade händelser</h3>
+      <h3>Registrerade händelser</h3><p>Händelser använder spelarnummer.</p>
       <ul id="events" aria-label="Registrerade händelser"></ul>
     </section>
   </main>

@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import {
+	playerLabel,
+	rosterNames,
+} from "../../src/sports/handball/rosterLabels.js";
+
+describe("local roster display labels", () => {
+	it("retains numeric identity with trimmed duplicate names", () => {
+		const names = rosterNames("named", 2, ["  Alex ", "Alex"]);
+		expect(names).toEqual(["Alex", "Alex"]);
+		expect(playerLabel(1, names)).toBe("Spelare 1 · Alex");
+		expect(playerLabel(2, names)).toBe("Spelare 2 · Alex");
+	});
+	it("rejects missing, blank, oversized and miscounted labels", () => {
+		for (const values of [[], [" "], ["a".repeat(41)], ["A", "B"]]) {
+			expect(() => rosterNames("named", 1, values)).toThrow();
+		}
+		expect(rosterNames("named", 1, ["a".repeat(40)])).toEqual(["a".repeat(40)]);
+	});
+	it("requires an explicit known mode and never uses names in numbered mode", () => {
+		expect(() => rosterNames("other", 1, ["Alex"])).toThrow();
+		expect(() => rosterNames("named", 0, [])).toThrow();
+		expect(() => playerLabel(2, ["Alex"])).toThrow();
+		expect(rosterNames("numbered", 1, ["Alex"])).toEqual([]);
+		expect(playerLabel(1, [])).toBe("Spelare 1");
+	});
+});
