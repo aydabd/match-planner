@@ -1,1 +1,0 @@
-import{y as e}from"./page-BBfgovfr.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
