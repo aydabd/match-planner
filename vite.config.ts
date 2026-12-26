@@ -3,7 +3,8 @@ import { defineConfig, type Plugin } from "vite";
 import { selectSportBuild } from "./scripts/sport-build.js";
 import { CONTENT_SECURITY_POLICY } from "./src/core/csp.js";
 
-const sport = selectSportBuild(process.env.MATCHPLANNER_SPORT);
+// This named Vite entrypoint is football; the generic artifact verifier requires explicit identity.
+const sport = selectSportBuild(process.env.MATCHPLANNER_SPORT ?? "football");
 
 const { version } = JSON.parse(readFileSync(sport.versionFile, "utf8")) as {
 	version: string;

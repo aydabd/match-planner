@@ -12,9 +12,8 @@ import {
 } from "../../src/sports/football/pages.ts";
 import { selectSportBuild } from "../sport-build.ts";
 
-test("default and explicit football select only the existing football build profile", () => {
+test("explicit football selects only the existing football build profile", () => {
 	const football = selectSportBuild("football");
-	assert.deepEqual(selectSportBuild(undefined), football);
 	assert.equal(football.sport, "football");
 	assert.equal(football.versionFile, "package.json");
 	assert.equal(football.outputDir, "dist");
@@ -37,6 +36,7 @@ test("default and explicit football select only the existing football build prof
 
 test("explicit unreleased, unknown or ambiguous sport selection never falls back to football", () => {
 	for (const sport of [
+		undefined,
 		"basketball",
 		"handball",
 		"volleyball",

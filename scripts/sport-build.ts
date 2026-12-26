@@ -7,19 +7,16 @@ import {
 	FOOTBALL_BUILD_INPUTS,
 	FOOTBALL_PRECACHE_PATHS,
 } from "../src/sports/football/pages.ts";
+import { FOOTBALL_BUILD_METADATA } from "./sport-build-metadata.ts";
 
-// Build-time composition only. Register another profile when that sport has
-// real entrypoints, its own assets, version source and offline policy.
+// Football Vite composition only; artifact metadata is sport-neutral.
 export function selectSportBuild(requested: string | undefined) {
-	if (requested !== undefined && requested !== "football") {
+	if (requested !== "football") {
 		throw new Error("Unsupported sport build; only football is implemented");
 	}
 	return {
-		sport: "football",
-		versionFile: "package.json",
-		outputDir: "dist",
+		...FOOTBALL_BUILD_METADATA,
 		publicDir: "public",
-		defaultBasePath: "/",
 		inputs: FOOTBALL_BUILD_INPUTS,
 		workerSource: "src/sports/football/serviceWorker.js",
 		precachePaths: FOOTBALL_PRECACHE_PATHS,

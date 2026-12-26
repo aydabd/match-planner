@@ -5,7 +5,7 @@ import {
 	type SportArtifactManifest,
 	serializeSportArtifactManifest,
 } from "./sport-artifact.ts";
-import { selectSportBuild } from "./sport-build.ts";
+import { selectSportBuildMetadata } from "./sport-build-metadata.ts";
 
 /** Read metadata from the selected profile in a stable, trusted checkout.
  * The caller must bind the supplied commit and base to the actual build run. */
@@ -15,7 +15,10 @@ export function manifestForSelectedBuild(
 	requestedSport: string | undefined,
 	requestedBasePath: string | undefined,
 ): SportArtifactManifest {
-	const profile = selectSportBuild(requestedSport);
+	const profile = selectSportBuildMetadata(requestedSport);
+	const basePath = requestedBasePath;
+	if (basePath === undefined)
+		throw new Error("Expected explicit artifact base mount");
 	if (!root || !lstatSync(resolve(root)).isDirectory()) {
 		throw new Error("Expected a real source root directory");
 	}
@@ -29,30 +32,37 @@ export function manifestForSelectedBuild(
 	) {
 		throw new Error("Expected a real build version file");
 	}
-	let metadata: unknown;
-	try {
-		metadata = JSON.parse(readFileSync(versionPath, "utf8"));
-	} catch {
-		throw new Error("Invalid build version file");
+	const contents = readFileSync(versionPath, "utf8");
+	let version: unknown;
+	if (profile.versionFormat === "text") {
+		version = contents.endsWith("\n") ? contents.slice(0, -1) : contents;
+	} else {
+		let metadata: unknown;
+		try {
+			metadata = JSON.parse(contents);
+		} catch {
+			throw new Error("Invalid build version file");
+		}
+		if (
+			metadata &&
+			typeof metadata === "object" &&
+			Object.hasOwn(metadata, "version") &&
+			"version" in metadata
+		) {
+			version = metadata.version;
+		}
 	}
-	if (
-		!metadata ||
-		typeof metadata !== "object" ||
-		!Object.hasOwn(metadata, "version") ||
-		!("version" in metadata) ||
-		typeof metadata.version !== "string"
-	) {
+	if (typeof version !== "string")
 		throw new Error("Invalid build version metadata");
-	}
 	const output = join(sourceRoot, profile.outputDir);
 	if (!lstatSync(output).isDirectory() || realpathSync(output) !== output) {
 		throw new Error("Expected a real build output directory");
 	}
 	return createSportArtifactManifest(output, {
 		sport: profile.sport,
-		version: metadata.version,
+		version,
 		commit,
-		basePath: requestedBasePath ?? profile.defaultBasePath,
+		basePath,
 	});
 }
 
