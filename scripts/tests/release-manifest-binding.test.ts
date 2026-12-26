@@ -18,6 +18,7 @@ const read = (file: string) =>
 	readFileSync(join(ROOT, ".github/workflows", file), "utf8");
 const release = read("release.yml");
 const ci = read("ci.yml");
+const footballDevice = read("football-e2e-device.yml");
 const upload =
 	"actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";
 const releaseBuild =
@@ -32,9 +33,10 @@ const command = [
 
 // Exact step structure, not a YAML parser. These curated workflows use this
 // formatting; a change to the trusted step must update the regression explicitly.
-function bindingStep(base: string): string {
+function bindingStep(base: string, phoneOnly = false): string {
 	return [
 		"      - name: Build and verify selected sport artifact",
+		...(phoneOnly ? ["        if: inputs.project == 'phone'"] : []),
 		"        env:",
 		"          MATCHPLANNER_SPORT: football",
 		`          BASE_PATH: ${base}`,
@@ -89,16 +91,32 @@ test("trusted release build binds the same checked-out SHA, football and base to
 	);
 });
 
-test("required PR Check exercises the exact binding without artifact upload or publication", () => {
+test("selected Football phone job exercises the root binding without publication", () => {
 	assert.deepEqual(workflowErrors(ci, ROOT), []);
+	assert.deepEqual(workflowErrors(footballDevice, ROOT), []);
 	assert.match(
 		ci,
 		/\non:\n {2}pull_request:\n\npermissions:\n {2}contents: read\n/,
 	);
 	assert.match(ciCheck, /name: Check/);
+	assert.doesNotMatch(ciCheck, /build:football|sport-artifact\.json/);
+	const binding = bindingStep("/", true);
 	assert.ok(
-		ciCheck.includes(bindingStep("/")),
-		"CI uses same command with existing local root base",
+		footballDevice.includes(binding),
+		"selected Football phone uses the same command with the local root base",
+	);
+	assert.equal(footballDevice.split(binding).length, 2);
+	const install = footballDevice.indexOf("npm ci --ignore-scripts");
+	const browser = footballDevice.indexOf("name: Install Chromium");
+	assert.ok(install >= 0 && install < footballDevice.indexOf(binding));
+	assert.ok(footballDevice.indexOf(binding) < browser);
+	assert.doesNotMatch(
+		footballDevice.replace(binding, ""),
+		/sport-artifact\.json|release-manifest-football/,
+	);
+	assert.doesNotMatch(
+		footballDevice,
+		/continue-on-error|secrets\.|git push|deploy-pages|release-please-action/,
 	);
 	assert.doesNotMatch(
 		ciCheck,

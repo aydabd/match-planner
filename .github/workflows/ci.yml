@@ -63,16 +63,6 @@ jobs:
       - name: Unit tests with coverage
         run: npm run test:coverage
 
-      - name: Build and verify selected sport artifact
-        env:
-          MATCHPLANNER_SPORT: football
-          BASE_PATH: /
-        run: |
-          set -euo pipefail
-          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-          npm run build:football
-          node scripts/sport-build-artifact.ts "$GITHUB_SHA" > "$RUNNER_TEMP/sport-artifact.json"
-
   plan:
     name: Detect sport impact
     runs-on: ubuntu-latest

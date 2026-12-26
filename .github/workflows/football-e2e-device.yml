@@ -32,6 +32,17 @@ jobs:
       - run: node scripts/check-dependencies.ts
       - run: npm ci --ignore-scripts
 
+      - name: Build and verify selected sport artifact
+        if: inputs.project == 'phone'
+        env:
+          MATCHPLANNER_SPORT: football
+          BASE_PATH: /
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          npm run build:football
+          node scripts/sport-build-artifact.ts "$GITHUB_SHA" > "$RUNNER_TEMP/sport-artifact.json"
+
       - name: Install Chromium
         run: ./node_modules/.bin/playwright install --with-deps chromium
 
