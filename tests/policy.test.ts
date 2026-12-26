@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { canAssignZone } from "../src/core/scheduler.js";
 import type { PlayerState } from "../src/core/types.js";
-import { EASY_BASKET_ORANGE_U11 } from "../src/sports/basketball/policy.js";
+import { basketballSourceDocuments } from "../src/sports/basketball/policySources.js";
 import { getFormat, TEAM_SIZES } from "../src/sports/football/formations.js";
 import {
 	POLICY,
@@ -16,7 +16,7 @@ import {
 	sourcesByPublisher,
 } from "../src/sports/football/policy.js";
 import { SOURCES as FOOTBALL_SOURCES } from "../src/sports/football/policySources.js";
-import { HF_SYD_U11_2026_27 } from "../src/sports/handball/policy.js";
+import { handballSourceDocuments } from "../src/sports/handball/policySources.js";
 import { TEXT } from "../src/ui/text.js";
 
 const player = (zonesPlayed: string[]): PlayerState => ({
@@ -223,17 +223,36 @@ describe("policy: documentation links the authoritative sources", () => {
 		).not.toThrow();
 	});
 
-	it("links each sport policy without copying external document URLs", () => {
+	it("links sport-owned guides and policies without copying external document URLs", () => {
 		const readme = readFileSync("README.md", "utf8");
 		const architecture = readFileSync("docs/ARCHITECTURE.md", "utf8");
 		expect(readme).toContain("(docs/ARCHITECTURE.md)");
-		for (const sport of ["football", "basketball", "handball"])
-			expect(architecture).toContain(`(../src/sports/${sport}/policy.ts)`);
+		const guides = [
+			readme,
+			architecture,
+			readFileSync("CONTRIBUTING.md", "utf8"),
+		];
+		for (const sport of ["football", "basketball", "handball"]) {
+			const directory = `src/sports/${sport}`;
+			expect(readme).toContain(`(${directory}/README.md)`);
+			expect(architecture).toContain(`(../${directory}/ARCHITECTURE.md)`);
+			const sportArchitecture = readFileSync(
+				`${directory}/ARCHITECTURE.md`,
+				"utf8",
+			);
+			expect(sportArchitecture).toContain("(policy.ts)");
+			expect(sportArchitecture).toContain("(policySources.ts)");
+			guides.push(
+				readFileSync(`${directory}/README.md`, "utf8"),
+				sportArchitecture,
+			);
+		}
+		const documentation = guides.join("\n");
 		for (const { url } of [
 			...Object.values(SOURCES),
-			...Object.values(EASY_BASKET_ORANGE_U11.sources),
-			...Object.values(HF_SYD_U11_2026_27.sources),
+			...Object.values(basketballSourceDocuments()),
+			...handballSourceDocuments(),
 		])
-			expect(readme + architecture).not.toContain(url);
+			expect(documentation).not.toContain(url);
 	});
 });

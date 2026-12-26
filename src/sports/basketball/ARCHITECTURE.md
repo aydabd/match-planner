@@ -1,0 +1,30 @@
+# Basketball architecture
+
+[Entrypoint](entrypoint.ts) owns the DOM and selects the current pilot profile.
+[Match session](matchSession.ts) validates actions and keeps an in-memory
+snapshot with opaque numeric player references. [Clock controller](clockController.ts)
+adapts a monotonic local clock; [match view](matchView.ts) projects participation
+and recorded substitutions. The local clock is not official match time.
+
+[Profiles](policy.ts) and [source catalogue](policySources.ts) own rules,
+citations and applicability. An explicit unsupported profile is rejected.
+The [offline evidence projector](../../../scripts/basketball-policy-inventory.ts)
+preserves source scope and verification status.
+
+The [entry HTML](index.html) restricts network connections and workers through
+its Content Security Policy. The [build configuration](../../../vite.basketball.config.ts)
+has an independent site root and no public directory. There is no storage,
+service worker or synchronization adapter.
+
+## Local workflow
+
+From the repository root, after [shared setup](../../../CONTRIBUTING.md#local-workflow):
+
+```sh
+npm run build:basketball
+npm run preview:basketball
+```
+
+Open the URL printed by the preview server. Run the independent browser suite
+with `npm run test:e2e:basketball`; its
+[configuration](../../../playwright.basketball.config.ts) owns device and server settings.
