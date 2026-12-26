@@ -5,15 +5,16 @@ import json
 import re
 import shutil
 import stat
+import subprocess
 import tempfile
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 MAX_FILES = 500
 MAX_BYTES = 20 * 1024 * 1024
 
 
-def stage(site: Path, pr: str, commit: str | None, archive: Path | None) -> None:
+def preview_root(site: Path, pr: str) -> Path:
     if not re.fullmatch(r"[1-9][0-9]*", pr):
         raise ValueError("Invalid pull request number")
     if not (site / "index.html").is_file() or not (site / "sw.js").is_file():
@@ -23,11 +24,11 @@ def stage(site: Path, pr: str, commit: str | None, archive: Path | None) -> None
         root /= component
         if root.is_symlink() or (root.exists() and not root.is_dir()):
             raise ValueError("Preview path must be a directory, not a symlink")
-    if commit is None:
-        if root.exists():
-            shutil.rmtree(root)
-        return
-    if not re.fullmatch(r"[0-9a-f]{40}", commit) or archive is None:
+    return root
+
+
+def preview_target(root: Path, commit: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("Expected the full Git SHA and its artifact")
     commits = root / "commits"
     if commits.is_symlink() or (commits.exists() and not commits.is_dir()):
@@ -35,6 +36,18 @@ def stage(site: Path, pr: str, commit: str | None, archive: Path | None) -> None
     target = commits / f"sha-{commit}"
     if target.is_symlink():
         raise ValueError("Commit path must not be a symlink")
+    return target
+
+
+def stage(site: Path, pr: str, commit: str | None, archive: Path | None) -> None:
+    root = preview_root(site, pr)
+    if commit is None:
+        if root.exists():
+            shutil.rmtree(root)
+        return
+    if archive is None:
+        raise ValueError("Expected the full Git SHA and its artifact")
+    target = preview_target(root, commit)
     if target.exists():
         marker = target / "preview-version.json"
         if marker.is_file() and json.loads(marker.read_text()) == {"commit": commit}:
@@ -45,7 +58,7 @@ def stage(site: Path, pr: str, commit: str | None, archive: Path | None) -> None
         staged = Path(directory) / "dist"
         extract(archive, staged, preview=True)
         (staged / "preview-version.json").write_text(json.dumps({"commit": commit}))
-        commits.mkdir(parents=True, exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
         staged.rename(target)
 
 
@@ -74,6 +87,131 @@ def extract(archive: Path, staged: Path, *, preview: bool) -> None:
                     shutil.copyfileobj(source, destination)
     if not (staged / "index.html").is_file() or (staged / "sw.js").is_file() == preview:
         raise ValueError("Expected the correct site build and service worker mode")
+
+
+def extract_preview_bundle(archive: Path, bundle: Path) -> None:
+    """Validate the V2 envelope and all ZIP paths before extracting any entries."""
+    if not archive.is_file() or archive.is_symlink():
+        raise ValueError("Missing or invalid preview artifact archive")
+    if archive.stat().st_size > MAX_BYTES:
+        raise ValueError("Preview archive exceeds its size limit")
+    try:
+        with ZipFile(archive) as zipped:
+            files = zipped.infolist()
+            if len(files) > MAX_FILES or sum(f.file_size for f in files) > MAX_BYTES:
+                raise ValueError("Site exceeds its file or size limit")
+            seen = set()
+            paths: dict[str, tuple[str, bool]] = {}
+            validated: list[tuple[ZipInfo, Path]] = []
+            for item in files:
+                if item.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
+                    raise ValueError("Unsupported preview ZIP compression")
+                directory = item.is_dir()
+                name = item.filename[:-1] if directory else item.filename
+                parts = name.split("/")
+                mode = stat.S_IFMT(item.external_attr >> 16)
+                if (item.orig_filename != item.filename or name in seen
+                        or any(not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", p)
+                               or p.endswith(".") for p in parts)
+                        or mode not in (0, stat.S_IFDIR if directory else stat.S_IFREG)
+                        or (directory and item.file_size != 0)
+                        or (not directory and item.external_attr & 0x10)):
+                    raise ValueError("Unexpected, duplicate or non-regular artifact path")
+                seen.add(name)
+                if not ((parts[0] == "site" and (directory or len(parts) > 1))
+                        or (name == "manifest.json" and not directory)):
+                    raise ValueError("Unexpected preview bundle envelope")
+                for index in range(1, len(parts) + 1):
+                    path = "/".join(parts[:index])
+                    entry = (path, directory or index < len(parts))
+                    if paths.setdefault(path.lower(), entry) != entry:
+                        raise ValueError("Conflicting preview artifact paths")
+                    if len(paths) > MAX_FILES:
+                        raise ValueError("Artifact exceeds entry limit")
+                validated.append((item, bundle.joinpath(*parts)))
+            if (paths.get("site/index.html") != ("site/index.html", False)
+                    or paths.get("manifest.json") != ("manifest.json", False)):
+                raise ValueError("Incomplete preview bundle")
+            for item, path in validated:
+                if item.is_dir():
+                    path.mkdir(parents=True, exist_ok=True)
+                else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    with zipped.open(item) as source, path.open("xb") as destination:
+                        shutil.copyfileobj(source, destination)
+    except (BadZipFile, OSError, RuntimeError) as error:
+        raise ValueError("Invalid preview artifact archive") from error
+
+
+def verify_preview_bundle(bundle: Path, sport: str, version: str, commit: str,
+                          repository: str, pr: str) -> None:
+    node = shutil.which("node")
+    if node is None:
+        raise ValueError("Expected the trusted Node runtime")
+    script = Path(__file__).resolve().with_name("sport-preview-artifact.ts")
+    try:
+        subprocess.run([
+            str(Path(node).resolve()), str(script), "verify", str(bundle / "site"),
+            str(bundle / "manifest.json"), sport, version, commit, repository, pr,
+        ], cwd=script.parent, env={}, check=True, capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ValueError("Preview sport artifact manifest mismatch") from error
+
+
+def regular_file(path: Path) -> bool:
+    return path.is_file() and not path.is_symlink()
+
+
+def has_marker(directory: Path, expected: dict[str, object]) -> bool:
+    marker = directory / "preview-version.json"
+    canonical = json.dumps(expected).encode()
+    return (directory.is_dir() and not directory.is_symlink() and regular_file(marker)
+            and marker.stat().st_size == len(canonical) and marker.read_bytes() == canonical)
+
+
+def stage_v2(site: Path, pr: str, commit: str, repository: str, version: str, *,
+             football: Path | None = None, basketball: Path | None = None,
+             handball: Path | None = None) -> None:
+    """Stage the independently selected and verified sport set as one immutable commit."""
+    # The trusted publisher supplies the expected scope, not the artifact listing.
+    selected = [(sport, archive) for sport, archive in (
+        ("football", football), ("basketball", basketball), ("handball", handball),
+    ) if archive is not None]
+    if not selected:
+        raise ValueError("Expected at least one explicitly selected sport")
+    version_tuple(version)
+    if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", repository) or repository.endswith("."):
+        raise ValueError("Invalid repository slug")
+    if not site.is_dir() or site.resolve() != site.absolute():
+        raise ValueError("Expected real publication site directory")
+    site = site.resolve()
+    target = preview_target(preview_root(site, pr), commit)
+    sports = [sport for sport, _ in selected]
+    scope: dict[str, object] = {
+        "schemaVersion": 2, "pr": pr, "repository": repository, "version": version,
+        "commit": commit, "sports": sports,
+    }
+    with tempfile.TemporaryDirectory(dir=site.parent) as directory:
+        staged = Path(directory) / "dist"
+        staged.mkdir()
+        for sport, archive in selected:
+            bundle = Path(directory) / sport
+            extract_preview_bundle(archive, bundle)
+            verify_preview_bundle(bundle, sport, version, commit, repository, pr)
+            built = bundle / "site"
+            (built / "preview-version.json").write_text(json.dumps({"commit": commit, "sport": sport}))
+            built.rename(staged / sport)
+        (staged / "preview-version.json").write_text(json.dumps(scope))
+        if target.exists():
+            if (not has_marker(target, scope)
+                    or {p.name for p in target.iterdir()} != {"preview-version.json", *sports}
+                    or any(not has_marker(target / sport, {"commit": commit, "sport": sport})
+                           or not regular_file(target / sport / "index.html")
+                           for sport in sports)):
+                raise ValueError("Immutable preview already exists with a different or incomplete scope")
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        staged.rename(target)
 
 
 def version_tuple(version: str) -> tuple[int, ...]:
@@ -122,6 +260,15 @@ if __name__ == "__main__":
     preview.add_argument("pr")
     preview.add_argument("commit", nargs="?")
     preview.add_argument("archive", nargs="?", type=Path)
+    preview_v2 = sub.add_parser("preview-v2", allow_abbrev=False)
+    preview_v2.add_argument("site", type=Path)
+    preview_v2.add_argument("pr")
+    preview_v2.add_argument("commit")
+    preview_v2.add_argument("repository")
+    preview_v2.add_argument("version")
+    preview_v2.add_argument("--football", type=Path, action="append")
+    preview_v2.add_argument("--basketball", type=Path, action="append")
+    preview_v2.add_argument("--handball", type=Path, action="append")
     release = sub.add_parser("release")
     release.add_argument("state", type=Path)
     release.add_argument("version")
@@ -130,5 +277,16 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.operation == "release":
         print("deploy" if stage_release(args.state, args.version, args.commit, args.archive) else "stale")
+    elif args.operation == "preview-v2":
+        def single(archives: list[Path] | None) -> Path | None:
+            if archives is None:
+                return None
+            if len(archives) != 1:
+                parser.error("Expected one archive per explicitly selected sport")
+            return archives[0]
+
+        stage_v2(args.site, args.pr, args.commit, args.repository, args.version,
+                 football=single(args.football), basketball=single(args.basketball),
+                 handball=single(args.handball))
     else:
         stage(args.site, args.pr, args.commit, args.archive)
