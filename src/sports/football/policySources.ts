@@ -77,3 +77,71 @@ export const SOURCES = {
 } as const;
 
 export type SourceId = keyof typeof SOURCES;
+
+/** Tooling-only evidence metadata. Legacy source URLs and citations remain their own records. */
+export function footballSourceDocuments() {
+	const rfIndexId = "football.rfGuidelines.web";
+	const unverified = {
+		kind: "document",
+		editionKind: "unverified",
+		editionLabel: null,
+		checkedAt: null,
+		authorityIndexId: null,
+		effectiveSeason: null,
+	} as const;
+	const undated = { ...unverified, editionKind: "undated" } as const;
+	const identified = { ...unverified, editionKind: "identified" } as const;
+	return {
+		rfGuidelines: {
+			...undated,
+			id: rfIndexId,
+			kind: "document-index",
+			checkedAt: "2026-12-26",
+		},
+		rfGuidelinesPdf: { ...unverified, id: "football.rfGuidelinesPdf.legacy" },
+		rfGuidelinesShortPdf: {
+			...identified,
+			id: "football.rfGuidelinesShortPdf.2025",
+			editionLabel: "2025",
+			checkedAt: "2026-12-26",
+			authorityIndexId: rfIndexId,
+		},
+		rfSelection: { ...unverified, id: "football.rfSelection.web" },
+		svffYouth: { ...undated, id: "football.svffYouth.web" },
+		svffPlayFormats: { ...undated, id: "football.svffPlayFormats.web" },
+		svff7v7: { ...identified, id: "football.svff7v7.2025" },
+		svff9v9: { ...identified, id: "football.svff9v9.2025" },
+		svffPlayerDevelopment: {
+			...unverified,
+			id: "football.svffPlayerDevelopment.web",
+		},
+		svffYouthCompetitionRules: {
+			...identified,
+			id: "football.svffYouthCompetitionRules.2018",
+		},
+		svffCompetitionRules: {
+			...identified,
+			id: "football.svffCompetitionRules.2027-v1",
+			effectiveSeason: "2027",
+		},
+		svffMaterial: { ...unverified, id: "football.svffMaterial.web" },
+		skaneNews: { ...unverified, id: "football.skaneNews.2025" },
+		skaneRulesPdf: { ...unverified, id: "football.skaneRulesPdf.2025-2026" },
+		skaneRegulations: {
+			...undated,
+			id: "football.skaneRegulations.web",
+			kind: "index",
+		},
+	} as const satisfies Record<
+		SourceId,
+		{
+			readonly id: string;
+			readonly kind: "document" | "document-index" | "index";
+			readonly editionKind: "identified" | "undated" | "unverified";
+			readonly editionLabel: string | null;
+			readonly checkedAt: string | null;
+			readonly authorityIndexId: string | null;
+			readonly effectiveSeason: string | null;
+		}
+	>;
+}
