@@ -1,7 +1,7 @@
 /**
  * Test squad and the lineups the scheduler deterministically builds for it.
  * If the scheduling algorithm changes on purpose, update the lineups here
- * (tests/scheduler.test.ts guards the algorithm itself).
+ * (tests/football/scheduler.test.ts guards the algorithm itself).
  */
 
 /** 7v7 puts 6 outfield players on the pitch; this squad leaves 2 on the bench. */

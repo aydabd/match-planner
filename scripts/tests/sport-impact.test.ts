@@ -45,7 +45,9 @@ test("only the sport owning a source, documentation or tool path is selected", (
 		"scripts/football-build.ts",
 		"scripts/football-policy-inventory.ts",
 		"scripts/tests/football-build.test.ts",
-		"tests/footballPolicySources.test.ts",
+		"tests/football/footballPolicySources.test.ts",
+		"tests/football/matchClock.test.ts",
+		"tests/football/support/fakeDrive.ts",
 		".github/workflows/football-e2e-device.yml",
 	]) {
 		assert.deepEqual(sportImpact(new Set([path])), football, path);
@@ -59,7 +61,7 @@ test("only the sport owning a source, documentation or tool path is selected", (
 		"tsconfig.basketball.json",
 		"scripts/basketball-policy-inventory.ts",
 		"scripts/tests/basketball-policy-inventory.test.ts",
-		"tests/basketballPolicy.test.ts",
+		"tests/basketball/basketballPolicy.test.ts",
 		".github/workflows/basketball-ci.yml",
 	]) {
 		assert.deepEqual(sportImpact(new Set([path])), basketball, path);
@@ -73,7 +75,7 @@ test("only the sport owning a source, documentation or tool path is selected", (
 		"tsconfig.handball.json",
 		"scripts/handball-policy-inventory.ts",
 		"scripts/tests/handball-policy-inventory.test.ts",
-		"tests/handballPolicy.test.ts",
+		"tests/handball/handballPolicy.test.ts",
 		".github/workflows/handball-ci.yml",
 	]) {
 		assert.deepEqual(sportImpact(new Set([path])), handball, path);
@@ -117,7 +119,9 @@ test("shared or unknown paths require every registered sport", () => {
 		".github/workflows/link-control-run.yml",
 		".github/workflows/football-ci.yml",
 		"tests/policy.test.ts",
-		"tests/matchClock.test.ts",
+		"tests/football-unregistered/matchClock.test.ts",
+		"tests/basketball-unregistered/policy.test.ts",
+		"tests/handball-unregistered/policy.test.ts",
 		"tests/architecture.test.ts",
 		"tests/matchFacts.test.ts",
 		"tests/support/matchFiles.ts",

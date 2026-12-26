@@ -23,6 +23,7 @@ const footballDirectories = [
 	"e2e/specs/",
 	"e2e/pages/",
 	"e2e/support/",
+	"tests/football/",
 ];
 const footballFiles = new Set([
 	...Object.values(FOOTBALL_BUILD_INPUTS),
@@ -36,37 +37,32 @@ const footballFiles = new Set([
 	"scripts/football-policy-inventory.ts",
 	"scripts/tests/football-build.test.ts",
 	"scripts/tests/football-policy-inventory.test.ts",
-	"tests/footballBuildConfig.test.ts",
-	"tests/footballPages.test.ts",
-	"tests/footballPolicySources.test.ts",
-	"tests/footballReportSelection.test.ts",
 	".github/workflows/football-e2e-device.yml",
 ]);
-const basketballDirectories = ["src/sports/basketball/", "e2e/basketball/"];
+const basketballDirectories = [
+	"src/sports/basketball/",
+	"e2e/basketball/",
+	"tests/basketball/",
+];
 const basketballFiles = new Set([
 	"vite.basketball.config.ts",
 	"playwright.basketball.config.ts",
 	"tsconfig.basketball.json",
 	"scripts/basketball-policy-inventory.ts",
 	"scripts/tests/basketball-policy-inventory.test.ts",
-	"tests/basketballClockController.test.ts",
-	"tests/basketballMatchSession.test.ts",
-	"tests/basketballPage.test.ts",
-	"tests/basketballPolicy.test.ts",
-	"tests/basketballProfiles.test.ts",
-	"tests/basketballView.test.ts",
 	".github/workflows/basketball-ci.yml",
 ]);
-const handballDirectories = ["src/sports/handball/", "e2e/handball/"];
+const handballDirectories = [
+	"src/sports/handball/",
+	"e2e/handball/",
+	"tests/handball/",
+];
 const handballFiles = new Set([
 	"vite.handball.config.ts",
 	"playwright.handball.config.ts",
 	"tsconfig.handball.json",
 	"scripts/handball-policy-inventory.ts",
 	"scripts/tests/handball-policy-inventory.test.ts",
-	"tests/handballMatchSession.test.ts",
-	"tests/handballPolicy.test.ts",
-	"tests/handballView.test.ts",
 	".github/workflows/handball-ci.yml",
 ]);
 
