@@ -1,1 +1,0 @@
-import{y as e}from"./page-ChSTE3l7.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
