@@ -745,41 +745,23 @@ button:disabled {
 }
 
 /* ---------- match layout ---------- */
-/* Phone: one column in priority order (clock, next swap, pitch, bench,
-   playtime). Tablet: pitch column left, planning column right. */
+/* Reading and keyboard order follow the same layout on every screen. */
 .match-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: 16px;
+	overflow-wrap: anywhere;
+}
+.match-lineup {
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
-}
-.match-col {
-	display: contents;
-}
-.clock {
-	order: 1;
-}
-.next {
-	order: 2;
-}
-.pitch-card {
-	order: 3;
-}
-.bench-card {
-	order: 4;
-}
-.playtime-card {
-	order: 5;
+	min-width: 0;
 }
 @media (min-width: 900px) {
 	.match-grid {
-		display: grid;
 		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-		align-items: start;
-	}
-	.match-col {
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
 	}
 }
 /* ---------- clock: the one loud element ---------- */
@@ -989,6 +971,7 @@ button:disabled {
 	font-weight: 600;
 }
 .chip-ghost {
+	max-width: 100%;
 	background: var(--surface-2);
 	color: var(--ink);
 	padding: 3px 9px;
@@ -1099,10 +1082,11 @@ button:disabled {
 	padding: 1px 8px;
 	border-radius: 999px;
 }
-/* Up to five players in a line fit side by side on a phone */
+/* Dense formations wrap within their existing labeled line on narrow screens. */
 .line-chips {
 	display: flex;
 	justify-content: center;
+	flex-wrap: wrap;
 	gap: 6px;
 	width: 100%;
 }
@@ -1110,14 +1094,12 @@ button:disabled {
 	background: #ffffff;
 	color: #0f2a1c;
 	min-height: 44px;
-	flex: 0 1 88px;
-	min-width: 0;
+	flex: 0 1 auto;
+	min-width: 44px;
+	max-width: 100%;
 	padding: 8px 6px;
 	border-radius: 999px;
 	font-size: 0.9375rem;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 	font-weight: 700;
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 	transition:
@@ -1155,6 +1137,8 @@ button:disabled {
 	background: var(--surface);
 	color: var(--ink);
 	border: 1.5px dashed var(--ink-2);
+	min-width: 44px;
+	max-width: 100%;
 	min-height: 44px;
 	padding: 8px 14px;
 	border-radius: 999px;
@@ -1236,11 +1220,6 @@ button:disabled {
 	gap: 4px 12px;
 	align-items: baseline;
 	font-size: 0.9375rem;
-}
-.pt-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 .pt-name.on-pitch {
 	font-weight: 700;
