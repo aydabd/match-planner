@@ -5,6 +5,7 @@ include = [
   '^https://github\.com/(aydabd/match-planner|googleapis/release-please)(/[^\s?]*|#[^\s?]*)?$',
   '^https://aydabd\.github\.io/match-planner(/[^\s?]*|#[^\s?]*)?$',
   '^https://(aktiva\.svenskfotboll\.se|www\.svenskfotboll\.se|www\.skaneboll\.se|svenskhandboll\.se|www\.basket\.se|www\.rf\.se)/[^\s?]*$',
+  '^https://www\.ihf\.info/sites/default/files/[0-9]{4}-[0-9]{2}/([A-Za-z0-9._~-]|%40)+\.pdf(#page=[1-9][0-9]*)?$',
 ]
 exclude_all_private = true
 max_redirects = 0
