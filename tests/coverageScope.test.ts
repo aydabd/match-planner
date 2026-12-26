@@ -16,6 +16,7 @@ it("keeps exactly the explicitly browser-tested DOM entrypoints in the browser-t
 					"src/sports/football/entrypoints/about.ts",
 					"src/sports/football/entrypoints/data.ts",
 					"src/sports/basketball/entrypoint.ts",
+					"src/sports/handball/entrypoint.ts",
 				],
 				thresholds: {
 					statements: 90,

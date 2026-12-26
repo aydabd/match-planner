@@ -1,0 +1,127 @@
+import { type HandballSession, handballParticipation } from "./matchSession.js";
+import { HF_SYD_U11_2026_27 as profile } from "./policy.js";
+
+export function duration(seconds: number) {
+	return `${Math.floor(seconds / 60)
+		.toString()
+		.padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+}
+
+export function parseOfficialTime(text: string): number | undefined {
+	if (!/^\d{1,2}:[0-5]\d$/.test(text)) return undefined;
+	const [minutes, seconds] = text.split(":").map(Number);
+	const elapsed = Number(minutes) * 60 + Number(seconds);
+	return elapsed <= profile.periodSeconds ? elapsed : undefined;
+}
+
+const assessments = {
+	"rule-matched": "Observerad ordning och bollinnehav stämmer",
+	"official-exception": "Observerat undantag",
+	deviation: "Avvikelse: observerat bollinnehav eller utträdesordning",
+	unassessed: "Ej bedömt",
+} as const;
+
+const clockEvents = {
+	"start-half": "Halvlek startad",
+	"stop-clock": "Klockan stoppad",
+	"resume-clock": "Klockan återupptagen",
+	"education-timeout": "Utbildningstimeout",
+	abandon: "Avslutad med ofullständig tid",
+} as const;
+
+function goalkeeperLabel(keeper: HandballSession["goalkeeper"]): string {
+	if (keeper === "empty") return "tomt mål";
+	if (keeper === "unknown") return "okänd";
+	return `spelare ${keeper}`;
+}
+
+function eventLabel(event: HandballSession["events"][number]): string {
+	const time = `Halvlek ${event.half} · ${duration(event.elapsedSeconds)}`;
+	switch (event.type) {
+		case "clock-correction":
+			return `${time} · Korrigerad från ${duration(event.previousElapsedSeconds)} (delvis mätt)`;
+		case "end-half":
+			return `${time} · Halvlek avslutad${event.early ? " (tidigare slutsignal)" : ""}`;
+		case "lineup":
+		case "substitution": {
+			const change =
+				event.type === "substitution"
+					? `${event.outgoing} ut, ${event.incoming} in · ${assessments[event.substitutionAssessment]}`
+					: `Laguppställning: ${event.outgoing.join(", ") || "—"} ut, ${event.incoming.join(", ") || "—"} in`;
+			const keeper =
+				event.previousGoalkeeper !== event.goalkeeper
+					? ` · Målvakt: ${goalkeeperLabel(event.goalkeeper)}`
+					: "";
+			const education = event.educationTimeoutDepartureObserved
+				? " · Spelare lämnade planen under utbildningstimeout"
+				: "";
+			return `${time} · ${change}${keeper}${education}`;
+		}
+		default:
+			return `${time} · ${clockEvents[event.type]}`;
+	}
+}
+
+export function handballView(
+	state: HandballSession,
+	proposedRosterSize = state.players.length,
+) {
+	const ready = state.phase === "ready";
+	const active = state.phase === "active-half";
+	const finished = state.phase === "complete" || state.phase === "incomplete";
+	const rosterPending = ready && proposedRosterSize !== state.players.length;
+	const running = state.clock === "running";
+	const due = profile.educationTimeoutDueSeconds[state.half - 1];
+	const report = handballParticipation(state);
+	const status = ready
+		? "Redo"
+		: state.phase === "complete"
+			? "Matchen är avslutad"
+			: state.phase === "incomplete"
+				? "Matchen är ofullständig"
+				: state.phase === "half-pause"
+					? "Halvtid"
+					: state.clock === "education-timeout"
+						? "Utbildningstimeout"
+						: running
+							? "Officiell klocka pågår"
+							: "Officiell klocka stoppad";
+	return {
+		half: `${state.half} / ${profile.periods}`,
+		elapsed: duration(state.elapsedSeconds),
+		remaining: duration(profile.periodSeconds - state.elapsedSeconds),
+		status,
+		rosterPending,
+		canSetup: ready,
+		canEdit: !finished && !rosterPending,
+		canStart:
+			(ready &&
+				!rosterPending &&
+				state.lineup.length >= profile.minStartingPlayers &&
+				typeof state.goalkeeper === "number") ||
+			state.phase === "half-pause",
+		canObserve: active,
+		canStop: active && running,
+		canResume: active && !running,
+		canEducation: active && state.clock !== "education-timeout",
+		canAbandon: active || state.phase === "half-pause",
+		educationDue:
+			active &&
+			due !== undefined &&
+			(state.half - 1) * profile.periodSeconds + state.elapsedSeconds >= due &&
+			!state.events.some(
+				(event) =>
+					event.half === state.half && event.type === "education-timeout",
+			),
+		measured: duration(report.measuredSeconds),
+		partial: report.participationQuality === "partial",
+		unknownGoalkeeper: duration(report.unknownGoalkeeperSeconds),
+		players: report.players.map((player) => ({
+			id: player.id,
+			played: duration(player.playedSeconds),
+			rest: duration(player.restSeconds),
+			goalkeeper: duration(player.goalkeeperSeconds),
+		})),
+		events: state.events.map(eventLabel),
+	};
+}

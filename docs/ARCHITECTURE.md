@@ -11,15 +11,15 @@ Vite, browser APIs and no npm runtime dependencies. A framework or server is not
 needed for the current offline experience. Keep technology choices proportional
 to the problem, not to an anticipated scale.
 
-| Area                                                                              | Responsibility                                                                                            |
-| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| [Football](../src/sports/football/)                                               | Sport-owned format catalogue, policy, entrypoints, route inventory, storage namespace and service worker. |
-| [Basketball](../src/sports/basketball/)                                           | Local coach pilot, participation and independent build; not publicly released.                            |
-| [Handball](../src/sports/handball/)                                               | Coach-observed match session and rule profile; no handball UI or release.                                 |
-| [Core](../src/core/) and [UI](../src/ui/)                                         | Existing football domain logic and DOM interaction respectively; not a shared cross-sport library.        |
-| [Application](../src/application/)                                                | Football record ports, identity and facts/metrics projections.                                            |
-| [Device adapters](../src/adapters/device/) and [composition](../src/composition/) | Connect record ports to existing device storage. No remote persistence or sync receipt.                   |
-| [Build tooling](../scripts/)                                                      | Selected-sport build profile, canonical artifact inventory/verifier, CI and release guards.               |
+| Area                                                                              | Responsibility                                                                                              |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [Football](../src/sports/football/)                                               | Sport-owned format catalogue, policy, entrypoints, route inventory, storage namespace and service worker.   |
+| [Basketball](../src/sports/basketball/)                                           | Local coach pilot, participation and independent build; not publicly released.                              |
+| [Handball](../src/sports/handball/)                                               | Local coach pilot, official match observations, participation and independent build; not publicly released. |
+| [Core](../src/core/) and [UI](../src/ui/)                                         | Existing football domain logic and DOM interaction respectively; not a shared cross-sport library.          |
+| [Application](../src/application/)                                                | Football record ports, identity and facts/metrics projections.                                              |
+| [Device adapters](../src/adapters/device/) and [composition](../src/composition/) | Connect record ports to existing device storage. No remote persistence or sync receipt.                     |
+| [Build tooling](../scripts/)                                                      | Selected-sport build profile, canonical artifact inventory/verifier, CI and release guards.                 |
 
 The intended import boundaries and engineering rules are defined in
 [AGENTS.md](../AGENTS.md#rules-for-the-code) and enforced by
@@ -44,7 +44,7 @@ into prose. Review the original sources before changing a profile.
   from application decisions. The policy page is generated from this registry.
 - [Basketball](../src/sports/basketball/policy.ts) defines the Orange U11 profile.
 - [Handball](../src/sports/handball/policy.ts) defines HF Syd U11 series play;
-  its [match session](../src/sports/handball/matchSession.ts) records official clock observations; no handball UI is released.
+  its [match session](../src/sports/handball/matchSession.ts) records official clock observations; its local pilot is not publicly released.
 
 Match facts and measurements are separate from opinion, presentation and
 authorization. Missing or unsupported evidence is unassessed. Do not make up
@@ -62,7 +62,7 @@ identity system. Review [football storage](../src/sports/football/appStorage.ts)
 has no security risks. Person-related data is still personal data; pseudonymous
 identifiers do not automatically make it anonymous.
 
-The [football build selector](../scripts/sport-build.ts) supports football only. Basketball uses a [separate build configuration](../vite.basketball.config.ts) and in-memory session with no storage or service worker. The
+The [football build selector](../scripts/sport-build.ts) supports football only. [Basketball](../vite.basketball.config.ts) and [handball](../vite.handball.config.ts) use separate build configurations and in-memory sessions with no storage or service worker. The
 [artifact manifest](../scripts/sport-artifact.ts) and
 [raw file verifier](../scripts/sport-verify-artifact.ts) bind a stable
 pre-extracted site to explicit sport/version/commit/base identity and exact

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <title>MatchPlanner · Handboll</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">MatchPlanner · Handboll</p>
+      <h1>HF Syd U11</h1>
+      <p id="format"></p>
+      <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
+      <p>Endast fiktiva spelarnummer. Domaren och tidtagaren avgör matchens officiella tid och regler.</p>
+    </header>
+    <section aria-labelledby="clock-title">
+      <h2 id="clock-title">Matchklocka</h2>
+      <div class="clock-grid">
+        <div><span>Halvlek</span><strong id="half">—</strong></div>
+        <div><span>Senast registrerat</span><strong id="elapsed" data-testid="elapsed">—</strong></div>
+        <div><span>Kvar i halvlek</span><strong id="remaining" data-testid="remaining">—</strong></div>
+      </div>
+      <p id="status" role="status"></p>
+      <label for="official-time">Aktuell officiell tid (mm:ss)</label>
+      <input id="official-time" type="text" value="00:00" autocomplete="off" spellcheck="false" aria-describedby="clock-note" />
+      <p id="clock-note">Ange tidtagarens spelade tid i aktuell halvlek före varje händelse. Klockan räknar inte automatiskt.</p>
+      <div class="actions">
+        <button id="start" type="button">Starta halvlek</button>
+        <button id="observe" type="button">Registrera tid</button>
+        <button id="stop" type="button">Stoppa klockan</button>
+        <button id="resume" type="button">Återuppta klockan</button>
+        <button id="education" type="button">Utbildningstimeout observerad</button>
+        <button id="correct" type="button">Korrigera klockan</button>
+        <button id="end" type="button">Avsluta halvlek</button>
+        <button id="abandon" type="button">Avsluta ofullständig vid senast registrerad tid</button>
+      </div>
+      <p id="education-tip" class="notice" role="status" hidden>Utbildningstimeout när domaren stoppar spelet.</p>
+      <p id="error" class="notice" role="alert" tabindex="-1" hidden></p>
+    </section>
+    <section aria-labelledby="lineup-title">
+      <h2 id="lineup-title">Laguppställning</h2>
+      <form id="roster">
+        <fieldset id="setup">
+          <label for="count">Antal spelare</label>
+          <input id="count" type="number" step="1" required />
+          <button type="submit">Skapa lag</button>
+        </fieldset>
+      </form>
+      <p id="roster-notice" role="status"></p>
+      <p>Välj spelare från bänken för att fylla ledig plats. För byte väljer du först spelare på plan och sedan en på bänken.</p>
+      <p id="lineup-time" class="notice" role="status"></p>
+      <h3>På plan</h3>
+      <div class="players" id="on-court"></div>
+      <h3>På bänk</h3>
+      <div class="players" id="bench"></div>
+      <p id="selection" role="status"></p>
+      <button id="remove" type="button">Ta bort vald spelare</button>
+      <div class="field"><label for="keeper">Målvakt</label><select id="keeper"></select></div>
+      <details>
+        <summary>Frivilliga observationer för nästa byte</summary>
+        <p>Registrera endast det du faktiskt observerat. Du behöver inte ange något för att byta.</p>
+        <div class="field">
+          <label for="possession">Bollinnehav</label>
+          <select id="possession"><option value="unknown">Okänt</option><option value="own">Eget lag</option><option value="opponent">Motståndare</option></select>
+        </div>
+        <div class="field">
+          <label for="exit-order">Utträdesordning</label>
+          <select id="exit-order"><option value="unknown">Okänd</option><option value="true">Ut före in</option><option value="false">In före ut</option></select>
+        </div>
+        <div class="field">
+          <label for="exception">Observerat undantag av domare</label>
+          <select id="exception"><option value="unknown">Okänt</option><option value="true">Ja</option><option value="false">Nej</option></select>
+        </div>
+      </details>
+      <p id="last-event" class="notice" role="status"></p>
+    </section>
+    <section aria-labelledby="report-title">
+      <h2 id="report-title">Deltagande i matchen</h2>
+      <p>Faktiskt observerad tid, inte en rättvisebedömning. En korrigering kan göra mätningen ofullständig.</p>
+      <p>Mätt tid: <strong id="measured" data-testid="measured">—</strong> · <strong id="quality"></strong></p>
+      <p>Okänd målvaktstid: <strong id="unknown-keeper">—</strong></p>
+      <table>
+        <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th><th scope="col">Målvakt</th></tr></thead>
+        <tbody id="participation"></tbody>
+      </table>
+      <h3>Registrerade händelser</h3>
+      <ul id="events" aria-label="Registrerade händelser"></ul>
+    </section>
+  </main>
+  <script type="module" src="./entrypoint.ts"></script>
+</body>
+</html>

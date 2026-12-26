@@ -119,6 +119,8 @@ export default defineConfig(({ mode }) => ({
 				"src/sports/football/entrypoints/data.ts",
 				// Basketball DOM wiring is verified by its independent phone/tablet browser suite.
 				"src/sports/basketball/entrypoint.ts",
+				// Handball DOM wiring is verified by its independent phone/tablet browser suite.
+				"src/sports/handball/entrypoint.ts",
 			],
 			reporter: ["text", "html"],
 			thresholds: {
