@@ -7,6 +7,7 @@ import {
 	type PreviewPublicationExpectation,
 	V2_WORKFLOW,
 	validatePreviewPublication,
+	validatePreviewSource,
 } from "./preview-publication.ts";
 
 type RunExpectation = Omit<
@@ -57,14 +58,7 @@ function exact(pattern: RegExp, value: unknown): value is string {
 const SHA = /^[a-f0-9]{40}$/;
 const TOOLING_BYTES = 2 * 1024 * 1024;
 
-// This helper prepares inputs only. The caller must stage all selected artifacts atomically
-// and recheck the run attempt and current PR immediately before publishing or commenting.
-export function preparePreviewV2(
-	expected: RunExpectation,
-	token: string,
-	tempRoot: string,
-	runner: CommandRunner = bounded,
-) {
+function validateInputs(expected: RunExpectation, token: string) {
 	id(expected.repositoryId);
 	id(expected.runId);
 	if (expected.runAttempt !== 1)
@@ -80,106 +74,158 @@ export function preparePreviewV2(
 		!exact(/^[A-Za-z0-9_-]+$/, token)
 	)
 		throw new Error("Invalid trusted preview inputs");
+}
+
+function commands(directory: string, token: string, runner: CommandRunner) {
+	const env = {
+		PATH: process.env.PATH,
+		HOME: directory,
+		LANG: "C.UTF-8",
+		GIT_CONFIG_NOSYSTEM: "1",
+		GIT_CONFIG_GLOBAL: "/dev/null",
+		GIT_CONFIG_SYSTEM: "/dev/null",
+		GIT_NO_REPLACE_OBJECTS: "1",
+		GIT_TERMINAL_PROMPT: "0",
+	};
+	const call = (
+		file: string,
+		args: string[],
+		options: {
+			env?: NodeJS.ProcessEnv;
+			timeout?: number;
+			input?: string;
+		} = {},
+	) =>
+		runner({
+			file,
+			args,
+			cwd: directory,
+			env,
+			timeout: 30_000,
+			maxBuffer: TOOLING_BYTES,
+			...options,
+		});
+	const api = (path: string) =>
+		record(
+			JSON.parse(
+				call(
+					"gh",
+					[
+						"api",
+						"--hostname",
+						"github.com",
+						"--method",
+						"GET",
+						"--header",
+						"Accept: application/vnd.github+json",
+						path,
+					],
+					{
+						env: {
+							...env,
+							GH_CONFIG_DIR: directory,
+							GH_TOKEN: token,
+							GH_HOST: "github.com",
+							GH_PROMPT_DISABLED: "1",
+							GH_NO_UPDATE_NOTIFIER: "1",
+						},
+					},
+				).toString("utf8"),
+			),
+		);
+	return { call, api };
+}
+
+function discoverSource(
+	expected: RunExpectation,
+	api: ReturnType<typeof commands>["api"],
+) {
+	const repositoryPath = `repos/${expected.repositoryFullName}`;
+	const workflow = api(
+		`${repositoryPath}/actions/workflows/${basename(V2_WORKFLOW)}`,
+	);
+	const workflowId = id(workflow.id);
+	if (workflow.path !== V2_WORKFLOW)
+		throw new Error("Unexpected trusted workflow");
+	const run = api(`${repositoryPath}/actions/runs/${expected.runId}`);
+	// Avoid looking up any PR until the independent workflow/run identities match.
+	if (
+		run.id !== expected.runId ||
+		run.run_attempt !== expected.runAttempt ||
+		run.workflow_id !== workflowId ||
+		run.path !== V2_WORKFLOW ||
+		run.head_sha !== expected.headSha ||
+		run.event !== "pull_request" ||
+		run.status !== "completed" ||
+		run.conclusion !== "success" ||
+		record(run.repository).id !== expected.repositoryId ||
+		record(run.head_repository).id !== expected.repositoryId ||
+		!Array.isArray(run.pull_requests) ||
+		run.pull_requests.length !== 1
+	)
+		throw new Error("Invalid current run association");
+	const association = record(run.pull_requests[0]);
+	const number = id(association.number);
+	const pr = api(`${repositoryPath}/pulls/${number}`);
+	const baseSha = record(pr.base).sha;
+	if (!exact(SHA, baseSha))
+		throw new Error("Invalid current pull request base");
+	const identity = {
+		...expected,
+		baseSha,
+		workflowId,
+		workflowPath: V2_WORKFLOW,
+	};
+	const validated = validatePreviewSource(identity, run, pr);
+	if (validated.number !== number)
+		throw new Error("Invalid current pull request");
+	return {
+		repositoryPath,
+		workflowId,
+		run,
+		pr,
+		baseSha,
+		number: validated.number,
+		identity,
+	};
+}
+
+export function recheckPreviewV2(
+	expected: RunExpectation,
+	token: string,
+	tempRoot: string,
+	baseSha: string,
+	prNumber: number,
+	runner: CommandRunner = bounded,
+): void {
+	validateInputs(expected, token);
+	id(prNumber);
+	if (!exact(SHA, baseSha)) throw new Error("Invalid expected base");
+	const directory = mkdtempSync(join(resolve(tempRoot), "preview-v2-recheck-"));
+	try {
+		const { api } = commands(directory, token, runner);
+		const source = discoverSource(expected, api);
+		if (source.baseSha !== baseSha || source.number !== prNumber)
+			throw new Error("Current preview source changed");
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+}
+
+// This helper prepares inputs only. The caller must stage all selected artifacts atomically
+// and recheck the run attempt and current PR immediately before publishing or commenting.
+export function preparePreviewV2(
+	expected: RunExpectation,
+	token: string,
+	tempRoot: string,
+	runner: CommandRunner = bounded,
+) {
+	validateInputs(expected, token);
 	const directory = mkdtempSync(join(resolve(tempRoot), "preview-v2-"));
 	try {
-		const env = {
-			PATH: process.env.PATH,
-			HOME: directory,
-			LANG: "C.UTF-8",
-			GIT_CONFIG_NOSYSTEM: "1",
-			GIT_CONFIG_GLOBAL: "/dev/null",
-			GIT_CONFIG_SYSTEM: "/dev/null",
-			GIT_NO_REPLACE_OBJECTS: "1",
-			GIT_TERMINAL_PROMPT: "0",
-		};
-		const call = (
-			file: string,
-			args: string[],
-			options: {
-				env?: NodeJS.ProcessEnv;
-				timeout?: number;
-				input?: string;
-			} = {},
-		) =>
-			runner({
-				file,
-				args,
-				cwd: directory,
-				env,
-				timeout: 30_000,
-				maxBuffer: TOOLING_BYTES,
-				...options,
-			});
-		const api = (path: string) =>
-			record(
-				JSON.parse(
-					call(
-						"gh",
-						[
-							"api",
-							"--hostname",
-							"github.com",
-							"--method",
-							"GET",
-							"--header",
-							"Accept: application/vnd.github+json",
-							path,
-						],
-						{
-							env: {
-								...env,
-								GH_CONFIG_DIR: directory,
-								GH_TOKEN: token,
-								GH_HOST: "github.com",
-								GH_PROMPT_DISABLED: "1",
-								GH_NO_UPDATE_NOTIFIER: "1",
-							},
-						},
-					).toString("utf8"),
-				),
-			);
-		const repositoryPath = `repos/${expected.repositoryFullName}`;
-		const workflow = api(
-			`${repositoryPath}/actions/workflows/${basename(V2_WORKFLOW)}`,
-		);
-		const workflowId = id(workflow.id);
-		if (workflow.path !== V2_WORKFLOW)
-			throw new Error("Unexpected trusted workflow");
-		const run = api(`${repositoryPath}/actions/runs/${expected.runId}`);
-		// Avoid looking up any PR until the independent workflow/run identities match.
-		if (
-			run.id !== expected.runId ||
-			run.run_attempt !== expected.runAttempt ||
-			run.workflow_id !== workflowId ||
-			run.path !== V2_WORKFLOW ||
-			run.head_sha !== expected.headSha ||
-			run.event !== "pull_request" ||
-			run.status !== "completed" ||
-			run.conclusion !== "success" ||
-			record(run.repository).id !== expected.repositoryId ||
-			record(run.head_repository).id !== expected.repositoryId ||
-			!Array.isArray(run.pull_requests) ||
-			run.pull_requests.length !== 1
-		)
-			throw new Error("Invalid current run association");
-		const association = record(run.pull_requests[0]);
-		const number = id(association.number);
-		const pr = api(`${repositoryPath}/pulls/${number}`);
-		const base = record(pr.base);
-		const head = record(pr.head);
-		const baseSha = base.sha;
-		if (
-			pr.state !== "open" ||
-			pr.id !== association.id ||
-			pr.number !== number ||
-			base.ref !== expected.defaultBranch ||
-			!exact(SHA, baseSha) ||
-			head.sha !== expected.headSha ||
-			record(association.base).sha !== baseSha ||
-			record(base.repo).id !== expected.repositoryId ||
-			record(head.repo).id !== expected.repositoryId
-		)
-			throw new Error("Invalid current pull request");
+		const { call, api } = commands(directory, token, runner);
+		const { repositoryPath, run, pr, baseSha, number, identity } =
+			discoverSource(expected, api);
 
 		// A fresh bare repository has no checkout, hooks, user configuration or replacement references.
 		const gitDir = join(directory, "objects.git");
@@ -222,7 +268,7 @@ export function preparePreviewV2(
 			`${repositoryPath}/actions/runs/${expected.runId}/artifacts?per_page=100`,
 		);
 		const verified = validatePreviewPublication(
-			{ ...expected, baseSha, workflowId, workflowPath: V2_WORKFLOW },
+			identity,
 			run,
 			pr,
 			plan,
@@ -300,6 +346,7 @@ export function preparePreviewV2(
 
 if (import.meta.main) {
 	try {
+		const recheck = process.argv[2] === "--recheck";
 		const [
 			repositoryId,
 			repositoryFullName,
@@ -308,10 +355,12 @@ if (import.meta.main) {
 			runAttempt,
 			headSha,
 			tempRoot,
-		] = process.argv.slice(2);
+			baseSha,
+			prNumber,
+		] = process.argv.slice(recheck ? 3 : 2);
 		const token = process.env.GH_TOKEN;
 		if (
-			process.argv.length !== 9 ||
+			process.argv.length !== (recheck ? 12 : 9) ||
 			!repositoryFullName ||
 			!defaultBranch ||
 			!headSha ||
@@ -322,19 +371,22 @@ if (import.meta.main) {
 			)
 		)
 			throw new Error("Expected trusted preview arguments");
-		const result = preparePreviewV2(
-			{
-				repositoryId: Number(repositoryId),
-				repositoryFullName,
-				defaultBranch,
-				runId: Number(runId),
-				runAttempt: Number(runAttempt),
-				headSha,
-			},
-			token,
-			tempRoot,
-		);
-		process.stdout.write(`${JSON.stringify(result)}\n`);
+		const expected = {
+			repositoryId: Number(repositoryId),
+			repositoryFullName,
+			defaultBranch,
+			runId: Number(runId),
+			runAttempt: Number(runAttempt),
+			headSha,
+		};
+		if (recheck) {
+			if (!exact(SHA, baseSha) || !exact(/^[1-9][0-9]*$/, prNumber))
+				throw new Error("Expected exact prepared source identity");
+			recheckPreviewV2(expected, token, tempRoot, baseSha, Number(prNumber));
+		} else {
+			const result = preparePreviewV2(expected, token, tempRoot);
+			process.stdout.write(`${JSON.stringify(result)}\n`);
+		}
 	} catch {
 		console.error("Trusted preview preparation failed.");
 		process.exitCode = 1;
