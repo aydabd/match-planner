@@ -1,70 +1,48 @@
 # MatchPlanner architecture
 
-This document describes code ownership, data boundaries and intended technical
-direction. The [product README](../README.md) is for users. Changes and acceptance
+This document owns platform boundaries and integration direction.
+The [product README](../README.md) is for users. Changes and acceptance
 criteria are tracked in [roadmap #173](https://github.com/aydabd/match-planner/issues/173).
 
 ## Current implementation
 
-MatchPlanner uses a static progressive web application with vanilla TypeScript,
-Vite, browser APIs and no npm runtime dependencies. A framework or server is not
-needed for the current offline experience. Keep technology choices proportional
-to the problem, not to an anticipated scale.
+MatchPlanner uses static browser applications with vanilla TypeScript,
+Vite, browser APIs and no npm runtime dependencies. Keep technology choices
+proportional to the problem rather than an anticipated scale.
 
-| Area                                                                              | Responsibility                                                                                              |
-| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [Football](../src/sports/football/)                                               | Sport-owned format catalogue, policy, entrypoints, route inventory, storage namespace and service worker.   |
-| [Basketball](../src/sports/basketball/)                                           | Local coach pilot, participation and independent build; not publicly released.                              |
-| [Handball](../src/sports/handball/)                                               | Local coach pilot, official match observations, participation and independent build; not publicly released. |
-| [Core](../src/core/) and [UI](../src/ui/)                                         | Existing football domain logic and DOM interaction respectively; not a shared cross-sport library.          |
-| [Application](../src/application/)                                                | Football record ports, identity and facts/metrics projections.                                              |
-| [Device adapters](../src/adapters/device/) and [composition](../src/composition/) | Connect record ports to existing device storage. No remote persistence or sync receipt.                     |
-| [Build tooling](../scripts/)                                                      | Selected-sport build profile, canonical artifact inventory/verifier, CI and release guards.                 |
+Each sport owns its architecture, data, policy and commands:
 
-The intended import boundaries and engineering rules are defined in
-[AGENTS.md](../AGENTS.md#rules-for-the-code) and enforced by
-[sport boundary tests](../tests/sportBoundaries.test.ts). No sport imports another.
-Legacy football code remains football-owned until deliberately extracted. Share
-only proven sport-neutral contracts and tooling, not sport-specific behavior.
-Module boundaries are not authorization or runtime isolation.
+- [Football](../src/sports/football/ARCHITECTURE.md)
+- [Basketball](../src/sports/basketball/ARCHITECTURE.md)
+- [Handball](../src/sports/handball/ARCHITECTURE.md)
 
-A football scheduling proposal uses the current recorded playing time and zone
-history; see [scheduler.ts](../src/core/scheduler.ts). The algorithm and the
-coach's actual actions are different evidence. Model impossible assignments
-explicitly instead of silently breaking constraints or inventing observations.
+Import boundaries are defined in [AGENTS.md](../AGENTS.md#rules-for-the-code)
+and enforced by [sport boundary tests](../tests/sportBoundaries.test.ts).
+Composition and shared tooling may connect explicit sport contracts, not
+inherit sport-specific behavior. Module boundaries are not authorization
+or runtime isolation.
 
 ## Rules and evidence
 
-Published rules and recommendations have an authoritative external source;
-locally interpreted profiles retain source references and applicability in their
-own sport file. Do not copy external rules, numeric values or citation lists
-into prose. Review the original sources before changing a profile.
+Published rules and recommendations have an authoritative external source.
+Locally interpreted profiles retain source references and applicability.
+Do not copy external rules, numeric values or citation lists into prose.
 
-- Football: [rules and applicability](../src/sports/football/policy.ts), [source catalogue](../src/sports/football/policySources.ts). The policy page is generated from these records.
-- Basketball: [profiles](../src/sports/basketball/policy.ts), [source catalogue](../src/sports/basketball/policySources.ts).
-- Handball: [profiles](../src/sports/handball/policy.ts), [source catalogue](../src/sports/handball/policySources.ts). Its [match session](../src/sports/handball/matchSession.ts) records official clock observations; its local pilot is not publicly released.
-
+The [neutral evidence inventory contract](../scripts/policy-inventory.ts)
+separates document and assertion scope, quotations and verification status.
 Match facts and measurements are separate from opinion, presentation and
-authorization. Missing or unsupported evidence is unassessed. Do not make up
-universal minimum playing time, infer causes from a single match or automatically
-determine sanctions. Football source quotations can be rechecked with the
-policy command in [CONTRIBUTING.md](../CONTRIBUTING.md).
+authorization. Missing or unsupported evidence is unassessed. Do not invent
+minimum playing time, infer causes from a single match or determine sanctions.
 
 ## Data and trust boundaries
 
-Today the browser holds local records. Import and export are validated; encrypted
-exports and optional Drive flows are application features, not a server-side
-identity system. Review [football storage](../src/sports/football/appStorage.ts),
-[secure package handling](../src/core/securePackage.ts) and
-[device records](../src/adapters/device/) rather than assuming that a static app
-has no security risks. Person-related data is still personal data; pseudonymous
-identifiers do not automatically make it anonymous.
+Person-related data is still personal data; pseudonymous identifiers do not
+automatically make it anonymous. Import/export, local storage and offline
+behavior are defined by the owning sport. A static site is not a security
+boundary, and same-origin paths are not isolated origins.
 
-[Football](../vite.football.config.ts), [basketball](../vite.basketball.config.ts) and
-[handball](../vite.handball.config.ts) have explicit build configurations. The
-[football build profile](../scripts/football-build.ts) owns the football route and worker inputs.
-The other sport builds use in-memory sessions with no storage or service worker. The
-[artifact manifest](../scripts/sport-artifact.ts) and
+[Build metadata](../scripts/sport-build-metadata.ts) selects explicit sport
+identities. The [artifact manifest](../scripts/sport-artifact.ts) and
 [raw file verifier](../scripts/sport-verify-artifact.ts) bind a stable
 pre-extracted site to explicit sport/version/commit/base identity and exact
 content. Content integrity does not establish trusted build provenance,
@@ -74,9 +52,9 @@ evidence and publishing are described in [repository operations](REPOSITORY_SETU
 ## Direction, not current functionality
 
 The roadmap records the incremental plan for standalone sport experiences,
-independent tests/builds/releases and sport-scoped rollout/rollback. Do not deploy
-another sport until its routes, offline behavior, rules and release isolation are
-verified. Sport-specific features may be enabled or disabled under the
+independent tests/builds/releases and sport-scoped rollout/rollback. Do not
+deploy a sport until its routes, offline behavior, rules and release isolation
+are verified. Sport-specific features may be enabled or disabled under the
 [feature-control requirements](https://github.com/aydabd/match-planner/issues/276);
 authorization and integrity are not optional.
 
