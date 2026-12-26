@@ -3,6 +3,8 @@
 [Entrypoint](entrypoint.ts) owns the DOM and selects the current pilot profile.
 [Match session](matchSession.ts) validates official-clock observations and
 actions against an in-memory snapshot with opaque numeric player references.
+[Local roster labels](rosterLabels.ts) validate optional names held only by
+the entrypoint; session, events, policy, and participation calculations remain numeric.
 Clock corrections and missing observations preserve measurement uncertainty;
 [match view](matchView.ts) projects recorded events and participation.
 

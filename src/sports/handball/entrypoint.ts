@@ -23,11 +23,13 @@ import {
 	HF_SYD_U11_2026_27,
 } from "./policy.js";
 import { HANDBALL_POLICY_SOURCES } from "./policySources.js";
+import { playerLabel, rosterNames } from "./rosterLabels.js";
 
 function attackingPlanControls(
 	element: <T extends HTMLElement>(id: string) => T,
 	getState: () => HandballSession,
 	canEdit: () => boolean,
+	label: (id: number) => string,
 ) {
 	let plan = createPlan(false);
 	let signature = "";
@@ -56,12 +58,16 @@ function attackingPlanControls(
 		const state = getState();
 		const editable = canEdit();
 		const eligible = eligiblePlayers(state);
-		const nextSignature = JSON.stringify([state.lineup, state.goalkeeper]);
+		const nextSignature = JSON.stringify([
+			state.lineup,
+			state.goalkeeper,
+			eligible.map(label),
+		]);
 		if (signature !== nextSignature) {
 			signature = nextSignature;
 			player.replaceChildren(
 				new Option("Välj spelare", ""),
-				...eligible.map((id) => new Option(`Spelare ${id}`, String(id))),
+				...eligible.map((id) => new Option(label(id), String(id))),
 			);
 			role.value = "";
 			message.textContent = plan.enabled
@@ -82,13 +88,13 @@ function attackingPlanControls(
 			...roles.map((id) => {
 				const li = document.createElement("li");
 				const placement = plan.placements[id];
-				li.textContent = `${ATTACK_ROLES[id].label}: ${placement === undefined ? "Ej tilldelad" : `Spelare ${placement}`}`;
+				li.textContent = `${ATTACK_ROLES[id].label}: ${placement === undefined ? "Ej tilldelad" : label(placement)}`;
 				return li;
 			}),
 		);
 		const unassigned = eligible.filter((id) => !assigned.has(id));
 		element("attack-unassigned").textContent =
-			`Utan anfallsroll: ${unassigned.length ? unassigned.map((id) => `Spelare ${id}`).join(", ") : "Inga"}`;
+			`Utan anfallsroll: ${unassigned.length ? unassigned.map(label).join(", ") : "Inga"}`;
 		markers?.replaceChildren(
 			...roles.flatMap((id) => {
 				const placement = plan.placements[id];
@@ -172,6 +178,59 @@ function mount() {
 		return node;
 	}
 	const count = element<HTMLInputElement>("count");
+	const rosterMode = element<HTMLSelectElement>("roster-mode");
+	const nameFieldset = element<HTMLFieldSetElement>("roster-names");
+	const nameFields = element("name-fields");
+	let names: readonly string[] = [];
+	const draft: string[] = [];
+	const label = (id: number) => playerLabel(id, names);
+	function renderNameFields() {
+		const named = rosterMode.value === "named";
+		nameFieldset.hidden = !named;
+		nameFieldset.disabled = !named;
+		const size = count.checkValidity() ? count.valueAsNumber : 0;
+		nameFields.replaceChildren(
+			...Array.from({ length: named ? size : 0 }, (_, index) => {
+				const row = document.createElement("div");
+				const caption = document.createElement("label");
+				const input = document.createElement("input");
+				input.id = `roster-name-${index + 1}`;
+				caption.htmlFor = input.id;
+				caption.textContent = `Namn för spelare ${index + 1}`;
+				input.type = "text";
+				input.autocomplete = "off";
+				input.spellcheck = false;
+				input.setAttribute("autocorrect", "off");
+				input.autocapitalize = "none";
+				input.required = true;
+				input.maxLength = 40;
+				input.value = draft[index] ?? "";
+				input.addEventListener("input", () => {
+					draft[index] = input.value;
+					render();
+				});
+				row.append(caption, input);
+				return row;
+			}),
+		);
+	}
+	function proposedNames() {
+		return rosterNames(
+			rosterMode.value,
+			count.valueAsNumber,
+			Array.from(
+				{ length: count.checkValidity() ? count.valueAsNumber : 0 },
+				(_, index) => draft[index] ?? "",
+			),
+		);
+	}
+	function namesPending() {
+		try {
+			return JSON.stringify(proposedNames()) !== JSON.stringify(names);
+		} catch {
+			return true;
+		}
+	}
 	const profileChoice = element<HTMLSelectElement>("match-profile");
 	const official = element<HTMLInputElement>("official-time");
 	const keeper = element<HTMLSelectElement>("keeper");
@@ -213,12 +272,17 @@ function mount() {
 	}
 	let state = newSession(count.valueAsNumber, HF_SYD_U11_2026_27.id);
 	function currentView() {
-		return handballView(state, count.valueAsNumber, profileChoice.value);
+		return handballView(
+			state,
+			namesPending() ? Number.NaN : count.valueAsNumber,
+			profileChoice.value,
+		);
 	}
 	const attack = attackingPlanControls(
 		element,
 		() => state,
 		() => currentView().canEdit,
+		label,
 	);
 	let outgoing: number | undefined;
 	function showError(message = "", invalidOfficialTime = false) {
@@ -295,23 +359,25 @@ function mount() {
 		element("selection").textContent =
 			outgoing === undefined
 				? ""
-				: `Spelare ${outgoing} vald. Välj ersättare eller ta bort.`;
+				: `${label(outgoing)} vald. Välj ersättare eller ta bort.`;
 		keeper.replaceChildren(
 			new Option("Okänd", "unknown"),
 			new Option("Tomt mål", "empty"),
-			...state.lineup.map((id) => new Option(`Spelare ${id}`, String(id))),
+			...state.lineup.map((id) => new Option(label(id), String(id))),
 		);
 		keeper.value = String(state.goalkeeper);
-		element("keeper-status").textContent = `Målvakt: ${view.goalkeeperLabel}`;
+		element("keeper-status").textContent =
+			`Målvakt: ${view.goalkeeperLabel}${typeof state.goalkeeper === "number" && names.length ? ` · ${names[state.goalkeeper - 1]}` : ""}`;
 		const board = element("on-court");
 		const bench = element("bench");
 		function playerButton(id: number, onCourt: boolean) {
 			const button = document.createElement("button");
 			button.type = "button";
-			button.textContent = `Spelare ${id}`;
+			button.textContent = label(id);
+			button.dataset.playerId = String(id);
 			button.setAttribute(
 				"aria-label",
-				`Spelare ${id} på ${onCourt ? "plan" : "bänk"}`,
+				`${label(id)} på ${onCourt ? "plan" : "bänk"}`,
 			);
 			if (onCourt) button.setAttribute("aria-pressed", String(outgoing === id));
 			button.disabled =
@@ -341,7 +407,7 @@ function mount() {
 				const row = document.createElement("tr");
 				const name = document.createElement("th");
 				name.scope = "row";
-				name.textContent = `Spelare ${player.id}`;
+				name.textContent = label(player.id);
 				row.append(
 					name,
 					...[player.played, player.rest, player.goalkeeper].map((text) => {
@@ -367,11 +433,7 @@ function mount() {
 			const button = [
 				...board.querySelectorAll("button"),
 				...bench.querySelectorAll("button"),
-			].find(
-				(node) =>
-					node.getAttribute("aria-label") === `Spelare ${focusId} på plan` ||
-					node.getAttribute("aria-label") === `Spelare ${focusId} på bänk`,
-			);
+			].find((node) => node.dataset.playerId === String(focusId));
 			if (button && !button.disabled) button.focus();
 			else if (!keeper.disabled) keeper.focus();
 		} else if (focused instanceof HTMLButtonElement && focused.disabled) {
@@ -446,7 +508,14 @@ function mount() {
 		if (official.hasAttribute("aria-invalid")) showError();
 		renderLineupTime();
 	});
-	count.addEventListener("input", () => render());
+	count.addEventListener("input", () => {
+		renderNameFields();
+		render();
+	});
+	rosterMode.addEventListener("change", () => {
+		renderNameFields();
+		render();
+	});
 	profileChoice.addEventListener("change", () => {
 		if (state.phase !== "ready") {
 			profileChoice.value = state.profileId;
@@ -454,6 +523,7 @@ function mount() {
 		}
 		try {
 			setRosterBounds(getHandballProfile(profileChoice.value));
+			renderNameFields();
 			showError();
 		} catch {
 			showError("Välj en giltig matchprofil.");
@@ -470,10 +540,21 @@ function mount() {
 			return;
 		try {
 			const profile = getHandballProfile(profileChoice.value);
+			const nextNames = proposedNames();
 			state = newSession(count.valueAsNumber, profile.id);
+			names = nextNames;
+			draft.length = count.valueAsNumber;
+			if (names.length === 0) draft.length = 0;
+			else
+				names.forEach((name, index) => {
+					draft[index] = name;
+				});
+			renderNameFields();
 			attack.reset();
 		} catch {
-			showError("Välj en giltig matchprofil och antal spelare.");
+			showError(
+				"Välj en giltig matchprofil, antal spelare och giltiga namn (1–40 tecken).",
+			);
 			return;
 		}
 		outgoing = undefined;
