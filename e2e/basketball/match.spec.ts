@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 
 // Browser time is controlled independently of the real test runner time.
 const START = new Date("2026-09-05T09:00:00");
@@ -377,9 +377,64 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	await expect(court).toHaveAccessibleDescription(/Plan på tvären/);
 	await expect(court.getByRole("button")).toHaveCount(3);
 	await expect(bench.getByRole("button")).toHaveCount(3);
+	const keyboardFocus = async (control: Locator) => {
+		await expect(control).toBeFocused();
+		expect(
+			await control.evaluate((element) => {
+				const style = getComputedStyle(element);
+				const surface =
+					element.closest(".court-panel") ?? element.closest("main > section");
+				if (!surface) return false;
+				const luminance = (color: string) => {
+					// Fail closed if a computed color is not opaque sRGB.
+					const rgb = color.match(
+						/^rgb\((\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3})\)$/,
+					);
+					if (!rgb) return undefined;
+					const channels = rgb.slice(1).map(Number);
+					if (channels.some((channel) => channel > 255)) return undefined;
+					return channels.reduce((sum, value, index) => {
+						const channel = value / 255;
+						const linear =
+							channel <= 0.04045
+								? channel / 12.92
+								: ((channel + 0.055) / 1.055) ** 2.4;
+						return sum + linear * ([0.2126, 0.7152, 0.0722][index] ?? 0);
+					}, 0);
+				};
+				const outline = luminance(style.outlineColor);
+				const background = luminance(getComputedStyle(surface).backgroundColor);
+				if (outline === undefined || background === undefined) return false;
+				return (
+					element.matches(":focus-visible") &&
+					style.outlineStyle === "solid" &&
+					Number.parseFloat(style.outlineWidth) >= 2 &&
+					(Math.max(outline, background) + 0.05) /
+						(Math.min(outline, background) + 0.05) >=
+						3
+				);
+			}),
+		).toBe(true);
+	};
+	const tabTo = async (control: Locator, key: "Tab" | "Shift+Tab") => {
+		// Traverse actual reachable controls, not synthetic focus calls.
+		for (let step = 0; step < 8; step++) {
+			await page.keyboard.press(key);
+			if (await control.evaluate((node) => node === document.activeElement))
+				break;
+		}
+		await keyboardFocus(control);
+	};
 	const outgoing = court.getByRole("button", { name: "Spelare 1 på plan" });
 	const incoming = bench.getByRole("button", { name: "Spelare 4 på bänk" });
-	await outgoing.focus();
+	if (testInfo.project.name === "tablet") {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await expect(create).toBeFocused();
+		await page.keyboard.press("Tab");
+		await keyboardFocus(outgoing);
+	} else {
+		await outgoing.focus();
+	}
 	await page.keyboard.press("Space");
 	await expect(outgoing).toBeFocused();
 	await expect(outgoing).toHaveAttribute("aria-pressed", "true");
@@ -395,11 +450,21 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 		).toEqual([]);
 		await page.clock.pauseAt(new Date(START.getTime() + 60000));
 	}
-	await incoming.focus();
+	if (testInfo.project.name === "tablet") {
+		await tabTo(incoming, "Tab");
+		await page.keyboard.press("Shift+Tab");
+		await keyboardFocus(
+			court.getByRole("button", { name: "Spelare 3 på plan" }),
+		);
+		await page.keyboard.press("Tab");
+		await keyboardFocus(incoming);
+	} else {
+		await incoming.focus();
+	}
 	await page.keyboard.press("Enter");
-	await expect(
-		court.getByRole("button", { name: "Spelare 4 på plan" }),
-	).toBeFocused();
+	const replacement = court.getByRole("button", { name: "Spelare 4 på plan" });
+	await expect(replacement).toBeFocused();
+	if (testInfo.project.name === "tablet") await keyboardFocus(replacement);
 	await expect(
 		bench.getByRole("button", { name: "Spelare 1 på bänk" }),
 	).toHaveCount(1);
@@ -433,9 +498,14 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	}
 	const start = page.getByRole("button", { name: "Starta period" });
 	const stop = page.getByRole("button", { name: "Stoppa klockan" });
-	await start.focus();
+	if (testInfo.project.name === "tablet") {
+		await tabTo(start, "Shift+Tab");
+	} else {
+		await start.focus();
+	}
 	await page.keyboard.press("Enter");
 	await expect(stop).toBeFocused();
+	if (testInfo.project.name === "tablet") await keyboardFocus(stop);
 	await page.keyboard.press("Enter");
 	await expect(
 		page.getByRole("button", { name: "Återuppta klockan" }),
@@ -510,6 +580,17 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await expect(confirmed).toContainText("Spelare 1: Nedre höger");
 	if (testInfo.project.name === "phone") {
 		await page.setViewportSize({ width: 320, height: 640 });
+		// The enabled setup and placement editor controls must also fit at 320 CSS px.
+		for (const control of await page
+			.locator("button:enabled, input:enabled, select:enabled")
+			.all()) {
+			const box = await control.boundingBox();
+			expect(box).not.toBeNull();
+			expect(box?.width).toBeGreaterThanOrEqual(48);
+			expect(box?.height).toBeGreaterThanOrEqual(48);
+			expect(box?.x).toBeGreaterThanOrEqual(0);
+			expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);
+		}
 		await position(20).selectOption("middle-left");
 		await apply.click();
 		await expect(confirmed).toContainText("Spelare 20: Mitten vänster");
