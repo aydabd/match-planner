@@ -166,6 +166,9 @@ test("no personal storage, network, cross-sport effects or accessibility violati
 	expect(
 		requests.every((url) => new URL(url).origin === new URL(page.url()).origin),
 	).toBe(true);
+	// Axe needs real browser timers; stop match time so the screen remains stable.
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await page.clock.resume();
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	expect(browserErrors).toEqual([]);
 	await page.reload();
