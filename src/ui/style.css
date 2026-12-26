@@ -845,7 +845,10 @@ button:disabled {
 	background: var(--ink);
 	color: var(--bg);
 	font-size: 1.1875rem;
-	animation: pulse 1.6s infinite;
+}
+/* Keep the due cue static for everyone without replacing the keyboard halo. */
+.btn-newteam:not(:focus-visible) {
+	box-shadow: 0 0 0 4px rgba(15, 42, 28, 0.35);
 }
 .clock.is-due .btn-newteam {
 	background: #0f2a1c;
@@ -853,17 +856,6 @@ button:disabled {
 }
 .btn-newteam.show {
 	display: block;
-}
-@keyframes pulse {
-	0% {
-		box-shadow: 0 0 0 0 rgba(15, 42, 28, 0.5);
-	}
-	70% {
-		box-shadow: 0 0 0 14px rgba(15, 42, 28, 0);
-	}
-	100% {
-		box-shadow: 0 0 0 0 rgba(15, 42, 28, 0);
-	}
 }
 
 /* ---------- alerts ---------- */
@@ -1276,11 +1268,6 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	/* Keep the "swap now" cue visible with a static ring instead of a pulse */
-	.btn-newteam {
-		animation: none;
-		box-shadow: 0 0 0 4px rgba(15, 42, 28, 0.35);
-	}
 	.chip,
 	.bench-chip,
 	.clock,
