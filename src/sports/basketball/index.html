@@ -11,8 +11,9 @@
   <main>
     <header>
       <p class="eyebrow">MatchPlanner · Basket</p>
-      <h1>Easy Basket Orange U11</h1>
+      <h1 id="profile-title">Easy Basket</h1>
       <p id="format"></p>
+      <p id="profile-scope"></p>
       <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
       <p>Kontrollera lokala tävlingsregler och följ matchens tidtagare. Detta är tränarens egen matchnotering.</p>
     </header>
@@ -35,11 +36,14 @@
       <h2 id="lineup-title">Laguppställning</h2>
       <form id="roster">
         <fieldset id="setup">
+          <label for="profile">Matchprofil</label>
+          <select id="profile" aria-describedby="profile-proposal" required></select>
           <label for="count">Antal spelare</label>
           <input id="count" type="number" step="1" required />
           <button type="submit">Skapa lag</button>
         </fieldset>
       </form>
+      <p id="profile-proposal" role="status"></p>
       <p id="roster-notice" role="status"></p>
       <p>Välj först en spelare på plan, sedan en på bänken. Du bestämmer bytet; tidpunkten registreras.</p>
       <h3>På plan</h3>
