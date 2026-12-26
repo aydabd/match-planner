@@ -114,7 +114,7 @@ jobs:
             local patterns="$1" output="$2" path
             local -a specs
             [[ -n "$patterns" ]]
-            mapfile -t specs <<< "$patterns"
+            mapfile -t specs < <(printf '%s' "$patterns")
             git ls-files -z -- "${specs[@]}" > "$output.raw"
             while IFS= read -r -d '' path; do
               [[ -f "$path" && ! -L "$path" && "$path" != *$'\n'* && "$path" != *$'\r'* ]]
