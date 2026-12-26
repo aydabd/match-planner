@@ -19,7 +19,6 @@ import {
 	recheckPreviewV2,
 } from "../prepare-preview-v2.ts";
 
-const token = "test-token";
 const repository = { id: 1389752766, full_name: "aydabd/match-planner" };
 const workflowPath = ".github/workflows/preview-build-v2.yml";
 const bytes = Buffer.from(
@@ -30,7 +29,11 @@ const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 const sports = ["football", "basketball", "handball"] as const;
 type Sport = (typeof sports)[number];
 
-function fixture(t: TestContext, selected: readonly Sport[]) {
+function fixture(
+	t: TestContext,
+	selected: readonly Sport[],
+	token = "test-token",
+) {
 	const root = mkdtempSync(join(tmpdir(), "prepare-preview-test-"));
 	t.after(() => rmSync(root, { force: true, recursive: true }));
 	const source = join(root, "source");
@@ -241,6 +244,70 @@ test("downloads only exact independently selected archives using real isolated G
 			assert.ok(record.name.endsWith(`-${sport}`));
 		}
 	}
+});
+
+test("passes opaque bearer tokens unchanged to authenticated prepare and recheck commands", (t) => {
+	for (const token of [
+		"ghs_fixture",
+		"ghs_1234_fixture.header.signature",
+		"opaque~+/-_fixture==",
+	]) {
+		const f = fixture(t, ["football"], token);
+		const prepared = f.invoke();
+		assert.ok(prepared.football);
+		assert.ok(
+			f.commands.some(
+				(command) =>
+					command.file === "curl" && command.args.includes("--output"),
+			),
+		);
+		f.commands.length = 0;
+		f.recheck(prepared);
+		assert.equal(f.commands.length, 3);
+		assert.ok(f.commands.every((command) => command.file === "gh"));
+	}
+});
+
+test("refuses unsafe bearer values before any external command", (t) => {
+	const f = fixture(t, []);
+	let calls = 0;
+	const runner: CommandRunner = () => {
+		calls++;
+		throw new Error("Unexpected command");
+	};
+	for (const token of [
+		"",
+		"fixture\r\nX-Header: extra",
+		"fixture\n",
+		"fixture token",
+		"fixture\t",
+		"fixture\0",
+		"fixture\u001b",
+		"fixture;echo",
+		"fi=xture",
+		"=",
+		"fixture'",
+		"fixtureé",
+	]) {
+		assert.throws(
+			() => preparePreviewV2(f.expected, token, f.staging, runner),
+			/Invalid trusted preview inputs/,
+		);
+		assert.throws(
+			() =>
+				recheckPreviewV2(
+					f.expected,
+					token,
+					f.staging,
+					f.current.base.sha,
+					f.current.number,
+					runner,
+				),
+			/Invalid trusted preview inputs/,
+		);
+	}
+	assert.equal(calls, 0);
+	assert.deepEqual(readdirSync(f.staging), []);
 });
 
 test("rejects stale PR metadata, wrong attempt, unexpected/missing archives and stale supplied base before download", (t) => {
