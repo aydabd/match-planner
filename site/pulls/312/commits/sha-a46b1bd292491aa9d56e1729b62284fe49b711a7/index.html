@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src &#39;self&#39;; script-src &#39;self&#39; https://accounts.google.com https://apis.google.com https://www.gstatic.com; style-src &#39;self&#39; &#39;unsafe-inline&#39; https://accounts.google.com; img-src &#39;self&#39; data: https://*.gstatic.com https://*.googleusercontent.com; font-src &#39;self&#39; data:; connect-src &#39;self&#39; https://www.googleapis.com https://content.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com https://docs.google.com https://content.googleapis.com; worker-src &#39;self&#39;; manifest-src &#39;self&#39;; object-src &#39;none&#39;; base-uri &#39;self&#39;; form-action &#39;self&#39;">
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f3f6f1" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0c1a12" media="(prefers-color-scheme: dark)" />
+  <title>MatchPlanner</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='brandMarkGradient' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%231fa85a'/%3E%3Cstop offset='1' stop-color='%230d5a30'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23brandMarkGradient)'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M8.61 14.7A7.5 7.5 0 0 1 21.75 11.18'/%3E%3Cpath d='M23.39 17.3A7.5 7.5 0 0 1 10.25 20.82'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Cpath d='M22.78 12.41 19.22 11.74 22.74 8.78Z'/%3E%3Cpath d='M9.22 19.59 12.78 20.26 9.26 23.22Z'/%3E%3Ccircle cx='16' cy='16' r='1.8'/%3E%3C/g%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="icon-192.svg" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="MatchPlan" />
+  <script type="module" crossorigin src="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/main-CCVg3k84.js"></script>
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/page-DJOxVBUr.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/reportStorage-uA43KGQU.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/match-D3cRhp2_.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/reportText-BZmVVX_I.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/report-BY5VilP_.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/developmentCheckpoints-BOz8YSTy.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/playerNotes-DUFhDXu3.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/importUnlock-JTmxpcyT.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/matchSetupStorage-xwJhdKm7.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/confirmButton-Cxiym1lg.js">
+  <link rel="modulepreload" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/draftStorage-D8Y8Vrct.js">
+  <link rel="stylesheet" crossorigin href="/match-planner/pulls/312/commits/sha-a46b1bd292491aa9d56e1729b62284fe49b711a7/assets/page-D6501yVX.css">
+</head>
+<body>
+  <div class="app" id="app">
+
+    <!-- ============ SETUP VIEW ============ -->
+    <section id="setupView" class="view view-setup">
+      <header class="topbar">
+        <span class="brand"><svg class="brand-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false"><defs><linearGradient id="brandMarkGradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1fa85a"/><stop offset="1" stop-color="#0d5a30"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#brandMarkGradient)"/><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M8.61 14.7A7.5 7.5 0 0 1 21.75 11.18"/><path d="M23.39 17.3A7.5 7.5 0 0 1 10.25 20.82"/></g><g fill="#fff"><path d="M22.78 12.41 19.22 11.74 22.74 8.78Z"/><path d="M9.22 19.59 12.78 20.26 9.26 23.22Z"/><circle cx="16" cy="16" r="1.8"/></g></svg>MatchPlanner</span>
+        <nav class="page-nav" id="pageNav" aria-label="Sidor"></nav>
+        <div class="team-switcher" id="teamSwitcher"></div>
+      </header>
+
+      <div class="intro">
+        <h1>Ny match</h1>
+        <p class="lede">Välj format och lägg till dagens spelare. Under matchen visar appen vilka som ska in och ut, så att alla får lika mycket speltid.</p>
+      </div>
+
+      <ol class="steps">
+        <li class="card step">
+          <h2 class="step-title"><span class="step-num" aria-hidden="true">1</span>Matchinställningar</h2>
+          <fieldset class="choice-group">
+            <legend class="field-label">Lagstorlek</legend>
+            <div class="choices" id="teamSizeChoices"></div>
+          </fieldset>
+          <fieldset class="choice-group">
+            <legend class="field-label">Formation</legend>
+            <div class="choices" id="formationChoices"></div>
+            <div class="field custom-formation" id="customFormationField" hidden>
+              <label class="field-label" for="customFormationInput">Egen formation, från back till anfall</label>
+              <input id="customFormationInput" type="text" autocomplete="off" placeholder="till exempel 4-2-1-2-1" aria-describedby="customFormationMessage" />
+              <span class="field-help" id="customFormationMessage" role="status"></span>
+            </div>
+          </fieldset>
+          <div class="field-grid">
+            <div class="field">
+              <label class="field-label" for="regionSelect">Distrikt</label>
+              <select id="regionSelect"></select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="periodsInput">Perioder</label>
+              <input id="periodsInput" type="number" inputmode="numeric" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="periodMinutesInput">Minuter per period</label>
+              <input id="periodMinutesInput" type="number" inputmode="numeric" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="rotationMinutesInput">Minuter mellan byten</label>
+              <input id="rotationMinutesInput" type="number" inputmode="decimal" aria-describedby="rotationMinutesHelp" />
+              <span class="field-help" id="rotationMinutesHelp">Hela laget roteras så här ofta.</span>
+            </div>
+          </div>
+          <p class="field-help" id="regionOverrideNote" role="status" hidden></p>
+        </li>
+
+        <li class="card step">
+          <div class="step-head">
+            <h2 class="step-title"><span class="step-num" aria-hidden="true">2</span>Dagens trupp</h2>
+            <span class="pill" id="squadCount"></span>
+          </div>
+          <form id="addPlayerForm" class="add-player-form">
+            <label class="visually-hidden" for="newPlayerName">Spelarens namn</label>
+            <input id="newPlayerName" type="text" placeholder="Spelarens namn" autocomplete="off" required />
+            <button type="submit" class="btn btn-primary" id="addPlayerBtn">Lägg till</button>
+          </form>
+          <p class="hint" id="squadFullMessage" role="status"></p>
+          <div id="playerList" class="player-list"></div>
+          <div class="field" id="startingKeeperField" hidden>
+            <label class="field-label" for="startingKeeperSelect">Startande målvakt</label>
+            <select id="startingKeeperSelect"></select>
+            <span class="field-help">Målvakten är inte med i utespelarnas byten men får speltid.</span>
+          </div>
+          <div class="step-actions">
+            <button type="button" id="startOverBtn" class="btn btn-quiet">Börja om med tom trupp</button>
+          </div>
+        </li>
+
+        <li class="card step">
+          <h2 class="step-title"><span class="step-num" aria-hidden="true">3</span>Byten</h2>
+          <div id="substitutionSetup" class="field-stack substitution-setup"></div>
+        </li>
+      </ol>
+
+      <details class="card disclosure" id="matchDetailsSection">
+        <summary>Matchuppgifter (valfritt)</summary>
+        <p class="hint">Sparas i filen du delar, så att det syns vilken match truppen gällde och vem som gjorde den.</p>
+        <div class="field-grid">
+          <div class="field">
+            <label class="field-label" for="opponentInput">Motståndare</label>
+            <input id="opponentInput" type="text" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="venueInput">Plats</label>
+            <input id="venueInput" type="text" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="matchDateInput">Datum och avspark</label>
+            <input id="matchDateInput" type="datetime-local" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="coachNameInput">Ditt namn (tränare)</label>
+            <input id="coachNameInput" type="text" autocomplete="name" />
+          </div>
+        </div>
+      </details>
+
+      <section class="card" aria-labelledby="squadFileTitle">
+        <h2 id="squadFileTitle">Trupp</h2>
+        <p class="hint">Spara truppen som en fil och hämta den igen nästa match, så slipper du skriva in alla namn. Hämta trupp tar en truppfil eller en krypterad exportfil. Flera filer, matcher och Google Drive finns under Data.</p>
+        <div class="row-buttons">
+          <button type="button" id="exportBtn" class="btn btn-secondary">Spara trupp</button>
+          <label class="btn btn-secondary file-btn">
+            Hämta trupp
+            <input id="importInput" class="visually-hidden" type="file" />
+          </label>
+        </div>
+        <div class="field" id="squadPasswordField" hidden>
+          <label class="field-label" for="squadPasswordInput">Lösenord för den krypterade filen</label>
+          <input type="password" id="squadPasswordInput" autocomplete="off">
+          <div class="row-buttons">
+            <button type="button" id="squadUnlockBtn" class="btn btn-secondary">Lås upp</button>
+          </div>
+        </div>
+        <p class="hint" id="importError" role="status"></p>
+      </section>
+
+      <details class="card disclosure" id="reportsSection" hidden>
+        <summary>Tidigare matchrapporter</summary>
+        <p class="hint">Rapporterna från de senaste matcherna sparas i den här webbläsaren.</p>
+        <div id="reportList" class="report-list"></div>
+      </details>
+
+      <section class="card" aria-labelledby="historyEntryTitle">
+        <h2 id="historyEntryTitle">Spelarhistorik</h2>
+        <p class="hint">Se hur ofta varje spelare har startat, hur mycket de har spelat och var, över flera matcher.</p>
+        <div class="row-buttons">
+          <a id="historyOpenBtn" href="statistics/" class="btn btn-secondary">Visa spelarhistorik</a>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="dataEntryTitle">
+        <h2 id="dataEntryTitle">Data</h2>
+        <p class="hint">Hämta in matcher och trupp från filer, skicka ut allt i en krypterad fil och säkerhetskopiera till Google Drive.</p>
+        <div class="row-buttons">
+          <a id="dataOpenBtn" href="data/" class="btn btn-secondary">Hämta in, spara och synka data</a>
+        </div>
+      </section>
+
+      <div class="sticky-cta">
+        <button type="button" id="startMatchBtn" class="btn btn-cta">Starta match</button>
+      </div>
+      <details class="card disclosure">
+        <summary>Om appen och sparad data</summary>
+        <p class="hint">MatchPlanner v<span data-app-version></span> sparar truppen, en pågående match och en offlinekopia av appen i den här webbläsaren. Inget skickas någon annanstans.</p>
+        <p class="hint">Rensa allt om appen krånglar eller om du vill börja helt från början. Spara truppen som fil först om du vill ha kvar den.</p>
+        <div class="row-buttons">
+          <button type="button" id="clearAllDataBtn" class="btn btn-danger-outline">Rensa all sparad data</button>
+        </div>
+      </details>
+    </section>
+
+  <footer class="footer app-footer" id="appFooter">
+    <span>MatchPlanner v<span data-app-version></span></span>
+    <span data-copyright></span>
+    <span>MIT-licens</span>
+  </footer>
+  </div>
+
+</body>
+</html>
