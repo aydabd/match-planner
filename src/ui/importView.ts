@@ -19,6 +19,7 @@ import {
 } from "../core/importUnlock.js";
 import { LIMITS } from "../core/limits.js";
 import {
+	isPreview,
 	readItem,
 	STORAGE_KEYS,
 	teamScoped,
@@ -300,7 +301,7 @@ export function setUpImport(callbacks: {
 		if (activeTeamId() !== before) callbacks.teamChanged();
 		const driveConnected =
 			readItem(teamScoped(STORAGE_KEYS.driveFolderId, activeTeamId())) !== null;
-		driveHint.hidden = DRIVE_CLIENT_ID === "" || driveConnected;
+		driveHint.hidden = isPreview() || DRIVE_CLIENT_ID === "" || driveConnected;
 		selection = null;
 		passwordInput.value = "";
 		render();
