@@ -1,0 +1,18 @@
+# Remote checks only: exact public documentation and federation hosts.
+# Do not follow redirects, query runtime APIs, or expand to arbitrary hosts.
+scheme = ["https"]
+include = [
+  '^https://github\.com/(aydabd/match-planner|googleapis/release-please)(/[^\s?]*|#[^\s?]*)?$',
+  '^https://aydabd\.github\.io/match-planner(/[^\s?]*|#[^\s?]*)?$',
+  '^https://(aktiva\.svenskfotboll\.se|www\.svenskfotboll\.se|www\.skaneboll\.se|svenskhandboll\.se|www\.basket\.se|www\.rf\.se)/[^\s?]*$',
+]
+exclude_all_private = true
+max_redirects = 0
+max_concurrency = 8
+host_concurrency = 2
+timeout = 15
+max_retries = 1
+retry_wait_time = 2
+accept = ["200..=299"]
+no_progress = true
+format = "detailed"
