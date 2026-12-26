@@ -63,10 +63,16 @@ export function changedPaths(
 		common,
 		head,
 	);
-	return {
-		common,
-		paths: new Set(raw.toString("utf8").split("\0").filter(Boolean)),
-	};
+	// Do not collapse distinct raw filenames into replacement characters.
+	const decoded = new TextDecoder("utf-8", {
+		fatal: true,
+		ignoreBOM: true,
+	}).decode(raw);
+	if (!decoded) return { common, paths: new Set() };
+	if (!decoded.endsWith("\0")) throw new Error("Incomplete Git path list");
+	const paths = decoded.slice(0, -1).split("\0");
+	if (paths.includes("")) throw new Error("Invalid Git path list");
+	return { common, paths: new Set(paths) };
 }
 
 function releaseVersionOnly(readJson: ReadJson): boolean {
