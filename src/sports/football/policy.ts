@@ -33,7 +33,7 @@ export const SOURCES = {
 	rfGuidelinesShortPdf: {
 		publisher: "Riksidrottsförbundet (RF)",
 		title: "Riktlinjerna, kortversion (PDF)",
-		url: "https://www.rf.se/download/18.bb2bb9e1900fe9007258a4/1718272991496/Riktlinjer_barn_ung_utskrift.pdf",
+		url: "https://www.rf.se/download/18.3edd02ac19acf5b95a72df32/1764581104844/Riktlinjer_barn_ung_utskrift_2025.pdf",
 	},
 	rfSelection: {
 		publisher: "Riksidrottsförbundet (RF)",
@@ -72,8 +72,8 @@ export const SOURCES = {
 	},
 	svffCompetitionRules: {
 		publisher: "Svenska Fotbollförbundet (SvFF)",
-		title: "Tävlingsbestämmelser 2026 (PDF)",
-		url: "https://www.svenskfotboll.se/49e87f/globalassets/svff/dokumentdokumentblock/tavling/tavlingsforeskrifter/2026/tb-2026-v2-202603242.pdf",
+		title: "Tävlingsbestämmelser 2027 (PDF)",
+		url: "https://www.svenskfotboll.se/4ad4c2/globalassets/svff/dokumentdokumentblock/tavling/tavlingsforeskrifter/2027/tb-2027-v1-2026-11-27.pdf",
 	},
 	svffMaterial: {
 		publisher: "Svenska Fotbollförbundet (SvFF)",
@@ -135,8 +135,8 @@ export const POLICY = {
 	/** A swap this late (seconds) is flagged as seriously late. */
 	veryLateSwapSeconds: 60,
 	/**
-	 * Substitutes ("ersättare") in a förbundsserie (TB 2026, 4 kap. 5 §; rule
-	 * "limitedSubstitutions"): at most this many players brought on, at most
+	 * Substitutes ("ersättare") in a förbundsserie (rule "limitedSubstitutions"):
+	 * at most this many players brought on, at most
 	 * this many occasions during play, and a replaced player may not return.
 	 * A district series with ersättare has the same cap on players and no
 	 * re-entry, but TB sets no limit on its occasions.
@@ -145,7 +145,7 @@ export const POLICY = {
 	/**
 	 * A break between periods is never a substitution occasion, but the
 	 * players brought on in it count toward the substitutes limit
-	 * ("halvtidsvilan således undantagen", TB 2026, 4 kap. 5 §).
+	 * (rule "limitedSubstitutions").
 	 */
 	breakIsOccasion: false,
 	/**
@@ -315,9 +315,9 @@ export const RULES = [
 				quotes: [
 					"I barn- och ungdomsfotboll används avbytare. Samtliga avbytare ska, såvida inte annat framgår av SvFF:s tävlingsföreskrifter, bytas in under match och utbytt spelare får återinträda i spelet. Byte av avbytare sker genom flygande byten.",
 				],
-				checked: "2026-10-09",
+				checked: "2026-12-26",
 				documentVersion:
-					"Beslutad 2018-11-20, gäller från 2019-01-01 (SDF:s egna serier från 2020-01-01), 5 § Avbytare",
+					"Beslutad 2018-11-20, gäller från 2019-01-01 (föreningsarrangerade tävlingar och matcher från 2020-01-01), 5 § Avbytare",
 			},
 		],
 	},
@@ -334,9 +334,9 @@ export const RULES = [
 					"I distriktsserierna fastställer SDF dels om ersättare eller avbytare används vad avser spelformen 11 mot 11 dels vilket antal ersättare eller avbytare, dock högst sju, som får antecknas på spelarförteckningen.",
 					"Används ersättare i distriktsserierna får som mest fem bytas in under match, om inte SDF tillåter fler byten. Spelare som byts ut får inte återinträda i spelet.",
 				],
-				checked: "2026-10-09",
+				checked: "2026-12-26",
 				documentVersion:
-					"Tävlingsbestämmelser 2026, version 2 (2026-03-24), 4 kap. 5 §",
+					"Tävlingsbestämmelser 2027, version 1 (2026-11-27), 4 kap. 5 §",
 			},
 		],
 	},

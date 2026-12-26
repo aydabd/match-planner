@@ -1,3 +1,4 @@
+import { SOURCES } from "../../src/sports/football/policy.js";
 import { expect, test } from "../fixtures.js";
 
 const SOURCE_HOSTS = [
@@ -47,7 +48,16 @@ test.describe("Why does it work like this?", () => {
 		const limited = policy.locator('[data-rule="limitedSubstitutions"]');
 		await expect(limited).toContainText("Gäller matcher med begränsade byten");
 		await expect(limited).toContainText("halvtidsvilan således undantagen");
-		await expect(limited).toContainText("Tävlingsbestämmelser 2026 (PDF)");
+		const competitionSource = SOURCES.svffCompetitionRules;
+		const competitionLink = limited.getByRole("link", {
+			name: competitionSource.title,
+			exact: true,
+		});
+		await expect(competitionLink).toBeVisible();
+		await expect(competitionLink).toHaveAttribute(
+			"href",
+			competitionSource.url,
+		);
 
 		const hrefs = await policy
 			.getByRole("link")
