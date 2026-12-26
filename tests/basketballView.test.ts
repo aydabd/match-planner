@@ -6,7 +6,11 @@ import {
 import { basketballView } from "../src/sports/basketball/matchView.js";
 
 describe("basketball match presentation", () => {
-	const ready = createBasketballSession([1, 2, 3, 4, 5], [1, 2, 3, 4]);
+	const ready = createBasketballSession(
+		[1, 2, 3, 4, 5],
+		[1, 2, 3, 4],
+		"basketball.easy-basket-orange-u11.v1",
+	);
 	it("enables setup, edit and start before kickoff", () => {
 		expect(basketballView(ready)).toMatchObject({
 			period: "0 / 8",

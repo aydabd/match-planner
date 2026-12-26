@@ -43,7 +43,7 @@ describe("Swedish Easy Basket Orange U11 policy", () => {
 			"utf8",
 		);
 		expect(source).not.toMatch(/\bimport\b/);
-		expect(assessBasketballSubstitution.length).toBe(1);
+		expect(assessBasketballSubstitution.length).toBe(2);
 	});
 
 	it.each([
@@ -51,11 +51,21 @@ describe("Swedish Easy Basket Orange U11 policy", () => {
 		["active-period", "deviation"],
 		["unknown", "unassessed"],
 	] as const)("assesses %s as %s", (phase, expected) => {
-		expect(assessBasketballSubstitution(phase)).toBe(expected);
+		expect(
+			assessBasketballSubstitution(
+				phase,
+				"basketball.easy-basket-orange-u11.v1",
+			),
+		).toBe(expected);
 	});
 
 	it("does not apply an unexpected runtime state as a basketball rule", () => {
-		// @ts-expect-error An external observation can violate the static contract.
-		expect(assessBasketballSubstitution("possession")).toBe("unassessed");
+		expect(
+			assessBasketballSubstitution(
+				// @ts-expect-error An external observation can violate the static contract.
+				"possession",
+				"basketball.easy-basket-orange-u11.v1",
+			),
+		).toBe("unassessed");
 	});
 });

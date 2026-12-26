@@ -40,6 +40,7 @@ function mount() {
 			roster,
 			roster.slice(0, profile.onCourt),
 			() => performance.now(),
+			profile.id,
 		);
 	}
 	let controller = newController(count.valueAsNumber);

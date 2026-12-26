@@ -7,6 +7,7 @@ function setup() {
 		[1, 2, 3, 4, 5],
 		[1, 2, 3, 4],
 		() => now,
+		"basketball.easy-basket-orange-u11.v1",
 	);
 	return {
 		...controller,

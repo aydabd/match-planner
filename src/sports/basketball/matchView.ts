@@ -1,5 +1,5 @@
 import type { BasketballSession } from "./matchSession.js";
-import { EASY_BASKET_ORANGE_U11 as profile } from "./policy.js";
+import { basketballProfile } from "./policy.js";
 
 function duration(seconds: number) {
 	return `${Math.floor(seconds / 60)
@@ -18,6 +18,7 @@ export function basketballView(
 	state: BasketballSession,
 	proposedRosterSize = state.players.length,
 ) {
+	const profile = basketballProfile(state.profileId);
 	const active = state.phase === "active-period";
 	const ready = state.phase === "ready";
 	const complete = state.phase === "complete";
