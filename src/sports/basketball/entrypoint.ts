@@ -39,6 +39,8 @@ function mount() {
 	const selection = element("selection");
 	const lastEvent = element("last-event");
 	const court = element("on-court");
+	const courtMarkings = element("court-markings");
+	const courtFormat = element("court-format");
 	const bench = element("bench");
 	const participation = element("participation");
 	const substitutions = element("substitutions");
@@ -46,6 +48,7 @@ function mount() {
 	const stop = element<HTMLButtonElement>("stop");
 	const resume = element<HTMLButtonElement>("resume");
 	const end = element<HTMLButtonElement>("end");
+	const clockButtons = [start, stop, resume, end];
 
 	function newController(size: number, profile: BasketballProfile) {
 		const roster = Array.from({ length: size }, (_, i) => i + 1);
@@ -79,6 +82,8 @@ function mount() {
 		setText(profileTitle, display.title);
 		setText(profileFormat, display.format);
 		setText(profileScope, display.scope);
+		courtMarkings.dataset.format = display.courtFormat;
+		setText(courtFormat, display.courtLabel);
 		const next = proposedProfile();
 		if (next) count.min = String(next.onCourt);
 		const proposed =
@@ -96,11 +101,14 @@ function mount() {
 		setText(remaining, view.remaining);
 		setText(period, view.period);
 		setText(status, view.status);
+		const focused = document.activeElement;
 		start.disabled = !view.canStart;
 		stop.disabled = !view.canStop;
 		resume.disabled = !view.canResume;
 		end.disabled = !view.canEnd;
 		setup.disabled = !view.canSetup;
+		if (clockButtons.some((button) => button === focused && button.disabled))
+			(clockButtons.find((button) => !button.disabled) ?? status).focus();
 		let notice = "";
 		if (view.profilePending) {
 			notice = proposedProfile()

@@ -12,16 +12,25 @@ const profileLabels: Record<BasketballProfileId, string> = {
 	"basketball.easy-basket-purple-u12.v1": "Easy Basket Lila U12",
 };
 
+const courtLabels = {
+	transverse: "Plan på tvären.",
+	reduced: "Mindre plan (på tvären eller i en mindre hall).",
+	full: "Fullstor plan.",
+} as const;
+
 export function basketballProfileView(profile: BasketballProfile) {
 	let scope = `Nationell standard, säsong ${profile.season}.`;
 	if (profile.id === "basketball.easy-basket-blue-u10.v1")
 		scope += ` Skånes U10 Cup anger ${profile.sources.skaneEasyBasket.quotation} och stöds inte här.`;
 	if (profile.id === "basketball.easy-basket-orange-u11.v1")
 		scope += " Skånes översikt anger samma matchformat.";
+	const courtFormat = profile.sources.easyBasketRules.courtFormat;
 	return {
 		title: profileLabels[profile.id],
 		format: `${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`,
 		scope,
+		courtFormat,
+		courtLabel: courtLabels[courtFormat],
 	};
 }
 

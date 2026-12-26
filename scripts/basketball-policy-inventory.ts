@@ -16,7 +16,9 @@ export function basketballPolicyInventory(): PolicyInventory {
 			if (document?.kind !== "document")
 				throw new Error(`Missing basketball source metadata: ${profile.id}`);
 			const checkedAt = "checkedAt" in source ? source.checkedAt : null;
-			const quotations = "quotation" in source ? [source.quotation] : [];
+			const quotations: string[] =
+				"quotation" in source ? [source.quotation] : [];
+			if ("courtQuotation" in source) quotations.push(source.courtQuotation);
 			const section =
 				document === sourceDocuments.competitionRules
 					? COMPETITION_RULES_SECTION
