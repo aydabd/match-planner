@@ -12,7 +12,7 @@ function workflow(name: string): string {
 }
 
 function gateJob(): string {
-	const parts = workflow("ci.yml").split("\n  e2e:\n");
+	const parts = workflow("football-ci.yml").split("\n  e2e:\n");
 	assert.equal(parts.length, 2, "Expected exactly one E2E aggregate job");
 	const gate = parts[1];
 	assert.ok(gate, "E2E aggregate job is empty");
@@ -118,7 +118,7 @@ test("actual E2E gate accepts only passing device jobs or explicit safe skips", 
 });
 
 test("future branches cannot enter main", () => {
-	const guard = inlineGuard(workflow("ci.yml"), "FUTURE BRANCH GUARD");
+	const guard = inlineGuard(workflow("football-ci.yml"), "FUTURE BRANCH GUARD");
 	const cases = [
 		["future/compatibility", "main", 1],
 		["Future/compatibility", "main", 1],
@@ -211,7 +211,7 @@ test("future previews cannot reach the privileged publisher", () => {
 });
 
 test("future guard is in the required Check job before checkout", () => {
-	const ci = workflow("ci.yml");
+	const ci = workflow("football-ci.yml");
 	assertBefore(ci, "name: Check", "# BEGIN FUTURE BRANCH GUARD");
 	assertBefore(ci, "# END FUTURE BRANCH GUARD", "uses: actions/checkout");
 	assert.ok(ci.includes(`SOURCE_BRANCH: \${{ github.head_ref }}`));
