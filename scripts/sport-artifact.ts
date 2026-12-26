@@ -29,6 +29,13 @@ const SHA = /^[a-f0-9]{40}$/;
 const STABLE_VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
 
+// Root artifact shape, not a guarantee about worker registration at runtime.
+const ROOT_WORKER_REQUIRED = {
+	football: true,
+	basketball: false,
+	handball: false,
+} as const satisfies Record<SportArtifactIdentity["sport"], boolean>;
+
 function exact(pattern: RegExp, value: unknown): value is string {
 	return typeof value === "string" && pattern.exec(value)?.[0] === value;
 }
@@ -61,7 +68,8 @@ function validateIdentity(
 			"version",
 		]) ||
 		Reflect.ownKeys(identity).length !== 4 ||
-		!["football", "basketball", "handball"].includes(identity.sport) ||
+		typeof identity.sport !== "string" ||
+		!Object.hasOwn(ROOT_WORKER_REQUIRED, identity.sport) ||
 		!exact(STABLE_VERSION, identity.version) ||
 		!exact(SHA, identity.commit) ||
 		!safeBase(identity.basePath)
@@ -78,7 +86,7 @@ function sha256(bytes: Buffer | string): string {
 
 /** Read only the caller's stable local build directory. This is not a ZIP
  * extractor or protection against simultaneous hostile filesystem writers. */
-function inventory(root: string): ArtifactFile[] {
+function inventory(root: string, requiresWorker: boolean): ArtifactFile[] {
 	if (!root || !lstatSync(resolve(root)).isDirectory()) {
 		throw new Error("Expected a real artifact directory");
 	}
@@ -133,7 +141,9 @@ function inventory(root: string): ArtifactFile[] {
 	visit(directory, "");
 	if (
 		!files.some((f) => f.path === "index.html") ||
-		!files.some((f) => f.path === "sw.js")
+		(requiresWorker
+			? !files.some((f) => f.path === "sw.js")
+			: seen.has("sw.js"))
 	) {
 		throw new Error("Expected a production-shaped site");
 	}
@@ -146,7 +156,7 @@ export function createSportArtifactManifest(
 	identity: SportArtifactIdentity,
 ): SportArtifactManifest {
 	const checked = validateIdentity(identity);
-	const files = inventory(root);
+	const files = inventory(root, ROOT_WORKER_REQUIRED[checked.sport]);
 	const digest = sha256(
 		JSON.stringify([
 			"matchplanner-sport-artifact",
