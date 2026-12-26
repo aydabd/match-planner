@@ -99,6 +99,9 @@ test("rejects malformed or ambiguous identity without coercion", (t) => {
 		{ sport: "Football" },
 		{ sport: "volleyball" },
 		{ sport: null },
+		{ sport: "constructor" },
+		{ sport: "__proto__" },
+		{ sport: ["basketball"] },
 		{ version: "01.2.3" },
 		{ version: "1.2.3-rc.1" },
 		{ version: "1.2.3+build" },
@@ -138,12 +141,14 @@ test("rejects malformed or ambiguous identity without coercion", (t) => {
 
 test("verification binds every expected identity field", (t) => {
 	const root = fixture(t);
-	const manifest = createSportArtifactManifest(root, identity);
+	rmSync(join(root, "sw.js"));
+	const selected = { ...identity, sport: "basketball" } as const;
+	const manifest = createSportArtifactManifest(root, selected);
 	for (const expected of [
-		{ ...identity, sport: "basketball" as const },
-		{ ...identity, version: "0.29.0" },
-		{ ...identity, commit: "b".repeat(40) },
-		{ ...identity, basePath: "/other/" },
+		{ ...selected, sport: "handball" as const },
+		{ ...selected, version: "0.29.0" },
+		{ ...selected, commit: "b".repeat(40) },
+		{ ...selected, basePath: "/other/" },
 	]) {
 		assert.notEqual(
 			createSportArtifactManifest(root, expected).digest,
@@ -229,6 +234,8 @@ test("synthetic sport roots are independently immutable", (t) => {
 	const football = site(join(root, "football"));
 	const basketball = site(join(root, "basketball"));
 	const handball = site(join(root, "handball"));
+	rmSync(join(basketball, "sw.js"));
+	rmSync(join(handball, "sw.js"));
 	const basketId = {
 		...identity,
 		sport: "basketball",
@@ -333,11 +340,43 @@ test("rejects non-regular filesystem entries without reading", (t) => {
 	assert.throws(() => createSportArtifactManifest(root, identity), /entry/i);
 });
 
+test("worker-free profiles require a root index and reject a root worker entry", (t) => {
+	for (const sport of ["basketball", "handball"] as const) {
+		const root = fixture(t);
+		rmSync(join(root, "sw.js"));
+		const selected = { ...identity, sport };
+		const manifest = createSportArtifactManifest(root, selected);
+		assert.deepEqual(
+			manifest.files.map((file) => file.path),
+			["assets/app.js", "index.html"],
+		);
+		for (const name of ["sw.js", "SW.JS"]) {
+			const path = join(root, name);
+			writeFileSync(path, "self");
+			assert.throws(() => createSportArtifactManifest(root, selected), /site/i);
+			rmSync(path);
+			mkdirSync(path);
+			assert.throws(() => createSportArtifactManifest(root, selected), /site/i);
+			rmSync(path, { recursive: true });
+		}
+		rmSync(join(root, "index.html"));
+		mkdirSync(join(root, "index.html"));
+		assert.throws(() => createSportArtifactManifest(root, selected), /site/i);
+	}
+});
+
 test("requires a production-shaped site and enforces size and entry caps", (t) => {
 	const root = fixture(t);
 	const worker = join(root, "sw.js");
 	rmSync(worker);
 	assert.throws(() => createSportArtifactManifest(root, identity), /site/i);
+	mkdirSync(worker);
+	assert.throws(() => createSportArtifactManifest(root, identity), /site/i);
+	rmSync(worker, { recursive: true });
+	const alias = join(root, "SW.JS");
+	writeFileSync(alias, "self");
+	assert.throws(() => createSportArtifactManifest(root, identity), /site/i);
+	rmSync(alias);
 	writeFileSync(worker, "self");
 	const huge = join(root, "large.bin");
 	writeFileSync(huge, "");

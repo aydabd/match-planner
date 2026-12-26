@@ -95,7 +95,6 @@ test("rejects alternate encodings even when parsing would recover the same value
 test("requires explicit expected identity and rejects tampered, added and missing site files", (t) => {
 	const f = fixture(t);
 	for (const expected of [
-		{ ...identity, sport: "basketball" as const },
 		{ ...identity, version: "2.3.5" },
 		{ ...identity, version: "2.3.4-rc.1" },
 		{ ...identity, commit: "b".repeat(40) },
@@ -119,18 +118,24 @@ test("requires explicit expected identity and rejects tampered, added and missin
 
 test("verifies explicitly selected alternate sport identities without cross-sport fallback", (t) => {
 	const f = fixture(t);
-	const other = {
-		...identity,
-		sport: "basketball" as const,
-		basePath: "/match-planner/basketball/",
-	};
-	const expected = createSportArtifactManifest(f.site, other);
-	writeFileSync(f.manifest, `${JSON.stringify(expected)}\n`);
-	assert.deepEqual(
-		verifySportArtifactFile(f.site, f.manifest, other),
-		expected,
-	);
-	assert.throws(() => verifySportArtifactFile(f.site, f.manifest, identity));
+	rmSync(join(f.site, "sw.js"));
+	const basket = { ...identity, sport: "basketball" } as const;
+	const hand = { ...basket, sport: "handball" } as const;
+	for (const [selected, other] of [
+		[basket, hand],
+		[hand, basket],
+	] as const) {
+		const expected = createSportArtifactManifest(f.site, selected);
+		writeFileSync(f.manifest, `${JSON.stringify(expected)}\n`);
+		assert.deepEqual(
+			verifySportArtifactFile(f.site, f.manifest, selected),
+			expected,
+		);
+		assert.throws(
+			() => verifySportArtifactFile(f.site, f.manifest, other),
+			/manifest/i,
+		);
+	}
 });
 
 test("sidecar must be a bounded real ordinary file outside the staged site", (t) => {
