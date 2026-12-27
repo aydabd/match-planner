@@ -1449,13 +1449,20 @@ test("opt-in rotation advice respects the period boundary and records only coach
 	await expect(apply).toBeHidden();
 	await page.getByRole("button", { name: "Avsluta period" }).click();
 	await expect(apply).toBeVisible();
-	await expect(advice).toContainText("Spelare 3, Spelare 4 ut");
+	await expect(page.locator("#rotation-out").getByRole("listitem")).toHaveText([
+		"Spelare 3",
+		"Spelare 4",
+	]);
 	await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
 	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
 	await expect(apply).toBeHidden();
 	await refresh.click();
-	await expect(advice).toContainText("Spelare 3 ut");
-	await expect(advice).toContainText("Spelare 6 in");
+	await expect(page.locator("#rotation-out").getByRole("listitem")).toHaveText([
+		"Spelare 3",
+	]);
+	await expect(page.locator("#rotation-in").getByRole("listitem")).toHaveText([
+		"Spelare 6",
+	]);
 	await apply.click();
 	await expect(apply).toBeHidden();
 	await expect(page.getByTestId("elapsed")).toHaveText("04:00");
@@ -1567,8 +1574,14 @@ test("preliminary rotation preview follows the running clock and observed change
 	await page.clock.fastForward(1000);
 	await expect(page.getByTestId("remaining")).toHaveText("01:00");
 	await expect(advice).toContainText("Preliminärt förslag inför periodpaus");
-	await expect(advice).toContainText("Spelare 3, Spelare 4 ut");
-	await expect(advice).toContainText("Spelare 5, Spelare 6 in");
+	await expect(page.locator("#rotation-out").getByRole("listitem")).toHaveText([
+		"Spelare 3",
+		"Spelare 4",
+	]);
+	await expect(page.locator("#rotation-in").getByRole("listitem")).toHaveText([
+		"Spelare 5",
+		"Spelare 6",
+	]);
 	await expect(apply).toBeHidden();
 	await show(page, "Matchrapport");
 	await expect(events).toHaveCount(0);
@@ -1584,8 +1597,14 @@ test("preliminary rotation preview follows the running clock and observed change
 	await expect(advice).toContainText("Preliminärt");
 	await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
 	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
-	await expect(advice).toContainText("Spelare 2, Spelare 3 ut");
-	await expect(advice).toContainText("Spelare 6, Spelare 4 in");
+	await expect(page.locator("#rotation-out").getByRole("listitem")).toHaveText([
+		"Spelare 2",
+		"Spelare 3",
+	]);
+	await expect(page.locator("#rotation-in").getByRole("listitem")).toHaveText([
+		"Spelare 6",
+		"Spelare 4",
+	]);
 	await expect(apply).toBeHidden();
 	await toggle.click();
 	await expect(advice).toBeHidden();
@@ -1595,7 +1614,10 @@ test("preliminary rotation preview follows the running clock and observed change
 	await expect(advice).not.toContainText("Preliminärt");
 	await expect(apply).toBeHidden();
 	await page.getByRole("button", { name: "Avsluta period" }).click();
-	await expect(advice).toContainText("Spelare 2, Spelare 3 ut");
+	await expect(page.locator("#rotation-out").getByRole("listitem")).toHaveText([
+		"Spelare 2",
+		"Spelare 3",
+	]);
 	await expect(advice).not.toContainText("Preliminärt");
 	await expect(apply).toBeVisible();
 	await show(page, "Matchrapport");
@@ -1691,4 +1713,84 @@ test("the compact match clock exposes one relevant action, clear cues and cumula
 		expect(bounds?.width).toBeGreaterThanOrEqual(48);
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	}
+});
+
+test("rotation lists retain full named identities and selection cancellation has no match event", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	const long = "X".repeat(40);
+	await page.getByLabel("Spelarnamn").selectOption("named");
+	for (let i = 0; i < 6; i++) {
+		await page.getByLabel("Nytt namn").fill(long);
+		await page.getByRole("button", { name: "Lägg till" }).click();
+	}
+	await confirmDefault(page);
+	const toggle = page.getByRole("button", { name: "Visa bytesförslag" });
+	const out = page.getByRole("list", { name: "Ut", exact: true });
+	const into = page.getByRole("list", { name: "In", exact: true });
+	const apply = page.getByRole("button", { name: "Bekräfta föreslagna byten" });
+	const selected = page.getByRole("button", {
+		name: `Spelare 1: ${long} på plan`,
+		exact: true,
+	});
+	const cancel = page.getByRole("button", { name: "Avbryt val" });
+	await toggle.click();
+	await page.locator("#start").click();
+	await page.clock.fastForward(181000);
+	await expect(page.getByTestId("remaining")).toHaveText("00:59");
+	await expect(out.getByRole("listitem")).toHaveText([
+		`${long} (3)`,
+		`${long} (4)`,
+	]);
+	await expect(into.getByRole("listitem")).toHaveText([
+		`${long} (5)`,
+		`${long} (6)`,
+	]);
+	await expect(apply).toBeHidden();
+	const first = await out.getByRole("listitem").first().elementHandle();
+	await page.clock.fastForward(1000);
+	expect(await first?.evaluate((node) => node.isConnected)).toBe(true);
+	await selected.click();
+	await expect(selected).toHaveAttribute("aria-pressed", "true");
+	await expect(cancel).toBeVisible();
+	await cancel.focus();
+	await page.keyboard.press("Enter");
+	await expect(cancel).toBeHidden();
+	await expect(selected).toBeFocused();
+	await expect(selected).toHaveAttribute("aria-pressed", "false");
+	await show(page, "Matchrapport");
+	const events = page
+		.getByRole("list", { name: "Registrerade byten" })
+		.getByRole("listitem");
+	await expect(events).toHaveCount(0);
+	await show(page, "Match");
+	await toggle.click();
+	await expect(out).toBeHidden();
+	await expect(into).toBeHidden();
+	await toggle.click();
+	await page.clock.fastForward(58000);
+	await expect(out).toBeHidden();
+	await expect(apply).toBeHidden();
+	await page.getByRole("button", { name: "Avsluta period" }).click();
+	await expect(out.getByRole("listitem")).toHaveText([
+		`${long} (3)`,
+		`${long} (4)`,
+	]);
+	await expect(apply).toBeVisible();
+	await apply.click();
+	await expect(out).toBeHidden();
+	await expect(page.locator("#last-event")).toContainText("04:00");
+	await expect(page.locator("#last-event")).toHaveAttribute(
+		"data-assessment",
+		"rule-matched",
+	);
+	await show(page, "Matchrapport");
+	await expect(events).toHaveCount(1);
+	await show(page, "Match");
+	await page.clock.resume();
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

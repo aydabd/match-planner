@@ -6,8 +6,13 @@ import {
 import {
 	basketballProfileView,
 	basketballView,
+	rotationListView,
 } from "../../src/sports/basketball/matchView.js";
 import { basketballProfile } from "../../src/sports/basketball/policy.js";
+import {
+	projectRotation,
+	suggestRotation,
+} from "../../src/sports/basketball/rotationSuggestion.js";
 
 describe("basketball profile presentation", () => {
 	it.each([
@@ -255,4 +260,48 @@ it("projects actual period progress and explicit start actions without changing 
 		remaining: "04:00",
 		clock: { value: 0, max: 240 },
 	});
+});
+
+it("shows only the current legal-stage rotation list with distinct local labels", () => {
+	const ready = createBasketballSession(
+		[1, 2, 3, 4, 5, 6],
+		[1, 2, 3, 4],
+		"basketball.easy-basket-orange-u11.v1",
+	);
+	const active = act(ready, { type: "start-period" });
+	const before = act(active, { type: "advance-clock", elapsedSeconds: 181 });
+	const projected = projectRotation(before);
+	const name = (id: number) => `Demo (${id})`;
+	expect(
+		rotationListView(before, false, projected, undefined, name),
+	).toBeNull();
+	expect(rotationListView(before, true, projected, undefined, name)).toEqual({
+		kind: "preliminary",
+		outgoing: ["Demo (3)", "Demo (4)"],
+		incoming: ["Demo (5)", "Demo (6)"],
+	});
+	const boundary = act(before, { type: "advance-clock", elapsedSeconds: 240 });
+	expect(
+		rotationListView(
+			boundary,
+			true,
+			projectRotation(boundary),
+			undefined,
+			name,
+		),
+	).toBeNull();
+	const pause = act(boundary, { type: "end-period" });
+	const proposal = suggestRotation(pause);
+	if (proposal.kind !== "proposal") throw new Error("Missing proposal");
+	expect(
+		rotationListView(pause, true, projectRotation(pause), proposal, name),
+	).toEqual({
+		kind: "confirmable",
+		outgoing: ["Demo (3)", "Demo (4)"],
+		incoming: ["Demo (5)", "Demo (6)"],
+	});
+	const manual = act(pause, { type: "set-lineup", lineup: [1, 2, 3, 5] });
+	expect(
+		rotationListView(manual, true, projectRotation(manual), proposal, name),
+	).toBeNull();
 });

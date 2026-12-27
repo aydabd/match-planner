@@ -81,7 +81,12 @@
         <h3 id="rotation-title">Bytesförslag</h3>
         <button id="rotation-toggle" type="button" aria-pressed="false">Visa bytesförslag</button>
         <div id="rotation-details" hidden>
-          <p id="rotation-status" role="status"></p>
+          <p id="rotation-status"></p>
+          <p id="rotation-announcement" class="visually-hidden" role="status" aria-atomic="true"></p>
+          <div id="rotation-lists" class="rotation-lists" hidden>
+            <div><h4>Ut</h4><ul id="rotation-out" aria-label="Ut"></ul></div>
+            <div><h4>In</h4><ul id="rotation-in" aria-label="In"></ul></div>
+          </div>
           <button id="rotation-refresh" type="button" hidden>Föreslå byten</button>
           <button id="rotation-apply" type="button" hidden>Bekräfta föreslagna byten</button>
         </div>
@@ -118,6 +123,7 @@
       <section class="bench-panel" aria-labelledby="bench-title">
         <h3 id="bench-title">På bänk</h3>
         <div class="players" id="bench"></div>
+        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
       </section>
       <p id="last-event" class="notice" role="status"></p>
       <section aria-labelledby="plan-title">

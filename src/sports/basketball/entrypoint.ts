@@ -1,6 +1,10 @@
 import { createBasketballController } from "./clockController.js";
 import type { BasketballAction, BasketballSession } from "./matchSession.js";
-import { basketballProfileView, basketballView } from "./matchView.js";
+import {
+	basketballProfileView,
+	basketballView,
+	rotationListView,
+} from "./matchView.js";
 import {
 	BASKETBALL_PROFILES,
 	type BasketballProfile,
@@ -96,6 +100,7 @@ function mount() {
 	const period = element("period");
 	const status = element("status");
 	const selection = element("selection");
+	const cancelSelection = element<HTMLButtonElement>("cancel-selection");
 	const lastEvent = element("last-event");
 	const unassignedPlayers = element("unassigned-players");
 	const unassignedPanel = element("unassigned-panel");
@@ -129,6 +134,10 @@ function mount() {
 	const rotationToggle = element<HTMLButtonElement>("rotation-toggle");
 	const rotationDetails = element("rotation-details");
 	const rotationStatus = element("rotation-status");
+	const rotationAnnouncement = element("rotation-announcement");
+	const rotationLists = element("rotation-lists");
+	const rotationOut = element("rotation-out");
+	const rotationIn = element("rotation-in");
 	const rotationRefresh = element<HTMLButtonElement>("rotation-refresh");
 	const rotationApply = element<HTMLButtonElement>("rotation-apply");
 	const start = element<HTMLButtonElement>("start");
@@ -605,6 +614,9 @@ function mount() {
 			[...courtButtons, ...benchButtons]
 				.find(([id]) => id === focusId)?.[1]
 				.focus();
+		cancelSelection.hidden = outgoing === undefined || !view.canEdit;
+		lastEvent.dataset.assessment =
+			state.substitutions[state.substitutions.length - 1]?.assessment ?? "";
 		setText(lastEvent, view.events[view.events.length - 1] ?? "");
 		substitutions.replaceChildren(
 			...view.events.map((event) => {
@@ -615,6 +627,12 @@ function mount() {
 		);
 		paintClock(true);
 	}
+	cancelSelection.addEventListener("click", () => {
+		const selected = outgoing;
+		if (selected === undefined) return;
+		outgoing = undefined;
+		paintLineup(selected);
+	});
 	function clearRotation() {
 		rotationProposal = undefined;
 		rotationNoChange = false;
@@ -638,7 +656,7 @@ function mount() {
 		if (!state.clockRunning)
 			return "Klockan är stoppad. Förhandsvisningen pausas.";
 		if (preview.kind === "projection")
-			return `Preliminärt förslag inför periodpaus: ${preview.outgoing.map(label).join(", ")} ut · ${preview.incoming.map(label).join(", ")} in. Bekräfta först i periodpaus.`;
+			return "Preliminärt förslag inför periodpaus. Bekräfta först i periodpaus.";
 		if (preview.kind === "no-change")
 			return "Preliminärt förslag inför periodpaus: inget byte föreslås.";
 		return "Nästa möjliga byte: periodpaus när periodtiden är slut.";
@@ -649,7 +667,7 @@ function mount() {
 		rotationToggle.setAttribute("aria-pressed", String(rotationEnabled));
 		rotationDetails.hidden = !rotationEnabled;
 		rotationRefresh.hidden = !available;
-		rotationApply.hidden = !available || !rotationProposal;
+
 		const preview = rotationEnabled
 			? projectRotation(state)
 			: ({ kind: "unavailable" } as const);
@@ -662,21 +680,53 @@ function mount() {
 			: preview.kind === "projection"
 				? "upcoming"
 				: "neutral";
-		if (!rotationEnabled) return;
-		const proposal = rotationProposal;
-		setText(
-			rotationStatus,
+		const list = rotationListView(
+			state,
+			rotationEnabled,
+			preview,
+			rotationProposal,
+			label,
+		);
+		rotationApply.hidden = list?.kind !== "confirmable";
+		rotationLists.hidden = list === null;
+		const key = JSON.stringify(list);
+		if (rotationLists.dataset.key !== key) {
+			rotationLists.dataset.key = key;
+			for (const [node, names] of [
+				[rotationOut, list?.outgoing],
+				[rotationIn, list?.incoming],
+			] as const) {
+				node.replaceChildren(
+					...(names ?? []).map((name) => {
+						const item = document.createElement("li");
+						item.textContent = name;
+						return item;
+					}),
+				);
+			}
+		}
+		if (!rotationEnabled) {
+			setText(rotationAnnouncement, "");
+			return;
+		}
+		const message =
 			state.phase === "complete"
 				? "Matchen är avslutad."
 				: state.phase === "active-period"
 					? activeRotationMessage(state, preview)
 					: state.phase === "ready"
 						? "Förslag visas i periodpaus."
-						: proposal
-							? `${proposal.outgoing.map(label).join(", ")} ut · ${proposal.incoming.map(label).join(", ")} in. Förslag baserat på registrerad speltid.`
+						: list?.kind === "confirmable"
+							? "Förslag baserat på registrerad speltid. Bekräfta eller välj själv."
 							: rotationNoChange
 								? "Inget byte föreslås."
-								: "Du bestämmer. Begär ett nytt förslag vid behov.",
+								: "Du bestämmer. Begär ett nytt förslag vid behov.";
+		setText(rotationStatus, message);
+		setText(
+			rotationAnnouncement,
+			list
+				? `${message} Ut: ${list.outgoing.join(", ")}. In: ${list.incoming.join(", ")}.`
+				: message,
 		);
 	}
 	rotationToggle.addEventListener("click", () => {
