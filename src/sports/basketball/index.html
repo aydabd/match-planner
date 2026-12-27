@@ -75,6 +75,15 @@
         <button id="resume" type="button">Återuppta klockan</button>
         <button id="end" type="button">Avsluta period</button>
       </div>
+      <section aria-labelledby="rotation-title">
+        <h3 id="rotation-title">Bytesförslag</h3>
+        <button id="rotation-toggle" type="button" aria-pressed="false">Visa bytesförslag</button>
+        <div id="rotation-details" hidden>
+          <p id="rotation-status" role="status"></p>
+          <button id="rotation-refresh" type="button" hidden>Föreslå byten</button>
+          <button id="rotation-apply" type="button" hidden>Bekräfta föreslagna byten</button>
+        </div>
+      </section>
     </section>
     <section aria-labelledby="lineup-title">
       <h2 id="lineup-title">Laguppställning</h2>

@@ -1426,3 +1426,75 @@ test("coach reviews, edits and confirms a suggested placement without changing m
 	await toggle.click();
 	await expect(position(1)).toHaveValue("");
 });
+
+test("opt-in rotation advice respects the period boundary and records only coach-approved actual changes", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await confirmDefault(page);
+	const toggle = page.getByRole("button", { name: "Visa bytesförslag" });
+	const apply = page.getByRole("button", { name: "Bekräfta föreslagna byten" });
+	const refresh = page.getByRole("button", { name: "Föreslå byten" });
+	const advice = page.locator("#rotation-status");
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await expect(apply).toBeHidden();
+	await toggle.click();
+	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.clock.fastForward(230000);
+	await expect(page.getByTestId("remaining")).toHaveText("00:10");
+	await expect(advice).toContainText("periodpaus");
+	await expect(apply).toBeHidden();
+	await expect(refresh).toBeHidden();
+	await page.clock.fastForward(10000);
+	await expect(page.getByTestId("remaining")).toHaveText("00:00");
+	await expect(apply).toBeHidden();
+	await page.getByRole("button", { name: "Avsluta period" }).click();
+	await expect(apply).toBeVisible();
+	await expect(advice).toContainText("Spelare 3, Spelare 4 ut");
+	await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await expect(apply).toBeHidden();
+	await refresh.click();
+	await expect(advice).toContainText("Spelare 3 ut");
+	await expect(advice).toContainText("Spelare 6 in");
+	await apply.click();
+	await expect(apply).toBeHidden();
+	await expect(page.getByTestId("elapsed")).toHaveText("04:00");
+	await refresh.click();
+	await expect(advice).toHaveText("Inget byte föreslås.");
+	await expect(apply).toBeHidden();
+	await toggle.click();
+	await toggle.click();
+	await expect(advice).toHaveText("Inget byte föreslås.");
+	await expect(apply).toBeHidden();
+	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.clock.fastForward(10000);
+	await expect(page.getByTestId("elapsed")).toHaveText("04:10");
+	await toggle.click();
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await page.clock.fastForward(230000);
+	await page.getByRole("button", { name: "Avsluta period" }).click();
+	await expect(apply).toBeHidden();
+	await expect(refresh).toBeHidden();
+	await show(page, "Matchrapport");
+	const events = page
+		.getByRole("list", { name: "Registrerade byten" })
+		.getByRole("listitem");
+	await expect(events).toHaveCount(2);
+	await expect(events.nth(0)).toHaveText(
+		"04:00 · Period 1 · 4 ut, 5 in · Periodpaus",
+	);
+	await expect(events.nth(1)).toHaveText(
+		"04:00 · Period 1 · 3 ut, 6 in · Periodpaus",
+	);
+	await expect(
+		page.getByRole("row", { name: "Spelare 3 04:00 04:00" }),
+	).toBeVisible();
+	await show(page, "Match");
+	await page.clock.resume();
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});

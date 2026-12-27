@@ -8,6 +8,11 @@ import {
 	EASY_BASKET_ORANGE_U11,
 } from "./policy.js";
 import { appendRosterName, playerLabel, rosterLabels } from "./rosterLabels.js";
+import {
+	confirmRotation,
+	type RotationProposal,
+	suggestRotation,
+} from "./rotationSuggestion.js";
 
 import {
 	applySchematicDraft,
@@ -109,6 +114,11 @@ function mount() {
 	const planStatus = element("plan-status");
 	const participation = element("participation");
 	const substitutions = element("substitutions");
+	const rotationToggle = element<HTMLButtonElement>("rotation-toggle");
+	const rotationDetails = element("rotation-details");
+	const rotationStatus = element("rotation-status");
+	const rotationRefresh = element<HTMLButtonElement>("rotation-refresh");
+	const rotationApply = element<HTMLButtonElement>("rotation-apply");
 	const start = element<HTMLButtonElement>("start");
 	const stop = element<HTMLButtonElement>("stop");
 	const resume = element<HTMLButtonElement>("resume");
@@ -127,6 +137,9 @@ function mount() {
 	let controller = newController(count.valueAsNumber, EASY_BASKET_ORANGE_U11);
 	let outgoing: number | undefined;
 	let plan: SchematicPlan = disabledSchematicPlan;
+	let rotationEnabled = false;
+	let rotationProposal: RotationProposal | undefined;
+	let rotationNoChange = false;
 	let draftBase: SchematicPlan = plan;
 	let draftControls: readonly { player: number; select: HTMLSelectElement }[] =
 		[];
@@ -566,6 +579,64 @@ function mount() {
 		);
 		paintClock(true);
 	}
+	function clearRotation() {
+		rotationProposal = undefined;
+		rotationNoChange = false;
+	}
+	function refreshRotation() {
+		clearRotation();
+		if (!rotationEnabled || !confirmed) return;
+		const suggestion = suggestRotation(controller.read());
+		if (suggestion.kind === "proposal") rotationProposal = suggestion;
+		else rotationNoChange = suggestion.kind === "no-change";
+	}
+	function paintRotation() {
+		const state = controller.read();
+		const available = state.phase === "period-pause";
+		rotationToggle.disabled = !confirmed || state.phase === "complete";
+		rotationToggle.setAttribute("aria-pressed", String(rotationEnabled));
+		rotationDetails.hidden = !rotationEnabled;
+		rotationRefresh.hidden = !available;
+		rotationApply.hidden = !available || !rotationProposal;
+		if (!rotationEnabled) return;
+		const proposal = rotationProposal;
+		setText(
+			rotationStatus,
+			state.phase === "complete"
+				? "Matchen är avslutad."
+				: state.phase === "active-period"
+					? state.period === basketballProfile(state.profileId).periods
+						? "Sista perioden. Inga fler bytesförslag."
+						: "Nästa möjliga byte: periodpaus när periodtiden är slut."
+					: state.phase === "ready"
+						? "Förslag visas i periodpaus."
+						: proposal
+							? `${proposal.outgoing.map(label).join(", ")} ut · ${proposal.incoming.map(label).join(", ")} in. Förslag baserat på registrerad speltid.`
+							: rotationNoChange
+								? "Inget byte föreslås."
+								: "Du bestämmer. Begär ett nytt förslag vid behov.",
+		);
+	}
+	rotationToggle.addEventListener("click", () => {
+		if (!confirmed || controller.read().phase === "complete") return;
+		rotationEnabled = !rotationEnabled;
+		refreshRotation();
+		paintRotation();
+	});
+	rotationRefresh.addEventListener("click", () => {
+		refreshRotation();
+		paintRotation();
+	});
+	rotationApply.addEventListener("click", () => {
+		if (!rotationEnabled || !rotationProposal) return;
+		try {
+			dispatch(confirmRotation(controller.read(), rotationProposal));
+		} catch {
+			clearRotation();
+			paintRotation();
+		}
+		rotationRefresh.focus();
+	});
 	function showError() {
 		setText(status, "Matchen kunde inte uppdateras. Kontrollera matchtiden.");
 	}
@@ -583,6 +654,10 @@ function mount() {
 			)
 				return;
 			const next = controller.dispatch(action);
+			if (action.type === "end-period") refreshRotation();
+			else if (action.type === "start-period" || action.type === "set-lineup")
+				clearRotation();
+			paintRotation();
 			const reconciled = reconcileSchematicPlan(plan, next.lineup);
 			if (reconciled !== plan) {
 				plan = reconciled;
@@ -638,6 +713,9 @@ function mount() {
 
 		confirmedLabels = nextLabels;
 		plan = disabledSchematicPlan;
+		rotationEnabled = false;
+		clearRotation();
+		paintRotation();
 		setText(planStatus, "");
 		paintPlan();
 		outgoing = undefined;
