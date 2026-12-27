@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <title>MatchPlanner · Handboll</title>
+  <script type="module" crossorigin src="./assets/index-szJoX8vv.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-C_tP2Jm8.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">MatchPlanner · Handboll</p>
+      <h1 id="profile-title">Handboll</h1>
+      <p id="profile-scope"></p>
+      <p id="format"></p>
+    </header>
+    <div class="page-nav" aria-label="Sidor" role="tablist">
+      <button id="start-tab" type="button" role="tab" aria-selected="true" aria-controls="start-panel">Start</button>
+      <button id="match-tab" type="button" role="tab" aria-selected="false" aria-controls="match-panel" tabindex="-1">Match</button>
+      <button id="report-tab" type="button" role="tab" aria-selected="false" aria-controls="report-panel" tabindex="-1">Matchrapport</button>
+    </div>
+    <div id="start-panel" role="tabpanel" aria-labelledby="start-tab">
+      <h2 class="view-title" id="start-title" tabindex="-1">Ny match</h2>
+      <form id="roster">
+        <fieldset id="setup">
+          <section aria-labelledby="settings-title">
+            <h3 id="settings-title" class="step-title"><span aria-hidden="true">1</span> Matchinställningar</h3>
+            <label for="match-profile">Matchprofil</label>
+            <select id="match-profile" required aria-describedby="draft-format"></select>
+            <p id="draft-format" class="hint"></p>
+          </section>
+          <section aria-labelledby="roster-title">
+            <div class="step-head">
+              <h3 id="roster-title" class="step-title"><span aria-hidden="true">2</span> Dagens trupp</h3>
+              <span id="roster-count" class="count-pill" role="status"></span>
+            </div>
+            <label for="roster-mode">Spelarnamn</label>
+            <select id="roster-mode"><option value="numbered">Endast spelarnummer</option><option value="named">Namn och spelarnummer</option></select>
+            <div id="numbered-roster">
+              <label for="count">Antal spelare</label>
+              <div class="count-control">
+                <button id="count-minus" type="button" aria-label="En spelare färre">−</button>
+                <input id="count" type="number" step="1" inputmode="numeric" required />
+                <button id="count-plus" type="button" aria-label="En spelare till">+</button>
+              </div>
+            </div>
+            <fieldset id="roster-names" hidden disabled>
+              <legend class="visually-hidden">Spelarnamn (1–40 tecken)</legend>
+              <div class="add-player">
+                <label class="visually-hidden" for="new-name">Spelarens namn</label>
+                <input id="new-name" type="text" placeholder="Spelarens namn" maxlength="40" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="none" />
+                <button id="add-name" type="button">Lägg till</button>
+              </div>
+              <p class="hint">Använd förnamn eller smeknamn. Namnen sparas inte.</p>
+              <p id="empty-roster" class="hint">Inga spelare ännu.</p>
+              <div id="name-fields"></div>
+            </fieldset>
+            <p id="setup-message" role="status"></p>
+            <p id="roster-error" class="notice" role="alert" tabindex="-1" hidden></p>
+            <button type="submit" id="confirm-roster">Skapa lag</button>
+          </section>
+        </fieldset>
+      </form>
+      <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
+      <details class="help">
+        <summary>Om spelarnamn och matchtid</summary>
+        <p>Spelarnummer är standard. Appen sparar inte frivilliga namn utanför matchen och skickar inte namn. Enhetens tangentbord och webbläsartillägg kan hantera text separat.</p>
+        <p>Domaren och tidtagaren avgör matchens officiella tid och regler.</p>
+      </details>
+    </div>
+    <div id="match-panel" role="tabpanel" aria-labelledby="match-tab" hidden>
+      <h2 class="view-title" id="match-title" tabindex="-1">Match</h2>
+    <section class="clock-panel" aria-labelledby="clock-title">
+      <h2 id="clock-title">Matchklocka</h2>
+      <div class="clock-grid">
+        <div><span>Halvlek</span><strong id="half">—</strong></div>
+        <div><span>Senast registrerat</span><strong id="elapsed" data-testid="elapsed">—</strong></div>
+        <div><span>Kvar i halvlek</span><strong id="remaining" data-testid="remaining">—</strong></div>
+      </div>
+      <p id="status" role="status" tabindex="-1"></p>
+      <label for="official-time">Aktuell officiell tid (mm:ss)</label>
+      <input id="official-time" type="text" value="00:00" autocomplete="off" spellcheck="false" aria-describedby="clock-note" />
+      <p id="clock-note" class="hint">Ange tidtagarens tid före varje händelse. Klockan räknar inte automatiskt.</p>
+      <div class="actions">
+        <button id="start" type="button">Starta halvlek</button>
+        <button id="observe" type="button">Registrera tid</button>
+        <button id="stop" type="button">Stoppa klockan</button>
+        <button id="resume" type="button">Återuppta klockan</button>
+        <button id="end" type="button">Avsluta halvlek</button>
+      </div>
+      <details class="secondary-controls" id="clock-options">
+        <summary>Fler klockåtgärder</summary>
+        <div class="actions">
+          <button id="education" type="button">Utbildningstimeout observerad</button>
+          <button id="correct" type="button">Korrigera klockan</button>
+          <button id="abandon" type="button">Avsluta ofullständig vid senast registrerad tid</button>
+        </div>
+      </details>
+      <p id="education-tip" class="notice" role="status" hidden>Utbildningstimeout när domaren stoppar spelet.</p>
+      <p id="error" class="notice" role="alert" tabindex="-1" hidden></p>
+      <div id="review-reminder">
+        <h3>Bytespåminnelser</h3>
+        <button id="review-toggle" type="button" aria-expanded="false" aria-controls="review-panel">Aktivera bytespåminnelser</button>
+        <div id="review-panel" hidden>
+          <div class="field"><label for="review-interval">Kontrollintervall (minuter)</label><select id="review-interval"></select></div>
+          <p id="review-status" role="status"></p>
+          <div id="review-proposal" hidden>
+            <p id="review-pair"></p>
+            <p class="hint">Kontrollera att spelare kan byta. Registrera först när bytet faktiskt sker; tid och regler avgörs inte av förslaget.</p>
+            <div class="actions">
+              <button id="review-apply" type="button">Registrera föreslaget byte</button>
+              <button id="review-ignore" type="button">Hoppa över förslaget</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="lineup-panel" aria-labelledby="lineup-title">
+      <h2 id="lineup-title">Laguppställning</h2>
+      <p id="roster-notice" role="status"></p>
+      <section id="starting-proposal" aria-label="Startförslag" hidden>
+        <div class="field"><label for="proposal-keeper">Målvakt för förslag</label><select id="proposal-keeper"></select></div>
+        <button id="propose-start" type="button">Föreslå startuppställning</button>
+        <div id="start-proposal-draft" hidden>
+          <p id="start-proposal-summary" role="status"></p>
+          <div class="actions">
+            <button id="apply-start-proposal" type="button">Använd förslag</button>
+            <button id="cancel-start-proposal" type="button">Behåll uppställning</button>
+          </div>
+        </div>
+      </section>
+      <p class="hint">Välj från bänken, eller tryck på en spelare på plan för att byta.</p>
+      <p id="lineup-time" class="notice" role="status"></p>
+      <h3 id="on-court-title">På plan</h3>
+      <p class="keeper-status" id="keeper-status" role="status"></p>
+      <div id="on-court">
+      <figure class="court">
+        <p id="attack-direction">Eget lag · Anfallsriktning mot andra målet <span aria-hidden="true" class="direction-arrow"></span></p>
+        <div id="court-surface">
+        <div class="court-art">
+        <svg data-testid="court-schematic" viewBox="-1 -0.5 42 21" aria-hidden="true" focusable="false">
+          <defs><clipPath id="court-bounds"><rect width="40" height="20" /></clipPath></defs>
+          <rect width="40" height="20" fill="#ecd3a5" stroke="#694324" stroke-width="0.16" />
+          <g fill="none" stroke="#694324" stroke-width="0.12">
+            <path d="M20 0 V20 M15.5 -0.15 V0.15 M24.5 -0.15 V0.15" />
+            <circle cx="20" cy="10" r="2" />
+            <g id="court-end">
+              <path d="M0 8.5 H-0.8 V11.5 H0" stroke-width="0.22" />
+              <path d="M0 2.5 A6 6 0 0 1 6 8.5 V11.5 A6 6 0 0 1 0 17.5" fill="#e2ac73" />
+              <path d="M0 -0.5 A9 9 0 0 1 9 8.5 V11.5 A9 9 0 0 1 0 20.5" stroke-dasharray="0.15 0.15" clip-path="url(#court-bounds)" />
+              <path d="M7 9.5 V10.5 M4 9.925 V10.075" />
+            </g>
+            <use href="#court-end" transform="translate(40 0) scale(-1 1)" />
+          </g>
+        </svg>
+        </div>
+        <div id="court-players"></div>
+        </div>
+        <figcaption>Schematisk plan. Visar inte observerade positioner.</figcaption>
+      </figure>
+      <section id="unassigned-zone" aria-labelledby="unassigned-title">
+        <h4 id="unassigned-title">På plan – utan position</h4>
+        <div id="unassigned-players"></div>
+        <p id="attack-unassigned" hidden></p>
+      </section>
+      <div id="attack-legend" hidden>
+        <h4>Planerade anfallsroller</h4>
+        <ul id="attack-roles" aria-label="Planerade anfallsroller"></ul>
+      </div>
+      </div>
+      <h3>På bänk</h3>
+      <p id="selection" role="status"></p>
+      <div class="players" id="bench"></div>
+      <button id="remove" type="button">Ta bort vald spelare</button>
+      <div class="field"><label for="keeper">Målvakt</label><select id="keeper"></select></div>
+      <details>
+        <summary>Frivilliga observationer för nästa byte</summary>
+        <p>Registrera endast det du faktiskt observerat. Du behöver inte ange något för att byta.</p>
+        <div class="field">
+          <label for="possession">Bollinnehav</label>
+          <select id="possession"><option value="unknown">Okänt</option><option value="own">Eget lag</option><option value="opponent">Motståndare</option></select>
+        </div>
+        <div class="field">
+          <label for="exit-order">Utträdesordning</label>
+          <select id="exit-order"><option value="unknown">Okänd</option><option value="true">Ut före in</option><option value="false">In före ut</option></select>
+        </div>
+        <div class="field">
+          <label for="exception">Observerat undantag av domare</label>
+          <select id="exception"><option value="unknown">Okänt</option><option value="true">Ja</option><option value="false">Nej</option></select>
+        </div>
+      </details>
+      <p id="last-event" class="notice" role="status"></p>
+      <details class="secondary-controls" id="attack-options">
+        <summary>Frivillig anfallsplan</summary>
+      <button id="attack-toggle" type="button" aria-expanded="false" aria-controls="attack-plan">Aktivera anfallsplan</button>
+      <div id="attack-plan" hidden>
+        <p class="hint">Avaktivering rensar rollerna. Låt unga spelare prova olika roller. <span id="attack-source-mount"></span>.</p>
+        <button id="attack-suggest" type="button">Föreslå positioner</button>
+        <div class="field"><label for="attack-player">Spelare för anfallsroll</label><select id="attack-player"></select></div>
+        <div class="field"><label for="attack-role">Anfallsroll</label><select id="attack-role"></select></div>
+        <div class="actions"><button id="attack-apply" type="button">Tilldela roll</button><button id="attack-swap" type="button">Byt positioner</button><button id="attack-clear" type="button">Rensa spelarens roll</button></div>
+        <p id="attack-message" role="status"></p>
+      </div>
+      </details>
+    </section>
+    </div>
+    <div id="report-panel" role="tabpanel" aria-labelledby="report-tab" hidden>
+      <h2 class="view-title" id="report-view-title" tabindex="-1">Matchrapport</h2>
+    <section class="report-panel" aria-labelledby="report-title">
+      <h2 id="report-title">Deltagande i matchen</h2>
+      <p class="hint">Observerad tid. Korrigeringar kan göra mätningen ofullständig.</p>
+      <p>Mätt tid: <strong id="measured" data-testid="measured">—</strong> · <strong id="quality"></strong></p>
+      <p>Okänd målvaktstid: <strong id="unknown-keeper">—</strong></p>
+      <table>
+        <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th><th scope="col">Målvakt</th></tr></thead>
+        <tbody id="participation"></tbody>
+      </table>
+      <details open>
+        <summary>Registrerade händelser</summary>
+        <p class="hint">Händelser använder spelarnummer.</p>
+        <ul id="events" aria-label="Registrerade händelser"></ul>
+      </details>
+    </section>
+    </div>
+  </main>
+</body>
+</html>
