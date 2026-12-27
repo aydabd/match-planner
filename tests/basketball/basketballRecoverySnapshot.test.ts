@@ -1,0 +1,234 @@
+import { expect, it } from "vitest";
+import { createBasketballController } from "../../src/sports/basketball/clockController.js";
+import {
+	encodeBasketballSnapshot,
+	MAX_BASKETBALL_SNAPSHOT_LENGTH,
+	parseBasketballSnapshot,
+} from "../../src/sports/basketball/recoverySnapshot.js";
+import {
+	applySchematicDraft,
+	disabledSchematicPlan,
+	enableSchematicPlan,
+} from "../../src/sports/basketball/schematicPlan.js";
+
+function fixture() {
+	let now = 0;
+	const controller = createBasketballController(
+		[1, 2, 3, 4, 5],
+		[1, 2, 3, 4],
+		() => now,
+		"basketball.easy-basket-orange-u11.v1",
+	);
+	controller.dispatch({ type: "start-period" });
+	now = 1250;
+	controller.dispatch({ type: "set-lineup", lineup: [1, 2, 3, 5] });
+	now = 1875;
+	const checkpoint = controller.checkpoint(10000);
+	const base = enableSchematicPlan(checkpoint.state.lineup);
+	const plan = applySchematicDraft(base, base, [
+		{ player: 5, spot: "lower-middle" },
+	]);
+	return {
+		schemaVersion: 1 as const,
+		confirmed: true as const,
+		checkpoint,
+		plan,
+		rotationEnabled: true,
+	};
+}
+
+it("round-trips confirmed numeric roster, measured substitutions, fractional clock and committed choices", () => {
+	const fixtureValue = fixture();
+	const encoded = encodeBasketballSnapshot(fixtureValue);
+	const parsed = parseBasketballSnapshot(encoded);
+	expect(parsed).toEqual({ kind: "valid", snapshot: fixtureValue });
+	expect(JSON.parse(encoded).checkpoint.state.players).toEqual([
+		{ id: 1, playedSeconds: 1 },
+		{ id: 2, playedSeconds: 1 },
+		{ id: 3, playedSeconds: 1 },
+		{ id: 4, playedSeconds: 1 },
+		{ id: 5, playedSeconds: 0 },
+	]);
+	expect(JSON.parse(encoded).checkpoint.elapsedMs).toBe(1875);
+	expect(JSON.parse(encoded).checkpoint.state.substitutions).toHaveLength(1);
+	expect(encoded).not.toContain("label");
+});
+
+it("preserves explicitly disabled advice or placement without inferring settings", () => {
+	const value = {
+		...fixture(),
+		rotationEnabled: false,
+		plan: disabledSchematicPlan,
+	};
+	expect(parseBasketballSnapshot(encodeBasketballSnapshot(value))).toEqual({
+		kind: "valid",
+		snapshot: value,
+	});
+});
+
+it("refuses unconfirmed placeholders or invalid runtime data before encoding", () => {
+	const value = fixture();
+	expect(() =>
+		encodeBasketballSnapshot({ ...value, confirmed: false }),
+	).toThrow();
+	expect(() =>
+		encodeBasketballSnapshot({ ...value, rotationEnabled: undefined }),
+	).toThrow();
+	expect(() =>
+		encodeBasketballSnapshot({ ...value, displayName: "child" }),
+	).toThrow();
+	const malformed = {
+		...value,
+		checkpoint: {
+			...value.checkpoint,
+			state: {
+				...value.checkpoint.state,
+				players: value.checkpoint.state.players.map((p) => ({
+					...p,
+					name: "child",
+				})),
+			},
+		},
+	};
+	expect(() => encodeBasketballSnapshot(malformed)).toThrow();
+});
+
+it("rejects malformed, oversized, unsupported and noncanonical JSON explicitly", () => {
+	const encoded = encodeBasketballSnapshot(fixture());
+	expect(parseBasketballSnapshot("{")).toEqual({ kind: "invalid" });
+	expect(parseBasketballSnapshot("null")).toEqual({ kind: "invalid" });
+	expect(
+		parseBasketballSnapshot(" ".repeat(MAX_BASKETBALL_SNAPSHOT_LENGTH + 1)),
+	).toEqual({ kind: "invalid" });
+	expect(
+		parseBasketballSnapshot(
+			encoded.replace('"schemaVersion":1', '"schemaVersion":2'),
+		),
+	).toEqual({ kind: "unsupported" });
+	expect(
+		parseBasketballSnapshot(
+			encoded.replace(
+				'"schemaVersion":1',
+				'"schemaVersion":1,"schemaVersion":1',
+			),
+		),
+	).toEqual({ kind: "invalid" });
+	expect(parseBasketballSnapshot(` ${encoded}`)).toEqual({ kind: "invalid" });
+	expect(
+		parseBasketballSnapshot(
+			encoded.replace('"elapsedMs":1875', '"elapsedMs":0'),
+		),
+	).toEqual({ kind: "invalid" });
+});
+
+it("rejects mismatched roster and lineup, duplicate or unrecognized positions and unknown placement fields", () => {
+	const value = fixture();
+	const badPlans = [
+		{ ...value.plan, lineup: [1, 2, 5, 3] },
+		{ ...value.plan, placements: [{ player: 4, spot: "lower-middle" }] },
+		{ ...value.plan, placements: [{ player: 5, spot: "unknown" }] },
+		{
+			...value.plan,
+			placements: [
+				{ player: 5, spot: "lower-middle" },
+				{ player: 1, spot: "lower-middle" },
+			],
+		},
+		{
+			...value.plan,
+			placements: [
+				{ player: 5, spot: "lower-middle" },
+				{ player: 5, spot: "upper-middle" },
+			],
+		},
+		{
+			...value.plan,
+			placements: [{ player: 5, spot: "lower-middle", name: "child" }],
+		},
+		{ enabled: false, lineup: [] },
+	];
+	for (const plan of badPlans) {
+		expect(parseBasketballSnapshot(JSON.stringify({ ...value, plan }))).toEqual(
+			{ kind: "invalid" },
+		);
+	}
+});
+
+it("rejects unsupported version encoding, malformed option types and nonsequential numeric slots", () => {
+	const value = fixture();
+	expect(parseBasketballSnapshot(undefined)).toEqual({ kind: "invalid" });
+	for (const version of ["2", 0, 1.5]) {
+		expect(
+			parseBasketballSnapshot(
+				JSON.stringify({ ...value, schemaVersion: version }),
+			),
+		).toEqual({ kind: "invalid" });
+	}
+	expect(() =>
+		encodeBasketballSnapshot({ ...value, schemaVersion: 2 }),
+	).toThrow();
+	const controller = createBasketballController(
+		[11, 12, 13, 14, 15],
+		[11, 12, 13, 14],
+		() => 0,
+		value.checkpoint.state.profileId,
+	);
+	expect(() =>
+		encodeBasketballSnapshot({
+			...value,
+			checkpoint: controller.checkpoint(0),
+			plan: disabledSchematicPlan,
+		}),
+	).toThrow();
+	for (const plan of [
+		null,
+		{},
+		{ ...value.plan, lineup: [] },
+		{ ...value.plan, placements: [null] },
+		{ ...value.plan, placements: [{ player: "5", spot: "lower-middle" }] },
+		{ ...value.plan, placements: [{ player: 5, spot: 42 }] },
+	]) {
+		expect(parseBasketballSnapshot(JSON.stringify({ ...value, plan }))).toEqual(
+			{ kind: "invalid" },
+		);
+	}
+});
+
+it("retains the maximum bounded substitution history but rejects one additional event", () => {
+	const value = fixture();
+	const controller = createBasketballController(
+		[1, 2, 3, 4, 5],
+		[1, 2, 3, 4],
+		() => 0,
+		value.checkpoint.state.profileId,
+	);
+	controller.dispatch({ type: "start-period" });
+	for (let i = 0; i < 4096; i++)
+		controller.dispatch({
+			type: "set-lineup",
+			lineup: [1, 2, 3, i % 2 === 0 ? 5 : 4],
+		});
+	const checkpoint = controller.checkpoint(0);
+	const candidate = { ...value, checkpoint, plan: disabledSchematicPlan };
+	const encoded = encodeBasketballSnapshot(candidate);
+	expect(encoded.length).toBeLessThan(MAX_BASKETBALL_SNAPSHOT_LENGTH);
+	expect(parseBasketballSnapshot(encoded)).toEqual({
+		kind: "valid",
+		snapshot: candidate,
+	});
+	expect(() =>
+		encodeBasketballSnapshot({
+			...candidate,
+			checkpoint: {
+				...checkpoint,
+				state: {
+					...checkpoint.state,
+					substitutions: [
+						...checkpoint.state.substitutions,
+						checkpoint.state.substitutions[0],
+					],
+				},
+			},
+		}),
+	).toThrow();
+});
