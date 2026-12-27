@@ -15,5 +15,5 @@
 		"allowImportingTsExtensions": true,
 		"noEmit": true
 	},
-	"include": ["*.ts", "tests/*.test.ts"]
+	"include": ["*.ts", "tests/*.test.ts", "tests/release-integration.ts"]
 }

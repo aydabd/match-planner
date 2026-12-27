@@ -6,6 +6,8 @@ import {
 	eligiblePlayers,
 	isAttackRole,
 	reconcilePlan,
+	suggestRoles,
+	swapRoles,
 } from "../../src/sports/handball/attackingPlan";
 
 it("requires explicit opt-in, eligible player and vacant role", () => {
@@ -48,4 +50,29 @@ it("recognizes only explicitly supported roles", () => {
 	expect(isAttackRole("V9")).toBe(true);
 	expect(isAttackRole("")).toBe(false);
 	expect(isAttackRole("constructor")).toBe(false);
+});
+
+it("suggests vacant planned roles only after opt-in and explicit keeper selection", () => {
+	const lineup = { lineup: [1, 2, 3, 4, 5], goalkeeper: 5 } as const;
+	expect(() => suggestRoles(createPlan(false), lineup)).toThrow();
+	expect(() =>
+		suggestRoles(createPlan(true), { ...lineup, goalkeeper: "unknown" }),
+	).toThrow();
+	const manual = assignRole(createPlan(true), lineup, 3, "M9");
+	const next = suggestRoles(manual, lineup);
+	expect(next.placements).toEqual({ M9: 3, V6: 1, M6: 2, H6: 4 });
+	expect(manual.placements).toEqual({ M9: 3 });
+	expect(suggestRoles(next, lineup)).toEqual(next);
+	expect(lineup.lineup).toEqual([1, 2, 3, 4, 5]);
+});
+
+it("swaps two assigned outfield players without affecting the lineup", () => {
+	const lineup = { lineup: [1, 2, 3, 4, 5, 6, 7], goalkeeper: 1 } as const;
+	const draft = suggestRoles(createPlan(true), lineup);
+	const next = swapRoles(draft, lineup, 2, "M6");
+	expect(next.placements).toEqual({ ...draft.placements, V6: 3, M6: 2 });
+	expect(draft.placements.V6).toBe(2);
+	expect(() => swapRoles(draft, lineup, 1, "M6")).toThrow();
+	expect(() => swapRoles(draft, lineup, 2, "V6")).toThrow();
+	expect(() => swapRoles(createPlan(false), lineup, 2, "M6")).toThrow();
 });

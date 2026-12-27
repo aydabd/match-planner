@@ -292,3 +292,60 @@ describe("selected youth profile clock view", () => {
 		});
 	});
 });
+
+it("formats explicit measured-report phase, nominal time, no-data spread and observed counts", () => {
+	expect(currentView(ready())).toMatchObject({
+		reportPhase: "Ej startad",
+		reportQuality: "Ingen mätt tid",
+		nominalTime: "40:00",
+		playersWithTime: "0/8",
+		spread: "—",
+		substitutionCount: 0,
+	});
+	const state = applyHandballAction(
+		applyHandballAction(ready(), { type: "start-half", elapsedSeconds: 0 }),
+		{ type: "advance-clock", elapsedSeconds: 50 },
+	);
+	expect(currentView(state)).toMatchObject({
+		reportPhase: "Pågående match",
+		reportQuality: "Mätta intervall",
+		measured: "00:50",
+		playersWithTime: "7/8",
+		spread: "00:50",
+	});
+});
+
+it("does not imply partial playing-time measurement when a match ends before any interval", () => {
+	const state = applyHandballAction(
+		applyHandballAction(ready(), { type: "start-half", elapsedSeconds: 0 }),
+		{ type: "abandon", elapsedSeconds: 0 },
+	);
+	expect(currentView(state)).toMatchObject({
+		reportPhase: "Ofullständig match",
+		reportQuality: "Ingen mätt tid (ofullständig mätning)",
+		spread: "—",
+	});
+});
+
+it("does not display roster or nominal duration until the match profile and roster are confirmed", () => {
+	for (const [size, profile] of [
+		[Number.NaN, u11],
+		[9, u11],
+		[8, "handball.hf-syd-u12-2026-27.v1"],
+	] as const) {
+		expect(handballView(ready(), size, profile)).toMatchObject({
+			reportPhase: "Bekräfta matchprofil och trupp",
+			nominalTime: "—",
+			playersWithTime: "—",
+			players: [],
+		});
+	}
+	expect(currentView(ready())).toMatchObject({
+		reportPhase: "Ej startad",
+		nominalTime: "40:00",
+		playersWithTime: "0/8",
+		players: expect.arrayContaining([
+			{ id: 1, played: "00:00", rest: "00:00", goalkeeper: "00:00" },
+		]),
+	});
+});
