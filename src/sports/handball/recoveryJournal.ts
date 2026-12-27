@@ -189,3 +189,24 @@ export function readHandballJournal(raw: string): ReadResult {
 		return { status: "invalid" };
 	}
 }
+
+/** Start at the confirmed numeric session, before recording official actions. */
+export function beginHandballJournal(
+	session: HandballSession,
+): HandballJournal {
+	return {
+		version: 1,
+		profileId: session.profileId,
+		roster: session.players.map(({ id }) => id),
+		lineup: [...session.lineup],
+		goalkeeper: session.goalkeeper,
+		actions: [],
+	};
+}
+/** Call only after a successful domain transition. */
+export function appendHandballJournal(
+	journal: HandballJournal,
+	action: JournalAction,
+): HandballJournal {
+	return { ...journal, actions: [...journal.actions, action] };
+}
