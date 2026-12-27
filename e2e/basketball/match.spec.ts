@@ -647,6 +647,7 @@ test("optional coach placement plan is independent of lineup and match time", as
 		assigned.getByRole("button", { name: "Spelare 1 Vänster hörn på plan" }),
 	).toHaveAttribute("data-spot", "upper-left");
 	await expect(onCourt(1, "Vänster hörn")).toHaveCount(1);
+	expect(await onCourt(1, "Vänster hörn").textContent()).toBe("1 Vänster hörn");
 	await expect(
 		unassigned.getByRole("button", { name: "Spelare 1 på plan" }),
 	).toHaveCount(0);
@@ -928,8 +929,19 @@ test("named roster confirmation preserves numeric identity and local labels", as
 		page.getByRole("list", { name: "Spelare på plan", exact: true }),
 	).toContainText("<Test> (3)");
 	await expect(
-		bench.getByRole("button", { name: "Demo A (5) på bänk" }),
+		bench.getByRole("button", { name: "Spelare 5: Demo A på bänk" }),
 	).toBeVisible();
+	// Visible tokens must have actual DOM whitespace, not CSS-only separation.
+	const neutralNamed = court.getByRole("button", {
+		name: "Spelare 2: Demo B på plan",
+	});
+	expect(await neutralNamed.textContent()).toBe("2 Demo B");
+	await expect(neutralNamed).toHaveAccessibleName("Spelare 2: Demo B på plan");
+	const benchNamed = bench.getByRole("button", {
+		name: "Spelare 5: Demo A på bänk",
+	});
+	expect(await benchNamed.textContent()).toBe("5 Demo A");
+	await expect(benchNamed).toHaveAccessibleName("Spelare 5: Demo A på bänk");
 	await mode.selectOption("numbered");
 	await expect(start).toBeDisabled();
 	await expect(
@@ -986,7 +998,9 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	await outgoing.focus();
 	await page.keyboard.press("Space");
 	await expect(page.locator("#selection")).toContainText("Demo A (1) vald");
-	await bench.getByRole("button", { name: "Demo A (5) på bänk" }).click();
+	await bench
+		.getByRole("button", { name: "Spelare 5: Demo A på bänk" })
+		.click();
 	await expect(
 		unassigned.getByRole("button", { name: "Spelare 5: Demo A på plan" }),
 	).toBeFocused();
@@ -1001,7 +1015,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 		}),
 	).toHaveAttribute("data-spot", "lower-right");
 	await expect(
-		bench.getByRole("button", { name: "Demo A (1) på bänk" }),
+		bench.getByRole("button", { name: "Spelare 1: Demo A på bänk" }),
 	).toBeVisible();
 	await expect(
 		page.getByRole("list", { name: "Registrerade byten" }),
@@ -1058,7 +1072,9 @@ test("hoop-relative plan keeps all spots readable with duplicate names and playe
 	await page
 		.getByRole("button", { name: `Spelare 4: ${duplicate} på plan` })
 		.click();
-	await page.getByRole("button", { name: `${duplicate} (20) på bänk` }).click();
+	await page
+		.getByRole("button", { name: `Spelare 20: ${duplicate} på bänk` })
+		.click();
 	await page.getByRole("button", { name: "Planera placeringar" }).click();
 	const direction = page.getByText("Anfallsriktning", { exact: false });
 	await expect(direction).toBeVisible();
@@ -1085,6 +1101,7 @@ test("hoop-relative plan keeps all spots readable with duplicate names and playe
 		await expect(marker).toHaveAccessibleName(
 			`Spelare 20: ${duplicate} ${label} på plan`,
 		);
+		expect(await marker.textContent()).toBe(`20 ${duplicate} ${label}`);
 		await expect(marker).toHaveAccessibleDescription(
 			`${duplicate} (20): ${label}`,
 		);

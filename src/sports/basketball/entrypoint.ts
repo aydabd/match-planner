@@ -335,12 +335,13 @@ function mount() {
 				const caption = document.createElement("span");
 				caption.className = "player-name";
 				caption.textContent = name;
-				button.append(caption);
+				// Flex spacing alone does not separate text tokens in the DOM.
+				button.append(" ", caption);
 			}
 			button.setAttribute(
 				"aria-label",
-				onCourt && name !== undefined
-					? `Spelare ${id}: ${name} på plan`
+				name !== undefined
+					? `Spelare ${id}: ${name} på ${onCourt ? "plan" : "bänk"}`
 					: `${label(id)} på ${onCourt ? "plan" : "bänk"}`,
 			);
 			if (onCourt) button.setAttribute("aria-pressed", String(outgoing === id));
@@ -386,7 +387,7 @@ function mount() {
 			// The same full location is included in the accessible name.
 			position.setAttribute("aria-hidden", "true");
 			position.textContent = location;
-			button.append(position);
+			button.append(" ", position);
 			assigned.push(button);
 		}
 		const showLegend = plan.enabled || confirmedLabels.size > 0;
