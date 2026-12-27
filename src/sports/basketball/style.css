@@ -174,6 +174,9 @@ button {
 	cursor: pointer;
 	overflow-wrap: anywhere;
 }
+.tabs button {
+	padding-inline: 0.15rem;
+}
 button:disabled {
 	color: #655f59;
 	background: #e8e4de;
@@ -666,13 +669,23 @@ ul {
 
 .tabs {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(
+			0,
+			0.8fr
+		);
 	gap: 0.25rem;
 	position: sticky;
 	top: 0;
 	z-index: 2;
 	background: #f6f3ef;
 	padding: 0.5rem 0;
+}
+#panel-about a {
+	display: flex;
+	align-items: center;
+	min-height: 48px;
+	color: var(--accent);
+	overflow-wrap: anywhere;
 }
 .tabs button[aria-selected="false"] {
 	background: white;
@@ -683,9 +696,77 @@ ul {
 #named-setup[hidden] {
 	display: none;
 }
+#panel-start {
+	background: transparent;
+	border: 0;
+	padding: 0;
+}
 #setup {
 	display: grid;
+	min-width: 0;
 	grid-template-columns: minmax(0, 1fr);
+	gap: 0.75rem;
+	align-items: start;
+}
+.setup-card {
+	display: grid;
+	gap: 0.5rem;
+	min-width: 0;
+	background: white;
+	border: 1px solid #d6cec5;
+	border-radius: 0.75rem;
+	padding: 0.85rem;
+}
+.setup-card h3 {
+	margin: 0;
+}
+.step-title {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+.step-number {
+	display: grid;
+	place-items: center;
+	flex: 0 0 1.75rem;
+	height: 1.75rem;
+	border-radius: 50%;
+	color: white;
+	background: var(--accent);
+}
+.profile-summary {
+	background: #f6f3ef;
+	border-radius: 0.4rem;
+	padding: 0.5rem;
+}
+.profile-summary p {
+	margin: 0;
+}
+.profile-summary p + p {
+	margin-top: 0.25rem;
+}
+#profile-proposal:empty,
+#roster-notice:empty {
+	margin: 0;
+}
+.setup-submit {
+	grid-column: 1 / -1;
+	width: 100%;
+}
+.recovery-card {
+	margin-top: 0.75rem;
+}
+#recovery-actions {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+	margin-top: 0;
+}
+main > #recovery-status {
+	grid-column: 1 / -1;
+}
+@media (min-width: 46rem) {
+	#setup {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
 }
 .count-controls {
 	display: grid;

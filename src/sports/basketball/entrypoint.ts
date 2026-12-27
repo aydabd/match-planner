@@ -1,3 +1,4 @@
+import { openBrowserRecovery } from "../../shared/browserRecovery.js";
 import { createBasketballController } from "./clockController.js";
 import type { BasketballAction, BasketballSession } from "./matchSession.js";
 import {
@@ -11,6 +12,15 @@ import {
 	basketballProfile,
 	EASY_BASKET_ORANGE_U11,
 } from "./policy.js";
+import { BASKETBALL_COACH_EVIDENCE } from "./policySources.js";
+import {
+	createBasketballRecoveryFlow,
+	type RecoveryStatus,
+} from "./recoveryFlow.js";
+import {
+	encodeBasketballSnapshot,
+	MAX_BASKETBALL_SNAPSHOT_LENGTH,
+} from "./recoverySnapshot.js";
 import { appendRosterName, playerLabel, rosterLabels } from "./rosterLabels.js";
 import {
 	confirmRotation,
@@ -43,23 +53,36 @@ function mount() {
 	const numberedSetup = element("numbered-setup");
 	const minus = element<HTMLButtonElement>("count-minus");
 	const plus = element<HTMLButtonElement>("count-plus");
-	const tabs = ["start", "match", "report"].map((id) => ({
-		tab: element<HTMLButtonElement>(`tab-${id}`),
-		panel: element(`panel-${id}`),
-	}));
-	function showTab(index: number, focus = true) {
-		for (const [i, { tab, panel }] of tabs.entries()) {
-			const selected = i === index;
+	function page(id: string) {
+		return {
+			tab: element<HTMLButtonElement>(`tab-${id}`),
+			panel: element(`panel-${id}`),
+		};
+	}
+	const pages = {
+		start: page("start"),
+		match: page("match"),
+		report: page("report"),
+		about: page("about"),
+	};
+	const tabs = Object.values(pages);
+	const recoveryStatus = element("recovery-status");
+	const recoveryActions = element("recovery-actions");
+	function showTab(selectedPage: ReturnType<typeof page>) {
+		for (const { tab, panel } of tabs) {
+			const selected = tab === selectedPage.tab;
 			panel.hidden = !selected;
 			tab.tabIndex = selected ? 0 : -1;
 			tab.setAttribute("aria-selected", String(selected));
 		}
-		if (focus) tabs[index]?.tab.focus({ preventScroll: true });
+		if (selectedPage === pages.start) recoveryActions.before(recoveryStatus);
+		else pages.start.panel.before(recoveryStatus);
+		selectedPage.tab.focus({ preventScroll: true });
 		window.scrollTo(0, 0);
 	}
-	for (const [index, { tab }] of tabs.entries()) {
-		tab.addEventListener("click", () => showTab(index));
-		tab.addEventListener("keydown", (event) => {
+	for (const [index, target] of tabs.entries()) {
+		target.tab.addEventListener("click", () => showTab(target));
+		target.tab.addEventListener("keydown", (event) => {
 			const next =
 				event.key === "ArrowRight"
 					? (index + 1) % tabs.length
@@ -70,9 +93,10 @@ function mount() {
 							: event.key === "End"
 								? tabs.length - 1
 								: undefined;
-			if (next === undefined) return;
+			const nextPage = next === undefined ? undefined : tabs[next];
+			if (!nextPage) return;
 			event.preventDefault();
-			showTab(next);
+			showTab(nextPage);
 		});
 	}
 	labelMode.value = "numbered";
@@ -170,6 +194,129 @@ function mount() {
 	let confirmedLabels: ReadonlyMap<number, string> = new Map();
 	let confirmed = false;
 	let draftNames: readonly string[] = [];
+
+	const recoveryEnable = element<HTMLButtonElement>("recovery-enable");
+	const recoveryResume = element<HTMLButtonElement>("recovery-resume");
+	const recoveryConfirm = element<HTMLButtonElement>("recovery-confirm");
+	const recoveryCancel = element<HTMLButtonElement>("recovery-cancel");
+	const recoveryDiscard = element<HTMLButtonElement>("recovery-discard");
+	const recoveryMessages: Record<RecoveryStatus, string> = {
+		off: "Lokal sparning är avstängd. Osparade ändringar försvinner vid omladdning. En tidigare sparad match kan finnas kvar.",
+		opening: "Kontrollerar lokal sparning …",
+		"waiting-roster":
+			"Sparning aktiverad. Inget sparas utan ett bekräftat lag.",
+		saved: "Matchen sparad lokalt. Spelarnamn sparas inte.",
+		existing:
+			"En sparad match finns. Återuppta den eller radera den uttryckligen. En återställning ersätter aktuell osparad match.",
+		empty: "Ingen sparad match hittades.",
+		"needs-sync":
+			"Klockan var igång. Återuppta bara om den gick hela tiden med oförändrad uppställning. Annars behåll den sparade matchen; tiden kan inte bekräftas här.",
+		invalid:
+			"Sparad match eller aktuell matchdata är ogiltig. Inget skrivs över.",
+		unsupported:
+			"Sparad match har en version som inte stöds. Inget skrivs över.",
+		expired:
+			"Sparad match är för gammal för säker återställning. Inget skrivs över.",
+		"clock-rollback":
+			"Enhetens tid har gått bakåt. Matchen kan inte återställas säkert.",
+		oversized:
+			"Sparad match eller aktuell matchdata är för stor. Inget skrivs över.",
+		quota: "Enhetens sparutrymme är fullt. Senaste ändringar sparades inte.",
+		denied: "Lokal sparning är inte tillåten på den här adressen.",
+		contended: "En annan flik använder matchens sparning. Inget skrivs över.",
+		unavailable:
+			"Lokal sparning är inte tillgänglig. Senaste ändringar kan saknas.",
+		released: "Lokal sparning har avslutats. Senaste ändringar kan saknas.",
+		deleted: "Den sparade matchen har raderats. Lokal sparning är avstängd.",
+	};
+	const recovery = createBasketballRecoveryFlow({
+		open: () =>
+			openBrowserRecovery(
+				{
+					productionOrigin: "https://aydabd.github.io",
+					mount: "/match-planner",
+					sport: "basketball",
+					development: { origin: "http://localhost:4174", mount: "/" },
+					maxCharacters: MAX_BASKETBALL_SNAPSHOT_LENGTH,
+				},
+				window,
+			),
+		snapshot: () =>
+			confirmed
+				? encodeBasketballSnapshot({
+						schemaVersion: 1,
+						confirmed: true,
+						checkpoint: controller.checkpoint(Date.now()),
+						plan,
+						rotationEnabled,
+					})
+				: undefined,
+		now: () => performance.now(),
+		wall: () => Date.now(),
+		restore: ({ controller: restored, snapshot }) => {
+			controller = restored;
+			confirmed = true;
+			confirmedLabels = new Map();
+			draftNames = [];
+			newName.value = "";
+			labelMode.value = "numbered";
+			const state = controller.read();
+			count.value = String(state.players.length);
+			profileChoice.value = state.profileId;
+			plan = snapshot.plan;
+			rotationEnabled = snapshot.rotationEnabled;
+			outgoing = undefined;
+			clearRotation();
+			refreshRotation();
+			setText(planStatus, "");
+			element("match-unconfirmed").hidden = true;
+			element("report-unconfirmed").hidden = true;
+			element("match-content").hidden = false;
+			element("report-content").hidden = false;
+			paintNameInputs();
+			paintSetup();
+			paintPlan();
+			paintLineup();
+			showTab(pages.match);
+		},
+		update: (view) => {
+			const focused = document.activeElement;
+			setText(recoveryStatus, recoveryMessages[view.status]);
+			recoveryEnable.hidden = view.canCancel;
+			recoveryResume.hidden = view.canCancel && !view.canResume;
+			recoveryConfirm.hidden = !view.canConfirmContinuity;
+			recoveryCancel.hidden = !view.canCancel;
+			recoveryDiscard.hidden = !view.canDiscard;
+			recoveryCancel.disabled = view.busy;
+			if (
+				[
+					recoveryEnable,
+					recoveryResume,
+					recoveryConfirm,
+					recoveryCancel,
+					recoveryDiscard,
+				].some(
+					(button) => button === focused && (button.hidden || button.disabled),
+				)
+			) {
+				recoveryStatus.focus();
+			}
+		},
+	});
+	recoveryEnable.addEventListener("click", () => {
+		void recovery.enable();
+	});
+	recoveryResume.addEventListener("click", () => {
+		void recovery.resume();
+	});
+	recoveryConfirm.addEventListener("click", () => recovery.confirmContinuity());
+	recoveryCancel.addEventListener("click", () => {
+		void recovery.cancel();
+	});
+	recoveryDiscard.addEventListener("click", () => {
+		void recovery.discard();
+	});
+	window.addEventListener("pagehide", () => recovery.pagehide());
 
 	function label(id: number) {
 		return playerLabel(confirmedLabels, id);
@@ -287,9 +434,68 @@ function mount() {
 			return undefined;
 		}
 	}
+	function evidenceLink(title: string, url: string) {
+		const link = document.createElement("a");
+		link.textContent = title;
+		link.href = url;
+		link.target = "_blank";
+		link.rel = "noopener noreferrer";
+		return link;
+	}
+	function sourceItem(title: string, url: string, summary?: string) {
+		const item = document.createElement("li");
+		item.append(evidenceLink(title, url));
+		if (summary !== undefined) {
+			const detail = document.createElement("p");
+			detail.textContent = summary;
+			item.append(detail);
+		}
+		return item;
+	}
+	for (const {
+		document: source,
+		group,
+		title,
+		summary,
+		kind,
+	} of BASKETBALL_COACH_EVIDENCE) {
+		const category =
+			kind === "recommendation" ? "Rekommendation" : "Erfarenhet och forskning";
+		element(`about-${group}`).append(
+			sourceItem(title, source.url, `${category} · ${summary}`),
+		);
+	}
+	function paintAbout(profile: BasketballProfile) {
+		const view = basketballProfileView(profile);
+		setText(
+			element("about-profile"),
+			`${view.title} · ${view.format}. ${view.scope}`,
+		);
+		const clocks = { running: "Rullande klocka" } as const;
+		const changes = { "period-pause": "Byten i periodpaus" } as const;
+		setText(
+			element("about-mechanics"),
+			`${clocks[profile.clock]} · ${changes[profile.substitutions]} · Lagtimeouter: ${profile.teamTimeouts} · ${profile.publicResults ? "Offentliga resultat" : "Inga offentliga resultat"}`,
+		);
+		const sources = profile.sources;
+		const items = [
+			sourceItem("SBBF – Easy Basket-regler", sources.easyBasketRules.url),
+			sourceItem("SBBF – Tävlingsbestämmelser", sources.competitionRules.url),
+			sourceItem(
+				"SBBF – Bestämmelser för Easy Basket",
+				sources.easyBasketProvisions.url,
+			),
+		];
+		if ("skaneEasyBasket" in sources)
+			items.push(
+				sourceItem("Skåne – lokal information", sources.skaneEasyBasket.url),
+			);
+		element("about-rules").replaceChildren(...items);
+	}
 	function paintSetup() {
 		const profile = basketballProfile(controller.read().profileId);
 		const display = basketballProfileView(profile);
+		paintAbout(profile);
 		setText(profileTitle, display.title);
 		setText(profileFormat, display.format);
 		setText(profileScope, display.scope);
@@ -348,14 +554,14 @@ function mount() {
 		let notice = "";
 		if (view.profilePending) {
 			notice = proposedProfile()
-				? "Bekräfta matchprofilen med Skapa lag före matchstart."
+				? "Bekräfta matchprofilen på Start före matchstart."
 				: "Välj en stödd matchprofil.";
 		} else if (
 			labelMode.value === "numbered" &&
 			view.rosterPending &&
 			!count.validity.valid
 		) {
-			notice = "Bekräfta antalet spelare med Skapa lag före matchstart.";
+			notice = "Välj ett giltigt antal spelare på Start.";
 		} else if (
 			labelMode.value === "named" &&
 			(!nextLabels || newName.value.trim() !== "")
@@ -367,11 +573,12 @@ function mount() {
 		) {
 			notice = `Lägg till minst ${count.min} spelare.`;
 		} else if (view.rosterPending) {
-			notice = "Bekräfta antalet spelare med Skapa lag före matchstart.";
+			notice = "Bekräfta antalet spelare på Start före matchstart.";
 		} else if (pendingLabels) {
-			notice = "Bekräfta spelarnamnen med Skapa lag före matchstart.";
+			notice = "Bekräfta spelarnamnen på Start före matchstart.";
 		}
-		if (!notice && !confirmed) notice = "Bekräfta laget före matchstart.";
+		if (!notice && !confirmed)
+			notice = "Bekräfta truppen på Start före matchstart.";
 		setText(rosterNotice, notice);
 		setText(element("match-notice"), confirmed ? notice : "");
 		if (force || view.elapsed !== lastElapsed) {
@@ -464,6 +671,7 @@ function mount() {
 		);
 		paintPlan();
 		paintLineup();
+		recovery.capture();
 	});
 	planSuggest.addEventListener("click", () => {
 		if (
@@ -495,6 +703,7 @@ function mount() {
 			setText(planStatus, "Placeringar bekräftade.");
 			paintPlan();
 			paintLineup();
+			recovery.capture();
 		} catch {
 			setText(
 				planStatus,
@@ -734,6 +943,7 @@ function mount() {
 		rotationEnabled = !rotationEnabled;
 		refreshRotation();
 		paintRotation();
+		recovery.capture();
 	});
 	rotationRefresh.addEventListener("click", () => {
 		refreshRotation();
@@ -781,6 +991,7 @@ function mount() {
 			paintPlan();
 			outgoing = undefined;
 			paintLineup(focusId);
+			recovery.capture();
 		} catch {
 			showError();
 		}
@@ -812,7 +1023,7 @@ function mount() {
 			!view.profilePending &&
 			!labelsPending(nextLabels)
 		) {
-			showTab(1);
+			showTab(pages.match);
 			return;
 		}
 		controller = newController(size, profile);
@@ -833,7 +1044,8 @@ function mount() {
 		outgoing = undefined;
 		paintSetup();
 		paintLineup();
-		showTab(1);
+		recovery.capture();
+		showTab(pages.match);
 	});
 	profileChoice.addEventListener("change", () => {
 		paintSetup();
@@ -850,7 +1062,7 @@ function mount() {
 	stop.addEventListener("click", () => dispatch({ type: "stop-clock" }));
 	resume.addEventListener("click", () => dispatch({ type: "resume-clock" }));
 	end.addEventListener("click", () => dispatch({ type: "end-period" }));
-	reportAction.addEventListener("click", () => showTab(2));
+	reportAction.addEventListener("click", () => showTab(pages.report));
 	paintNameInputs();
 	paintSetup();
 	paintLineup();
