@@ -96,7 +96,7 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 	await expect(
 		page.getByRole("button", { name: "Spelare 2 på plan" }),
 	).toBeVisible();
-	await click(page, "Spelare 1 på plan");
+	await click(page, "Spelare 1 MV på plan");
 	await click(page, "Ta bort vald spelare");
 	await expect(page.getByLabel("Målvakt", { exact: true })).toHaveValue(
 		"unknown",
@@ -159,7 +159,7 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 	await profile.selectOption("handball.hf-syd-u12-2026-27.v1");
 	await expect(start).toBeDisabled();
 	await expect(
-		page.getByRole("button", { name: "Spelare 1 på plan" }),
+		page.getByRole("button", { name: "Spelare 1 MV på plan" }),
 	).toBeDisabled();
 	await expect(page.getByTestId("remaining")).toHaveText("20:00");
 	await expect(
@@ -424,7 +424,7 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 		await desktop.keyboard.press("Enter");
 		await expect(official).toBeFocused();
 		const player = desktop.getByRole("button", {
-			name: "Spelare 1 på plan",
+			name: "Spelare 1 MV på plan",
 			exact: true,
 		});
 		await tabTo(player);
@@ -632,6 +632,9 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await expect(
 		page.locator("#court-players [data-position=keeper] .marker-role"),
 	).toHaveText("MV");
+	await expect(
+		page.locator("#court-players button[data-position=keeper]"),
+	).toHaveAccessibleName("Spelare 1 MV på plan");
 	await expect(page.locator("#attack-direction")).toContainText(
 		"Anfallsriktning",
 	);
@@ -672,6 +675,9 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await expect(
 		page.locator("#court-players [data-position=V6] .marker-number"),
 	).toHaveText("2");
+	await expect(
+		page.locator("#court-players button[data-position=V6]"),
+	).toHaveAccessibleName("Spelare 2 V6 på plan");
 	await player.selectOption("3");
 	await click(page, "Tilldela roll");
 	await expect(roles).toContainText("Vänsterkant (V6): Spelare 2");
@@ -683,7 +689,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await page.setViewportSize({ width: 320, height: 760 });
 	await verifyCourt(initial);
 	const outgoing = page.getByRole("button", {
-		name: "Spelare 2 på plan",
+		name: "Spelare 2 V6 på plan",
 		exact: true,
 	});
 	await outgoing.focus();
@@ -714,7 +720,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await verifyCourt(["1", "3", "4", "5", "6", "7", "12"]);
 	await page.setViewportSize(viewport);
 	await time(page, "00:29");
-	await click(page, "Spelare 3 på plan");
+	await click(page, "Spelare 3 M9 på plan");
 	await click(page, "Spelare 2 på bänk");
 	await expect(page.getByRole("alert")).toBeVisible();
 	await expect(roles).toContainText("Mittnia (M9): Spelare 3");
@@ -732,7 +738,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 	).toHaveText("12");
 	await page.setViewportSize({ width: 320, height: 760 });
 	const marker = page.locator("#court-players [data-position=H6]");
-	await expect(marker).toHaveAccessibleName("Spelare 12 på plan");
+	await expect(marker).toHaveAccessibleName("Spelare 12 H6 på plan");
 	await expect(marker).toHaveAccessibleDescription(
 		"Högerkant (H6): Spelare 12",
 	);
@@ -882,14 +888,14 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await mode.selectOption("numbered");
 	await expect(start).toBeDisabled();
 	await expect(
-		page.getByRole("button", { name: "Spelare 1 · Alex på plan" }),
+		page.getByRole("button", { name: "Spelare 1 MV Alex på plan" }),
 	).toBeDisabled();
 	await mode.selectOption("named");
 	await expect(start).toBeEnabled();
 	await click(page, "Starta halvlek");
 	await expect(mode).toBeDisabled();
 	await time(page, "00:30");
-	await page.getByRole("button", { name: "Spelare 1 · Alex på plan" }).focus();
+	await page.getByRole("button", { name: "Spelare 1 MV Alex på plan" }).focus();
 	await page.keyboard.press("Space");
 	await page.getByRole("button", { name: "Spelare 8 · Alex på bänk" }).focus();
 	await page.keyboard.press("Space");
@@ -913,7 +919,7 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await keeper.selectOption("8");
 	await expect(
 		page.locator("#court-players [data-position=keeper]"),
-	).toHaveAccessibleName("Spelare 8 · Alex på plan");
+	).toHaveAccessibleName("Spelare 8 MV Alex på plan");
 	await expect(page.locator("#keeper-status")).toHaveText(
 		"Målvakt: spelare 8 · Alex",
 	);
@@ -929,13 +935,13 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await expect(namedMarker.locator(".marker-role")).toHaveText("V6");
 	await expect(namedMarker.locator(".marker-name")).toHaveText("A".repeat(40));
 	await expect(namedMarker).toHaveAccessibleName(
-		`Spelare 2 · ${"A".repeat(40)} på plan`,
+		`Spelare 2 V6 ${"A".repeat(40)} på plan`,
 	);
 	const namedKeeper = page.locator("#court-players [data-position=keeper]");
 	await expect(namedKeeper.locator(".marker-number")).toHaveText("8");
 	await expect(namedKeeper.locator(".marker-role")).toHaveText("MV");
 	await expect(namedKeeper.locator(".marker-name")).toHaveText("Alex");
-	await expect(namedKeeper).toHaveAccessibleName("Spelare 8 · Alex på plan");
+	await expect(namedKeeper).toHaveAccessibleName("Spelare 8 MV Alex på plan");
 	for (const [id, position] of [
 		[3, "M6"],
 		[4, "H6"],
@@ -952,7 +958,7 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await expect(page.locator("#court-players .marker-name")).toHaveCount(7);
 	const duplicate = page.locator("#court-players [data-position=M6]");
 	await expect(duplicate.locator(".marker-name")).toHaveText("Alex");
-	await expect(duplicate).toHaveAccessibleName("Spelare 3 · Alex på plan");
+	await expect(duplicate).toHaveAccessibleName("Spelare 3 M6 Alex på plan");
 	await time(page, "01:00");
 	await click(page, "Registrera tid");
 	await expect(

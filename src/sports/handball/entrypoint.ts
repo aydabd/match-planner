@@ -406,6 +406,10 @@ function mount() {
 				roleBadge.textContent = role;
 				button.replaceChildren(number, roleBadge);
 				const name = playerName(id, names);
+				button.setAttribute(
+					"aria-label",
+					`Spelare ${id} ${role}${name === undefined ? "" : ` ${name}`} på plan`,
+				);
 				if (name !== undefined) {
 					const nameBadge = document.createElement("span");
 					nameBadge.className = "marker-name";
