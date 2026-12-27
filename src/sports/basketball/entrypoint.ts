@@ -12,6 +12,7 @@ import {
 	basketballProfile,
 	EASY_BASKET_ORANGE_U11,
 } from "./policy.js";
+import { BASKETBALL_COACH_EVIDENCE } from "./policySources.js";
 import {
 	createBasketballRecoveryFlow,
 	type RecoveryStatus,
@@ -52,28 +53,36 @@ function mount() {
 	const numberedSetup = element("numbered-setup");
 	const minus = element<HTMLButtonElement>("count-minus");
 	const plus = element<HTMLButtonElement>("count-plus");
-	const tabs = ["start", "match", "report"].map((id) => ({
-		tab: element<HTMLButtonElement>(`tab-${id}`),
-		panel: element(`panel-${id}`),
-	}));
+	function page(id: string) {
+		return {
+			tab: element<HTMLButtonElement>(`tab-${id}`),
+			panel: element(`panel-${id}`),
+		};
+	}
+	const pages = {
+		start: page("start"),
+		match: page("match"),
+		report: page("report"),
+		about: page("about"),
+	};
+	const tabs = Object.values(pages);
 	const recoveryStatus = element("recovery-status");
 	const recoveryActions = element("recovery-actions");
-	const startPanel = element("panel-start");
-	function showTab(index: number, focus = true) {
-		for (const [i, { tab, panel }] of tabs.entries()) {
-			const selected = i === index;
+	function showTab(selectedPage: ReturnType<typeof page>) {
+		for (const { tab, panel } of tabs) {
+			const selected = tab === selectedPage.tab;
 			panel.hidden = !selected;
 			tab.tabIndex = selected ? 0 : -1;
 			tab.setAttribute("aria-selected", String(selected));
 		}
-		if (index === 0) recoveryActions.before(recoveryStatus);
-		else startPanel.before(recoveryStatus);
-		if (focus) tabs[index]?.tab.focus({ preventScroll: true });
+		if (selectedPage === pages.start) recoveryActions.before(recoveryStatus);
+		else pages.start.panel.before(recoveryStatus);
+		selectedPage.tab.focus({ preventScroll: true });
 		window.scrollTo(0, 0);
 	}
-	for (const [index, { tab }] of tabs.entries()) {
-		tab.addEventListener("click", () => showTab(index));
-		tab.addEventListener("keydown", (event) => {
+	for (const [index, target] of tabs.entries()) {
+		target.tab.addEventListener("click", () => showTab(target));
+		target.tab.addEventListener("keydown", (event) => {
 			const next =
 				event.key === "ArrowRight"
 					? (index + 1) % tabs.length
@@ -84,9 +93,10 @@ function mount() {
 							: event.key === "End"
 								? tabs.length - 1
 								: undefined;
-			if (next === undefined) return;
+			const nextPage = next === undefined ? undefined : tabs[next];
+			if (!nextPage) return;
 			event.preventDefault();
-			showTab(next);
+			showTab(nextPage);
 		});
 	}
 	labelMode.value = "numbered";
@@ -267,7 +277,7 @@ function mount() {
 			paintSetup();
 			paintPlan();
 			paintLineup();
-			showTab(1);
+			showTab(pages.match);
 		},
 		update: (view) => {
 			const focused = document.activeElement;
@@ -424,9 +434,68 @@ function mount() {
 			return undefined;
 		}
 	}
+	function evidenceLink(title: string, url: string) {
+		const link = document.createElement("a");
+		link.textContent = title;
+		link.href = url;
+		link.target = "_blank";
+		link.rel = "noopener noreferrer";
+		return link;
+	}
+	function sourceItem(title: string, url: string, summary?: string) {
+		const item = document.createElement("li");
+		item.append(evidenceLink(title, url));
+		if (summary !== undefined) {
+			const detail = document.createElement("p");
+			detail.textContent = summary;
+			item.append(detail);
+		}
+		return item;
+	}
+	for (const {
+		document: source,
+		group,
+		title,
+		summary,
+		kind,
+	} of BASKETBALL_COACH_EVIDENCE) {
+		const category =
+			kind === "recommendation" ? "Rekommendation" : "Erfarenhet och forskning";
+		element(`about-${group}`).append(
+			sourceItem(title, source.url, `${category} · ${summary}`),
+		);
+	}
+	function paintAbout(profile: BasketballProfile) {
+		const view = basketballProfileView(profile);
+		setText(
+			element("about-profile"),
+			`${view.title} · ${view.format}. ${view.scope}`,
+		);
+		const clocks = { running: "Rullande klocka" } as const;
+		const changes = { "period-pause": "Byten i periodpaus" } as const;
+		setText(
+			element("about-mechanics"),
+			`${clocks[profile.clock]} · ${changes[profile.substitutions]} · Lagtimeouter: ${profile.teamTimeouts} · ${profile.publicResults ? "Offentliga resultat" : "Inga offentliga resultat"}`,
+		);
+		const sources = profile.sources;
+		const items = [
+			sourceItem("SBBF – Easy Basket-regler", sources.easyBasketRules.url),
+			sourceItem("SBBF – Tävlingsbestämmelser", sources.competitionRules.url),
+			sourceItem(
+				"SBBF – Bestämmelser för Easy Basket",
+				sources.easyBasketProvisions.url,
+			),
+		];
+		if ("skaneEasyBasket" in sources)
+			items.push(
+				sourceItem("Skåne – lokal information", sources.skaneEasyBasket.url),
+			);
+		element("about-rules").replaceChildren(...items);
+	}
 	function paintSetup() {
 		const profile = basketballProfile(controller.read().profileId);
 		const display = basketballProfileView(profile);
+		paintAbout(profile);
 		setText(profileTitle, display.title);
 		setText(profileFormat, display.format);
 		setText(profileScope, display.scope);
@@ -953,7 +1022,7 @@ function mount() {
 			!view.profilePending &&
 			!labelsPending(nextLabels)
 		) {
-			showTab(1);
+			showTab(pages.match);
 			return;
 		}
 		controller = newController(size, profile);
@@ -975,7 +1044,7 @@ function mount() {
 		paintSetup();
 		paintLineup();
 		recovery.capture();
-		showTab(1);
+		showTab(pages.match);
 	});
 	profileChoice.addEventListener("change", () => {
 		paintSetup();
@@ -992,7 +1061,7 @@ function mount() {
 	stop.addEventListener("click", () => dispatch({ type: "stop-clock" }));
 	resume.addEventListener("click", () => dispatch({ type: "resume-clock" }));
 	end.addEventListener("click", () => dispatch({ type: "end-period" }));
-	reportAction.addEventListener("click", () => showTab(2));
+	reportAction.addEventListener("click", () => showTab(pages.report));
 	paintNameInputs();
 	paintSetup();
 	paintLineup();

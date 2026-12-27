@@ -126,6 +126,9 @@ button {
 	cursor: pointer;
 	overflow-wrap: anywhere;
 }
+.tabs button {
+	padding-inline: 0.15rem;
+}
 button:disabled {
 	color: #655f59;
 	background: #e8e4de;
@@ -618,13 +621,23 @@ ul {
 
 .tabs {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(
+			0,
+			0.8fr
+		);
 	gap: 0.25rem;
 	position: sticky;
 	top: 0;
 	z-index: 2;
 	background: #f6f3ef;
 	padding: 0.5rem 0;
+}
+#panel-about a {
+	display: flex;
+	align-items: center;
+	min-height: 48px;
+	color: var(--accent);
+	overflow-wrap: anywhere;
 }
 .tabs button[aria-selected="false"] {
 	background: white;
