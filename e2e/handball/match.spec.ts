@@ -40,6 +40,10 @@ async function setupLineup(page: Page, count = 8) {
 }
 async function kickoff(page: Page) {
 	await setupLineup(page);
+	await expect(page.getByRole("button", { name: "Starta halvlek" })).toHaveCSS(
+		"background-color",
+		"rgb(35, 70, 109)",
+	);
 	await click(page, "Starta halvlek");
 }
 const previewMount = process.env.HANDBALL_PREVIEW_BASE_PATH ?? "/";
@@ -58,6 +62,7 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 		exact: true,
 	});
 	await expect(startTab).toHaveAttribute("aria-selected", "true");
+	await expect(startTab).toHaveCSS("background-color", "rgb(35, 70, 109)");
 	await expect(page.getByRole("tabpanel")).toHaveCount(1);
 	await expect(page.getByRole("heading", { name: "Matchklocka" })).toHaveCount(
 		0,
@@ -736,7 +741,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 		expect(actual.transparent).toBe(true);
 		expect(actual.silhouette).toBe(true);
 		expect(actual.jerseyColor).toBe(
-			keeper ? "rgb(138, 76, 19)" : "rgb(35, 90, 82)",
+			keeper ? "rgb(138, 76, 19)" : "rgb(35, 70, 109)",
 		);
 		expect(actual.numberContrast).toBeGreaterThanOrEqual(4.5);
 		expect(actual.courtContrast).toBeGreaterThanOrEqual(3);
@@ -931,7 +936,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await expect(outgoing).toHaveCSS("outline-color", "rgb(22, 59, 114)");
 	await expect(outgoing.locator(".marker-role")).toHaveCSS(
 		"background-color",
-		"rgb(35, 90, 82)",
+		"rgb(35, 70, 109)",
 	);
 	const incoming = page.getByRole("button", {
 		name: "Spelare 12 på bänk",
@@ -1235,7 +1240,7 @@ test("named roster uses explicit local labels and numeric identity", async ({
 		await expect(marker.locator(".marker-name")).toBeVisible();
 		await expect(marker.locator(".marker-name")).toHaveCSS(
 			"color",
-			"rgb(35, 90, 82)",
+			"rgb(35, 70, 109)",
 		);
 		await expect(marker.locator(".marker-name")).toHaveCSS(
 			"background-color",

@@ -1,4 +1,7 @@
 :root {
+	--accent: #23466d;
+	--accent-selected: #c6d9ef;
+	--accent-soft: #e4edf7;
 	font-family: system-ui, sans-serif;
 	color: #242323;
 	background: #f6f3ef;
@@ -24,7 +27,7 @@ header {
 }
 .eyebrow {
 	font-weight: 700;
-	color: #235a52;
+	color: var(--accent);
 }
 h1,
 h2,
@@ -52,7 +55,7 @@ header p {
 }
 
 .notice {
-	border-left: 0.25rem solid #235a52;
+	border-left: 0.25rem solid var(--accent);
 	padding-left: 0.75rem;
 	font-weight: 600;
 }
@@ -99,8 +102,8 @@ input {
 }
 button {
 	color: white;
-	background: #235a52;
-	border: 2px solid #235a52;
+	background: var(--accent);
+	border: 2px solid var(--accent);
 	padding: 0.4rem;
 	font-weight: 650;
 	cursor: pointer;
@@ -113,7 +116,7 @@ button:disabled {
 }
 button[aria-pressed="true"] {
 	color: #242323;
-	background: #bee5d8;
+	background: var(--accent-selected);
 	border-color: #242323;
 }
 fieldset {
@@ -206,14 +209,14 @@ summary:focus-visible {
 	font-weight: 650;
 }
 .actions button:not(:disabled) {
-	color: #235a52;
+	color: var(--accent);
 	background: white;
 }
 .actions #start:not(:disabled),
 .actions #observe:not(:disabled),
 .actions #resume:not(:disabled) {
 	color: white;
-	background: #235a52;
+	background: var(--accent);
 }
 .actions #abandon {
 	grid-column: 1 / -1;
@@ -283,7 +286,7 @@ input[aria-invalid="true"] {
 	display: inline-block;
 	padding-block: 0.5rem;
 	min-height: 44px;
-	color: #235a52;
+	color: var(--accent);
 }
 #attack-source:focus-visible {
 	outline: 3px solid #163b72;
@@ -323,14 +326,14 @@ input[aria-invalid="true"] {
 	overflow-wrap: anywhere;
 	padding: 0.4rem 0.15rem;
 	font-size: 0.875rem;
-	color: #235a52;
+	color: var(--accent);
 	background: white;
 	border-color: transparent;
 }
 .page-nav button[aria-selected="true"] {
-	background: #235a52;
+	background: var(--accent);
 	color: white;
-	border-color: #235a52;
+	border-color: var(--accent);
 }
 .view-title {
 	font-size: 1.65rem;
@@ -366,7 +369,7 @@ input[aria-invalid="true"] {
 	flex: 0 0 1.7rem;
 	height: 1.7rem;
 	border-radius: 50%;
-	background: #235a52;
+	background: var(--accent);
 	color: white;
 	font-size: 0.85rem;
 }
@@ -379,8 +382,8 @@ input[aria-invalid="true"] {
 .count-pill {
 	font-size: 0.85rem;
 	font-weight: 650;
-	background: #e4f0e9;
-	color: #235a52;
+	background: var(--accent-soft);
+	color: var(--accent);
 	border-radius: 1rem;
 	padding: 0.25rem 0.6rem;
 	white-space: nowrap;
@@ -416,7 +419,7 @@ input[aria-invalid="true"] {
 .name-row .remove-player,
 .count-control button:not(:disabled) {
 	background: white;
-	color: #235a52;
+	color: var(--accent);
 }
 .name-row .remove-player:disabled {
 	background: #e8e4de;
@@ -523,7 +526,7 @@ input[aria-invalid="true"] {
 }
 /* Only the shirt and its small labels are painted; the full button is a hit area. */
 #court-players button {
-	color: #235a52;
+	color: var(--accent);
 	background: transparent;
 	border: 0;
 }
@@ -535,7 +538,7 @@ input[aria-invalid="true"] {
 	button:where([aria-pressed="true"]:not(:disabled))
 	:is(.marker-role, .marker-name) {
 	color: #fff;
-	background: #235a52;
+	background: var(--accent);
 }
 .marker-number {
 	/* Locally drawn shirt, not a position marker supplied by an outside asset. */
@@ -559,7 +562,7 @@ input[aria-invalid="true"] {
 		18% 55%,
 		0 32%
 	);
-	background: #235a52;
+	background: var(--accent);
 	color: white;
 	font-size: 0.875rem;
 	font-weight: 750;
@@ -642,7 +645,7 @@ input[aria-invalid="true"] {
 }
 #unassigned-players button:where(:not(:disabled):not([aria-pressed="true"])) {
 	background: #fff;
-	color: #235a52;
+	color: var(--accent);
 }
 @container (max-width: 420px) {
 	#court-surface {
