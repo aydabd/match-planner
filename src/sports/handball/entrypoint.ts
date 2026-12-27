@@ -17,7 +17,12 @@ import {
 	type HandballSession,
 	suggestStartingLineup,
 } from "./matchSession.js";
-import { duration, handballView, parseOfficialTime } from "./matchView.js";
+import {
+	coachClock,
+	duration,
+	handballView,
+	parseOfficialTime,
+} from "./matchView.js";
 import {
 	getHandballProfile,
 	HANDBALL_PROFILES,
@@ -426,6 +431,30 @@ function mount() {
 				: "Använd förslag";
 		}
 	}
+	let coachSyncedAt: number | undefined;
+	let coachTimer: number | undefined;
+	function renderCoachClock() {
+		const estimate = coachClock(state, coachSyncedAt, performance.now());
+		const clock = element("coach-elapsed");
+		if (clock.textContent !== estimate.elapsed)
+			clock.textContent = estimate.elapsed;
+		const note = element("coach-clock-note");
+		const message =
+			estimate.status === "sync"
+				? "Synka med tidtagaren."
+				: estimate.status === "boundary"
+					? "Kontrollera slutsignalen."
+					: "";
+		if (note.textContent !== message) note.textContent = message;
+		note.hidden = message === "";
+		if (estimate.status === "running" && !document.hidden) {
+			if (coachTimer === undefined)
+				coachTimer = window.setInterval(renderCoachClock, 1000);
+		} else {
+			if (coachTimer !== undefined) window.clearInterval(coachTimer);
+			coachTimer = undefined;
+		}
+	}
 	const reviewToggle = element<HTMLButtonElement>("review-toggle");
 	const reviewInterval = element<HTMLSelectElement>("review-interval");
 	const reviewApply = element<HTMLButtonElement>("review-apply");
@@ -669,6 +698,7 @@ function mount() {
 			`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`;
 		element("half").textContent = view.half;
 		element("elapsed").textContent = view.elapsed;
+		renderCoachClock();
 		element("remaining").textContent = view.remaining;
 		const progress = element<HTMLProgressElement>("clock-progress");
 		progress.max = view.clockProgress.max;
@@ -858,6 +888,7 @@ function mount() {
 				if (!controls.resume.disabled) controls.resume.focus();
 				else element("status").focus();
 			} else if (!start.disabled) start.focus();
+			else if (!clockReport.disabled) clockReport.focus();
 			else if (!official.disabled) official.focus();
 			else element("status").focus();
 		}
@@ -873,6 +904,7 @@ function mount() {
 		return elapsed;
 	}
 	function apply(action: HandballAction, focusId?: number) {
+		const previousElapsed = state.elapsedSeconds;
 		try {
 			state = applyHandballAction(state, action);
 			attack.reconcile();
@@ -884,6 +916,23 @@ function mount() {
 			return;
 		}
 		outgoing = undefined;
+		if (
+			state.phase !== "active-half" ||
+			state.clock !== "running" ||
+			document.hidden
+		) {
+			coachSyncedAt = undefined;
+		} else if (
+			action.type === "start-half" ||
+			action.type === "resume-clock" ||
+			action.type === "advance-clock" ||
+			action.type === "correct-clock" ||
+			(action.type === "set-lineup" &&
+				coachSyncedAt !== undefined &&
+				previousElapsed !== state.elapsedSeconds)
+		) {
+			coachSyncedAt = performance.now();
+		}
 		estimateSyncedAt =
 			estimateEnabled &&
 			state.phase === "active-half" &&
@@ -991,6 +1040,8 @@ function mount() {
 		renderEstimate();
 	});
 	document.addEventListener("visibilitychange", () => {
+		coachSyncedAt = undefined;
+		renderCoachClock();
 		estimateSyncedAt = undefined;
 		renderEstimate();
 	});

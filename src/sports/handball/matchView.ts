@@ -8,6 +8,25 @@ export function duration(seconds: number) {
 		.padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
 }
 
+export function coachClock(
+	state: HandballSession,
+	syncedAt: number | undefined,
+	now: number,
+): { elapsed: string; status: "waiting" | "running" | "sync" | "boundary" } {
+	if (state.phase !== "active-half" || state.clock !== "running")
+		return { elapsed: duration(state.elapsedSeconds), status: "waiting" };
+	if (syncedAt === undefined) return { elapsed: "—", status: "sync" };
+	const limit = getHandballProfile(state.profileId).periodSeconds;
+	const elapsed = Math.min(
+		limit,
+		state.elapsedSeconds + Math.max(0, Math.floor((now - syncedAt) / 1000)),
+	);
+	return {
+		elapsed: duration(elapsed),
+		status: elapsed === limit ? "boundary" : "running",
+	};
+}
+
 export function parseOfficialTime(
 	text: string,
 	profileId: HandballProfileId,

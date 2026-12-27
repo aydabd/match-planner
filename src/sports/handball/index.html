@@ -74,16 +74,17 @@
     <section class="clock-panel" aria-labelledby="clock-title">
       <h2 id="clock-title">Matchklocka</h2>
       <div class="clock-grid">
-        <div class="clock-primary"><span>Senast registrerat</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
+        <div class="clock-primary"><span>Uppskattad matchtid</span><strong id="coach-elapsed" role="timer" aria-label="Uppskattad matchtid">—</strong><span id="coach-clock-note" role="status" hidden></span></div>
+        <div><span>Senast registrerat</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
         <div><span>Halvlek</span><strong id="half">—</strong></div>
-        <div><span>Kvar i halvlek</span><strong id="remaining" data-testid="remaining">—</strong></div>
+        <div><span>Registrerad tid kvar</span><strong id="remaining" data-testid="remaining">—</strong></div>
       </div>
       <progress id="clock-progress" aria-label="Registrerad tid i halvleken" max="1" value="0"></progress>
       <p id="status" role="status" tabindex="-1"></p>
       <div id="official-controls">
         <label for="official-time">Aktuell officiell tid (mm:ss)</label>
         <input id="official-time" type="text" value="00:00" autocomplete="off" spellcheck="false" aria-describedby="clock-note" />
-        <p id="clock-note" class="hint">Ange tidtagarens tid före varje händelse. Klockan räknar inte automatiskt.</p>
+        <p id="clock-note" class="hint">Ange tidtagarens tid före varje händelse. Registrera tid för att synka klockan.</p>
       </div>
       <div class="actions clock-actions">
         <button id="start" type="button">Starta matchen</button>

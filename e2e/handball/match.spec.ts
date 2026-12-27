@@ -1621,7 +1621,7 @@ test("optional estimated countdown warns without recording official time or sugg
 	await expect(estimate).toBeHidden();
 });
 
-test("live clock emphasizes official time and shows only relevant match controls", async ({
+test("live clock distinguishes estimated and official time and shows relevant match controls", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
@@ -1650,9 +1650,9 @@ test("live clock emphasizes official time and shows only relevant match controls
 	await expect(clock).toHaveText("00:00");
 	await expect(progress).toHaveAttribute("value", "0");
 	await expect(progress).toHaveAttribute("max", "1200");
-	const clockSize = await clock.evaluate((node) =>
-		Number.parseFloat(getComputedStyle(node).fontSize),
-	);
+	const clockSize = await page
+		.getByRole("timer", { name: "Uppskattad matchtid" })
+		.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
 	const remainingSize = await page
 		.getByTestId("remaining")
 		.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
@@ -1704,6 +1704,66 @@ test("live clock emphasizes official time and shows only relevant match controls
 		page.getByRole("tabpanel", { name: "Matchrapport" }),
 	).toBeVisible();
 	await expect(page.locator("#report-view-title")).toBeFocused();
+});
+
+test("running coach clock never silently records time and needs synchronization after interruption", async ({
+	page,
+}) => {
+	await page.clock.install();
+	await page.setViewportSize({ width: 320, height: 640 });
+	await kickoff(page);
+	const estimate = page.getByRole("timer", { name: "Uppskattad matchtid" });
+	const observed = page.getByRole("timer", {
+		name: "Senast registrerad officiell tid",
+	});
+	await page.clock.fastForward(5000);
+	await expect(estimate).toHaveText("00:05");
+	await expect(observed).toHaveText("00:00");
+	await show(page, "Matchrapport");
+	await expect(page.getByTestId("measured")).toHaveText("00:00");
+	await page.clock.fastForward(2000);
+	await show(page, "Match");
+	await expect(estimate).toHaveText("00:07");
+	await time(page, "00:07");
+	await click(page, "Registrera tid");
+	await page.clock.fastForward(2000);
+	await expect(estimate).toHaveText("00:09");
+	await click(page, "Spelare 2 på plan");
+	await click(page, "Spelare 8 på bänk");
+	await expect(estimate).toHaveText("00:09");
+	await expect(observed).toHaveText("00:07");
+	await time(page, "00:09");
+	await click(page, "Stoppa klockan");
+	await page.clock.fastForward(10000);
+	await expect(estimate).toHaveText("00:09");
+	await click(page, "Återuppta klockan");
+	await page.clock.fastForward(3000);
+	await expect(estimate).toHaveText("00:12");
+	await page.evaluate(() =>
+		document.dispatchEvent(new Event("visibilitychange")),
+	);
+	await expect(estimate).toHaveText("—");
+	await expect(page.getByText("Synka med tidtagaren.")).toBeVisible();
+	await page.clock.fastForward(5000);
+	await expect(estimate).toHaveText("—");
+	await time(page, "00:15");
+	await click(page, "Registrera tid");
+	await expect(observed).toHaveText("00:15");
+	await page.clock.fastForward(2000);
+	await expect(estimate).toHaveText("00:17");
+	await show(page, "Matchrapport");
+	await expect(page.getByTestId("measured")).toHaveText("00:15");
+	await show(page, "Match");
+	await time(page, "19:59");
+	await click(page, "Registrera tid");
+	await page.clock.fastForward(5000);
+	await expect(estimate).toHaveText("20:00");
+	await expect(observed).toHaveText("19:59");
+	await expect(page.getByText("Kontrollera slutsignalen.")).toBeVisible();
+	await expect(page.locator("#end")).toBeVisible();
+	await page.clock.resume();
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
 test("visible outgoing and incoming choices preserve coach control and actual substitution feedback", async ({

@@ -5,6 +5,7 @@ import {
 	type HandballSession,
 } from "../../src/sports/handball/matchSession.js";
 import {
+	coachClock,
 	handballView,
 	parseOfficialTime,
 } from "../../src/sports/handball/matchView.js";
@@ -41,6 +42,64 @@ describe("official time entry", () => {
 		"01:00\n",
 	])("rejects %s", (text) => {
 		expect(parseOfficialTime(text, u11)).toBeUndefined();
+	});
+});
+
+describe("coach-assisted clock", () => {
+	it("projects running time without creating measured observations", () => {
+		let state = ready();
+		expect(coachClock(state, undefined, 0)).toEqual({
+			elapsed: "00:00",
+			status: "waiting",
+		});
+		state = applyHandballAction(state, {
+			type: "start-half",
+			elapsedSeconds: 0,
+		});
+		expect(coachClock(state, undefined, 3400)).toEqual({
+			elapsed: "—",
+			status: "sync",
+		});
+		expect(coachClock(state, 1000, 3400)).toEqual({
+			elapsed: "00:02",
+			status: "running",
+		});
+		expect(currentView(state).measured).toBe("00:00");
+		state = applyHandballAction(state, {
+			type: "advance-clock",
+			elapsedSeconds: 30,
+		});
+		expect(coachClock(state, 5000, 7300)).toEqual({
+			elapsed: "00:32",
+			status: "running",
+		});
+		expect(currentView(state).measured).toBe("00:30");
+		state = applyHandballAction(state, {
+			type: "stop-clock",
+			reason: "other",
+			elapsedSeconds: 35,
+		});
+		expect(coachClock(state, 5000, 50000)).toEqual({
+			elapsed: "00:35",
+			status: "waiting",
+		});
+		state = applyHandballAction(state, {
+			type: "resume-clock",
+			elapsedSeconds: 35,
+		});
+		expect(coachClock(state, 50000, 54000)).toEqual({
+			elapsed: "00:39",
+			status: "running",
+		});
+		expect(coachClock(state, 50000, 49000)).toEqual({
+			elapsed: "00:35",
+			status: "running",
+		});
+		expect(coachClock(state, 50000, 2000000)).toEqual({
+			elapsed: "20:00",
+			status: "boundary",
+		});
+		expect(currentView(state).measured).toBe("00:35");
 	});
 });
 
