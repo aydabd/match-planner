@@ -371,13 +371,21 @@ function mount() {
 				: undefined;
 			const player = courtButtons.find(([id]) => id === placement?.player);
 			if (!player || !placement) continue;
-			const [, button] = player;
+			const [id, button] = player;
 			button.dataset.spot = placement.spot;
+			const location = schematicSpots[placement.spot];
+			const name = confirmedLabels.get(id);
+			button.setAttribute(
+				"aria-label",
+				name === undefined
+					? `Spelare ${id} ${location} på plan`
+					: `Spelare ${id}: ${name} ${location} på plan`,
+			);
 			const position = document.createElement("span");
 			position.className = "player-position";
-			// The same full location is already read via the accessible description.
+			// The same full location is included in the accessible name.
 			position.setAttribute("aria-hidden", "true");
-			position.textContent = schematicSpots[placement.spot];
+			position.textContent = location;
 			button.append(position);
 			assigned.push(button);
 		}
