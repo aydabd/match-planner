@@ -12,6 +12,11 @@ to explore it with fictional players only.
    edit players manually. The profile and roster are locked after kickoff.
 2. Start a half, then enter the official elapsed time before each event.
    Record stops, corrections and observed education timeouts as needed.
+   Optionally enable **Bytespåminnelser** and select a review interval.
+   A proposal appears up to one minute before review based on registered
+   official time (half the interval when shorter than two minutes). This is
+   your chosen reminder, not a rule or automatic substitution. Register an
+   actual observed substitution, ignore the reminder, or change players manually.
 3. Fill vacant positions, record substitutions and update the goalkeeper.
    Record optional substitution observations only when observed.
    Optionally suggest, assign, swap or clear attacking roles on the schematic;

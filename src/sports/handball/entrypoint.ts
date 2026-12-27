@@ -28,6 +28,12 @@ import {
 } from "./policy.js";
 import { HANDBALL_POLICY_SOURCES } from "./policySources.js";
 import {
+	createReviewSchedule,
+	ignoreReview,
+	type ReviewSchedule,
+	reviewReminder,
+} from "./reviewReminder.js";
+import {
 	appendRosterName,
 	playerLabel,
 	playerName,
@@ -414,6 +420,70 @@ function mount() {
 				: "Använd förslag";
 		}
 	}
+	const reviewToggle = element<HTMLButtonElement>("review-toggle");
+	const reviewInterval = element<HTMLSelectElement>("review-interval");
+	const reviewApply = element<HTMLButtonElement>("review-apply");
+	const reviewIgnore = element<HTMLButtonElement>("review-ignore");
+	let reviewEnabled = false;
+	let reviewSchedule: ReviewSchedule | undefined;
+	let reviewProfile: HandballProfileId | undefined;
+	function reviewTimeMatches() {
+		return (
+			parseOfficialTime(official.value, state.profileId) ===
+			state.elapsedSeconds
+		);
+	}
+	function renderReview(view: ReturnType<typeof handballView>) {
+		if (reviewProfile !== state.profileId) {
+			reviewProfile = state.profileId;
+			const minutes = getHandballProfile(state.profileId).periodSeconds / 60;
+			reviewInterval.replaceChildren(
+				new Option("Välj intervall", ""),
+				...Array.from({ length: minutes }, (_, index) => {
+					const value = String(index + 1);
+					return new Option(value, value);
+				}),
+			);
+			reviewSchedule = undefined;
+			reviewEnabled = false;
+		}
+		reviewToggle.disabled = !view.canEdit;
+		reviewToggle.textContent = reviewEnabled
+			? "Avaktivera bytespåminnelser"
+			: "Aktivera bytespåminnelser";
+		reviewToggle.setAttribute("aria-expanded", String(reviewEnabled));
+		element("review-panel").hidden = !reviewEnabled;
+		reviewInterval.disabled = !view.canEdit;
+		const decision = reviewReminder(state, reviewSchedule);
+		const active = decision.status === "soon" || decision.status === "due";
+		element("review-proposal").hidden = !active;
+		reviewApply.disabled = reviewIgnore.disabled =
+			!active || !view.canEdit || !reviewTimeMatches();
+		if (decision.status === "waiting") {
+			element("review-status").textContent =
+				`Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
+		} else if (active) {
+			element("review-status").textContent = !reviewTimeMatches()
+				? "Registrera aktuell officiell tid före val."
+				: decision.status === "due"
+					? "Dags att överväga byte."
+					: `Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
+			element("review-pair").textContent =
+				`Förslag: ${label(decision.outgoing)} ut, ${label(decision.incoming)} in.`;
+		} else {
+			const messages = {
+				off: "Välj kontrollintervall.",
+				inactive: "Ingen aktiv halvlek.",
+				partial: "Ingen rekommendation: delvis mätt tid.",
+				paused: "Påminnelsen pausad under stopp.",
+				"no-keeper": "Ingen rekommendation: välj målvakt.",
+				"no-bench": "Ingen rekommendation: inga spelare på bänken.",
+				"no-outfield": "Ingen rekommendation: inga utespelare på plan.",
+				"no-time": "Ingen ny kontroll före halvlekens slut.",
+			};
+			element("review-status").textContent = messages[decision.status];
+		}
+	}
 	let outgoing: number | undefined;
 	function showError(message = "", invalidOfficialTime = false) {
 		if (invalidOfficialTime) official.setAttribute("aria-invalid", "true");
@@ -647,6 +717,7 @@ function mount() {
 		renderControls(view, profile);
 		renderSetup(view);
 		renderStartingProposal(view);
+		renderReview(view);
 		attack.render();
 		renderLineupTime();
 		if (focusId !== undefined) {
@@ -763,9 +834,55 @@ function mount() {
 		updateLineup(draft.lineup, draft.goalkeeper);
 		start.focus();
 	});
+	reviewToggle.addEventListener("click", () => {
+		if (reviewToggle.disabled) return;
+		reviewEnabled = !reviewEnabled;
+		reviewInterval.value = "";
+		reviewSchedule = undefined;
+		renderReview(currentView());
+		if (reviewEnabled) reviewInterval.focus();
+	});
+	reviewInterval.addEventListener("change", () => {
+		if (!reviewEnabled || reviewInterval.disabled) return;
+		reviewSchedule =
+			reviewInterval.value === ""
+				? undefined
+				: createReviewSchedule(state, Number(reviewInterval.value));
+		renderReview(currentView());
+	});
+	reviewApply.addEventListener("click", () => {
+		const decision = reviewReminder(state, reviewSchedule);
+		if (
+			!reviewEnabled ||
+			reviewApply.disabled ||
+			!reviewTimeMatches() ||
+			(decision.status !== "soon" && decision.status !== "due")
+		)
+			return;
+		updateLineup(
+			state.lineup.map((id) =>
+				id === decision.outgoing ? decision.incoming : id,
+			),
+			state.goalkeeper,
+			decision.incoming,
+		);
+	});
+	reviewIgnore.addEventListener("click", () => {
+		if (
+			!reviewEnabled ||
+			reviewIgnore.disabled ||
+			!reviewTimeMatches() ||
+			reviewSchedule === undefined
+		)
+			return;
+		reviewSchedule = ignoreReview(state, reviewSchedule);
+		renderReview(currentView());
+		reviewInterval.focus();
+	});
 	official.addEventListener("input", () => {
 		if (official.hasAttribute("aria-invalid")) showError();
 		renderLineupTime();
+		renderReview(currentView());
 	});
 	count.addEventListener("input", () => {
 		showRosterError();
@@ -857,6 +974,7 @@ function mount() {
 			attack.reset();
 			proposalRoster = undefined;
 			proposal = undefined;
+			reviewProfile = undefined;
 		} catch {
 			showRosterError(
 				"Välj en giltig matchprofil, antal spelare och giltiga namn (1–40 tecken).",

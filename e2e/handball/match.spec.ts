@@ -1378,3 +1378,70 @@ test("visible starting draft wraps long names and shows legal vacancies", async 
 		page.getByRole("button", { name: "Starta halvlek" }),
 	).toBeEnabled();
 });
+
+test("optional reviews use observed time, explicit ignore, manual changes and observed swap facts", async ({
+	page,
+}) => {
+	await kickoff(page);
+	await expect(
+		page.getByRole("button", { name: "Registrera föreslaget byte" }),
+	).toHaveCount(0);
+	await click(page, "Aktivera bytespåminnelser");
+	const interval = page.getByLabel("Kontrollintervall (minuter)");
+	await expect(interval).toHaveValue("");
+	await interval.selectOption("2");
+	const status = page.locator("#review-status");
+	await expect(status).toContainText("02:00");
+	await time(page, "01:00");
+	await expect(status).toContainText("02:00");
+	await click(page, "Registrera tid");
+	await expect(status).toContainText("01:00");
+	await expect(page.locator("#review-pair")).toContainText("Spelare 2");
+	await expect(page.locator("#review-pair")).toContainText("Spelare 8");
+	await click(page, "Hoppa över förslaget");
+	await expect(status).toContainText("02:00");
+	await expect(
+		page.getByRole("button", { name: "Registrera föreslaget byte" }),
+	).toHaveCount(0);
+	await time(page, "02:00");
+	await click(page, "Registrera tid");
+	await click(page, "Spelare 2 på plan");
+	await click(page, "Spelare 8 på bänk");
+	await expect(status).toContainText("02:00");
+	await time(page, "03:00");
+	await click(page, "Registrera tid");
+	await expect(page.locator("#review-pair")).toContainText("Spelare 3");
+	await expect(page.locator("#review-pair")).toContainText("Spelare 2");
+	await time(page, "03:01");
+	await expect(
+		page.getByRole("button", { name: "Registrera föreslaget byte" }),
+	).toBeDisabled();
+	await click(page, "Registrera tid");
+	await page
+		.getByText("Frivilliga observationer för nästa byte", { exact: true })
+		.click();
+	await page.getByLabel("Bollinnehav").selectOption("own");
+	await page.getByLabel("Utträdesordning").selectOption("true");
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await click(page, "Registrera föreslaget byte");
+	await expect(page.getByTestId("elapsed")).toHaveText("03:01");
+	await expect(status).toContainText("02:00");
+	await show(page, "Matchrapport");
+	const events = page.locator("#events");
+	await expect(events.locator("li")).toHaveCount(3);
+	await expect(events.locator("li").nth(1)).toContainText("02:00 · 2 ut, 8 in");
+	await expect(events.locator("li").nth(2)).toContainText("03:01 · 3 ut, 2 in");
+	await expect(events.locator("li").nth(1)).toContainText("Ej bedömt");
+	await expect(events.locator("li").nth(2)).toContainText(
+		"Observerad ordning och bollinnehav stämmer",
+	);
+	await show(page, "Match");
+	await click(page, "Avaktivera bytespåminnelser");
+	await time(page, "04:30");
+	await click(page, "Registrera tid");
+	await expect(
+		page.getByRole("button", { name: "Registrera föreslaget byte" }),
+	).toHaveCount(0);
+	await expect(page.getByTestId("elapsed")).toHaveText("04:30");
+});

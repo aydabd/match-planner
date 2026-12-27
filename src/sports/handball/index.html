@@ -99,6 +99,22 @@
       </details>
       <p id="education-tip" class="notice" role="status" hidden>Utbildningstimeout när domaren stoppar spelet.</p>
       <p id="error" class="notice" role="alert" tabindex="-1" hidden></p>
+      <div id="review-reminder">
+        <h3>Bytespåminnelser</h3>
+        <button id="review-toggle" type="button" aria-expanded="false" aria-controls="review-panel">Aktivera bytespåminnelser</button>
+        <div id="review-panel" hidden>
+          <div class="field"><label for="review-interval">Kontrollintervall (minuter)</label><select id="review-interval"></select></div>
+          <p id="review-status" role="status"></p>
+          <div id="review-proposal" hidden>
+            <p id="review-pair"></p>
+            <p class="hint">Kontrollera att spelare kan byta. Registrera först när bytet faktiskt sker; tid och regler avgörs inte av förslaget.</p>
+            <div class="actions">
+              <button id="review-apply" type="button">Registrera föreslaget byte</button>
+              <button id="review-ignore" type="button">Hoppa över förslaget</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
     <section class="lineup-panel" aria-labelledby="lineup-title">
       <h2 id="lineup-title">Laguppställning</h2>
