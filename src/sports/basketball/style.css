@@ -31,53 +31,78 @@ header {
 	min-width: 0;
 }
 .basketball-header-visual {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: center;
 	flex: none;
-	color: var(--accent);
+	width: clamp(5rem, 30vw, 7rem);
 }
 .basketball-shot {
-	display: block;
-	width: clamp(4rem, 24vw, 6.25rem);
-	height: auto;
+	grid-column: 1 / -1;
+	grid-row: 1;
+	width: 100%;
+	aspect-ratio: 1;
+	border-radius: 0.65rem;
+	background: url("./header-shot.webp") 0 100% / 400% 200% no-repeat;
+}
+.basketball-header-motion-toggle,
+.basketball-header-motion {
+	display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-	.basketball-shooter {
-		animation: basketball-jump 2.6s ease-in-out 1 both;
+	.basketball-shot {
+		animation: basketball-header-shot-loop 2s steps(1, end) infinite;
 	}
-	.basketball-shot-ball {
-		animation: basketball-three-pointer 2.6s linear 1 both;
+	.basketball-header-motion-toggle:checked ~ .basketball-shot {
+		animation-play-state: paused;
+	}
+	.basketball-header-motion {
+		display: flex;
+		grid-row: 2;
+		grid-column: 2;
+		align-items: center;
+		justify-content: center;
+		gap: 0.3rem;
+		min-height: 44px;
+		font-size: 0.75rem;
+		cursor: pointer;
+	}
+	.basketball-header-motion-toggle {
+		display: block;
+		grid-row: 2;
+		grid-column: 1;
+		width: 1rem;
+		height: 1rem;
+		min-height: 1rem;
+		flex: none;
+		margin: 0;
 	}
 }
-@keyframes basketball-jump {
+@keyframes basketball-header-shot-loop {
 	0%,
-	15%,
-	50%,
 	100% {
-		transform: translateY(0);
+		background-position: 0 0;
 	}
-	30% {
-		transform: translateY(-4px);
+	12.5% {
+		background-position: 33.333% 0;
 	}
-}
-@keyframes basketball-three-pointer {
-	0%,
-	15% {
-		transform: translate(-49px, -20px);
+	25% {
+		background-position: 66.667% 0;
 	}
-	30% {
-		transform: translate(-36px, -29px);
+	37.5% {
+		background-position: 100% 0;
 	}
-	48% {
-		transform: translate(-23px, -28px);
+	50% {
+		background-position: 0 100%;
 	}
-	65% {
-		transform: translate(-11px, -21px);
+	62.5% {
+		background-position: 33.333% 100%;
 	}
-	82% {
-		transform: translateY(-6px);
+	75% {
+		background-position: 66.667% 100%;
 	}
-	92%,
-	100% {
-		transform: translate(0, 0);
+	87.5% {
+		background-position: 100% 100%;
 	}
 }
 .eyebrow {
