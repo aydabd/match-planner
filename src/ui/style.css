@@ -153,47 +153,79 @@ h3 {
 	flex: none;
 }
 .football-header-visual {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: center;
 	flex: none;
+	width: clamp(5rem, 30vw, 7rem);
 }
 .football-header-shot {
-	display: block;
-	width: 64px;
-	height: 37px;
+	grid-column: 1 / -1;
+	grid-row: 1;
+	width: 100%;
+	aspect-ratio: 1;
+	border-radius: 0.65rem;
+	background:
+		url("../sports/football/header-shot.webp") 0 100% / 400% 200% no-repeat;
+}
+.football-header-motion-toggle,
+.football-header-motion {
+	display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-	.football-header-kick {
-		transform-box: fill-box;
-		transform-origin: left center;
-		animation: football-header-kick 1.8s ease-in-out 1 both;
+	.football-header-shot {
+		animation: football-header-shot-loop 2s steps(1, end) infinite;
 	}
-	.football-header-ball {
-		animation: football-header-ball-flight 1.8s ease-in-out 1 both;
+	.football-header-motion-toggle:checked ~ .football-header-shot {
+		animation-play-state: paused;
+	}
+	.football-header-motion {
+		display: flex;
+		grid-row: 2;
+		grid-column: 2;
+		align-items: center;
+		justify-content: center;
+		gap: 0.3rem;
+		min-height: 44px;
+		font-size: 0.75rem;
+		cursor: pointer;
+	}
+	.football-header-motion-toggle {
+		display: block;
+		grid-row: 2;
+		grid-column: 1;
+		width: 1rem;
+		height: 1rem;
+		min-height: 1rem;
+		flex: none;
+		margin: 0;
 	}
 }
-@keyframes football-header-kick {
+@keyframes football-header-shot-loop {
 	0%,
-	18% {
-		transform: rotate(44deg);
-	}
-	36% {
-		transform: rotate(-8deg);
-	}
-	62%,
 	100% {
-		transform: rotate(0deg);
+		background-position: 0 0;
 	}
-}
-@keyframes football-header-ball-flight {
-	0%,
-	36% {
-		transform: translate(-30px, 8px);
+	12.5% {
+		background-position: 33.333% 0;
 	}
-	65% {
-		transform: translate(-14px, -7px);
+	25% {
+		background-position: 66.667% 0;
 	}
-	90%,
-	100% {
-		transform: translate(0, 0);
+	37.5% {
+		background-position: 100% 0;
+	}
+	50% {
+		background-position: 0 100%;
+	}
+	62.5% {
+		background-position: 33.333% 100%;
+	}
+	75% {
+		background-position: 66.667% 100%;
+	}
+	87.5% {
+		background-position: 100% 100%;
 	}
 }
 .topbar-meta {

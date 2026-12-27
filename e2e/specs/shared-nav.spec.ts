@@ -61,21 +61,41 @@ test.describe("Shared nav", () => {
 		await expect(brand).not.toContainText("⚽");
 	});
 
-	test("the football header illustrates a shot without forcing motion", async ({
+	test("the football header loops on request and offers pause and reduced motion", async ({
 		setup,
 		page,
 	}) => {
 		await page.setViewportSize({ width: 320, height: 800 });
-		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.emulateMedia({ reducedMotion: "no-preference" });
 		await setup.open();
-		const shot = setup.root.locator("header svg.football-header-shot");
-		const ball = shot.locator(".football-header-ball");
-		const kick = shot.locator(".football-header-kick");
+		const shot = setup.root.locator("header .football-header-shot");
+		const pause = page.getByRole("checkbox", { name: "Pausa animation" });
 		await expect(shot).toBeVisible();
 		await expect(shot).toHaveAttribute("aria-hidden", "true");
-		await expect(shot).toHaveAttribute("focusable", "false");
-		await expect(ball).toHaveCSS("animation-name", "none");
-		await expect(kick).toHaveCSS("animation-name", "none");
+		await expect(shot).toHaveCSS("animation-name", "football-header-shot-loop");
+		await expect(shot).toHaveCSS("animation-iteration-count", "infinite");
+		const positions = await shot.evaluate((node) => {
+			const animation = node.getAnimations()[0];
+			if (!animation) throw new Error("Missing header motion");
+			animation.currentTime = 0;
+			const first = getComputedStyle(node).backgroundPosition;
+			animation.currentTime = 1000;
+			const second = getComputedStyle(node).backgroundPosition;
+			return [first, second];
+		});
+		expect(positions[0]).not.toBe(positions[1]);
+		await expect(pause).toBeVisible();
+		await pause.check();
+		await expect(shot).toHaveCSS("animation-play-state", "paused");
+		const pauseTarget = page.locator("label[for='football-motion-pause']");
+		const pauseBounds = await pauseTarget.boundingBox();
+		expect(pauseBounds?.height).toBeGreaterThanOrEqual(44);
+		expect(pauseBounds?.width).toBeGreaterThanOrEqual(44);
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(320);
+		await pause.uncheck();
+		await expect(shot).toHaveCSS("animation-play-state", "running");
 		expect(
 			await shot.evaluate((node) => {
 				const bounds = node.getBoundingClientRect();
@@ -88,16 +108,10 @@ test.describe("Shared nav", () => {
 				);
 			}),
 		).toBe(true);
-		await page.emulateMedia({ reducedMotion: "no-preference" });
-		await expect(ball).toHaveCSS(
-			"animation-name",
-			"football-header-ball-flight",
-		);
-		await expect(ball).toHaveCSS("animation-duration", "1.8s");
-		await expect(ball).toHaveCSS("animation-iteration-count", "1");
-		await expect(kick).toHaveCSS("animation-iteration-count", "1");
 		await page.emulateMedia({ reducedMotion: "reduce" });
-		await expect(ball).toHaveCSS("animation-name", "none");
+		await expect(shot).toHaveCSS("animation-name", "none");
+		await expect(shot).toBeVisible();
+		await expect(pause).toBeHidden();
 	});
 
 	for (const url of [
