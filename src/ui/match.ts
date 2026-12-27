@@ -535,17 +535,40 @@ export function createMatchView(
 		)?.focus();
 	}
 
-	function pitchChip(
+	function playerChip(
 		id: string,
-		zoneId: string,
-		idx: number,
+		descriptionId: string,
+		keeper: boolean,
 	): HTMLButtonElement {
-		const el = document.createElement("button");
-		el.type = "button";
-		el.className = "chip";
-		el.textContent = nameOf(id);
-		el.addEventListener("click", () => onPitchClick(zoneId, idx));
-		return el;
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = keeper ? "chip gk" : "chip";
+		button.setAttribute("aria-describedby", descriptionId);
+
+		const svgNamespace = "http://www.w3.org/2000/svg";
+		const jersey = document.createElementNS(svgNamespace, "svg");
+		jersey.setAttribute("class", "player-jersey");
+		jersey.setAttribute("viewBox", "0 0 24 24");
+		jersey.setAttribute("aria-hidden", "true");
+		jersey.setAttribute("focusable", "false");
+		const shirt = document.createElementNS(svgNamespace, "path");
+		shirt.setAttribute(
+			"d",
+			"M8 2 2 5 0 11l5 2 1-3v12h12V10l1 3 5-2-2-6-6-3a4 4 0 0 1-8 0Z",
+		);
+		jersey.append(shirt);
+		const playerName = nameOf(id);
+		const symbol = document.createElement("span");
+		symbol.className = "player-symbol";
+		symbol.setAttribute("aria-hidden", "true");
+		// A display-only initial, not a squad number. Keep the full name intact.
+		symbol.dataset.initial = Array.from(playerName.normalize("NFC"))[0] ?? "";
+		symbol.append(jersey);
+		const name = document.createElement("span");
+		name.className = "player-name";
+		name.textContent = playerName;
+		button.append(symbol, name);
+		return button;
 	}
 
 	/** Every player's rests so far, from the timeline. */
@@ -632,10 +655,12 @@ export function createMatchView(
 				const label = document.createElement("span");
 				label.className = "zone-label";
 				label.textContent = TEXT.match.zoneName(zone.id);
+				label.id = `pitch-zone-${zone.id}`;
 				const chips = document.createElement("div");
 				chips.className = "line-chips";
 				for (const [idx, id] of players.entries()) {
-					const button = pitchChip(id, zone.id, idx);
+					const button = playerChip(id, label.id, false);
+					button.addEventListener("click", () => onPitchClick(zone.id, idx));
 					pitchControls.push({ zoneId: zone.id, idx, id, button });
 					chips.appendChild(button);
 				}
@@ -648,12 +673,10 @@ export function createMatchView(
 				const label = document.createElement("span");
 				label.className = "zone-label";
 				label.textContent = TEXT.match.keeperLine;
+				label.id = "pitch-keeper";
 				const chips = document.createElement("div");
 				chips.className = "line-chips";
-				const chip = document.createElement("button");
-				chip.type = "button";
-				chip.className = "chip gk";
-				chip.textContent = nameOf(keeperId);
+				const chip = playerChip(keeperId, label.id, true);
 				chip.addEventListener("click", toggleKeeperPanel);
 				keeperControl = { id: keeperId, button: chip };
 				chips.appendChild(chip);
