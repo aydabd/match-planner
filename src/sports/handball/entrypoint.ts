@@ -1,3 +1,5 @@
+import { openBrowserRecovery } from "../../shared/browserRecovery.js";
+import type { RecoveryLease } from "../../shared/recoveryStorage.js";
 import {
 	ATTACK_ROLES,
 	assignRole,
@@ -15,6 +17,7 @@ import {
 	createHandballSession,
 	type HandballAction,
 	type HandballSession,
+	markHandballSessionRecovered,
 	suggestStartingLineup,
 } from "./matchSession.js";
 import {
@@ -32,6 +35,17 @@ import {
 	HF_SYD_U11_2026_27,
 } from "./policy.js";
 import { HANDBALL_POLICY_SOURCES } from "./policySources.js";
+import {
+	appendHandballJournal,
+	beginHandballJournal,
+	type HandballJournal,
+	MAX_HANDBALL_JOURNAL_ACTIONS,
+} from "./recoveryJournal.js";
+import {
+	encodeHandballSnapshot,
+	MAX_HANDBALL_SNAPSHOT_BYTES,
+	readHandballSnapshot,
+} from "./recoverySnapshot.js";
 import {
 	createReviewSchedule,
 	estimateReviewCountdown,
@@ -190,6 +204,11 @@ function attackingPlanControls(
 		placementsChanged();
 	});
 	return {
+		getPlan: () => plan,
+		restore(value: typeof plan) {
+			plan = value;
+			signature = "";
+		},
 		render,
 		layout() {
 			return courtDisplay(getState(), plan);
@@ -377,6 +396,236 @@ function mount() {
 		);
 	}
 	let state = newSession(count.valueAsNumber, HF_SYD_U11_2026_27.id);
+	let journal: HandballJournal | undefined;
+	let lease: RecoveryLease | undefined;
+	let saving = false;
+	let opening = false;
+	let generation = 0;
+	let recoveryInterruption: string | undefined;
+	let savedOnPageHide: { failure: string | undefined } | undefined;
+	let recovered: ReturnType<typeof readHandballSnapshot> | undefined;
+	function recordAction(action: Parameters<typeof appendHandballJournal>[1]) {
+		if (!journal) return;
+		if (journal.actions.length >= MAX_HANDBALL_JOURNAL_ACTIONS)
+			journal = undefined;
+		else journal = appendHandballJournal(journal, action);
+	}
+	function recoveryMessage(message: string, focus = false) {
+		const status = element("recovery-status");
+		status.textContent =
+			!saving && recoveryInterruption && message !== recoveryInterruption
+				? `${message} ${recoveryInterruption}`
+				: message;
+		element("recovery-match-status").textContent = saving
+			? message
+			: (recoveryInterruption ?? "");
+		if (focus && !element("start-panel").hidden) status.focus();
+	}
+	function recoveryButtons() {
+		const open = element<HTMLButtonElement>("recovery-open");
+		open.hidden = lease !== undefined;
+		open.disabled = opening;
+		element<HTMLButtonElement>("recovery-enable").hidden =
+			!lease || saving || recovered !== undefined;
+		element<HTMLButtonElement>("recovery-enable").disabled =
+			!confirmed || !journal;
+		element<HTMLButtonElement>("recovery-resume").hidden =
+			recovered?.status !== "valid" || saving;
+		element<HTMLButtonElement>("recovery-discard").hidden =
+			!lease || (!saving && recovered === undefined);
+		element<HTMLButtonElement>("recovery-close").hidden = !lease;
+	}
+	function saveRecovery(focus = false) {
+		if (!saving || !lease) return;
+		try {
+			if (!journal || !confirmed) throw new Error("Unrecorded session");
+			const raw = encodeHandballSnapshot(
+				{
+					version: 1,
+					confirmed: true,
+					journal,
+					attackPlan: attack.getPlan(),
+					review: {
+						enabled: reviewEnabled,
+						intervalMinutes: reviewSchedule
+							? reviewSchedule.intervalSeconds / 60
+							: null,
+						estimateEnabled,
+					},
+				},
+				state,
+			);
+			const result = lease.write(raw);
+			if (result.kind === "written") {
+				recoveryMessage("Match sparad på enheten.", focus);
+				return undefined;
+			}
+			const failure = `Matchen kunde inte sparas (${result.kind}). Tidigare data kan vara inaktuell.`;
+			recoveryMessage(failure, focus);
+			return failure;
+		} catch {
+			const failure =
+				"Matchen kunde inte sparas. Tidigare data kan vara inaktuell.";
+			recoveryMessage(failure, focus);
+			return failure;
+		}
+	}
+	function releaseRecovery() {
+		generation++;
+		opening = false;
+		const previous = lease;
+		lease = undefined;
+		saving = false;
+		recovered = undefined;
+		if (previous) void previous.release();
+		recoveryButtons();
+	}
+	element("recovery-open").addEventListener("click", async () => {
+		if (opening || lease) return;
+		opening = true;
+		const token = ++generation;
+		recoveryButtons();
+		const opened = await openBrowserRecovery(
+			{
+				productionOrigin: "https://aydabd.github.io",
+				mount: "/match-planner",
+				sport: "handball",
+				development: { origin: "http://localhost:4175", mount: "/" },
+				maxCharacters: MAX_HANDBALL_SNAPSHOT_BYTES,
+			},
+			window,
+		);
+		if (token !== generation) {
+			if (opened.kind === "ready") void opened.release();
+			return;
+		}
+		opening = false;
+		if (opened.kind !== "ready") {
+			recoveryMessage(
+				`Lokal sparning är inte tillgänglig (${opened.kind}).`,
+				true,
+			);
+			recoveryButtons();
+			return;
+		}
+		lease = opened;
+		const record = lease.read();
+		if (record.kind === "record") {
+			recovered = readHandballSnapshot(record.raw);
+			recoveryMessage(
+				recovered.status === "valid"
+					? "En sparad match finns. Om du återupptar den ersätts matchen som visas nu. Återuppta eller radera den sparade matchen."
+					: `Sparad match kan inte läsas (${recovered.status}). Radera den för att börja om.`,
+				true,
+			);
+		} else if (record.kind === "empty")
+			recoveryMessage(
+				"Ingen sparad match. Aktivera sparning efter att laget skapats.",
+				true,
+			);
+		else if (record.kind === "oversized") {
+			recovered = { status: "invalid" };
+			recoveryMessage(
+				"Sparad match är för stor. Radera den för att börja om.",
+				true,
+			);
+		} else {
+			recoveryMessage("Lokal sparning kunde inte läsas.", true);
+			releaseRecovery();
+		}
+		recoveryButtons();
+	});
+	element("recovery-enable").addEventListener("click", () => {
+		if (!lease || saving || recovered || !journal || !confirmed) return;
+		saving = true;
+		recoveryInterruption = undefined;
+		saveRecovery(true);
+		recoveryButtons();
+	});
+	element("recovery-discard").addEventListener("click", () => {
+		if (!lease) return;
+		const result = lease.remove();
+		if (result.kind !== "deleted") {
+			recoveryMessage(`Kunde inte radera sparad match (${result.kind}).`, true);
+			return;
+		}
+		saving = false;
+		recovered = undefined;
+		recoveryInterruption = undefined;
+		recoveryMessage("Sparad match raderad. Lokal sparning är avstängd.", true);
+		recoveryButtons();
+	});
+	element("recovery-close").addEventListener("click", () => {
+		releaseRecovery();
+		recoveryInterruption = undefined;
+		recoveryMessage(
+			"Lokal sparning avstängd. En tidigare sparad match kan finnas kvar.",
+			true,
+		);
+	});
+	element("recovery-resume").addEventListener("click", () => {
+		if (!lease || recovered?.status !== "valid" || saving) return;
+		const { snapshot, session } = recovered;
+		state = markHandballSessionRecovered(session);
+		journal = snapshot.journal;
+		if (state !== session) recordAction({ type: "mark-recovered" });
+		profileChoice.value = state.profileId;
+		setRosterBounds(getHandballProfile(state.profileId));
+		count.value = String(state.players.length);
+		confirmed = true;
+		rosterMode.value = "numbered";
+		names = [];
+		draft = [];
+		newName.value = "";
+		renderNameFields();
+		attack.restore(snapshot.attackPlan);
+		proposal = undefined;
+		proposalRoster = undefined;
+		outgoing = undefined;
+		coachSyncedAt = estimateSyncedAt = undefined;
+		official.value = duration(state.elapsedSeconds);
+		reviewProfile = undefined;
+		renderReview(currentView());
+		reviewEnabled = snapshot.review.enabled;
+		reviewSchedule =
+			snapshot.review.intervalMinutes === null
+				? undefined
+				: createReviewSchedule(state, snapshot.review.intervalMinutes);
+		reviewInterval.value =
+			snapshot.review.intervalMinutes === null
+				? ""
+				: String(snapshot.review.intervalMinutes);
+		estimateEnabled = snapshot.review.estimateEnabled;
+		recovered = undefined;
+		saving = true;
+		recoveryInterruption = undefined;
+		render();
+		saveRecovery();
+		selectView("match", "heading");
+	});
+	window.addEventListener("pagehide", () => {
+		savedOnPageHide = saving && lease ? { failure: saveRecovery() } : undefined;
+		releaseRecovery();
+	});
+	window.addEventListener("pageshow", (event) => {
+		if (!event.persisted) return;
+		coachSyncedAt = estimateSyncedAt = undefined;
+		if (savedOnPageHide) {
+			const next = markHandballSessionRecovered(state);
+			if (next !== state) {
+				state = next;
+				recordAction({ type: "mark-recovered" });
+			}
+			const status =
+				"Lokal sparning är pausad efter återgång. Anslut sparning på nytt under Start.";
+			recoveryInterruption = savedOnPageHide.failure
+				? `${savedOnPageHide.failure} ${status}`
+				: status;
+			savedOnPageHide = undefined;
+			recoveryMessage(recoveryInterruption);
+		}
+		render();
+	});
 	function currentView() {
 		return handballView(
 			state,
@@ -389,7 +638,10 @@ function mount() {
 		() => state,
 		() => currentView().canEdit,
 		label,
-		() => render(),
+		() => {
+			render();
+			saveRecovery();
+		},
 	);
 	const proposalKeeper = element<HTMLSelectElement>("proposal-keeper");
 	const proposeStart = element<HTMLButtonElement>("propose-start");
@@ -684,6 +936,8 @@ function mount() {
 				: "";
 	}
 	function render(focusId?: number) {
+		recoveryButtons();
+		renderRecoverySync();
 		const focused = document.activeElement;
 		const view = currentView();
 		const profile = getHandballProfile(state.profileId);
@@ -907,6 +1161,7 @@ function mount() {
 		const previousElapsed = state.elapsedSeconds;
 		try {
 			state = applyHandballAction(state, action);
+			recordAction(action);
 			attack.reconcile();
 		} catch {
 			showError(
@@ -923,6 +1178,7 @@ function mount() {
 		) {
 			coachSyncedAt = undefined;
 		} else if (
+			action.type === "recover-sync" ||
 			action.type === "start-half" ||
 			action.type === "resume-clock" ||
 			action.type === "advance-clock" ||
@@ -946,7 +1202,99 @@ function mount() {
 		for (const select of [possession, exitOrder, exception])
 			select.value = "unknown";
 		render(focusId);
+		saveRecovery();
 	}
+	let displayedSync: HandballSession | undefined;
+	function renderRecoverySync() {
+		element("recovery-sync").hidden = !state.recoveryPending;
+		if (!state.recoveryPending) {
+			displayedSync = undefined;
+			return;
+		}
+		if (displayedSync === state) return;
+		displayedSync = state;
+		element<HTMLSelectElement>("recovery-half").replaceChildren(
+			new Option("Välj halvlek", ""),
+			...Array.from(
+				{
+					length: getHandballProfile(state.profileId).periods - state.half + 1,
+				},
+				(_, i) => new Option(String(state.half + i), String(state.half + i)),
+			),
+		);
+		element<HTMLSelectElement>("recovery-phase").value = "";
+		element<HTMLSelectElement>("recovery-clock").value = "";
+		element<HTMLInputElement>("recovery-time").value = "";
+		element<HTMLInputElement>("recovery-confirm-lineup").checked = false;
+		element<HTMLSelectElement>("recovery-keeper").replaceChildren(
+			new Option("Välj målvakt", ""),
+			new Option("Tomt mål", "empty"),
+			new Option("Okänd", "unknown"),
+			...state.players.map(({ id }) => new Option(label(id), String(id))),
+		);
+		element("recovery-lineup").replaceChildren(
+			...state.players.map(({ id }) => {
+				const row = document.createElement("label");
+				const checkbox = document.createElement("input");
+				checkbox.type = "checkbox";
+				checkbox.value = String(id);
+				row.append(checkbox, label(id));
+				return row;
+			}),
+		);
+	}
+	element("recovery-sync-apply").addEventListener("click", () => {
+		if (!state.recoveryPending) return;
+		const elapsedSeconds = parseOfficialTime(
+			element<HTMLInputElement>("recovery-time").value,
+			state.profileId,
+		);
+		const phase = element<HTMLSelectElement>("recovery-phase").value;
+		const clock = element<HTMLSelectElement>("recovery-clock").value;
+		const keeper = element<HTMLSelectElement>("recovery-keeper").value;
+		const half = Number(element<HTMLSelectElement>("recovery-half").value);
+		const lineup = Array.from(
+			element("recovery-lineup").querySelectorAll<HTMLInputElement>(
+				"input:checked",
+			),
+			(node) => Number(node.value),
+		);
+		if (
+			elapsedSeconds === undefined ||
+			!keeper ||
+			!half ||
+			!element<HTMLInputElement>("recovery-confirm-lineup").checked ||
+			(phase !== "half-pause" && phase !== "active-half") ||
+			(clock !== "running" &&
+				clock !== "stopped" &&
+				clock !== "education-timeout")
+		) {
+			showError(
+				"Bekräfta samtliga officiella uppgifter och välj spelare på planen.",
+			);
+			return;
+		}
+		apply({
+			type: "recover-sync",
+			elapsedSeconds,
+			half,
+			phase,
+			clock,
+			lineup,
+			goalkeeper:
+				keeper === "unknown" || keeper === "empty" ? keeper : Number(keeper),
+		});
+		if (!state.recoveryPending) {
+			if (reviewSchedule) {
+				reviewSchedule = createReviewSchedule(
+					state,
+					reviewSchedule.intervalSeconds / 60,
+				);
+				renderReview(currentView());
+			}
+			element("status").focus();
+		}
+	});
 	function triState(value: string): boolean | "unknown" {
 		return value === "true" ? true : value === "false" ? false : "unknown";
 	}
@@ -1021,6 +1369,7 @@ function mount() {
 		estimateEnabled = false;
 		estimateSyncedAt = undefined;
 		renderReview(currentView());
+		saveRecovery();
 		if (reviewEnabled) reviewInterval.focus();
 	});
 	reviewInterval.addEventListener("change", () => {
@@ -1032,12 +1381,14 @@ function mount() {
 		estimateSyncedAt = undefined;
 		if (reviewSchedule === undefined) estimateEnabled = false;
 		renderReview(currentView());
+		saveRecovery();
 	});
 	estimateToggle.addEventListener("click", () => {
 		if (estimateToggle.disabled) return;
 		estimateEnabled = !estimateEnabled;
 		estimateSyncedAt = undefined;
 		renderEstimate();
+		saveRecovery();
 	});
 	document.addEventListener("visibilitychange", () => {
 		coachSyncedAt = undefined;
@@ -1158,10 +1509,17 @@ function mount() {
 			selectView("match", "heading");
 			return;
 		}
+		if (saving) {
+			showRosterError(
+				"Pausa sparning eller radera den sparade matchen innan du skapar ett nytt lag.",
+			);
+			return;
+		}
 		try {
 			const profile = getHandballProfile(profileChoice.value);
 			const nextNames = proposedNames();
 			state = newSession(rosterSize(), profile.id);
+			journal = beginHandballJournal(state);
 			names = nextNames;
 			confirmed = true;
 			draft = [...names];
@@ -1181,6 +1539,7 @@ function mount() {
 		showError();
 		showRosterError();
 		render();
+		saveRecovery();
 		selectView("match", "heading");
 	});
 	clockReport.addEventListener("click", () => selectView("report", "heading"));
