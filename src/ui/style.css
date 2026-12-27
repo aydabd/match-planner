@@ -152,100 +152,6 @@ h3 {
 	height: 28px;
 	flex: none;
 }
-.football-header-visual {
-	display: grid;
-	grid-template-columns: auto 1fr;
-	align-items: center;
-	flex: none;
-	width: clamp(5rem, 30vw, 7rem);
-}
-.football-header-shot {
-	grid-column: 1 / -1;
-	grid-row: 1;
-	width: 100%;
-	aspect-ratio: 1;
-	border-radius: 0.65rem;
-	background:
-		url("../sports/football/header-shot.webp") 0 100% / 400% 200% no-repeat;
-}
-.football-header-motion-toggle,
-.football-header-motion {
-	display: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-	.football-header-shot {
-		animation: football-header-shot-loop 2s steps(1, end) infinite;
-	}
-	.football-header-motion-toggle:checked ~ .football-header-shot {
-		animation-play-state: paused;
-	}
-	.football-header-motion {
-		display: flex;
-		grid-row: 2;
-		grid-column: 1 / -1;
-		align-items: center;
-		justify-content: center;
-		gap: 0.3rem;
-		min-height: 48px;
-		font-size: 0.75rem;
-		cursor: pointer;
-	}
-	.football-header-motion::before {
-		content: "";
-		width: 0.9rem;
-		height: 0.9rem;
-		border: 1px solid currentColor;
-		border-radius: 0.2rem;
-	}
-	.football-header-motion-toggle {
-		display: block;
-		grid-row: 2;
-		grid-column: 1 / -1;
-		width: 100%;
-		height: 48px;
-		min-height: 48px;
-		margin: 0;
-		opacity: 0;
-		z-index: 1;
-		cursor: pointer;
-	}
-	.football-header-motion-toggle:checked + .football-header-motion::before {
-		content: "✓";
-		line-height: 1;
-		text-align: center;
-	}
-	.football-header-motion-toggle:focus-visible + .football-header-motion {
-		outline: 2px solid currentColor;
-		outline-offset: 2px;
-	}
-}
-@keyframes football-header-shot-loop {
-	0%,
-	100% {
-		background-position: 0 0;
-	}
-	12.5% {
-		background-position: 33.333% 0;
-	}
-	25% {
-		background-position: 66.667% 0;
-	}
-	37.5% {
-		background-position: 100% 0;
-	}
-	50% {
-		background-position: 0 100%;
-	}
-	62.5% {
-		background-position: 33.333% 100%;
-	}
-	75% {
-		background-position: 66.667% 100%;
-	}
-	87.5% {
-		background-position: 100% 100%;
-	}
-}
 .topbar-meta {
 	flex: 1;
 	color: var(--ink-2);
@@ -332,6 +238,59 @@ h3 {
 }
 
 /* ---------- intro ---------- */
+.football-intro-banner {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) clamp(5rem, 27vw, 8rem);
+	align-items: center;
+	background: linear-gradient(100deg, #123524, #0a2419);
+	color: #ffffff;
+	border-radius: var(--radius);
+	overflow: hidden;
+}
+.football-intro-copy {
+	padding: 14px 0 14px 16px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.football-intro-eyebrow {
+	margin: 0 0 4px;
+	color: #91e5b3;
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+.football-intro-picture {
+	position: relative;
+	aspect-ratio: 1;
+	overflow: hidden;
+}
+.football-intro-picture img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transform: scale(1.025);
+}
+.football-intro-picture::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, #0a2419, transparent 16%);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.football-intro-picture img {
+		animation: football-intro-zoom 3.2s ease-out both;
+	}
+}
+@keyframes football-intro-zoom {
+	from {
+		transform: scale(1);
+	}
+	to {
+		transform: scale(1.025);
+	}
+}
 .intro h1 {
 	font-size: 2rem;
 	font-weight: 800;

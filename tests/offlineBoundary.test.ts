@@ -78,10 +78,17 @@ function worker() {
 			url: string,
 			mode: RequestMode = "cors",
 			headers: HeadersInit = {},
+			cache: RequestCache = "default",
 		) => {
 			let result: Promise<Response> | undefined;
 			handlers.get("fetch")?.({
-				request: { url, mode, method: "GET", headers: new Headers(headers) },
+				request: {
+					url,
+					mode,
+					method: "GET",
+					headers: new Headers(headers),
+					cache,
+				},
 				respondWith: (response: Promise<Response>) => {
 					result = response;
 				},
@@ -108,6 +115,21 @@ describe("football service worker cache boundary", () => {
 		["https://api.example.test/private", { Authorization: "Bearer synthetic" }],
 		[`${scope}match/`, { Authorization: "Bearer synthetic" }],
 		[`${scope}assets/private.json`, {}],
+		[`${scope}assets/private-Abc123_-.webp`, {}],
+		[`${scope}assets/header-shot.webp`, {}],
+		[`${scope}assets/header-shot-short.webp`, {}],
+		[`${scope}assets/header-shot-toolonghash.webp`, {}],
+		[`${scope}assets/nested/header-shot-Abc123_-.webp`, {}],
+		[
+			"https://other.example.test/match-planner/assets/header-shot-Abc123_-.webp",
+			{},
+		],
+		[`${scope}assets/header-shot-Abc123_-.webp?matchId=synthetic`, {}],
+		[
+			`${scope}assets/header-shot-Abc123_-.webp`,
+			{ Authorization: "Bearer synthetic" },
+		],
+		[`${scope}assets/header-shot-Abc123_-.webp`, { Range: "bytes=0-8" }],
 		[`${scope}assets/%2f..%2fother-HASH.js`, {}],
 		[`${scope}report/?matchId=synthetic`, {}],
 		[`${scope}assets/page-HASH.js`, { Range: "bytes=0-8" }],
@@ -129,18 +151,45 @@ describe("football service worker cache boundary", () => {
 		expect(await (await sw.owned.match(url))?.text()).toBe("network");
 	});
 
-	it("does not cache a response marked private or no-store", async () => {
+	it("serves the hashed public header image offline after a controlled online request", async () => {
 		const sw = worker();
-		const url = `${scope}assets/page-HASH.js`;
+		const url = `${scope}assets/header-shot-Abc123_-.webp`;
 		sw.network.mockResolvedValueOnce(
-			new Response("private synthetic", {
-				headers: { "Cache-Control": "private, no-store" },
+			new Response("public header photo", {
+				headers: { "Content-Type": "image/webp" },
 			}),
 		);
-		const result = await sw.request(url);
-		expect(await result?.text()).toBe("private synthetic");
+		expect(await (await sw.request(url))?.text()).toBe("public header photo");
+		expect(await (await sw.owned.match(url))?.text()).toBe(
+			"public header photo",
+		);
+		sw.network.mockRejectedValueOnce(new Error("offline"));
+		expect(await (await sw.request(url))?.text()).toBe("public header photo");
+		expect(sw.network).toHaveBeenCalledOnce();
+	});
+
+	it("does not intercept a no-store header request", () => {
+		const sw = worker();
+		const url = `${scope}assets/header-shot-Abc123_-.webp`;
+		expect(sw.request(url, "cors", {}, "no-store")).toBeUndefined();
 		expect(sw.owned.entries.size).toBe(0);
 	});
+
+	it.each(["page-HASH.js", "header-shot-Abc123_-.webp"])(
+		"does not cache a response marked private or no-store for %s",
+		async (assetName) => {
+			const sw = worker();
+			const url = `${scope}assets/${assetName}`;
+			sw.network.mockResolvedValueOnce(
+				new Response("private synthetic", {
+					headers: { "Cache-Control": "private, no-store" },
+				}),
+			);
+			const result = await sw.request(url);
+			expect(await result?.text()).toBe("private synthetic");
+			expect(sw.owned.entries.size).toBe(0);
+		},
+	);
 
 	it("serves query-based navigation from the canonical static page without storing the query", async () => {
 		const sw = worker();
@@ -186,6 +235,14 @@ describe("football service worker cache boundary", () => {
 		const sw = worker();
 		await sw.owned.put(`${scope}match/`, new Response("local"));
 		await sw.owned.put(
+			`${scope}assets/header-shot-Abc123_-.webp`,
+			new Response("public header photo"),
+		);
+		await sw.owned.put(
+			`${scope}assets/private-Abc123_-.webp`,
+			new Response("unowned image"),
+		);
+		await sw.owned.put(
 			`${scope}assets/old-HASH.js`,
 			new Response("synthetic private", {
 				headers: { "Cache-Control": "private, no-store" },
@@ -205,7 +262,10 @@ describe("football service worker cache boundary", () => {
 		);
 		await sw.sibling.put(`${scope}basketball/index.html`, new Response("keep"));
 		await sw.activate();
-		expect([...sw.owned.entries.keys()]).toEqual([`${scope}match/`]);
+		expect([...sw.owned.entries.keys()]).toEqual([
+			`${scope}match/`,
+			`${scope}assets/header-shot-Abc123_-.webp`,
+		]);
 		expect(sw.all.has("fotbollsbyten-v1")).toBe(false);
 		expect(
 			await (await sw.sibling.match(`${scope}basketball/index.html`))?.text(),
