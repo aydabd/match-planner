@@ -40,11 +40,11 @@ async function setupLineup(page: Page, count = 8) {
 }
 async function kickoff(page: Page) {
 	await setupLineup(page);
-	await expect(page.getByRole("button", { name: "Starta halvlek" })).toHaveCSS(
+	await expect(page.locator("#start")).toHaveCSS(
 		"background-color",
 		"rgb(35, 70, 109)",
 	);
-	await click(page, "Starta halvlek");
+	await page.locator("#start").click();
 }
 const previewMount = process.env.HANDBALL_PREVIEW_BASE_PATH ?? "/";
 test.beforeEach(async ({ page }) => {
@@ -74,9 +74,7 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	await page.keyboard.press("ArrowRight");
 	await expect(matchTab).toBeFocused();
 	await expect(matchTab).toHaveAttribute("aria-selected", "true");
-	await expect(
-		page.getByRole("button", { name: "Starta halvlek" }),
-	).toBeDisabled();
+	await expect(page.locator("#start")).toBeDisabled();
 	await page.keyboard.press("End");
 	await expect(reportTab).toBeFocused();
 	await expect(reportTab).toHaveAttribute("aria-selected", "true");
@@ -90,7 +88,7 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	await expectReflow(page);
 	await setupLineup(page);
 	await expect(matchTab).toHaveAttribute("aria-selected", "true");
-	await click(page, "Starta halvlek");
+	await page.locator("#start").click();
 	await time(page, "00:30");
 	await click(page, "Registrera tid");
 	await click(page, "Spelare 2 på plan");
@@ -154,7 +152,7 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 	await show(page, "Start");
 	await page.getByLabel("Antal spelare").fill("8");
 	await show(page, "Match");
-	await click(page, "Starta halvlek");
+	await page.locator("#start").click();
 	await time(page, "00:30");
 	await expect(
 		page.getByText("Tid för lagändring: 00:30", { exact: true }),
@@ -319,7 +317,7 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 	await expect(start).toBeDisabled();
 	for (let id = 1; id <= 7; id++) await click(page, `Spelare ${id} på bänk`);
 	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
-	await click(page, "Starta halvlek");
+	await page.locator("#start").click();
 	await expect(page.locator("#match-profile")).toBeDisabled();
 	await time(page, "12:29");
 	await click(page, "Registrera tid");
@@ -333,7 +331,7 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 	await time(page, "25:00");
 	await click(page, "Avsluta halvlek");
 	await expect(page.locator("#match-profile")).toBeDisabled();
-	await click(page, "Starta halvlek");
+	await page.locator("#start").click();
 	await time(page, "25:00");
 	await click(page, "Avsluta halvlek");
 	await expect(
@@ -385,7 +383,7 @@ test("explicit education stoppage, correction and halves do not fabricate match 
 	await expect(
 		page.locator("#match-panel").getByText("Halvtid", { exact: true }),
 	).toBeVisible();
-	await click(page, "Starta halvlek");
+	await page.locator("#start").click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
 	await time(page, "20:00");
 	await click(page, "Avsluta halvlek");
@@ -429,9 +427,7 @@ test("rejects unsupported elapsed time, preserves last observation and ends inco
 	await show(page, "Matchrapport");
 	await expect(page.getByTestId("measured")).toHaveText("00:42");
 	await show(page, "Match");
-	await expect(
-		page.getByRole("button", { name: "Starta halvlek" }),
-	).toBeDisabled();
+	await expect(page.locator("#start")).toBeDisabled();
 });
 
 test("local match does not store data, use external network or register workers", async ({
@@ -554,7 +550,7 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 		await expect(hoverKeeper).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 		await expect(hoverKeeper).toHaveCSS("border-top-width", "0px");
 		await expect(hoverKeeper).toHaveCSS("cursor", "pointer");
-		const start = desktop.getByRole("button", { name: "Starta halvlek" });
+		const start = desktop.locator("#start");
 		await start.focus();
 		await desktop.keyboard.press("Enter");
 		const official = desktop.getByLabel("Aktuell officiell tid (mm:ss)");
@@ -937,7 +933,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await expect(roles).toContainText("Vänsterkant (V6): Spelare 2");
 	await role.selectOption("M9");
 	await click(page, "Tilldela roll");
-	await click(page, "Starta halvlek");
+	await page.locator("#start").click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
 	await time(page, "00:30");
 	await page.setViewportSize({ width: 320, height: 760 });
@@ -1175,7 +1171,7 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await mode.selectOption("named");
 	await show(page, "Match");
 	await expect(start).toBeEnabled();
-	await click(page, "Starta halvlek");
+	await page.locator("#start").click();
 	await expect(page.locator("#roster-mode")).toBeDisabled();
 	await time(page, "00:30");
 	await page.getByRole("button", { name: "Spelare 1 MV Alex på plan" }).focus();
@@ -1361,7 +1357,7 @@ test("start proposal is explicit, editable and separate from match observations"
 	await expect(page.getByTestId("measured")).toHaveText("00:00");
 	await expect(page.locator("#events li")).toHaveCount(0);
 	await show(page, "Match");
-	await click(page, "Starta halvlek");
+	await page.locator("#start").click();
 	await expect(
 		page.getByRole("button", { name: "Föreslå startuppställning" }),
 	).toHaveCount(0);
@@ -1392,9 +1388,7 @@ test("visible starting draft wraps long names and shows legal vacancies", async 
 	await expectReflow(page);
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	await click(page, "Använd förslag");
-	await expect(
-		page.getByRole("button", { name: "Starta halvlek" }),
-	).toBeEnabled();
+	await expect(page.locator("#start")).toBeEnabled();
 });
 
 test("optional reviews use observed time, explicit ignore, manual changes and observed swap facts", async ({
@@ -1416,6 +1410,25 @@ test("optional reviews use observed time, explicit ignore, manual changes and ob
 	await expect(status).toContainText("01:00");
 	await expect(page.locator("#review-pair")).toContainText("Spelare 2");
 	await expect(page.locator("#review-pair")).toContainText("Spelare 8");
+	await expect(page.locator("#review-reminder")).toHaveAttribute(
+		"data-urgent",
+		"true",
+	);
+	const repeatedAnnouncement = await status.evaluate((node) => {
+		const observer = new MutationObserver(() => {});
+		observer.observe(node, {
+			childList: true,
+			characterData: true,
+			subtree: true,
+		});
+		document
+			.querySelector("#official-time")
+			?.dispatchEvent(new Event("input", { bubbles: true }));
+		const count = observer.takeRecords().length;
+		observer.disconnect();
+		return count;
+	});
+	expect(repeatedAnnouncement).toBe(0);
 	await expect(page.locator("#review-reason")).toHaveText(
 		"Mest mätt speltid bland utespelare, minst på bänken.",
 	);
@@ -1487,7 +1500,7 @@ test("report summaries describe actual measured play and narrow observed substit
 	await expect(page.locator("#participation tr")).toHaveCount(8);
 	await expect(page.locator("#substitution-count")).toHaveText("0");
 	await show(page, "Match");
-	await click(page, "Starta halvlek");
+	await page.locator("#start").click();
 	await time(page, "00:30");
 	await page
 		.getByText("Frivilliga observationer för nästa byte", { exact: true })
@@ -1598,7 +1611,7 @@ test("optional estimated countdown warns without recording official time or sugg
 	await time(page, "20:00");
 	await click(page, "Avsluta halvlek");
 	await expect(estimate).toHaveText("Uppskattningen är pausad.");
-	await click(page, "Starta halvlek");
+	await page.locator("#start").click();
 	await expect(estimate).toContainText("≈");
 	await time(page, "00:01");
 	await openDisclosure(page, "clock-options");
@@ -1606,4 +1619,146 @@ test("optional estimated countdown warns without recording official time or sugg
 	await expect(estimate).toHaveText("Uppskattningen är pausad.");
 	await toggle.click();
 	await expect(estimate).toBeHidden();
+});
+
+test("live clock emphasizes official time and shows only relevant match controls", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await setupLineup(page);
+	const start = page.locator("#start");
+	const observe = page.locator("#observe");
+	const stop = page.locator("#stop");
+	const resume = page.locator("#resume");
+	const end = page.locator("#end");
+	const report = page.locator("#clock-report");
+	const official = page.getByLabel("Aktuell officiell tid (mm:ss)");
+	const progress = page.getByRole("progressbar", {
+		name: "Registrerad tid i halvleken",
+	});
+	const clock = page.getByRole("timer", {
+		name: "Senast registrerad officiell tid",
+	});
+	await expect(start).toHaveText("Starta matchen");
+	await expect(start).toBeEnabled();
+	await expect(observe).toBeHidden();
+	await expect(stop).toBeHidden();
+	await expect(resume).toBeHidden();
+	await expect(end).toBeHidden();
+	await expect(report).toBeHidden();
+	await expect(official).toBeHidden();
+	await expect(clock).toHaveText("00:00");
+	await expect(progress).toHaveAttribute("value", "0");
+	await expect(progress).toHaveAttribute("max", "1200");
+	const clockSize = await clock.evaluate((node) =>
+		Number.parseFloat(getComputedStyle(node).fontSize),
+	);
+	const remainingSize = await page
+		.getByTestId("remaining")
+		.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+	expect(clockSize).toBeGreaterThan(remainingSize);
+	await start.click();
+	await expect(start).toBeHidden();
+	await expect(official).toBeFocused();
+	await expect(observe).toBeVisible();
+	await expect(stop).toBeVisible();
+	await expect(end).toBeVisible();
+	await expect(resume).toBeHidden();
+	await time(page, "01:00");
+	await observe.click();
+	await expect(clock).toHaveText("01:00");
+	await expect(progress).toHaveAttribute("value", "60");
+	await stop.click();
+	await expect(resume).toBeFocused();
+	await expect(observe).toBeHidden();
+	await expect(stop).toBeHidden();
+	await expect(clock).toHaveText("01:00");
+	await resume.click();
+	await expect(official).toBeFocused();
+	await time(page, "20:00");
+	await end.click();
+	await expect(start).toBeVisible();
+	await expect(start).toHaveText("Starta nästa halvlek");
+	await expect(progress).toHaveAttribute("value", "1200");
+	await start.click();
+	await expect(clock).toHaveText("00:00");
+	await expect(progress).toHaveAttribute("value", "0");
+	await time(page, "20:00");
+	await end.click();
+	await expect(start).toBeHidden();
+	await expect(report).toBeVisible();
+	for (const viewport of [
+		{ width: 320, height: 640 },
+		{ width: 844, height: 390 },
+		{ width: 820, height: 1024 },
+	]) {
+		await page.setViewportSize(viewport);
+		await expectReflow(page);
+		const size = await report.boundingBox();
+		expect(size?.height).toBeGreaterThanOrEqual(48);
+		expect(size?.width).toBeGreaterThanOrEqual(48);
+	}
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await report.click();
+	await expect(
+		page.getByRole("tabpanel", { name: "Matchrapport" }),
+	).toBeVisible();
+	await expect(page.locator("#report-view-title")).toBeFocused();
+});
+
+test("visible outgoing and incoming choices preserve coach control and actual substitution feedback", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await kickoff(page);
+	await click(page, "Aktivera bytespåminnelser");
+	await page.getByLabel("Kontrollintervall (minuter)").selectOption("2");
+	await time(page, "01:00");
+	await click(page, "Registrera tid");
+	await expect(page.locator("#review-outgoing")).toHaveText("Spelare 2");
+	await expect(page.locator("#review-incoming")).toHaveText("Spelare 8");
+	await expect(page.locator("#review-announcement")).toContainText(
+		"Ut: Spelare 2. In: Spelare 8.",
+	);
+	const player = page.getByRole("button", {
+		name: "Spelare 2 på plan",
+		exact: true,
+	});
+	await player.click();
+	await expect(player).toHaveAttribute("aria-pressed", "true");
+	await expect(page.locator("#selection")).toContainText("Ut: Spelare 2");
+	const incoming = page.getByRole("button", {
+		name: "Spelare 8 på bänk",
+		exact: true,
+	});
+	await expect(incoming).toHaveAttribute("data-incoming-choice", "true");
+	await click(page, "Avbryt val");
+	await expect(player).toBeFocused();
+	await expect(player).toHaveAttribute("aria-pressed", "false");
+	await expect(page.locator("#cancel-selection")).toBeHidden();
+	await show(page, "Matchrapport");
+	await expect(page.locator("#events li")).toHaveCount(1);
+	await show(page, "Match");
+	await time(page, "01:10");
+	await player.click();
+	await incoming.click();
+	await expect(page.getByTestId("elapsed")).toHaveText("01:10");
+	await expect(
+		page.getByRole("button", { name: "Spelare 8 på plan", exact: true }),
+	).toBeVisible();
+	await expect(page.locator("#last-event")).toContainText(
+		"01:10 · Ut: Spelare 2 · In: Spelare 8",
+	);
+	await time(page, "01:30");
+	await click(page, "Registrera tid");
+	await expect(page.locator("#last-event")).toContainText(
+		"01:10 · Ut: Spelare 2 · In: Spelare 8",
+	);
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await show(page, "Matchrapport");
+	await expect(page.locator("#events li")).toHaveCount(2);
+	await expect(page.locator("#events li").last()).toContainText(
+		"01:10 · 2 ut, 8 in",
+	);
 });

@@ -45,6 +45,86 @@ describe("official time entry", () => {
 });
 
 describe("coach view", () => {
+	it("presents the relevant clock action without turning estimates into official time", () => {
+		let state = ready();
+		expect(currentView(state)).toMatchObject({
+			primaryClockAction: "start",
+			startLabel: "Starta matchen",
+			clockProgress: { value: 0, max: 1200 },
+		});
+		state = applyHandballAction(state, {
+			type: "start-half",
+			elapsedSeconds: 0,
+		});
+		state = applyHandballAction(state, {
+			type: "advance-clock",
+			elapsedSeconds: 60,
+		});
+		expect(currentView(state)).toMatchObject({
+			primaryClockAction: "observe",
+			clockProgress: { value: 60, max: 1200 },
+		});
+		state = applyHandballAction(state, {
+			type: "stop-clock",
+			reason: "other",
+			elapsedSeconds: 60,
+		});
+		expect(currentView(state)).toMatchObject({
+			primaryClockAction: "resume",
+			clockProgress: { value: 60, max: 1200 },
+		});
+		state = applyHandballAction(state, {
+			type: "resume-clock",
+			elapsedSeconds: 60,
+		});
+		state = applyHandballAction(state, {
+			type: "end-half",
+			elapsedSeconds: 1200,
+		});
+		expect(currentView(state)).toMatchObject({
+			primaryClockAction: "start",
+			startLabel: "Starta nästa halvlek",
+			clockProgress: { value: 1200, max: 1200 },
+		});
+		state = applyHandballAction(state, {
+			type: "start-half",
+			elapsedSeconds: 0,
+		});
+		state = applyHandballAction(state, {
+			type: "end-half",
+			elapsedSeconds: 1200,
+		});
+		expect(currentView(state)).toMatchObject({ primaryClockAction: "report" });
+	});
+	it("keeps the most recent recorded substitution visible after later clock observations", () => {
+		let state = ready();
+		expect(currentView(state).latestSubstitution).toBeUndefined();
+		state = applyHandballAction(state, {
+			type: "start-half",
+			elapsedSeconds: 0,
+		});
+		state = applyHandballAction(state, {
+			type: "set-lineup",
+			lineup: [1, 3, 4, 5, 6, 7, 8],
+			goalkeeper: 1,
+			elapsedSeconds: 65,
+		});
+		const event = {
+			half: 1,
+			elapsed: "01:05",
+			outgoing: 2,
+			incoming: 8,
+			assessment: "Ej bedömt",
+			deviation: false,
+		};
+		expect(currentView(state).latestSubstitution).toEqual(event);
+		state = applyHandballAction(state, {
+			type: "stop-clock",
+			reason: "other",
+			elapsedSeconds: 100,
+		});
+		expect(currentView(state).latestSubstitution).toEqual(event);
+	});
 	it("labels only the recorded goalkeeper state", () => {
 		expect(currentView(ready())).toMatchObject({
 			goalkeeperLabel: "spelare 1",

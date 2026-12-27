@@ -332,7 +332,9 @@ function mount() {
 	const setup = element<HTMLFieldSetElement>("setup");
 	const error = element("error");
 	const start = element<HTMLButtonElement>("start");
+	const clockReport = element<HTMLButtonElement>("clock-report");
 	const remove = element<HTMLButtonElement>("remove");
+	const cancelSelection = element<HTMLButtonElement>("cancel-selection");
 	const controls = {
 		observe: element<HTMLButtonElement>("observe"),
 		stop: element<HTMLButtonElement>("stop"),
@@ -509,20 +511,27 @@ function mount() {
 		estimateToggle.disabled = !view.canEdit || reviewSchedule === undefined;
 		renderEstimate();
 		const active = decision.status === "soon" || decision.status === "due";
+		element("review-reminder").dataset.urgent = String(active);
 		element("review-proposal").hidden = !active;
 		reviewApply.disabled = reviewIgnore.disabled =
 			!active || !view.canEdit || !reviewTimeMatches();
+		let message: string;
 		if (decision.status === "waiting") {
-			element("review-status").textContent =
-				`Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
+			message = `Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
 		} else if (active) {
-			element("review-status").textContent = !reviewTimeMatches()
+			message = !reviewTimeMatches()
 				? "Registrera aktuell officiell tid före val."
 				: decision.status === "due"
 					? "Dags att överväga byte."
 					: `Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
-			element("review-pair").textContent =
-				`Förslag: ${label(decision.outgoing)} ut, ${label(decision.incoming)} in.`;
+			const outgoingName = label(decision.outgoing);
+			const incomingName = label(decision.incoming);
+			const outgoingNode = element("review-outgoing");
+			const incomingNode = element("review-incoming");
+			if (outgoingNode.textContent !== outgoingName)
+				outgoingNode.textContent = outgoingName;
+			if (incomingNode.textContent !== incomingName)
+				incomingNode.textContent = incomingName;
 		} else {
 			const messages = {
 				off: "Välj kontrollintervall.",
@@ -534,8 +543,20 @@ function mount() {
 				"no-outfield": "Ingen rekommendation: inga utespelare på plan.",
 				"no-time": "Ingen ny kontroll före halvlekens slut.",
 			};
-			element("review-status").textContent = messages[decision.status];
+			message = messages[decision.status];
 		}
+		const status = element("review-status");
+		if (status.textContent !== message) status.textContent = message;
+		const announcement = element("review-announcement");
+		const announced = !reviewEnabled
+			? ""
+			: active
+				? `${!reviewTimeMatches() ? "Registrera aktuell officiell tid före val." : decision.status === "due" ? "Dags att överväga byte." : "Bytesförslag närmar sig."} Ut: ${label(decision.outgoing)}. In: ${label(decision.incoming)}.`
+				: decision.status === "waiting"
+					? "Bytespåminnelse aktiverad."
+					: message;
+		if (announcement.textContent !== announced)
+			announcement.textContent = announced;
 	}
 	let outgoing: number | undefined;
 	function showError(message = "", invalidOfficialTime = false) {
@@ -553,7 +574,12 @@ function mount() {
 		view: ReturnType<typeof handballView>,
 		profile: HandballProfile,
 	) {
+		start.textContent = view.startLabel;
 		start.disabled = !view.canStart;
+		start.hidden = view.primaryClockAction !== "start";
+		clockReport.hidden = view.primaryClockAction !== "report";
+		clockReport.disabled = clockReport.hidden;
+		element("official-controls").hidden = !view.canObserve;
 		setup.disabled = !view.canSetup;
 		official.disabled = !view.canObserve;
 		controls.observe.disabled = !view.canStop;
@@ -563,7 +589,18 @@ function mount() {
 		controls.correct.disabled = !view.canObserve;
 		controls.end.disabled = !view.canObserve;
 		controls.abandon.disabled = !view.canAbandon;
+		for (const control of [
+			controls.observe,
+			controls.stop,
+			controls.resume,
+			controls.end,
+		]) {
+			control.hidden = control.disabled;
+		}
+		element("clock-options").hidden = !view.canAbandon;
 		remove.disabled = !view.canEdit || outgoing === undefined;
+		cancelSelection.disabled = remove.disabled;
+		cancelSelection.hidden = cancelSelection.disabled;
 		keeper.disabled = !view.canEdit;
 		for (const select of [possession, exitOrder, exception])
 			select.disabled = !view.canObserve;
@@ -633,6 +670,9 @@ function mount() {
 		element("half").textContent = view.half;
 		element("elapsed").textContent = view.elapsed;
 		element("remaining").textContent = view.remaining;
+		const progress = element<HTMLProgressElement>("clock-progress");
+		progress.max = view.clockProgress.max;
+		progress.value = view.clockProgress.value;
 		element("status").textContent = view.status;
 		element("education-tip").hidden = !view.educationDue;
 		element("measured").textContent = view.measured;
@@ -660,11 +700,19 @@ function mount() {
 		element("education-departure-count").textContent = String(
 			view.educationDepartureEvents,
 		);
-		element("last-event").textContent = view.events.slice(-1)[0] ?? "";
-		element("selection").textContent =
+		const actual = view.latestSubstitution;
+		const event = element("last-event");
+		const recorded = actual
+			? `Senaste enskilda byte · Halvlek ${actual.half} · ${actual.elapsed} · Ut: ${label(actual.outgoing)} · In: ${label(actual.incoming)} · ${actual.assessment}`
+			: (view.events.slice(-1)[0] ?? "");
+		if (event.textContent !== recorded) event.textContent = recorded;
+		event.dataset.deviation = String(actual?.deviation === true);
+		const selection = element("selection");
+		const selected =
 			outgoing === undefined
 				? ""
-				: `${label(outgoing)} vald. Välj ersättare eller ta bort.`;
+				: `Ut: ${label(outgoing)}. Välj spelaren som går in.`;
+		if (selection.textContent !== selected) selection.textContent = selected;
 		keeper.replaceChildren(
 			new Option("Okänd", "unknown"),
 			new Option("Tomt mål", "empty"),
@@ -685,6 +733,7 @@ function mount() {
 				`${label(id)} på ${onCourt ? "plan" : "bänk"}`,
 			);
 			if (onCourt) button.setAttribute("aria-pressed", String(outgoing === id));
+			else if (outgoing !== undefined) button.dataset.incomingChoice = "true";
 			button.disabled =
 				!view.canEdit ||
 				(!onCourt &&
@@ -1083,6 +1132,7 @@ function mount() {
 		render();
 		selectView("match", "heading");
 	});
+	clockReport.addEventListener("click", () => selectView("report", "heading"));
 	start.addEventListener("click", () => {
 		if (currentView().canStart)
 			apply({ type: "start-half", elapsedSeconds: 0 });
@@ -1119,6 +1169,12 @@ function mount() {
 	controls.abandon.addEventListener("click", () =>
 		apply({ type: "abandon", elapsedSeconds: state.elapsedSeconds }),
 	);
+	cancelSelection.addEventListener("click", () => {
+		if (!currentView().canEdit || outgoing === undefined) return;
+		const previous = outgoing;
+		outgoing = undefined;
+		render(previous);
+	});
 	remove.addEventListener("click", () => {
 		if (outgoing !== undefined)
 			updateLineup(

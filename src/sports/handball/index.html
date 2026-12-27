@@ -74,20 +74,24 @@
     <section class="clock-panel" aria-labelledby="clock-title">
       <h2 id="clock-title">Matchklocka</h2>
       <div class="clock-grid">
+        <div class="clock-primary"><span>Senast registrerat</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
         <div><span>Halvlek</span><strong id="half">—</strong></div>
-        <div><span>Senast registrerat</span><strong id="elapsed" data-testid="elapsed">—</strong></div>
         <div><span>Kvar i halvlek</span><strong id="remaining" data-testid="remaining">—</strong></div>
       </div>
+      <progress id="clock-progress" aria-label="Registrerad tid i halvleken" max="1" value="0"></progress>
       <p id="status" role="status" tabindex="-1"></p>
-      <label for="official-time">Aktuell officiell tid (mm:ss)</label>
-      <input id="official-time" type="text" value="00:00" autocomplete="off" spellcheck="false" aria-describedby="clock-note" />
-      <p id="clock-note" class="hint">Ange tidtagarens tid före varje händelse. Klockan räknar inte automatiskt.</p>
-      <div class="actions">
-        <button id="start" type="button">Starta halvlek</button>
+      <div id="official-controls">
+        <label for="official-time">Aktuell officiell tid (mm:ss)</label>
+        <input id="official-time" type="text" value="00:00" autocomplete="off" spellcheck="false" aria-describedby="clock-note" />
+        <p id="clock-note" class="hint">Ange tidtagarens tid före varje händelse. Klockan räknar inte automatiskt.</p>
+      </div>
+      <div class="actions clock-actions">
+        <button id="start" type="button">Starta matchen</button>
         <button id="observe" type="button">Registrera tid</button>
         <button id="stop" type="button">Stoppa klockan</button>
         <button id="resume" type="button">Återuppta klockan</button>
         <button id="end" type="button">Avsluta halvlek</button>
+        <button id="clock-report" type="button" hidden>Visa matchrapport</button>
       </div>
       <details class="secondary-controls" id="clock-options">
         <summary>Fler klockåtgärder</summary>
@@ -104,14 +108,18 @@
         <button id="review-toggle" type="button" aria-expanded="false" aria-controls="review-panel">Aktivera bytespåminnelser</button>
         <div id="review-panel" hidden>
           <div class="field"><label for="review-interval">Kontrollintervall (minuter)</label><select id="review-interval"></select></div>
-          <p id="review-status" role="status"></p>
+          <p id="review-status"></p>
+          <p id="review-announcement" role="status" class="visually-hidden"></p>
           <button id="review-estimate-toggle" type="button" aria-pressed="false" hidden>Uppskattad nedräkning</button>
           <div id="review-estimate-panel" hidden>
             <p id="estimate-clock" role="timer" aria-label="Uppskattad nedräkning"></p>
             <p id="estimate-warning" class="notice" role="status" hidden>Kontrollera officiell tid – kontrollen kan närma sig.</p>
           </div>
           <div id="review-proposal" hidden>
-            <p id="review-pair"></p>
+            <dl id="review-pair" class="swap-pair" aria-label="Föreslaget byte">
+              <div><dt>Ut</dt><dd id="review-outgoing"></dd></div>
+              <div><dt>In</dt><dd id="review-incoming"></dd></div>
+            </dl>
             <p class="hint" id="review-reason">Mest mätt speltid bland utespelare, minst på bänken.</p>
             <p class="hint">Kontrollera att spelare kan byta. Registrera först när bytet faktiskt sker; tid och regler avgörs inte av förslaget.</p>
             <div class="actions">
@@ -178,7 +186,10 @@
       <h3>På bänk</h3>
       <p id="selection" role="status"></p>
       <div class="players" id="bench"></div>
-      <button id="remove" type="button">Ta bort vald spelare</button>
+      <div class="actions bench-actions">
+        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
+        <button id="remove" type="button">Ta bort vald spelare</button>
+      </div>
       <div class="field"><label for="keeper">Målvakt</label><select id="keeper"></select></div>
       <details>
         <summary>Frivilliga observationer för nästa byte</summary>

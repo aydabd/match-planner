@@ -83,6 +83,16 @@ export function handballView(
 	const running = state.clock === "running";
 	const due = profile.educationTimeoutDueSeconds[state.half - 1];
 	const report = handballReport(state);
+	let latestSubstitution:
+		| Extract<HandballSession["events"][number], { type: "substitution" }>
+		| undefined;
+	for (let index = state.events.length - 1; index >= 0; index--) {
+		const event = state.events[index];
+		if (event?.type === "substitution") {
+			latestSubstitution = event;
+			break;
+		}
+	}
 	const status = ready
 		? "Redo"
 		: state.phase === "complete"
@@ -97,6 +107,15 @@ export function handballView(
 							? "Officiell klocka pågår"
 							: "Officiell klocka stoppad";
 	return {
+		primaryClockAction: finished
+			? "report"
+			: active
+				? running
+					? "observe"
+					: "resume"
+				: "start",
+		startLabel: ready ? "Starta matchen" : "Starta nästa halvlek",
+		clockProgress: { value: state.elapsedSeconds, max: profile.periodSeconds },
 		half: `${state.half} / ${profile.periods}`,
 		elapsed: duration(state.elapsedSeconds),
 		remaining: duration(profile.periodSeconds - state.elapsedSeconds),
@@ -163,6 +182,18 @@ export function handballView(
 					rest: duration(player.restSeconds),
 					goalkeeper: duration(player.goalkeeperSeconds),
 				})),
+		latestSubstitution:
+			latestSubstitution === undefined
+				? undefined
+				: {
+						half: latestSubstitution.half,
+						elapsed: duration(latestSubstitution.elapsedSeconds),
+						outgoing: latestSubstitution.outgoing,
+						incoming: latestSubstitution.incoming,
+						assessment: assessments[latestSubstitution.substitutionAssessment],
+						deviation:
+							latestSubstitution.substitutionAssessment === "deviation",
+					},
 		events: state.events.map(eventLabel),
 	};
 }
