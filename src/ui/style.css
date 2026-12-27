@@ -152,6 +152,50 @@ h3 {
 	height: 28px;
 	flex: none;
 }
+.football-header-visual {
+	flex: none;
+}
+.football-header-shot {
+	display: block;
+	width: 64px;
+	height: 37px;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.football-header-kick {
+		transform-box: fill-box;
+		transform-origin: left center;
+		animation: football-header-kick 1.8s ease-in-out 1 both;
+	}
+	.football-header-ball {
+		animation: football-header-ball-flight 1.8s ease-in-out 1 both;
+	}
+}
+@keyframes football-header-kick {
+	0%,
+	18% {
+		transform: rotate(44deg);
+	}
+	36% {
+		transform: rotate(-8deg);
+	}
+	62%,
+	100% {
+		transform: rotate(0deg);
+	}
+}
+@keyframes football-header-ball-flight {
+	0%,
+	36% {
+		transform: translate(-30px, 8px);
+	}
+	65% {
+		transform: translate(-14px, -7px);
+	}
+	90%,
+	100% {
+		transform: translate(0, 0);
+	}
+}
 .topbar-meta {
 	flex: 1;
 	color: var(--ink-2);

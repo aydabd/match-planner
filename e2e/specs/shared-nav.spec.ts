@@ -61,6 +61,45 @@ test.describe("Shared nav", () => {
 		await expect(brand).not.toContainText("⚽");
 	});
 
+	test("the football header illustrates a shot without forcing motion", async ({
+		setup,
+		page,
+	}) => {
+		await page.setViewportSize({ width: 320, height: 800 });
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await setup.open();
+		const shot = setup.root.locator("header svg.football-header-shot");
+		const ball = shot.locator(".football-header-ball");
+		const kick = shot.locator(".football-header-kick");
+		await expect(shot).toBeVisible();
+		await expect(shot).toHaveAttribute("aria-hidden", "true");
+		await expect(shot).toHaveAttribute("focusable", "false");
+		await expect(ball).toHaveCSS("animation-name", "none");
+		await expect(kick).toHaveCSS("animation-name", "none");
+		expect(
+			await shot.evaluate((node) => {
+				const bounds = node.getBoundingClientRect();
+				const header = node.closest("header");
+				return (
+					bounds.left >= 0 &&
+					bounds.right <= innerWidth &&
+					header !== null &&
+					header.scrollWidth <= header.clientWidth
+				);
+			}),
+		).toBe(true);
+		await page.emulateMedia({ reducedMotion: "no-preference" });
+		await expect(ball).toHaveCSS(
+			"animation-name",
+			"football-header-ball-flight",
+		);
+		await expect(ball).toHaveCSS("animation-duration", "1.8s");
+		await expect(ball).toHaveCSS("animation-iteration-count", "1");
+		await expect(kick).toHaveCSS("animation-iteration-count", "1");
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await expect(ball).toHaveCSS("animation-name", "none");
+	});
+
 	for (const url of [
 		"",
 		"match/",
