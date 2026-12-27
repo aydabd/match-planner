@@ -10,7 +10,8 @@ to explore it with fictional players only.
    roster resets the lineup. In **Match**, choose a goalkeeper for a starting
    proposal, then accept or keep the current lineup. You can also choose and
    edit players manually. The profile and roster are locked after kickoff.
-2. Start a half, then enter the official elapsed time before each event.
+2. Start a half to run the estimated match clock. Enter the timekeeper’s elapsed
+   time before each event; **Registrera tid** synchronizes the estimate.
    Record stops, corrections and observed education timeouts as needed.
    Optionally enable **Bytespåminnelser** and select a review interval.
    A proposal appears up to one minute before review based on registered
@@ -34,8 +35,8 @@ to explore it with fictional players only.
    describes measured playing-time differences and actual observed substitution
    evidence; it does not grade rule compliance. Switching views keeps the current match.
 
-The official timekeeper and referee determine time and rules. The clock does
-not advance automatically. The session is not saved; reloading loses the match.
+The official timekeeper and referee determine time and rules. Only registered
+observations count in reports. The session is not saved; reloading loses the match.
 
 Player numbers are the default. To use names, choose **Namn och spelarnummer**
 and add one player at a time (1–40 characters per name) before **Skapa lag**. Duplicate names

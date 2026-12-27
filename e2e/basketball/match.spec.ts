@@ -1844,6 +1844,11 @@ test("About shows only committed profile rules and separate development evidence
 	await first.focus();
 	await page.clock.fastForward(10000);
 	await expect(first).toBeFocused();
+	await show(page, "Match");
+	await expect(page.getByTestId("elapsed")).toHaveText("00:20");
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await page.clock.resume();
+	await show(page, "Om");
 	for (const viewport of [
 		{ width: 320, height: 640 },
 		{ width: 844, height: 390 },
@@ -1857,5 +1862,4 @@ test("About shows only committed profile rules and separate development evidence
 	}
 	await show(page, "Match");
 	await expect(page.getByTestId("elapsed")).toHaveText("00:20");
-	await page.clock.resume();
 });
