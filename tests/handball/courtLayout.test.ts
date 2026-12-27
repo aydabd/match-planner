@@ -3,7 +3,10 @@ import {
 	ATTACK_ROLES,
 	type AttackRole,
 } from "../../src/sports/handball/attackingPlan.js";
-import { courtCoordinate } from "../../src/sports/handball/courtLayout.js";
+import {
+	courtCoordinate,
+	courtDisplay,
+} from "../../src/sports/handball/courtLayout.js";
 
 it("normalizes the existing schematic coordinates and explicit keeper", () => {
 	expect(courtCoordinate("V6")).toEqual({
@@ -13,33 +16,74 @@ it("normalizes the existing schematic coordinates and explicit keeper", () => {
 	expect(courtCoordinate("keeper")).toEqual({ x: (3 / 42) * 100, y: 50 });
 });
 
-it("fits all seven 46px controls without overlap at the narrow and landscape boundaries", () => {
+it("keeps the three advanced role centers outside the depicted goal area", () => {
+	// The existing right goal-area arc reaches x=34 at center and y=2.5/17.5 at the goal line.
+	expect(courtCoordinate("M6").x).toBeLessThan((35 / 42) * 100);
+	expect(courtCoordinate("V6").y).toBeLessThan((3 / 21) * 100);
+	expect(courtCoordinate("H6").y).toBeGreaterThan((18 / 21) * 100);
+});
+
+it("fits all seven controls without overlap at portrait and landscape size boundaries", () => {
 	const roles = ["keeper", ...Object.keys(ATTACK_ROLES)] as (
 		| "keeper"
 		| AttackRole
 	)[];
-	for (const { width, portrait } of [
-		{ width: 254, portrait: true },
-		{ width: 421, portrait: false },
+	for (const { width, portrait, markerWidth, markerHeight } of [
+		{ width: 254, portrait: true, markerWidth: 46, markerHeight: 46 },
+		{ width: 421, portrait: false, markerWidth: 46, markerHeight: 46 },
+		{ width: 580, portrait: false, markerWidth: 56, markerHeight: 54 },
 	]) {
 		const height = portrait ? width * 2 : width / 2;
 		const centers = roles.map(courtCoordinate).map(({ x, y }) => ({
-			x: (width * (portrait ? 100 - y : x)) / 100,
-			y: (height * (portrait ? x : y)) / 100,
+			x: (width * (portrait ? y : x)) / 100,
+			y: (height * (portrait ? 100 - x : y)) / 100,
 		}));
 		for (const [index, position] of centers.entries()) {
-			expect(position.x).toBeGreaterThanOrEqual(23);
-			expect(position.y).toBeGreaterThanOrEqual(23);
-			expect(position.x).toBeLessThanOrEqual(width - 23);
-			expect(position.y).toBeLessThanOrEqual(height - 23);
+			expect(position.x).toBeGreaterThanOrEqual(markerWidth / 2);
+			expect(position.y).toBeGreaterThanOrEqual(markerHeight / 2);
+			expect(position.x).toBeLessThanOrEqual(width - markerWidth / 2);
+			expect(position.y).toBeLessThanOrEqual(height - markerHeight / 2);
 			for (const other of centers.slice(index + 1)) {
 				expect(
-					Math.max(
-						Math.abs(position.x - other.x),
-						Math.abs(position.y - other.y),
-					),
-				).toBeGreaterThanOrEqual(46);
+					Math.abs(position.x - other.x) >= markerWidth ||
+						Math.abs(position.y - other.y) >= markerHeight,
+				).toBe(true);
 			}
 		}
+	}
+});
+
+it("shows only explicitly assigned players and leaves unassigned players outside the court", () => {
+	const lineup = { lineup: [1, 2, 3, 4, 5, 6, 7], goalkeeper: 1 } as const;
+	expect(courtDisplay(lineup, { enabled: false, placements: {} })).toEqual({
+		positioned: [{ id: 1, position: "keeper", role: "MV" }],
+		unassigned: [2, 3, 4, 5, 6, 7],
+		emptyRoles: [],
+	});
+	expect(
+		courtDisplay(lineup, { enabled: true, placements: { V6: 2, M9: 5 } }),
+	).toEqual({
+		positioned: [
+			{ id: 1, position: "keeper", role: "MV" },
+			{ id: 2, position: "V6", role: "V6" },
+			{ id: 5, position: "M9", role: "M9" },
+		],
+		unassigned: [3, 4, 6, 7],
+		emptyRoles: ["M6", "H6", "V9", "H9"],
+	});
+});
+
+it("does not invent a keeper, opponent, or replacement role", () => {
+	for (const goalkeeper of ["unknown", "empty"] as const) {
+		expect(
+			courtDisplay(
+				{ lineup: [2, 3], goalkeeper },
+				{ enabled: true, placements: { V6: 1, H9: 3 } },
+			),
+		).toEqual({
+			positioned: [{ id: 3, position: "H9", role: "H9" }],
+			unassigned: [2],
+			emptyRoles: ["V6", "M6", "H6", "V9", "M9"],
+		});
 	}
 });

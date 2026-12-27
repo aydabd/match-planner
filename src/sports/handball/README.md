@@ -13,8 +13,10 @@ to explore it with fictional players only.
 3. Fill vacant positions, record substitutions and update the goalkeeper.
    Record optional substitution observations only when observed.
    Optionally assign or clear attacking roles on the schematic; these are
-   plans, not observations. Select a numbered player on the court or in its neutral
-   unassigned card, then select a bench player to substitute.
+   plans, not observations. Select a numbered shirt on the court or a player in the separate
+   unassigned group, then select a bench player to substitute. The role code and
+   adjacent role list identify planned positions. Names, when enabled, are shown
+   on the shirt badge and in full in the role list or goalkeeper status.
    Deactivation clears the roles, not the lineup.
 4. Review recorded events, measured playing, rest and goalkeeper time and
    whether measurement is incomplete.

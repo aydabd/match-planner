@@ -7,7 +7,7 @@ import {
 	isAttackRole,
 	reconcilePlan,
 } from "./attackingPlan.js";
-import { courtCoordinate } from "./courtLayout.js";
+import { courtCoordinate, courtDisplay } from "./courtLayout.js";
 import {
 	applyHandballAction,
 	createHandballSession,
@@ -24,7 +24,7 @@ import {
 	HF_SYD_U11_2026_27,
 } from "./policy.js";
 import { HANDBALL_POLICY_SOURCES } from "./policySources.js";
-import { playerLabel, rosterNames } from "./rosterLabels.js";
+import { playerLabel, playerName, rosterNames } from "./rosterLabels.js";
 
 function attackingPlanControls(
 	element: <T extends HTMLElement>(id: string) => T,
@@ -84,7 +84,7 @@ function attackingPlanControls(
 		assign.disabled = !editable || player.value === "" || role.value === "";
 		clear.disabled = !editable || player.value === "";
 		const assigned = new Set(Object.values(plan.placements));
-		element("attack-roles").hidden = !plan.enabled;
+		element("attack-legend").hidden = !plan.enabled;
 		element("attack-roles").replaceChildren(
 			...roles.map((id) => {
 				const li = document.createElement("li");
@@ -139,8 +139,8 @@ function attackingPlanControls(
 	});
 	return {
 		render,
-		position(id: number) {
-			return roles.find((role) => plan.placements[role] === id);
+		layout() {
+			return courtDisplay(getState(), plan);
 		},
 		reconcile() {
 			plan = reconcilePlan(plan, getState());
@@ -380,30 +380,58 @@ function mount() {
 			});
 			return button;
 		}
-		const positioned: HTMLButtonElement[] = [];
-		const unassigned: HTMLButtonElement[] = [];
-		for (const id of state.lineup) {
-			const button = playerButton(id, true);
-			const position = id === state.goalkeeper ? "keeper" : attack.position(id);
-			if (position === undefined) {
-				button.textContent = String(id);
-				unassigned.push(button);
-				continue;
-			}
+		const layout = attack.layout();
+		function place(
+			marker: HTMLElement,
+			position: Parameters<typeof courtCoordinate>[0],
+		) {
 			const { x, y } = courtCoordinate(position);
-			button.dataset.position = position;
-			button.setAttribute(
-				"aria-describedby",
-				position === "keeper" ? "keeper-status" : `court-role-${position}`,
-			);
-			button.textContent = String(id);
-			button.style.setProperty("--court-x", `${x}%`);
-			button.style.setProperty("--court-y", `${y}%`);
-			positioned.push(button);
+			marker.dataset.position = position;
+			marker.style.setProperty("--court-x", `${x}%`);
+			marker.style.setProperty("--court-y", `${y}%`);
+			return marker;
 		}
-		element("court-players").replaceChildren(...positioned);
-		element("unassigned-players").replaceChildren(...unassigned);
-		element("unassigned-zone").hidden = unassigned.length === 0;
+		element("court-players").replaceChildren(
+			...layout.positioned.map(({ id, position, role }) => {
+				const button = playerButton(id, true);
+				button.setAttribute(
+					"aria-describedby",
+					position === "keeper" ? "keeper-status" : `court-role-${position}`,
+				);
+				const number = document.createElement("span");
+				number.className = "marker-number";
+				number.textContent = String(id);
+				const roleBadge = document.createElement("span");
+				roleBadge.className = "marker-role";
+				roleBadge.textContent = role;
+				button.replaceChildren(number, roleBadge);
+				const name = playerName(id, names);
+				if (name !== undefined) {
+					const nameBadge = document.createElement("span");
+					nameBadge.className = "marker-name";
+					nameBadge.textContent = name;
+					button.classList.add("named-marker");
+					button.append(nameBadge);
+				}
+				return place(button, position);
+			}),
+			...layout.emptyRoles.map((position) => {
+				const marker = document.createElement("span");
+				marker.className = "empty-role";
+				marker.textContent = position;
+				marker.setAttribute("aria-hidden", "true");
+				return place(marker, position);
+			}),
+		);
+		element("unassigned-players").replaceChildren(
+			...layout.unassigned.map((id) => {
+				const button = playerButton(id, true);
+				button.textContent = String(id);
+				return button;
+			}),
+		);
+		element("unassigned-zone").hidden = layout.unassigned.length === 0;
+
 		bench.replaceChildren(
 			...state.players
 				.filter(({ id }) => !state.lineup.includes(id))

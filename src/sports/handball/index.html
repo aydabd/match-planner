@@ -63,6 +63,7 @@
       <p class="keeper-status" id="keeper-status" role="status"></p>
       <div id="on-court">
       <figure class="court">
+        <p id="attack-direction">Eget lag · Anfallsriktning mot andra målet <span aria-hidden="true" class="direction-arrow"></span></p>
         <div id="court-surface">
         <div class="court-art">
         <svg data-testid="court-schematic" viewBox="-1 -0.5 42 21" aria-hidden="true" focusable="false">
@@ -82,15 +83,18 @@
         </svg>
         </div>
         <div id="court-players"></div>
-        <section id="unassigned-zone" aria-labelledby="unassigned-title">
-          <h4 id="unassigned-title">På plan – utan position</h4>
-          <div id="unassigned-players"></div>
-        </section>
         </div>
-        <figcaption>Schematisk fullstor plan. Visar inte observerade positioner. Den vita rutan visar spelare utan tilldelad position, inte deras placering.</figcaption>
+        <figcaption>Schematisk fullstor plan för eget lag. Tröjor visar spelarnummer, tilldelad roll och eventuellt namn, MV är målvakt. Hela namn visas i rollistan och målvaktsstatusen. Streckade rutor visar otilldelade anfallsroller, inte spelare. Visar inte observerade positioner. Motståndare visas inte.</figcaption>
       </figure>
-      <ul id="attack-roles" aria-label="Planerade anfallsroller" hidden></ul>
-      <p id="attack-unassigned" hidden></p>
+      <section id="unassigned-zone" aria-labelledby="unassigned-title">
+        <h4 id="unassigned-title">På plan – utan position</h4>
+        <div id="unassigned-players"></div>
+        <p id="attack-unassigned" hidden></p>
+      </section>
+      <div id="attack-legend" hidden>
+        <h4>Planerade anfallsroller</h4>
+        <ul id="attack-roles" aria-label="Planerade anfallsroller"></ul>
+      </div>
       </div>
       <h3>På bänk</h3>
       <p id="selection" role="status"></p>
@@ -115,7 +119,7 @@
       </details>
       <p id="last-event" class="notice" role="status"></p>
       <h3>Frivillig anfallsplan</h3>
-      <p>En schematisk plan för anfall mot målet till höger (nedåt i stående vy), inte ett krav eller en observation av spelarnas positioner.</p>
+      <p>Tilldela frivilliga roller i anfallsriktningen, inte krav eller observationer av spelarnas positioner.</p>
       <button id="attack-toggle" type="button" aria-expanded="false" aria-controls="attack-plan">Aktivera anfallsplan</button>
       <div id="attack-plan" hidden>
         <p>Avaktivering rensar alla placeringar. Spelare utan roll är tillåtna. Låt unga spelare prova olika roller; undvik tidig specialisering. <span id="attack-source-mount"></span>.</p>

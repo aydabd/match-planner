@@ -62,13 +62,13 @@ if (import.meta.main) {
 			(sport !== "football" && sport !== "basketball" && sport !== "handball")
 		)
 			throw new Error("Expected explicit artifact identity and paths");
-		verifySportArtifactFile(site, manifest, {
+		const verified = verifySportArtifactFile(site, manifest, {
 			sport,
 			version,
 			commit,
 			basePath,
 		});
-		process.stdout.write("Sport artifact manifest verified.\n");
+		process.stdout.write(`${verified.digest}\n`);
 	} catch {
 		console.error("Sport artifact manifest verification failed.");
 		process.exitCode = 1;

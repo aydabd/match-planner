@@ -18,8 +18,9 @@ Rule 1 in the source catalogue), not tracked tactical coordinates. The [attackin
 optional in-memory coach intent, reconciled against committed lineup and
 goalkeeper changes independently of participation and events. Native player
 buttons use existing role coordinates, rotating the schematic and the controls
-together at narrow widths. Unassigned players share a clearly marked neutral card inside the court enclosure,
-not invented coordinates.
+together at narrow widths. The [court display](courtLayout.ts) projects only explicitly assigned players and
+empty role labels. Unassigned players are in a separate neutral group outside the
+court drawing, not invented coordinates.
 The page restricts
 network connections and workers through
 its Content Security Policy. The [build configuration](../../../vite.handball.config.ts)

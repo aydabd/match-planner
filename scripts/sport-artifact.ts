@@ -91,41 +91,56 @@ function sha256(bytes: Buffer | string): string {
 	return createHash("sha256").update(bytes).digest("hex");
 }
 
+type SavedInventory =
+	| { kind: "legacy"; basketball: boolean; handball: boolean }
+	| { kind: "child" };
+
+function reservedRoot(name: string): boolean {
+	return (
+		name === "football" ||
+		name === "basketball" ||
+		name === "handball" ||
+		name === "pulls" ||
+		name === "directory"
+	);
+}
+
 /** Read only the caller's stable local build directory. This is not a ZIP
  * extractor or protection against simultaneous hostile filesystem writers. */
 function inventory(
 	root: string,
 	worker: "required" | "absent" | "preview",
+	saved?: SavedInventory,
 ): ArtifactFile[] {
 	if (!root || !lstatSync(resolve(root)).isDirectory()) {
 		throw new Error("Expected a real artifact directory");
 	}
 	const directory = realpathSync(resolve(root));
+	if (saved && directory !== resolve(root)) {
+		throw new Error("Expected a real saved site directory");
+	}
 	const files: ArtifactFile[] = [];
 	const seen = new Set<string>();
+	const mounted = { basketball: false, handball: false };
 	let totalBytes = 0;
 
-	function visit(parent: string, prefix: string): void {
+	function visit(
+		parent: string,
+		prefix: string,
+		opaque: "pulls" | "directory" | null = null,
+	): void {
 		const dir = opendirSync(parent);
+		const names = new Set<string>();
 		try {
 			for (let entry = dir.readSync(); entry; entry = dir.readSync()) {
-				const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-				const folded = path.toLowerCase();
-				if (
-					!safeSegment(entry.name) ||
-					seen.has(folded) ||
-					(!prefix && folded === "pulls") ||
-					entry.name.toLowerCase() === "preview-version.json"
-				) {
+				const name = entry.name;
+				const path = prefix ? `${prefix}/${name}` : name;
+				const lower = name.toLowerCase();
+				if (!safeSegment(name) || names.has(lower)) {
 					throw new Error("Invalid or duplicate artifact path");
 				}
-				if (worker === "preview" && entry.name.toLowerCase() === "sw.js") {
-					throw new Error("Preview must not contain a service worker");
-				}
-				seen.add(folded);
-				if (seen.size > MAX_ENTRIES)
-					throw new Error("Artifact exceeds entry limit");
-				const absolute = join(parent, entry.name);
+				names.add(lower);
+				const absolute = join(parent, name);
 				const stat = lstatSync(absolute);
 				if (
 					stat.isSymbolicLink() ||
@@ -133,6 +148,52 @@ function inventory(
 					realpathSync(absolute) !== absolute
 				) {
 					throw new Error("Unexpected artifact entry or link");
+				}
+
+				if (saved?.kind === "legacy" && !prefix && reservedRoot(lower)) {
+					if (name !== lower || !stat.isDirectory() || name === "football") {
+						throw new Error("Invalid reserved production mount");
+					}
+					if (name === "basketball" || name === "handball") {
+						mounted[name] = true;
+						continue; // Verified independently, using its own artifact budget.
+					}
+					if (name === "pulls" || name === "directory") {
+						visit(absolute, path, name);
+						continue;
+					}
+				}
+				if (
+					(!prefix &&
+						(lower === "pulls" ||
+							(saved?.kind === "child" && reservedRoot(lower)))) ||
+					(lower === "preview-version.json" &&
+						(opaque !== "pulls" || name !== lower || !stat.isFile()))
+				) {
+					throw new Error("Invalid or duplicate artifact path");
+				}
+				if (lower === "sw.js") {
+					if (worker === "preview")
+						throw new Error("Preview must not contain a service worker");
+					if (
+						saved &&
+						(prefix ||
+							name !== lower ||
+							worker !== "required" ||
+							!stat.isFile())
+					) {
+						throw new Error("Unexpected saved site service worker");
+					}
+				}
+				if (opaque !== null) {
+					// Opaque preview/directory paths are structurally checked only.
+					if (stat.isDirectory()) visit(absolute, path, opaque);
+					continue;
+				}
+
+				seen.add(path.toLowerCase());
+				if (seen.size > MAX_ENTRIES) {
+					throw new Error("Artifact exceeds entry limit");
 				}
 				if (stat.isDirectory()) {
 					visit(absolute, path);
@@ -153,6 +214,13 @@ function inventory(
 
 	visit(directory, "");
 	if (
+		saved?.kind === "legacy" &&
+		(mounted.basketball !== saved.basketball ||
+			mounted.handball !== saved.handball)
+	) {
+		throw new Error("Saved sport mount presence mismatch");
+	}
+	if (
 		!files.some((f) => f.path === "index.html") ||
 		(worker === "required"
 			? !files.some((f) => f.path === "sw.js")
@@ -163,21 +231,69 @@ function inventory(
 	return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-/** Digest is out-of-band integrity metadata, not trusted provenance. */
-export function createSportArtifactManifest(
+function productionManifest(
 	root: string,
 	identity: SportArtifactIdentity,
+	saved?: SavedInventory,
 ): SportArtifactManifest {
 	const checked = validateIdentity(identity);
 	const files = inventory(
 		root,
 		ROOT_WORKER_REQUIRED[checked.sport] ? "required" : "absent",
+		saved,
 	);
 	return {
 		schemaVersion: 1,
 		...checked,
 		files,
 		digest: manifestDigest(checked, files, 1),
+	};
+}
+
+/** Digest is out-of-band integrity metadata, not trusted provenance. */
+export function createSportArtifactManifest(
+	root: string,
+	identity: SportArtifactIdentity,
+): SportArtifactManifest {
+	return productionManifest(root, identity);
+}
+
+/** Inventories the explicit saved mounts without copying the site or hashing
+ * opaque preview/directory trees. The caller still verifies expected digests. */
+export function createSavedReleaseArtifactManifests(
+	root: string,
+	identities: Readonly<{
+		football: SportArtifactIdentity;
+		basketball: SportArtifactIdentity | null;
+		handball: SportArtifactIdentity | null;
+	}>,
+) {
+	const { football, basketball, handball } = identities;
+	if (
+		football.sport !== "football" ||
+		(basketball !== null && basketball.sport !== "basketball") ||
+		(handball !== null && handball.sport !== "handball")
+	) {
+		throw new Error("Unexpected saved sport identity");
+	}
+	return {
+		football: productionManifest(root, football, {
+			kind: "legacy",
+			basketball: basketball !== null,
+			handball: handball !== null,
+		}),
+		basketball:
+			basketball === null
+				? null
+				: productionManifest(join(root, "basketball"), basketball, {
+						kind: "child",
+					}),
+		handball:
+			handball === null
+				? null
+				: productionManifest(join(root, "handball"), handball, {
+						kind: "child",
+					}),
 	};
 }
 

@@ -532,7 +532,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await setupLineup(page, 12);
 	async function verifyCourt(expected: readonly string[]) {
 		const geometry = await page
-			.locator("#court-surface button")
+			.locator("#on-court button")
 			.evaluateAll((buttons, width) => {
 				const court = document
 					.querySelector("#court-surface")
@@ -558,15 +558,37 @@ test("optional attacking plan follows committed lineup without changing match ti
 					neutralFit,
 					fit: Boolean(
 						court &&
-							boxes.every(
-								(box) =>
+							buttons.every((button, index) => {
+								const box = boxes[index];
+								return (
+									box !== undefined &&
 									box.width >= 44 &&
 									box.height >= 44 &&
-									box.left >= court.left &&
-									box.right <= court.right &&
-									box.top >= court.top &&
-									box.bottom <= court.bottom,
-							),
+									(button.closest("#unassigned-zone") ||
+										(box.left >= court.left &&
+											box.right <= court.right &&
+											box.top >= court.top &&
+											box.bottom <= court.bottom))
+								);
+							}),
+					),
+					markersSeparated: [...document.querySelectorAll("#court-players > *")]
+						.map((marker) => marker.getBoundingClientRect())
+						.every((box, i, all) =>
+							all
+								.slice(i + 1)
+								.every(
+									(other) =>
+										box.right <= other.left ||
+										other.right <= box.left ||
+										box.bottom <= other.top ||
+										other.bottom <= box.top,
+								),
+						),
+					neutralOutside: Boolean(
+						court &&
+							neutral &&
+							(neutral.height === 0 || neutral.top >= court.bottom),
 					),
 					separated: boxes.every((box, i) =>
 						boxes
@@ -588,7 +610,9 @@ test("optional attacking plan follows committed lineup without changing match ti
 		expect(geometry.ids).toHaveLength(expected.length);
 		expect(geometry.fit).toBe(true);
 		expect(geometry.neutralFit).toBe(true);
+		expect(geometry.neutralOutside).toBe(true);
 		expect(geometry.separated).toBe(true);
+		expect(geometry.markersSeparated).toBe(true);
 		expect(geometry.reflow).toBe(true);
 	}
 	const viewport = page.viewportSize();
@@ -598,18 +622,21 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await expect(
 		page.getByRole("region", { name: "På plan – utan position" }),
 	).toBeVisible();
-	await expect(
-		page.locator("#court-surface #unassigned-players button"),
-	).toHaveCount(6);
+	await expect(page.locator("#unassigned-players button")).toHaveCount(6);
 	await expect(
 		page.locator("#court-players [data-position=keeper]"),
 	).toHaveCount(1);
 	await expect(page.locator("#attack-unassigned")).toContainText("Spelare 2");
 	await verifyCourt(initial);
-	await page.getByLabel("Målvakt", { exact: true }).selectOption("unknown");
+	await expect(page.locator("#court-surface .empty-role")).toHaveCount(0);
 	await expect(
-		page.locator("#court-surface #unassigned-players button"),
-	).toHaveCount(7);
+		page.locator("#court-players [data-position=keeper] .marker-role"),
+	).toHaveText("MV");
+	await expect(page.locator("#attack-direction")).toContainText(
+		"Anfallsriktning",
+	);
+	await page.getByLabel("Målvakt", { exact: true }).selectOption("unknown");
+	await expect(page.locator("#unassigned-players button")).toHaveCount(7);
 	await expect(page.locator("#court-players button")).toHaveCount(0);
 	await verifyCourt(initial);
 	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
@@ -638,9 +665,13 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await page.getByRole("button", { name: "Tilldela roll" }).focus();
 	await page.keyboard.press("Enter");
 	await expect(roles).toContainText("Vänsterkant (V6): Spelare 2");
-	await expect(page.locator("#court-players [data-position=V6]")).toHaveText(
-		"2",
-	);
+	await expect(page.locator("#court-players .empty-role")).toHaveCount(5);
+	await expect(
+		page.locator("#court-players [data-position=V6] .marker-role"),
+	).toHaveText("V6");
+	await expect(
+		page.locator("#court-players [data-position=V6] .marker-number"),
+	).toHaveText("2");
 	await player.selectOption("3");
 	await click(page, "Tilldela roll");
 	await expect(roles).toContainText("Vänsterkant (V6): Spelare 2");
@@ -677,9 +708,9 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await expect(
 		page.locator("#unassigned-players [data-player-id='12']"),
 	).toBeFocused();
-	await expect(page.locator("#court-players [data-position=V6]")).toHaveCount(
-		0,
-	);
+	await expect(
+		page.locator("#court-players button[data-position=V6]"),
+	).toHaveCount(0);
 	await verifyCourt(["1", "3", "4", "5", "6", "7", "12"]);
 	await page.setViewportSize(viewport);
 	await time(page, "00:29");
@@ -696,9 +727,9 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await player.selectOption("12");
 	await role.selectOption("H6");
 	await click(page, "Tilldela roll");
-	await expect(page.locator("#court-players [data-position=H6]")).toHaveText(
-		"12",
-	);
+	await expect(
+		page.locator("#court-players [data-position=H6] .marker-number"),
+	).toHaveText("12");
 	await page.setViewportSize({ width: 320, height: 760 });
 	const marker = page.locator("#court-players [data-position=H6]");
 	await expect(marker).toHaveAccessibleName("Spelare 12 på plan");
@@ -716,6 +747,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await click(page, "Avaktivera och rensa anfallsplan");
 	await expect(roles).toBeHidden();
 	await expect(page.locator("#court-players button")).toHaveCount(1);
+	await expect(page.locator("#court-players .empty-role")).toHaveCount(0);
 	await click(page, "Aktivera anfallsplan");
 	await expect(roles).toContainText("Högerkant (H6): Ej tilldelad");
 	await expect(page.getByTestId("measured")).toHaveText("00:30");
@@ -732,6 +764,15 @@ test("optional attacking plan follows committed lineup without changing match ti
 		await click(page, "Tilldela roll");
 	}
 	await expect(page.locator("#court-players button")).toHaveCount(7);
+	await expect(page.locator("#court-players .marker-name")).toHaveCount(0);
+	await expect(page.locator("#court-players .empty-role")).toHaveCount(0);
+	for (const position of ["V6", "M6", "H6", "V9", "M9", "H9"]) {
+		const role = page.locator(
+			`#court-players [data-position=${position}] .marker-role`,
+		);
+		await expect(role).toHaveText(position);
+		await expect(role).toBeVisible();
+	}
 	await expect(page.locator("#unassigned-players button")).toHaveCount(0);
 	await expect(page.locator("#bench button")).toHaveCount(5);
 	for (const size of [
@@ -742,6 +783,49 @@ test("optional attacking plan follows committed lineup without changing match ti
 	]) {
 		await page.setViewportSize(size);
 		await verifyCourt(["1", "3", "4", "5", "6", "7", "12"]);
+		const formation = await page.locator("#court-surface").evaluate((court) => {
+			const bounds = court.getBoundingClientRect();
+			const portrait = bounds.height > bounds.width;
+			const center = (position: string) => {
+				const marker = court.querySelector(
+					`button[data-position="${position}"]`,
+				);
+				if (!marker) throw new Error("Missing role marker");
+				const box = marker.getBoundingClientRect();
+				return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+			};
+			const keeper = center("keeper");
+			const back = center("M9");
+			const pivot = center("M6");
+			const left = center("V6");
+			const right = center("H6");
+			const arrow = document.querySelector(".direction-arrow");
+			if (!arrow) throw new Error("Missing attack direction");
+			const drawing = court.querySelector("svg");
+			if (!drawing) throw new Error("Missing court drawing");
+			const transform = getComputedStyle(drawing).transform;
+			return {
+				drawing: portrait
+					? new DOMMatrix(transform).b === -1 &&
+						new DOMMatrix(transform).c === 1
+					: transform === "none",
+				direction: getComputedStyle(arrow, "::after").content.includes(
+					portrait ? "↑" : "→",
+				),
+				depth: portrait
+					? keeper.y > back.y && back.y > pivot.y
+					: keeper.x < back.x && back.x < pivot.x,
+				wings: portrait
+					? left.x < pivot.x && pivot.x < right.x
+					: left.y < pivot.y && pivot.y < right.y,
+			};
+		});
+		expect(formation).toEqual({
+			drawing: true,
+			direction: true,
+			depth: true,
+			wings: true,
+		});
 	}
 	await page.setViewportSize({ width: 320, height: 760 });
 	const audit = await new AxeBuilder({ page })
@@ -773,7 +857,7 @@ test("named roster uses explicit local labels and numeric identity", async ({
 		await expect(field).toHaveAttribute("autocapitalize", "none");
 		expect(await field.getAttribute("name")).toBeNull();
 		await field.fill(
-			id === 1 || id === 8
+			id === 1 || id === 3 || id === 8
 				? " Alex "
 				: id === 2
 					? "A".repeat(40)
@@ -790,7 +874,7 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	for (let id = 1; id <= 7; id++) {
 		await click(
 			page,
-			`Spelare ${id} · ${id === 1 ? "Alex" : id === 2 ? "A".repeat(40) : `Test ${id}`} på bänk`,
+			`Spelare ${id} · ${id === 1 || id === 3 ? "Alex" : id === 2 ? "A".repeat(40) : `Test ${id}`} på bänk`,
 		);
 	}
 	const keeper = page.getByLabel("Målvakt", { exact: true });
@@ -841,13 +925,34 @@ test("named roster uses explicit local labels and numeric identity", async ({
 		page.getByRole("list", { name: "Planerade anfallsroller" }),
 	).toContainText(`Spelare 2 · ${"A".repeat(40)}`);
 	const namedMarker = page.locator("#court-players [data-position=V6]");
-	await expect(namedMarker).toHaveText("2");
+	await expect(namedMarker.locator(".marker-number")).toHaveText("2");
+	await expect(namedMarker.locator(".marker-role")).toHaveText("V6");
+	await expect(namedMarker.locator(".marker-name")).toHaveText("A".repeat(40));
 	await expect(namedMarker).toHaveAccessibleName(
 		`Spelare 2 · ${"A".repeat(40)} på plan`,
 	);
 	const namedKeeper = page.locator("#court-players [data-position=keeper]");
-	await expect(namedKeeper).toHaveText("8");
+	await expect(namedKeeper.locator(".marker-number")).toHaveText("8");
+	await expect(namedKeeper.locator(".marker-role")).toHaveText("MV");
+	await expect(namedKeeper.locator(".marker-name")).toHaveText("Alex");
 	await expect(namedKeeper).toHaveAccessibleName("Spelare 8 · Alex på plan");
+	for (const [id, position] of [
+		[3, "M6"],
+		[4, "H6"],
+		[5, "V9"],
+		[6, "M9"],
+		[7, "H9"],
+	] as const) {
+		await page.getByLabel("Spelare för anfallsroll").selectOption(String(id));
+		await page
+			.getByLabel("Anfallsroll", { exact: true })
+			.selectOption(position);
+		await click(page, "Tilldela roll");
+	}
+	await expect(page.locator("#court-players .marker-name")).toHaveCount(7);
+	const duplicate = page.locator("#court-players [data-position=M6]");
+	await expect(duplicate.locator(".marker-name")).toHaveText("Alex");
+	await expect(duplicate).toHaveAccessibleName("Spelare 3 · Alex på plan");
 	await time(page, "01:00");
 	await click(page, "Registrera tid");
 	await expect(
@@ -855,6 +960,31 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	).toBeVisible();
 	await page.setViewportSize({ width: 320, height: 760 });
 	await expectReflow(page);
+	for (const marker of [namedMarker, namedKeeper]) {
+		await expect(marker.locator(".marker-name")).toBeVisible();
+		const sizing = await marker.evaluate((button) => {
+			const box = button.getBoundingClientRect();
+			const name = button.querySelector(".marker-name");
+			if (!name) throw new Error("Missing local marker name");
+			const label = name.getBoundingClientRect();
+			return {
+				target: box.width >= 44 && box.height >= 44,
+				contained:
+					label.left >= box.left &&
+					label.right <= box.right &&
+					label.top >= box.top &&
+					label.bottom <= box.bottom,
+				ellipsis: getComputedStyle(name).textOverflow === "ellipsis",
+				fits: name.scrollWidth <= name.clientWidth,
+			};
+		});
+		expect(sizing).toEqual({
+			target: true,
+			contained: true,
+			ellipsis: true,
+			fits: marker === namedKeeper,
+		});
+	}
 	expect(
 		(
 			await new AxeBuilder({ page })
