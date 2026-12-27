@@ -5,23 +5,40 @@ The local coach pilot supports HF Syd U11–U14 full-court series play for the
 It is not publicly released. Follow the [local launch instructions](ARCHITECTURE.md#local-workflow)
 to explore it with fictional players only.
 
-1. Choose a match profile (U11 is selected initially) and player count, then
-   confirm with **Skapa lag**. This resets the lineup. Select the starting
-   players and a goalkeeper. The confirmed profile is locked after kickoff.
+1. On **Start**, choose the match profile (U11 is selected initially) and
+   numbered or named roster. Confirm with **Skapa lag**; changing a confirmed
+   roster resets the lineup. In **Match**, choose a goalkeeper for a starting
+   proposal, then accept or keep the current lineup. You can also choose and
+   edit players manually. The profile and roster are locked after kickoff.
 2. Start a half, then enter the official elapsed time before each event.
    Record stops, corrections and observed education timeouts as needed.
+   Optionally enable **Bytespåminnelser** and select a review interval.
+   A proposal appears up to one minute before review based on registered
+   official time (half the interval when shorter than two minutes). This is
+   your chosen reminder, not a rule or automatic substitution. Register an
+   actual observed substitution, ignore the reminder, or change players manually.
+   **Uppskattad nedräkning** is a separate opt-in warning based on the latest
+   explicitly registered time and elapsed device time. It does not update the
+   official clock or suggest a swap. Register official time to sync it, including
+   after returning to Match; stops pause it and the referee's time always governs.
 3. Fill vacant positions, record substitutions and update the goalkeeper.
    Record optional substitution observations only when observed.
-   Optionally assign or clear attacking roles on the schematic; these are
-   plans, not observations. Deactivation clears the roles.
-4. Review recorded events, measured playing, rest and goalkeeper time and
-   whether measurement is incomplete.
+   Optionally suggest, assign, swap or clear attacking roles on the schematic;
+   these are plans, not observations. Select a numbered shirt on the court or a player in the separate
+   unassigned group, then select a bench player to substitute. The role code and
+   adjacent role list identify planned positions. Names, when enabled, are shown
+   on the shirt badge and in full in the role list or goalkeeper status.
+   Deactivation clears the roles, not the lineup.
+4. Open **Matchrapport** to review recorded events, measured playing, rest
+   and goalkeeper time and whether measurement is incomplete. The report
+   describes measured playing-time differences and actual observed substitution
+   evidence; it does not grade rule compliance. Switching views keeps the current match.
 
 The official timekeeper and referee determine time and rules. The clock does
 not advance automatically. The session is not saved; reloading loses the match.
 
 Player numbers are the default. To use names, choose **Namn och spelarnummer**
-and enter 1–40 characters per player before **Skapa lag**. Duplicate names
+and add one player at a time (1–40 characters per name) before **Skapa lag**. Duplicate names
 are allowed; the number always identifies the player. The app does not persist or
 transmit names; reloading discards them. Device keyboards and browser
 extensions may handle entered text separately.

@@ -6,12 +6,16 @@ import {
 	eligiblePlayers,
 	isAttackRole,
 	reconcilePlan,
+	suggestRoles,
+	swapRoles,
 } from "./attackingPlan.js";
+import { courtCoordinate, courtDisplay } from "./courtLayout.js";
 import {
 	applyHandballAction,
 	createHandballSession,
 	type HandballAction,
 	type HandballSession,
+	suggestStartingLineup,
 } from "./matchSession.js";
 import { duration, handballView, parseOfficialTime } from "./matchView.js";
 import {
@@ -23,13 +27,27 @@ import {
 	HF_SYD_U11_2026_27,
 } from "./policy.js";
 import { HANDBALL_POLICY_SOURCES } from "./policySources.js";
-import { playerLabel, rosterNames } from "./rosterLabels.js";
+import {
+	createReviewSchedule,
+	estimateReviewCountdown,
+	ignoreReview,
+	type ReviewReminder,
+	type ReviewSchedule,
+	reviewReminder,
+} from "./reviewReminder.js";
+import {
+	appendRosterName,
+	playerLabel,
+	playerName,
+	rosterNames,
+} from "./rosterLabels.js";
 
 function attackingPlanControls(
 	element: <T extends HTMLElement>(id: string) => T,
 	getState: () => HandballSession,
 	canEdit: () => boolean,
 	label: (id: number) => string,
+	placementsChanged: () => void,
 ) {
 	let plan = createPlan(false);
 	let signature = "";
@@ -46,10 +64,10 @@ function attackingPlanControls(
 	const role = element<HTMLSelectElement>("attack-role");
 	const assign = element<HTMLButtonElement>("attack-apply");
 	const clear = element<HTMLButtonElement>("attack-clear");
+	const suggest = element<HTMLButtonElement>("attack-suggest");
+	const swap = element<HTMLButtonElement>("attack-swap");
 	const message = element("attack-message");
 	const roles = Object.keys(ATTACK_ROLES).filter(isAttackRole);
-	const markers = document.querySelector<SVGGElement>("#attack-markers");
-	if (!markers) throw new Error("Missing attack markers");
 	role.replaceChildren(
 		new Option("Välj roll", ""),
 		...roles.map((id) => new Option(ATTACK_ROLES[id].label, id)),
@@ -84,47 +102,38 @@ function attackingPlanControls(
 		assign.disabled = !editable || player.value === "" || role.value === "";
 		clear.disabled = !editable || player.value === "";
 		const assigned = new Set(Object.values(plan.placements));
+		suggest.hidden = state.phase !== "ready";
+		suggest.disabled =
+			!editable ||
+			typeof state.goalkeeper !== "number" ||
+			eligible.every((id) => assigned.has(id));
+		swap.disabled =
+			!editable ||
+			!assigned.has(Number(player.value)) ||
+			!isAttackRole(role.value) ||
+			plan.placements[role.value] === undefined ||
+			plan.placements[role.value] === Number(player.value);
+		element("attack-legend").hidden = !plan.enabled;
 		element("attack-roles").replaceChildren(
 			...roles.map((id) => {
 				const li = document.createElement("li");
 				const placement = plan.placements[id];
+				li.id = `court-role-${id}`;
 				li.textContent = `${ATTACK_ROLES[id].label}: ${placement === undefined ? "Ej tilldelad" : label(placement)}`;
 				return li;
 			}),
 		);
 		const unassigned = eligible.filter((id) => !assigned.has(id));
+		element("attack-unassigned").hidden = unassigned.length === 0;
 		element("attack-unassigned").textContent =
-			`Utan anfallsroll: ${unassigned.length ? unassigned.map(label).join(", ") : "Inga"}`;
-		markers?.replaceChildren(
-			...roles.flatMap((id) => {
-				const placement = plan.placements[id];
-				if (placement === undefined) return [];
-				const { x, y } = ATTACK_ROLES[id];
-				const group = document.createElementNS(
-					"http://www.w3.org/2000/svg",
-					"g",
-				);
-				const circle = document.createElementNS(group.namespaceURI, "circle");
-				circle.setAttribute("cx", String(x));
-				circle.setAttribute("cy", String(y));
-				circle.setAttribute("r", "1.8");
-				circle.setAttribute("class", "attack-marker");
-				const text = document.createElementNS(group.namespaceURI, "text");
-				text.setAttribute("x", String(x));
-				text.setAttribute("y", String(y));
-				text.setAttribute("class", "attack-marker-label");
-				text.textContent = String(placement);
-				group.append(circle, text);
-				return [group];
-			}),
-		);
+			`Utan tilldelad position: ${unassigned.map(label).join(", ")}`;
 	}
 	toggle.addEventListener("click", () => {
 		if (!canEdit()) return;
 		plan = createPlan(!plan.enabled);
 		player.value = role.value = "";
 		message.textContent = "";
-		render();
+		placementsChanged();
 	});
 	player.addEventListener("change", () => {
 		message.textContent = "";
@@ -149,16 +158,37 @@ function attackingPlanControls(
 			message.textContent =
 				"Rollen är upptagen eller spelaren är inte tillgänglig. Rensa en upptagen roll först.";
 		}
-		render();
+		placementsChanged();
+	});
+	suggest.addEventListener("click", () => {
+		if (
+			!canEdit() ||
+			!plan.enabled ||
+			getState().phase !== "ready" ||
+			suggest.disabled
+		)
+			return;
+		plan = suggestRoles(plan, getState());
+		message.textContent = "Föreslagna anfallsroller. Ändra dem vid behov.";
+		placementsChanged();
+	});
+	swap.addEventListener("click", () => {
+		if (!canEdit() || swap.disabled || !isAttackRole(role.value)) return;
+		plan = swapRoles(plan, getState(), Number(player.value), role.value);
+		message.textContent = "Anfallsrollerna byttes.";
+		placementsChanged();
 	});
 	clear.addEventListener("click", () => {
 		if (!canEdit() || !plan.enabled || !player.value) return;
 		plan = clearRole(plan, Number(player.value));
 		message.textContent = "Spelarens anfallsroll rensad.";
-		render();
+		placementsChanged();
 	});
 	return {
 		render,
+		layout() {
+			return courtDisplay(getState(), plan);
+		},
 		reconcile() {
 			plan = reconcilePlan(plan, getState());
 		},
@@ -177,26 +207,77 @@ function mount() {
 		if (!node) throw new Error(`Missing handball element: ${id}`);
 		return node;
 	}
+	const tabs = ["start", "match", "report"] as const;
+	function selectView(
+		view: (typeof tabs)[number],
+		focus: "tab" | "heading" = "tab",
+	) {
+		for (const name of tabs) {
+			const selected = name === view;
+			const tab = element<HTMLButtonElement>(`${name}-tab`);
+			tab.setAttribute("aria-selected", String(selected));
+			tab.tabIndex = selected ? 0 : -1;
+			element(`${name}-panel`).hidden = !selected;
+		}
+		if (view !== "match") estimateSyncedAt = undefined;
+		renderEstimate();
+		const heading = view === "report" ? "report-view-title" : `${view}-title`;
+		window.scrollTo(0, 0);
+		element(focus === "tab" ? `${view}-tab` : heading).focus({
+			preventScroll: true,
+		});
+	}
+	for (const [index, name] of tabs.entries()) {
+		const tab = element<HTMLButtonElement>(`${name}-tab`);
+		tab.addEventListener("click", () => selectView(name));
+		tab.addEventListener("keydown", (event) => {
+			const next =
+				event.key === "Home"
+					? tabs[0]
+					: event.key === "End"
+						? tabs[tabs.length - 1]
+						: event.key === "ArrowLeft"
+							? tabs[(index + tabs.length - 1) % tabs.length]
+							: event.key === "ArrowRight"
+								? tabs[(index + 1) % tabs.length]
+								: undefined;
+			if (next === undefined) return;
+			event.preventDefault();
+			selectView(next);
+		});
+	}
 	const count = element<HTMLInputElement>("count");
 	const rosterMode = element<HTMLSelectElement>("roster-mode");
 	const nameFieldset = element<HTMLFieldSetElement>("roster-names");
+	const newName = element<HTMLInputElement>("new-name");
+	const addName = element<HTMLButtonElement>("add-name");
 	const nameFields = element("name-fields");
+	const confirm = element<HTMLButtonElement>("confirm-roster");
+	const minus = element<HTMLButtonElement>("count-minus");
+	const plus = element<HTMLButtonElement>("count-plus");
 	let names: readonly string[] = [];
-	const draft: string[] = [];
+	let draft: string[] = [];
+	let confirmed = false;
 	const label = (id: number) => playerLabel(id, names);
+	const named = () => rosterMode.value === "named";
+	const rosterSize = () => (named() ? draft.length : count.valueAsNumber);
+	function showRosterError(message = "") {
+		const error = element("roster-error");
+		error.textContent = message;
+		error.hidden = !message;
+		if (message) error.focus();
+	}
 	function renderNameFields() {
-		const named = rosterMode.value === "named";
-		nameFieldset.hidden = !named;
-		nameFieldset.disabled = !named;
-		const size = count.checkValidity() ? count.valueAsNumber : 0;
 		nameFields.replaceChildren(
-			...Array.from({ length: named ? size : 0 }, (_, index) => {
+			...draft.map((name, index) => {
 				const row = document.createElement("div");
+				row.className = "name-row";
 				const caption = document.createElement("label");
 				const input = document.createElement("input");
 				input.id = `roster-name-${index + 1}`;
 				caption.htmlFor = input.id;
-				caption.textContent = `Namn för spelare ${index + 1}`;
+				caption.textContent = String(index + 1);
+				input.setAttribute("aria-label", `Namn för spelare ${index + 1}`);
 				input.type = "text";
 				input.autocomplete = "off";
 				input.spellcheck = false;
@@ -204,29 +285,40 @@ function mount() {
 				input.autocapitalize = "none";
 				input.required = true;
 				input.maxLength = 40;
-				input.value = draft[index] ?? "";
+				input.value = name;
 				input.addEventListener("input", () => {
 					draft[index] = input.value;
+					showRosterError();
 					render();
 				});
-				row.append(caption, input);
+				const remove = document.createElement("button");
+				remove.type = "button";
+				remove.className = "remove-player";
+				remove.textContent = "×";
+				remove.setAttribute("aria-label", `Ta bort spelare ${index + 1}`);
+				remove.addEventListener("click", () => {
+					if (state.phase !== "ready" || !named()) return;
+					draft.splice(index, 1);
+					renderNameFields();
+					showRosterError();
+					render();
+					if (index < draft.length) element(`roster-name-${index + 1}`).focus();
+					else newName.focus();
+				});
+				row.append(caption, input, remove);
 				return row;
 			}),
 		);
 	}
 	function proposedNames() {
-		return rosterNames(
-			rosterMode.value,
-			count.valueAsNumber,
-			Array.from(
-				{ length: count.checkValidity() ? count.valueAsNumber : 0 },
-				(_, index) => draft[index] ?? "",
-			),
-		);
+		return rosterNames(rosterMode.value, rosterSize(), draft);
 	}
 	function namesPending() {
 		try {
-			return JSON.stringify(proposedNames()) !== JSON.stringify(names);
+			return (
+				(named() && newName.value !== "") ||
+				JSON.stringify(proposedNames()) !== JSON.stringify(names)
+			);
 		} catch {
 			return true;
 		}
@@ -263,6 +355,13 @@ function mount() {
 	setRosterBounds(HF_SYD_U11_2026_27);
 	count.value = String(HF_SYD_U11_2026_27.onCourt * 2);
 	function newSession(size: number, profileId: HandballProfileId) {
+		const profile = getHandballProfile(profileId);
+		if (
+			!Number.isInteger(size) ||
+			size < profile.minStartingPlayers ||
+			size > profile.maxRoster
+		)
+			throw new Error("Invalid roster size");
 		return createHandballSession(
 			Array.from({ length: size }, (_, i) => i + 1),
 			[],
@@ -274,7 +373,7 @@ function mount() {
 	function currentView() {
 		return handballView(
 			state,
-			namesPending() ? Number.NaN : count.valueAsNumber,
+			!confirmed || namesPending() ? Number.NaN : rosterSize(),
 			profileChoice.value,
 		);
 	}
@@ -283,7 +382,161 @@ function mount() {
 		() => state,
 		() => currentView().canEdit,
 		label,
+		() => render(),
 	);
+	const proposalKeeper = element<HTMLSelectElement>("proposal-keeper");
+	const proposeStart = element<HTMLButtonElement>("propose-start");
+	const applyStartProposal = element<HTMLButtonElement>("apply-start-proposal");
+	const cancelStartProposal = element<HTMLButtonElement>(
+		"cancel-start-proposal",
+	);
+	let proposal:
+		| { base: HandballSession; draft: ReturnType<typeof suggestStartingLineup> }
+		| undefined;
+	let proposalRoster: string | undefined;
+	function renderStartingProposal(view: ReturnType<typeof handballView>) {
+		const enabled = state.phase === "ready" && view.canEdit;
+		element("starting-proposal").hidden = !enabled;
+		const signature = JSON.stringify(
+			state.players.map(({ id }) => [id, label(id)]),
+		);
+		if (proposalRoster !== signature) {
+			proposalRoster = signature;
+			proposalKeeper.replaceChildren(
+				new Option("Välj målvakt", ""),
+				...state.players.map(({ id }) => new Option(label(id), String(id))),
+			);
+			proposal = undefined;
+		}
+		if (
+			!enabled ||
+			proposal?.base !== state ||
+			proposal.draft.goalkeeper !== Number(proposalKeeper.value)
+		)
+			proposal = undefined;
+		proposeStart.disabled = !enabled || proposalKeeper.value === "";
+		element("start-proposal-draft").hidden = proposal === undefined;
+		if (proposal !== undefined) {
+			element("start-proposal-summary").textContent =
+				`Förslag (${proposal.draft.lineup.length}/${getHandballProfile(state.profileId).onCourt} spelare): ${proposal.draft.lineup.map(label).join(", ")} · Målvakt: ${label(proposal.draft.goalkeeper)}`;
+			applyStartProposal.textContent = state.lineup.length
+				? "Ersätt uppställning"
+				: "Använd förslag";
+		}
+	}
+	const reviewToggle = element<HTMLButtonElement>("review-toggle");
+	const reviewInterval = element<HTMLSelectElement>("review-interval");
+	const reviewApply = element<HTMLButtonElement>("review-apply");
+	const reviewIgnore = element<HTMLButtonElement>("review-ignore");
+	const estimateToggle = element<HTMLButtonElement>("review-estimate-toggle");
+	const estimateClock = element("estimate-clock");
+	const estimateWarning = element("estimate-warning");
+	let estimateEnabled = false;
+	let estimateSyncedAt: number | undefined;
+	let estimateTimer: number | undefined;
+	let estimateDecision: ReviewReminder = { status: "off" };
+	function stopEstimateTimer() {
+		if (estimateTimer !== undefined) window.clearInterval(estimateTimer);
+		estimateTimer = undefined;
+	}
+	function renderEstimate() {
+		estimateToggle.setAttribute("aria-pressed", String(estimateEnabled));
+		element("review-estimate-panel").hidden = !estimateEnabled;
+		if (!estimateEnabled || document.hidden || element("match-panel").hidden) {
+			estimateSyncedAt = undefined;
+			stopEstimateTimer();
+			return;
+		}
+		const estimate = estimateReviewCountdown(
+			estimateDecision,
+			reviewSchedule,
+			estimateSyncedAt,
+			performance.now(),
+		);
+		estimateWarning.hidden = estimate.status !== "check-official";
+		estimateClock.hidden = estimate.status === "check-official";
+		if (estimate.status === "countdown") {
+			estimateClock.textContent = `≈ ${duration(estimate.remainingSeconds)} till kontroll (uppskattat)`;
+			if (estimateTimer === undefined)
+				estimateTimer = window.setInterval(renderEstimate, 1000);
+			return;
+		}
+		stopEstimateTimer();
+		if (estimate.status === "inactive") {
+			estimateSyncedAt = undefined;
+			estimateClock.textContent = "Uppskattningen är pausad.";
+		} else if (estimate.status === "resync") {
+			estimateSyncedAt = undefined;
+			estimateClock.textContent =
+				"Registrera officiell tid för uppskattad nedräkning.";
+		}
+	}
+	let reviewEnabled = false;
+	let reviewSchedule: ReviewSchedule | undefined;
+	let reviewProfile: HandballProfileId | undefined;
+	function reviewTimeMatches() {
+		return (
+			parseOfficialTime(official.value, state.profileId) ===
+			state.elapsedSeconds
+		);
+	}
+	function renderReview(view: ReturnType<typeof handballView>) {
+		if (reviewProfile !== state.profileId) {
+			reviewProfile = state.profileId;
+			const minutes = getHandballProfile(state.profileId).periodSeconds / 60;
+			reviewInterval.replaceChildren(
+				new Option("Välj intervall", ""),
+				...Array.from({ length: minutes }, (_, index) => {
+					const value = String(index + 1);
+					return new Option(value, value);
+				}),
+			);
+			reviewSchedule = undefined;
+			reviewEnabled = false;
+			estimateEnabled = false;
+			estimateSyncedAt = undefined;
+		}
+		reviewToggle.disabled = !view.canEdit;
+		reviewToggle.textContent = reviewEnabled
+			? "Avaktivera bytespåminnelser"
+			: "Aktivera bytespåminnelser";
+		reviewToggle.setAttribute("aria-expanded", String(reviewEnabled));
+		element("review-panel").hidden = !reviewEnabled;
+		reviewInterval.disabled = !view.canEdit;
+		const decision = reviewReminder(state, reviewSchedule);
+		estimateDecision = decision;
+		estimateToggle.hidden = reviewSchedule === undefined;
+		estimateToggle.disabled = !view.canEdit || reviewSchedule === undefined;
+		renderEstimate();
+		const active = decision.status === "soon" || decision.status === "due";
+		element("review-proposal").hidden = !active;
+		reviewApply.disabled = reviewIgnore.disabled =
+			!active || !view.canEdit || !reviewTimeMatches();
+		if (decision.status === "waiting") {
+			element("review-status").textContent =
+				`Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
+		} else if (active) {
+			element("review-status").textContent = !reviewTimeMatches()
+				? "Registrera aktuell officiell tid före val."
+				: decision.status === "due"
+					? "Dags att överväga byte."
+					: `Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
+			element("review-pair").textContent =
+				`Förslag: ${label(decision.outgoing)} ut, ${label(decision.incoming)} in.`;
+		} else {
+			const messages = {
+				off: "Välj kontrollintervall.",
+				inactive: "Ingen aktiv halvlek.",
+				partial: "Ingen rekommendation: delvis mätt tid.",
+				paused: "Påminnelsen pausad under stopp.",
+				"no-keeper": "Ingen rekommendation: välj målvakt.",
+				"no-bench": "Ingen rekommendation: inga spelare på bänken.",
+				"no-outfield": "Ingen rekommendation: inga utespelare på plan.",
+				"no-time": "Ingen ny kontroll före halvlekens slut.",
+			};
+			element("review-status").textContent = messages[decision.status];
+		}
+	}
 	let outgoing: number | undefined;
 	function showError(message = "", invalidOfficialTime = false) {
 		if (invalidOfficialTime) official.setAttribute("aria-invalid", "true");
@@ -315,10 +568,42 @@ function mount() {
 		for (const select of [possession, exitOrder, exception])
 			select.disabled = !view.canObserve;
 		element("roster-notice").textContent = view.rosterPending
-			? "Bekräfta matchprofil och antal spelare med Skapa lag."
+			? "Bekräfta matchprofil och antal spelare med Skapa lag under Start."
 			: view.canSetup && !view.canStart
 				? `Välj minst ${profile.minStartingPlayers} spelare och en målvakt för matchstart.`
 				: "";
+	}
+	function renderSetup(view: ReturnType<typeof handballView>) {
+		const profile = getHandballProfile(profileChoice.value);
+		const size = rosterSize();
+		const validSize =
+			Number.isInteger(size) &&
+			size >= profile.minStartingPlayers &&
+			size <= profile.maxRoster;
+		element("draft-format").textContent =
+			`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`;
+		element("roster-count").textContent =
+			`${Number.isInteger(size) ? size : "—"} / ${profile.maxRoster}`;
+		element("numbered-roster").hidden = named();
+		count.disabled = named() || !view.canSetup;
+		nameFieldset.hidden = !named();
+		nameFieldset.disabled = !named();
+		element("empty-roster").hidden = draft.length > 0;
+		addName.disabled = !view.canSetup || draft.length >= profile.maxRoster;
+		minus.disabled =
+			!view.canSetup ||
+			!count.checkValidity() ||
+			size <= profile.minStartingPlayers;
+		plus.disabled =
+			!view.canSetup || !count.checkValidity() || size >= profile.maxRoster;
+		confirm.textContent = view.rosterPending ? "Skapa lag" : "Till match";
+		element("setup-message").textContent = !view.canSetup
+			? "Truppen är låst efter matchstart."
+			: !validSize
+				? `Välj ${profile.minStartingPlayers}–${profile.maxRoster} spelare.`
+				: confirmed && view.rosterPending
+					? "Skapa lag nollställer den tidigare laguppställningen och anfallsplanen."
+					: "";
 	}
 	function renderLineupTime() {
 		const elapsed =
@@ -352,9 +637,29 @@ function mount() {
 		element("education-tip").hidden = !view.educationDue;
 		element("measured").textContent = view.measured;
 		element("unknown-keeper").textContent = view.unknownGoalkeeper;
-		element("quality").textContent = view.partial
-			? "Delvis mätt"
-			: "Mätta intervall";
+		element("quality").textContent = view.reportQuality;
+		element("report-phase").textContent = view.reportPhase;
+		element("nominal-time").textContent = view.nominalTime;
+		element("players-with-time").textContent = view.playersWithTime;
+		element("spread").textContent = view.spread;
+		element("substitution-count").textContent = String(view.substitutionCount);
+		element("rule-matched-count").textContent = String(
+			view.substitutionAssessments["rule-matched"],
+		);
+		element("exception-count").textContent = String(
+			view.substitutionAssessments["official-exception"],
+		);
+		element("deviation-count").textContent = String(
+			view.substitutionAssessments.deviation,
+		);
+		element("unassessed-count").textContent = String(
+			view.substitutionAssessments.unassessed,
+		);
+		element("other-lineup-count").textContent = String(view.otherLineupChanges);
+		element("education-count").textContent = String(view.educationTimeouts);
+		element("education-departure-count").textContent = String(
+			view.educationDepartureEvents,
+		);
 		element("last-event").textContent = view.events.slice(-1)[0] ?? "";
 		element("selection").textContent =
 			outgoing === undefined
@@ -396,9 +701,65 @@ function mount() {
 			});
 			return button;
 		}
-		board.replaceChildren(...state.lineup.map((id) => playerButton(id, true)));
+		const layout = attack.layout();
+		function place(
+			marker: HTMLElement,
+			position: Parameters<typeof courtCoordinate>[0],
+		) {
+			const { x, y } = courtCoordinate(position);
+			marker.dataset.position = position;
+			marker.style.setProperty("--court-x", `${x}%`);
+			marker.style.setProperty("--court-y", `${y}%`);
+			return marker;
+		}
+		element("court-players").replaceChildren(
+			...layout.positioned.map(({ id, position, role }) => {
+				const button = playerButton(id, true);
+				button.setAttribute(
+					"aria-describedby",
+					position === "keeper" ? "keeper-status" : `court-role-${position}`,
+				);
+				const number = document.createElement("span");
+				number.className = "marker-number";
+				number.textContent = String(id);
+				const roleBadge = document.createElement("span");
+				roleBadge.className = "marker-role";
+				roleBadge.textContent = role;
+				// Keep text tokens separated for accessible label matching, even in a grid.
+				button.replaceChildren(number, " ", roleBadge);
+				const name = playerName(id, names);
+				button.setAttribute(
+					"aria-label",
+					`Spelare ${id} ${role}${name === undefined ? "" : ` ${name}`} på plan`,
+				);
+				if (name !== undefined) {
+					const nameBadge = document.createElement("span");
+					nameBadge.className = "marker-name";
+					nameBadge.textContent = name;
+					button.classList.add("named-marker");
+					button.append(" ", nameBadge);
+				}
+				return place(button, position);
+			}),
+			...layout.emptyRoles.map((position) => {
+				const marker = document.createElement("span");
+				marker.className = "empty-role";
+				marker.textContent = position;
+				marker.setAttribute("aria-hidden", "true");
+				return place(marker, position);
+			}),
+		);
+		element("unassigned-players").replaceChildren(
+			...layout.unassigned.map((id) => {
+				const button = playerButton(id, true);
+				button.textContent = String(id);
+				return button;
+			}),
+		);
+		element("unassigned-zone").hidden = layout.unassigned.length === 0;
+
 		bench.replaceChildren(
-			...state.players
+			...(confirmed ? state.players : [])
 				.filter(({ id }) => !state.lineup.includes(id))
 				.map(({ id }) => playerButton(id, false)),
 		);
@@ -427,6 +788,9 @@ function mount() {
 			}),
 		);
 		renderControls(view, profile);
+		renderSetup(view);
+		renderStartingProposal(view);
+		renderReview(view);
 		attack.render();
 		renderLineupTime();
 		if (focusId !== undefined) {
@@ -437,7 +801,11 @@ function mount() {
 			if (button && !button.disabled) button.focus();
 			else if (!keeper.disabled) keeper.focus();
 		} else if (focused instanceof HTMLButtonElement && focused.disabled) {
-			if (focused === controls.stop || focused === controls.education) {
+			if (focused.closest("#start-panel")) {
+				if (named() && !newName.disabled) newName.focus();
+				else if (!count.disabled) count.focus();
+				else element("start-tab").focus();
+			} else if (focused === controls.stop || focused === controls.education) {
 				if (!controls.resume.disabled) controls.resume.focus();
 				else element("status").focus();
 			} else if (!start.disabled) start.focus();
@@ -467,6 +835,14 @@ function mount() {
 			return;
 		}
 		outgoing = undefined;
+		estimateSyncedAt =
+			estimateEnabled &&
+			state.phase === "active-half" &&
+			state.clock === "running" &&
+			!document.hidden &&
+			!element("match-panel").hidden
+				? performance.now()
+				: undefined;
 		showError();
 		official.value = duration(state.elapsedSeconds);
 		for (const select of [possession, exitOrder, exception])
@@ -504,16 +880,155 @@ function mount() {
 			focusId,
 		);
 	}
+	proposalKeeper.addEventListener("change", () =>
+		renderStartingProposal(currentView()),
+	);
+	proposeStart.addEventListener("click", () => {
+		if (
+			proposeStart.disabled ||
+			state.phase !== "ready" ||
+			!currentView().canEdit
+		)
+			return;
+		proposal = {
+			base: state,
+			draft: suggestStartingLineup(state, Number(proposalKeeper.value)),
+		};
+		renderStartingProposal(currentView());
+		applyStartProposal.focus();
+	});
+	cancelStartProposal.addEventListener("click", () => {
+		proposal = undefined;
+		renderStartingProposal(currentView());
+		proposeStart.focus();
+	});
+	applyStartProposal.addEventListener("click", () => {
+		if (
+			proposal === undefined ||
+			proposal.base !== state ||
+			state.phase !== "ready" ||
+			!currentView().canEdit
+		)
+			return;
+		const draft = proposal.draft;
+		proposal = undefined;
+		updateLineup(draft.lineup, draft.goalkeeper);
+		start.focus();
+	});
+	reviewToggle.addEventListener("click", () => {
+		if (reviewToggle.disabled) return;
+		reviewEnabled = !reviewEnabled;
+		reviewInterval.value = "";
+		reviewSchedule = undefined;
+		estimateEnabled = false;
+		estimateSyncedAt = undefined;
+		renderReview(currentView());
+		if (reviewEnabled) reviewInterval.focus();
+	});
+	reviewInterval.addEventListener("change", () => {
+		if (!reviewEnabled || reviewInterval.disabled) return;
+		reviewSchedule =
+			reviewInterval.value === ""
+				? undefined
+				: createReviewSchedule(state, Number(reviewInterval.value));
+		estimateSyncedAt = undefined;
+		if (reviewSchedule === undefined) estimateEnabled = false;
+		renderReview(currentView());
+	});
+	estimateToggle.addEventListener("click", () => {
+		if (estimateToggle.disabled) return;
+		estimateEnabled = !estimateEnabled;
+		estimateSyncedAt = undefined;
+		renderEstimate();
+	});
+	document.addEventListener("visibilitychange", () => {
+		estimateSyncedAt = undefined;
+		renderEstimate();
+	});
+	reviewApply.addEventListener("click", () => {
+		const decision = reviewReminder(state, reviewSchedule);
+		if (
+			!reviewEnabled ||
+			reviewApply.disabled ||
+			!reviewTimeMatches() ||
+			(decision.status !== "soon" && decision.status !== "due")
+		)
+			return;
+		updateLineup(
+			state.lineup.map((id) =>
+				id === decision.outgoing ? decision.incoming : id,
+			),
+			state.goalkeeper,
+			decision.incoming,
+		);
+	});
+	reviewIgnore.addEventListener("click", () => {
+		if (
+			!reviewEnabled ||
+			reviewIgnore.disabled ||
+			!reviewTimeMatches() ||
+			reviewSchedule === undefined
+		)
+			return;
+		reviewSchedule = ignoreReview(state, reviewSchedule);
+		estimateSyncedAt = undefined;
+		renderReview(currentView());
+		reviewInterval.focus();
+	});
 	official.addEventListener("input", () => {
 		if (official.hasAttribute("aria-invalid")) showError();
 		renderLineupTime();
+		renderReview(currentView());
 	});
 	count.addEventListener("input", () => {
-		renderNameFields();
+		showRosterError();
 		render();
 	});
+	for (const [button, step] of [
+		[minus, -1],
+		[plus, 1],
+	] as const) {
+		button.addEventListener("click", () => {
+			if (state.phase !== "ready" || named() || !count.checkValidity()) return;
+			const next = count.valueAsNumber + step;
+			if (next < Number(count.min) || next > Number(count.max)) return;
+			count.value = String(next);
+			showRosterError();
+			render();
+		});
+	}
+	function appendName() {
+		if (state.phase !== "ready" || !named()) return;
+		try {
+			draft = appendRosterName(
+				draft,
+				newName.value,
+				getHandballProfile(profileChoice.value).maxRoster,
+			);
+			newName.value = "";
+			showRosterError();
+			renderNameFields();
+			render();
+			newName.focus();
+		} catch {
+			showRosterError(
+				"Ange ett namn (1–40 tecken) och kontrollera att truppen har plats.",
+			);
+		}
+	}
+	addName.addEventListener("click", appendName);
+	newName.addEventListener("input", () => {
+		showRosterError();
+		render();
+	});
+	newName.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			appendName();
+		}
+	});
 	rosterMode.addEventListener("change", () => {
-		renderNameFields();
+		showRosterError();
 		render();
 	});
 	profileChoice.addEventListener("change", () => {
@@ -523,43 +1038,50 @@ function mount() {
 		}
 		try {
 			setRosterBounds(getHandballProfile(profileChoice.value));
-			renderNameFields();
-			showError();
+			showRosterError();
 		} catch {
-			showError("Välj en giltig matchprofil.");
+			profileChoice.value = state.profileId;
+			showRosterError("Välj en giltig matchprofil.");
 		}
 		render();
 	});
 	element<HTMLFormElement>("roster").addEventListener("submit", (event) => {
 		event.preventDefault();
-		if (
-			state.phase !== "ready" ||
-			!count.checkValidity() ||
-			!profileChoice.checkValidity()
-		)
+		if (state.phase !== "ready" || !profileChoice.checkValidity()) return;
+		if (named() && newName.value !== "") {
+			showRosterError(
+				"Lägg till spelaren eller töm namnfältet innan du skapar laget.",
+			);
 			return;
+		}
+		if (!currentView().rosterPending) {
+			selectView("match", "heading");
+			return;
+		}
 		try {
 			const profile = getHandballProfile(profileChoice.value);
 			const nextNames = proposedNames();
-			state = newSession(count.valueAsNumber, profile.id);
+			state = newSession(rosterSize(), profile.id);
 			names = nextNames;
-			draft.length = count.valueAsNumber;
-			if (names.length === 0) draft.length = 0;
-			else
-				names.forEach((name, index) => {
-					draft[index] = name;
-				});
+			confirmed = true;
+			draft = [...names];
+			newName.value = "";
 			renderNameFields();
 			attack.reset();
+			proposalRoster = undefined;
+			proposal = undefined;
+			reviewProfile = undefined;
 		} catch {
-			showError(
+			showRosterError(
 				"Välj en giltig matchprofil, antal spelare och giltiga namn (1–40 tecken).",
 			);
 			return;
 		}
 		outgoing = undefined;
 		showError();
+		showRosterError();
 		render();
+		selectView("match", "heading");
 	});
 	start.addEventListener("click", () => {
 		if (currentView().canStart)

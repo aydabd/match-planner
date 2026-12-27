@@ -1,6 +1,7 @@
 # Handball architecture
 
-[Entrypoint](entrypoint.ts) owns the DOM and selects the current pilot profile.
+[Entrypoint](entrypoint.ts) owns the DOM, in-memory view selection and roster
+confirmation for the current pilot profile.
 [Match session](matchSession.ts) validates official-clock observations and
 actions against an in-memory snapshot with opaque numeric player references.
 [Local roster labels](rosterLabels.ts) validate optional names held only by
@@ -16,7 +17,12 @@ preserves reference scope and verification status.
 The [entry HTML](index.html) depicts a schematic full court (playing rules,
 Rule 1 in the source catalogue), not tracked tactical coordinates. The [attacking plan](attackingPlan.ts) is
 optional in-memory coach intent, reconciled against committed lineup and
-goalkeeper changes independently of participation and events. The page restricts
+goalkeeper changes independently of participation and events. Native player
+buttons use existing role coordinates, rotating the schematic and the controls
+together at narrow widths. The [court display](courtLayout.ts) projects only explicitly assigned players and
+empty role labels. Unassigned players are in a separate neutral group outside the
+court drawing, not invented coordinates.
+The page restricts
 network connections and workers through
 its Content Security Policy. The [build configuration](../../../vite.handball.config.ts)
 has an independent site root and no public directory. There is no storage,

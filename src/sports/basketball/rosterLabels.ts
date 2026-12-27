@@ -22,3 +22,14 @@ export function playerLabel(
 	if (name === undefined) throw new Error("Missing named player");
 	return `${name} (${id})`;
 }
+
+export function appendRosterName(
+	names: readonly string[],
+	value: string,
+	limit: number,
+): readonly string[] | undefined {
+	const name = value.trim();
+	if (names.length >= limit || name.length < 1 || name.length > 40)
+		return undefined;
+	return [...names, name];
+}

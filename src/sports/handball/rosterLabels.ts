@@ -1,3 +1,13 @@
+export function appendRosterName(
+	draft: readonly string[],
+	name: string,
+	maximum: number,
+): string[] {
+	if (draft.length >= maximum) throw new Error("Roster is full");
+	const validated = rosterNames("named", 1, [name]);
+	return [...draft, ...validated];
+}
+
 export function rosterNames(
 	mode: string,
 	count: number,
@@ -17,9 +27,17 @@ export function rosterNames(
 	return names;
 }
 
-export function playerLabel(id: number, names: readonly string[]): string {
-	if (names.length === 0) return `Spelare ${id}`;
+export function playerName(
+	id: number,
+	names: readonly string[],
+): string | undefined {
+	if (names.length === 0) return undefined;
 	const name = names[id - 1];
 	if (name === undefined) throw new Error("Missing player name");
-	return `Spelare ${id} · ${name}`;
+	return name;
+}
+
+export function playerLabel(id: number, names: readonly string[]): string {
+	const name = playerName(id, names);
+	return name === undefined ? `Spelare ${id}` : `Spelare ${id} · ${name}`;
 }
