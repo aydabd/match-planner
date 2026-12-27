@@ -15,6 +15,35 @@ test.beforeEach(async ({ page }) => {
 	await page.goto("./");
 });
 
+test("header identifies basketball with bounded decorative motion and respects reduced motion", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	const illustration = page.locator("header .basketball-shot");
+	const ball = illustration.locator(".basketball-shot-ball");
+	await expect(
+		page.getByText("MatchPlanner · Basket", { exact: true }),
+	).toBeVisible();
+	await expect(illustration).toBeVisible();
+	await expect(illustration).toHaveAttribute("aria-hidden", "true");
+	await expect(illustration).toHaveAttribute("focusable", "false");
+	await expect(ball).toHaveCSS("animation-duration", "2.6s");
+	await expect(ball).toHaveCSS("animation-iteration-count", "1");
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await expect(ball).toHaveCSS("animation-name", "none");
+	await expect(illustration.locator(".basketball-shooter")).toHaveCSS(
+		"animation-name",
+		"none",
+	);
+	await expect(illustration).toBeVisible();
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
+	await page.clock.resume();
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
 test("coach chooses roster and records an early substitution without restarting the clock", async ({
 	page,
 }) => {

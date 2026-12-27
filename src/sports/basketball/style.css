@@ -21,6 +21,65 @@ main {
 header {
 	padding: 0.5rem 0 1rem;
 }
+.basketball-brand {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+.basketball-brand-copy {
+	flex: 1;
+	min-width: 0;
+}
+.basketball-header-visual {
+	flex: none;
+	color: var(--accent);
+}
+.basketball-shot {
+	display: block;
+	width: clamp(4rem, 24vw, 6.25rem);
+	height: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.basketball-shooter {
+		animation: basketball-jump 2.6s ease-in-out 1 both;
+	}
+	.basketball-shot-ball {
+		animation: basketball-three-pointer 2.6s linear 1 both;
+	}
+}
+@keyframes basketball-jump {
+	0%,
+	15%,
+	50%,
+	100% {
+		transform: translateY(0);
+	}
+	30% {
+		transform: translateY(-4px);
+	}
+}
+@keyframes basketball-three-pointer {
+	0%,
+	15% {
+		transform: translate(-49px, -20px);
+	}
+	30% {
+		transform: translate(-36px, -29px);
+	}
+	48% {
+		transform: translate(-23px, -28px);
+	}
+	65% {
+		transform: translate(-11px, -21px);
+	}
+	82% {
+		transform: translateY(-6px);
+	}
+	92%,
+	100% {
+		transform: translate(0, 0);
+	}
+}
 .eyebrow {
 	font-weight: 700;
 	color: var(--accent);
