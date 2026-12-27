@@ -695,7 +695,12 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 			desktop
 				.locator("#match-panel")
 				.getByText("Matchen är avslutad", { exact: true }),
+		).toBeVisible();
+		await expect(
+			desktop.getByRole("button", { name: "Visa matchrapport" }),
 		).toBeFocused();
+		await desktop.keyboard.press("Enter");
+		await expect(desktop.locator("#report-view-title")).toBeFocused();
 	} finally {
 		await context.close();
 	}
