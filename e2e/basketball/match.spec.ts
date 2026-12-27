@@ -15,52 +15,117 @@ test.beforeEach(async ({ page }) => {
 	await page.goto("./");
 });
 
-test("header animation repeats and can be paused or reduced", async ({
+test("editorial header uses a local still and a single finite intro without stealing focus", async ({
 	page,
-}) => {
-	await page.setViewportSize({ width: 320, height: 640 });
-	await page.emulateMedia({ reducedMotion: "no-preference" });
-	const shot = page.locator("header .basketball-shot");
-	const pause = page.getByRole("checkbox", { name: "Pausa animation" });
-	await expect(shot).toBeVisible();
-	await expect(shot).toHaveAttribute("aria-hidden", "true");
-	await expect(page.locator("header .eyebrow")).toBeVisible();
-	await expect(shot).toHaveCSS("animation-name", "basketball-header-shot-loop");
-	await expect(shot).toHaveCSS("animation-iteration-count", "infinite");
-	const positions = await shot.evaluate((node) => {
-		const animation = node.getAnimations()[0];
-		if (!animation) throw new Error("Missing header motion");
-		animation.currentTime = 0;
-		const first = getComputedStyle(node).backgroundPosition;
-		animation.currentTime = 1000;
-		const second = getComputedStyle(node).backgroundPosition;
-		return [first, second];
-	});
-	expect(positions[0]).not.toBe(positions[1]);
-	await expect(pause).toBeVisible();
-	await pause.check();
-	await expect(shot).toHaveCSS("animation-play-state", "paused");
-	const pauseTarget = page.locator("label[for='basketball-motion-pause']");
-	const pauseBounds = await pauseTarget.boundingBox();
-	expect(pauseBounds?.height).toBeGreaterThanOrEqual(48);
-	expect(pauseBounds?.width).toBeGreaterThanOrEqual(48);
-	const toggleBounds = await pause.boundingBox();
-	expect(toggleBounds?.height).toBeGreaterThanOrEqual(48);
-	expect(toggleBounds?.width).toBeGreaterThanOrEqual(48);
-	expect(
-		await page.evaluate(() => document.documentElement.scrollWidth),
-	).toBeLessThanOrEqual(320);
+}, testInfo) => {
+	// This visual check needs the browser's real animation timeline.
 	await page.clock.resume();
-	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-	await pause.uncheck();
-	await expect(shot).toHaveCSS("animation-play-state", "running");
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.reload();
+	const header = page.locator(".basketball-header-heading");
+	const title = header.getByRole("heading", { level: 1 });
+	const visual = header.locator(".basketball-header-visual");
+	const photo = visual.locator("img");
+	const startTab = page.getByRole("tab", { name: "Start", exact: true });
+	await startTab.focus();
+	const timing = await photo.evaluate((image: HTMLImageElement) => {
+		const style = getComputedStyle(image);
+		return {
+			name: style.animationName,
+			duration: style.animationDuration,
+			iterations: style.animationIterationCount,
+			activeTimings: image.getAnimations().map((animation) => ({
+				duration: animation.effect?.getTiming().duration,
+				iterations: animation.effect?.getTiming().iterations,
+			})),
+		};
+	});
+	expect(timing.name).toBe("basketball-header-intro");
+	expect(timing.duration).toBe("3.2s");
+	expect(timing.iterations).toBe("1");
+	expect(timing.activeTimings.length).toBeLessThanOrEqual(1);
+	for (const animation of timing.activeTimings) {
+		expect(animation).toEqual({ duration: 3200, iterations: 1 });
+	}
+	const final = await photo.evaluate(async (image) => {
+		await Promise.all(
+			image.getAnimations().map((animation) => animation.finished),
+		);
+		return {
+			still: image
+				.getAnimations()
+				.every((item) => item.playState === "finished"),
+			transform: getComputedStyle(image).transform,
+		};
+	});
+	expect(final.still).toBe(true);
+	await expect(startTab).toBeFocused();
+	await expect(photo).toHaveAttribute("alt", "");
+	await expect(visual).toHaveAttribute("aria-hidden", "true");
+	await expect(
+		page.locator("header button, header input, header [role=button]"),
+	).toHaveCount(0);
+	await expect
+		.poll(() =>
+			photo.evaluate(
+				(image: HTMLImageElement) =>
+					image.complete &&
+					image.naturalWidth > 0 &&
+					image.naturalWidth === image.naturalHeight &&
+					new URL(image.currentSrc).origin === location.origin,
+			),
+		)
+		.toBe(true);
+	await expect(title).toHaveText("Easy Basket Orange U11");
+	await expect(page.locator("#format")).toBeVisible();
+	await expect(page.locator("#profile-scope")).toBeVisible();
+
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await expect(shot).toHaveCSS("animation-name", "none");
-	await expect(shot).toBeVisible();
-	await expect(pause).toBeHidden();
+	await page.reload();
+	expect(await photo.evaluate((image) => image.getAnimations().length)).toBe(0);
 	expect(
-		await page.evaluate(() => document.documentElement.scrollWidth),
-	).toBeLessThanOrEqual(320);
+		await photo.evaluate((image) => getComputedStyle(image).transform),
+	).toBe(final.transform);
+
+	const initial = page.viewportSize();
+	if (!initial) throw new Error("Expected a browser viewport");
+	const widths =
+		testInfo.project.name === "phone"
+			? [initial, { width: 320, height: 640 }]
+			: [initial, { width: 820, height: 1180 }, { width: 1440, height: 900 }];
+	for (const viewport of widths) {
+		await page.setViewportSize(viewport);
+		const bounds = await header.evaluate((element) => {
+			const heading = element.querySelector("h1");
+			const image = element.querySelector(".basketball-header-visual");
+			if (!heading || !image)
+				throw new Error("Missing editorial heading or picture");
+			const band = element.getBoundingClientRect();
+			const text = heading.getBoundingClientRect();
+			const picture = image.getBoundingClientRect();
+			return {
+				viewport: window.innerWidth,
+				document: document.documentElement.scrollWidth,
+				bandLeft: band.left,
+				bandRight: band.right,
+				textRight: text.right,
+				pictureLeft: picture.left,
+				pictureRight: picture.right,
+				pictureWidth: picture.width,
+				pictureHeight: picture.height,
+			};
+		});
+		expect(bounds.viewport).toBe(viewport.width);
+		expect(bounds.document).toBeLessThanOrEqual(viewport.width);
+		expect(bounds.bandLeft).toBeGreaterThanOrEqual(0);
+		expect(bounds.bandRight).toBeLessThanOrEqual(viewport.width);
+		expect(bounds.textRight).toBeLessThanOrEqual(bounds.pictureLeft);
+		expect(bounds.pictureRight).toBeLessThanOrEqual(bounds.bandRight);
+		expect(bounds.pictureHeight).toBeCloseTo(bounds.pictureWidth, 0);
+		expect(bounds.pictureWidth).toBeGreaterThanOrEqual(80);
+		await expect(startTab).toBeVisible();
+	}
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
 test("coach chooses roster and records an early substitution without restarting the clock", async ({

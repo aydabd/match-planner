@@ -62,7 +62,8 @@ export function reviewReminder(
 	const { periodSeconds } = getHandballProfile(state.profileId);
 	if (state.phase !== "active-half" || state.elapsedSeconds >= periodSeconds)
 		return { status: "inactive" };
-	if (state.participationQuality !== "measured") return { status: "partial" };
+	if (state.recoveryPending || state.participationQuality !== "measured")
+		return { status: "partial" };
 	if (state.clock !== "running") return { status: "paused" };
 	if (typeof state.goalkeeper !== "number") return { status: "no-keeper" };
 

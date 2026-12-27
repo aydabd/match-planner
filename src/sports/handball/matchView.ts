@@ -15,7 +15,8 @@ export function coachClock(
 ): { elapsed: string; status: "waiting" | "running" | "sync" | "boundary" } {
 	if (state.phase !== "active-half" || state.clock !== "running")
 		return { elapsed: duration(state.elapsedSeconds), status: "waiting" };
-	if (syncedAt === undefined) return { elapsed: "—", status: "sync" };
+	if (state.recoveryPending || syncedAt === undefined)
+		return { elapsed: "—", status: "sync" };
 	const limit = getHandballProfile(state.profileId).periodSeconds;
 	const elapsed = Math.min(
 		limit,
@@ -62,6 +63,8 @@ function goalkeeperLabel(keeper: HandballSession["goalkeeper"]): string {
 function eventLabel(event: HandballSession["events"][number]): string {
 	const time = `Halvlek ${event.half} · ${duration(event.elapsedSeconds)}`;
 	switch (event.type) {
+		case "recovery-gap":
+			return `${time} · Synkad efter avbrott från halvlek ${event.previousHalf} · ${duration(event.previousElapsedSeconds)} (ingen ny mätt tid)`;
 		case "clock-correction":
 			return `${time} · Korrigerad från ${duration(event.previousElapsedSeconds)} (delvis mätt)`;
 		case "end-half":
@@ -112,27 +115,32 @@ export function handballView(
 			break;
 		}
 	}
-	const status = ready
-		? "Redo"
-		: state.phase === "complete"
-			? "Matchen är avslutad"
-			: state.phase === "incomplete"
-				? "Matchen är ofullständig"
-				: state.phase === "half-pause"
-					? "Halvtid"
-					: state.clock === "education-timeout"
-						? "Utbildningstimeout"
-						: running
-							? "Officiell klocka pågår"
-							: "Officiell klocka stoppad";
+	const status = state.recoveryPending
+		? "Synka med tidtagaren efter avbrott"
+		: ready
+			? "Redo"
+			: state.phase === "complete"
+				? "Matchen är avslutad"
+				: state.phase === "incomplete"
+					? "Matchen är ofullständig"
+					: state.phase === "half-pause"
+						? "Halvtid"
+						: state.clock === "education-timeout"
+							? "Utbildningstimeout"
+							: running
+								? "Officiell klocka pågår"
+								: "Officiell klocka stoppad";
 	return {
-		primaryClockAction: finished
-			? "report"
-			: active
-				? running
-					? "observe"
-					: "resume"
-				: "start",
+		primaryClockAction: state.recoveryPending
+			? "sync"
+			: finished
+				? "report"
+				: active
+					? running
+						? "observe"
+						: "resume"
+					: "start",
+		recoveryPending: state.recoveryPending,
 		startLabel: ready ? "Starta matchen" : "Starta nästa halvlek",
 		clockProgress: { value: state.elapsedSeconds, max: profile.periodSeconds },
 		half: `${state.half} / ${profile.periods}`,
@@ -142,20 +150,23 @@ export function handballView(
 		goalkeeperLabel: goalkeeperLabel(state.goalkeeper),
 		rosterPending,
 		canSetup: ready,
-		canEdit: !finished && !rosterPending,
+		canEdit: !state.recoveryPending && !finished && !rosterPending,
 		canStart:
-			(ready &&
+			!state.recoveryPending &&
+			((ready &&
 				!rosterPending &&
 				state.lineup.length >= profile.minStartingPlayers &&
 				typeof state.goalkeeper === "number") ||
-			state.phase === "half-pause",
-		canObserve: active,
-		canStop: active && running,
-		canResume: active && !running,
-		canEducation: active && state.clock !== "education-timeout",
+				state.phase === "half-pause"),
+		canObserve: active && !state.recoveryPending,
+		canStop: active && running && !state.recoveryPending,
+		canResume: active && !running && !state.recoveryPending,
+		canEducation:
+			active && !state.recoveryPending && state.clock !== "education-timeout",
 		canAbandon: active || state.phase === "half-pause",
 		educationDue:
 			active &&
+			!state.recoveryPending &&
 			due !== undefined &&
 			(state.half - 1) * profile.periodSeconds + state.elapsedSeconds >= due &&
 			!state.events.some(
@@ -171,8 +182,9 @@ export function handballView(
 					complete: "Avslutad match",
 					incomplete: "Ofullständig match",
 				}[report.phase],
-		reportQuality:
-			report.measuredSeconds === 0
+		reportQuality: report.recoveryPending
+			? "Väntar på synk efter avbrott"
+			: report.measuredSeconds === 0
 				? report.participationQuality === "partial"
 					? "Ingen mätt tid (ofullständig mätning)"
 					: "Ingen mätt tid"
