@@ -89,8 +89,11 @@ test.describe("Shared nav", () => {
 		await expect(shot).toHaveCSS("animation-play-state", "paused");
 		const pauseTarget = page.locator("label[for='football-motion-pause']");
 		const pauseBounds = await pauseTarget.boundingBox();
-		expect(pauseBounds?.height).toBeGreaterThanOrEqual(44);
-		expect(pauseBounds?.width).toBeGreaterThanOrEqual(44);
+		expect(pauseBounds?.height).toBeGreaterThanOrEqual(48);
+		expect(pauseBounds?.width).toBeGreaterThanOrEqual(48);
+		const toggleBounds = await pause.boundingBox();
+		expect(toggleBounds?.height).toBeGreaterThanOrEqual(48);
+		expect(toggleBounds?.width).toBeGreaterThanOrEqual(48);
 		expect(
 			await page.evaluate(() => document.documentElement.scrollWidth),
 		).toBeLessThanOrEqual(320);
