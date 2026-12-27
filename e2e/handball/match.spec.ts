@@ -52,51 +52,136 @@ test.beforeEach(async ({ page }) => {
 	expect(new URL(page.url()).pathname).toBe(previewMount);
 });
 
-test("header animation repeats and can be paused or reduced", async ({
+test("editorial header fits every screen and settles after a single intro", async ({
 	page,
+	browser,
 }) => {
-	await page.setViewportSize({ width: 320, height: 640 });
+	const expectHeaderLayout = async (target: Page) => {
+		const band = target.locator(".header-heading");
+		const heading = band.locator("#profile-title");
+		const photo = band.locator(".header-shot");
+		await expect(heading).toBeVisible();
+		await expect(photo).toBeVisible();
+		const layout = await band.evaluate((node) => {
+			const bounds = node.getBoundingClientRect();
+			const title = node
+				.querySelector(".header-title")
+				?.getBoundingClientRect();
+			const visual = node
+				.querySelector(".header-shot")
+				?.getBoundingClientRect();
+			const details = document
+				.querySelector("#profile-scope")
+				?.getBoundingClientRect();
+			const tabs = document.querySelector(".page-nav")?.getBoundingClientRect();
+			if (!title || !visual || !details || !tabs)
+				throw new Error("Missing editorial header content");
+			return {
+				headingFits: title.left >= bounds.left && title.right <= visual.left,
+				photoFits:
+					Math.abs(visual.right - bounds.right) <= 1 &&
+					Math.abs(visual.width - visual.height) <= 1 &&
+					visual.top >= bounds.top &&
+					visual.bottom <= bounds.bottom,
+				detailsBelow:
+					details.top >= bounds.bottom && tabs.top >= details.bottom,
+			};
+		});
+		expect(layout).toEqual({
+			headingFits: true,
+			photoFits: true,
+			detailsBelow: true,
+		});
+		await expectReflow(target);
+	};
+
 	await page.emulateMedia({ reducedMotion: "no-preference" });
-	const shot = page.locator("header .header-shot");
-	const pause = page.getByRole("checkbox", { name: "Pausa animation" });
-	await expect(shot).toBeVisible();
-	await expect(shot).toHaveAttribute("aria-hidden", "true");
-	await expect(page.locator("header .eyebrow")).toBeVisible();
-	await expect(shot).toHaveCSS("animation-name", "header-shot-loop");
-	await expect(shot).toHaveCSS("animation-iteration-count", "infinite");
-	const positions = await shot.evaluate((node) => {
-		const animation = node.getAnimations()[0];
-		if (!animation) throw new Error("Missing header motion");
-		animation.currentTime = 0;
-		const first = getComputedStyle(node).backgroundPosition;
-		animation.currentTime = 1000;
-		const second = getComputedStyle(node).backgroundPosition;
-		return [first, second];
+	await page.reload();
+	const picture = page.locator(".header-shot img");
+	await expect(picture).toHaveAttribute("alt", "");
+	await expect
+		.poll(() =>
+			picture.evaluate(
+				(node: HTMLImageElement) =>
+					node.complete &&
+					node.naturalWidth === 192 &&
+					node.naturalHeight === 192,
+			),
+		)
+		.toBe(true);
+	await expect(page.locator("header input, header button")).toHaveCount(0);
+	const motion = await picture.evaluate((node) => {
+		const style = getComputedStyle(node);
+		return {
+			name: style.animationName,
+			duration: style.animationDuration,
+			iterations: style.animationIterationCount,
+			active: node.getAnimations().map((animation) => {
+				const timing = animation.effect?.getTiming();
+				return { duration: timing?.duration, iterations: timing?.iterations };
+			}),
+		};
 	});
-	expect(positions[0]).not.toBe(positions[1]);
-	await expect(pause).toBeVisible();
-	await pause.check();
-	await expect(shot).toHaveCSS("animation-play-state", "paused");
-	const pauseTarget = page.locator("label[for='handball-motion-pause']");
-	const pauseBounds = await pauseTarget.boundingBox();
-	expect(pauseBounds?.height).toBeGreaterThanOrEqual(48);
-	expect(pauseBounds?.width).toBeGreaterThanOrEqual(48);
-	const toggleBounds = await pause.boundingBox();
-	expect(toggleBounds?.height).toBeGreaterThanOrEqual(48);
-	expect(toggleBounds?.width).toBeGreaterThanOrEqual(48);
-	expect(
-		await page.evaluate(() => document.documentElement.scrollWidth),
-	).toBeLessThanOrEqual(320);
-	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-	await pause.uncheck();
-	await expect(shot).toHaveCSS("animation-play-state", "running");
-	await page.emulateMedia({ reducedMotion: "reduce" });
-	await expect(shot).toHaveCSS("animation-name", "none");
-	await expect(shot).toBeVisible();
-	await expect(pause).toBeHidden();
-	expect(
-		await page.evaluate(() => document.documentElement.scrollWidth),
-	).toBeLessThanOrEqual(320);
+	expect(motion.name).toBe("header-shot-intro");
+	expect(motion.duration).toBe("3.2s");
+	expect(motion.iterations).toBe("1");
+	expect(motion.active.length).toBeLessThanOrEqual(1);
+	for (const animation of motion.active)
+		expect(animation).toEqual({ duration: 3200, iterations: 1 });
+
+	const start = page.getByRole("tab", { name: "Start", exact: true });
+	await start.focus();
+	await expectHeaderLayout(page);
+	for (const viewport of [
+		{ width: 320, height: 760 },
+		{ width: 390, height: 844 },
+		{ width: 768, height: 1024 },
+	]) {
+		await page.setViewportSize(viewport);
+		await expectHeaderLayout(page);
+	}
+	await picture.evaluate(async (node) => {
+		await Promise.all(
+			node.getAnimations().map((animation) => animation.finished),
+		);
+	});
+	await expect
+		.poll(() => picture.evaluate((node) => node.getAnimations().length))
+		.toBe(0);
+	await expect(start).toBeFocused();
+	const finalTransform = await picture.evaluate(
+		(node) => getComputedStyle(node).transform,
+	);
+	expect(finalTransform).toBe("matrix(1.025, 0, 0, 1.025, 0, 0)");
+
+	const context = await browser.newContext({
+		viewport: { width: 1440, height: 900 },
+		reducedMotion: "reduce",
+	});
+	try {
+		const desktop = await context.newPage();
+		await desktop.goto(page.url());
+		await expectHeaderLayout(desktop);
+		const still = desktop.locator(".header-shot img");
+		await expect
+			.poll(() =>
+				still.evaluate(
+					(node: HTMLImageElement) =>
+						node.complete && node.naturalWidth === 192,
+				),
+			)
+			.toBe(true);
+		expect(await still.evaluate((node) => node.getAnimations().length)).toBe(0);
+		await expect(still).toHaveCSS("animation-name", "none");
+		expect(
+			await still.evaluate((node) => getComputedStyle(node).transform),
+		).toBe(finalTransform);
+		await expect(
+			(await new AxeBuilder({ page: desktop }).analyze()).violations,
+		).toEqual([]);
+	} finally {
+		await context.close();
+	}
 });
 
 test("tabs isolate focused views and preserve a confirmed match and roster", async ({
