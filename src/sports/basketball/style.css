@@ -276,7 +276,7 @@ ul {
 	z-index: 1;
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
-	grid-template-rows: repeat(3, minmax(84px, 1fr));
+	grid-template-rows: repeat(3, minmax(94px, 1fr));
 	grid-template-areas:
 		"upper-left upper-middle upper-right"
 		"middle-left middle-middle middle-right"
@@ -303,12 +303,14 @@ ul {
 	padding: 2px;
 	line-height: 1;
 	font-weight: 700;
+	color: #3a2110;
+	background: transparent;
+	border-color: transparent;
 }
 .plan-markers button:focus-visible {
 	z-index: 2;
 }
-.players button:not(:disabled):not([aria-pressed="true"]),
-.plan-markers button:not(:disabled):not([aria-pressed="true"]) {
+.players button:not(:disabled):not([aria-pressed="true"]) {
 	color: #603b1d;
 	background: white;
 }
@@ -422,17 +424,26 @@ ul {
 		0 30%
 	);
 }
+.plan-markers .player-badge {
+	width: 42px;
+	height: 34px;
+	font-size: 1.125rem;
+}
+.plan-markers button[aria-pressed="true"] .player-badge {
+	text-decoration: underline double;
+	text-underline-offset: 3px;
+}
+.plan-markers button:disabled .player-badge {
+	background: #655f59;
+}
+.plan-markers button:not(:disabled):hover .player-badge {
+	background: #85400d;
+}
 .player-name {
 	max-width: 100%;
 	font-size: 0.875rem;
 	line-height: 1.15;
 	font-weight: 700;
-}
-.plan-markers .player-name,
-#unassigned-players .player-name {
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
 }
 .player-position {
 	max-width: 100%;
@@ -440,6 +451,20 @@ ul {
 	line-height: 1.15;
 	font-weight: 650;
 	overflow-wrap: anywhere;
+}
+.plan-markers .player-name,
+.plan-markers .player-position {
+	/* Text-only contrast backing; court lines can pass behind either label. */
+	background: #603b1d;
+	color: white;
+	padding-inline: 2px;
+	border-radius: 0.2rem;
+}
+.plan-markers .player-name,
+#unassigned-players .player-name {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 #bench .player-name {
 	overflow-wrap: anywhere;
@@ -469,7 +494,7 @@ ul {
 .court-enclosure[data-plan="true"] .court-markings {
 	aspect-ratio: 1 / 1;
 	max-width: 20rem;
-	min-height: 320px;
+	min-height: 348px;
 }
 .court-enclosure[data-plan="true"] .plan-markers {
 	/* Keep the target basket visible above even the nearest placement. */

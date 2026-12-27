@@ -791,6 +791,14 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await page.keyboard.press("Space");
 	await expect(onCourt(1, "Höger yta")).toBeFocused();
 	await expect(onCourt(1, "Höger yta")).toHaveAttribute("aria-pressed", "true");
+	await expect(onCourt(1, "Höger yta")).toHaveCSS(
+		"background-color",
+		"rgba(0, 0, 0, 0)",
+	);
+	await expect(onCourt(1, "Höger yta").locator(".player-badge")).toHaveCSS(
+		"text-decoration-style",
+		"double",
+	);
 	expect(
 		await onCourt(1, "Höger yta").evaluate((element) =>
 			element.matches(":focus-visible"),
@@ -1106,10 +1114,23 @@ test("hoop-relative plan keeps all spots readable with duplicate names and playe
 			`${duplicate} (20): ${label}`,
 		);
 		await expect(marker.locator(".player-badge")).toHaveText("20");
+		await expect(marker).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(marker).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+		const shirt = marker.locator(".player-badge");
+		await expect(shirt).toHaveCSS("background-color", "rgb(96, 59, 29)");
+		await expect(shirt).toHaveCSS("color", "rgb(255, 255, 255)");
+		expect((await shirt.boundingBox())?.width).toBeGreaterThanOrEqual(40);
+		expect((await shirt.boundingBox())?.height).toBeGreaterThanOrEqual(34);
 		await expect(marker.locator(".player-name")).toHaveText(duplicate);
 		const position = marker.locator(".player-position");
 		await expect(position).toHaveText(label);
 		await expect(position).toBeVisible();
+		for (const plate of [marker.locator(".player-name"), position]) {
+			await expect(plate).toHaveCSS("background-color", "rgb(96, 59, 29)");
+			await expect(plate).toHaveCSS("color", "rgb(255, 255, 255)");
+			await expect(plate).toHaveCSS("padding-top", "0px");
+			await expect(plate).toHaveCSS("padding-bottom", "0px");
+		}
 		const bounds = await grid.boundingBox();
 		const box = await marker.boundingBox();
 		const positionBox = await position.boundingBox();
@@ -1142,6 +1163,11 @@ test("hoop-relative plan keeps all spots readable with duplicate names and playe
 			Math.floor(((box.y + box.height / 2 - bounds.y) / bounds.height) * 3),
 		).toBe(Math.floor(index / 3));
 		await expect(marker.locator(".player-name")).toBeVisible();
+		const shirtBox = await shirt.boundingBox();
+		const nameBox = await marker.locator(".player-name").boundingBox();
+		if (!shirtBox || !nameBox) throw new Error("Missing shirt or name");
+		expect(nameBox.y).toBeGreaterThanOrEqual(shirtBox.y + shirtBox.height);
+		expect(positionBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
 	}
 	for (const [id, spot] of [
 		[1, "upper-right"],
