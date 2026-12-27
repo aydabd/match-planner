@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+	appendRosterName,
 	playerLabel,
 	rosterLabels,
 } from "../../src/sports/basketball/rosterLabels.js";
@@ -31,4 +32,11 @@ it("keeps explicit numeric mode and validates named slots without inventing iden
 	expect(rosterLabels("unknown", 3, [])).toBeUndefined();
 	expect(rosterLabels("numbered", 0, [])).toBeUndefined();
 	expect(rosterLabels("numbered", Number.NaN, [])).toBeUndefined();
+});
+
+it("adds only bounded, nonempty trimmed name drafts", () => {
+	expect(appendRosterName(["A"], " B ", 2)).toEqual(["A", "B"]);
+	expect(appendRosterName(["A"], "", 2)).toBeUndefined();
+	expect(appendRosterName(["A"], "x".repeat(41), 2)).toBeUndefined();
+	expect(appendRosterName(["A"], "B", 1)).toBeUndefined();
 });

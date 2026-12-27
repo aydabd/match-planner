@@ -17,8 +17,52 @@
       <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
       <p>Kontrollera lokala tävlingsregler och följ matchens tidtagare. Detta är tränarens egen matchnotering.</p>
     </header>
+    <div role="tablist" aria-label="Matchplanering" class="tabs">
+      <button id="tab-start" type="button" role="tab" aria-selected="true" aria-controls="panel-start" tabindex="0">Start</button>
+      <button id="tab-match" type="button" role="tab" aria-selected="false" aria-controls="panel-match" tabindex="-1">Match</button>
+      <button id="tab-report" type="button" role="tab" aria-selected="false" aria-controls="panel-report" tabindex="-1">Matchrapport</button>
+    </div>
+    <section id="panel-start" role="tabpanel" aria-labelledby="tab-start">
+      <h2 id="setup-title" tabindex="-1">Skapa lag</h2>
+      <form id="roster">
+        <fieldset id="setup">
+          <label for="profile">Matchprofil</label>
+          <select id="profile" aria-describedby="profile-proposal" required></select>
+          <label for="roster-label-mode">Spelarnamn</label>
+          <select id="roster-label-mode" autocomplete="off">
+            <option value="numbered">Numrerade spelare</option>
+            <option value="named">Ange spelarnamn</option>
+          </select>
+          <div id="numbered-setup">
+            <label for="count">Antal spelare</label>
+            <div class="count-controls">
+              <button id="count-minus" type="button" aria-label="Minska antal spelare">−</button>
+              <input id="count" type="number" step="1" required />
+              <button id="count-plus" type="button" aria-label="Öka antal spelare">+</button>
+            </div>
+          </div>
+          <div id="named-setup" hidden>
+            <p id="roster-count" role="status"></p>
+            <label for="new-name">Nytt namn</label>
+            <div class="name-add">
+              <input id="new-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="none" />
+              <button id="add-name" type="button">Lägg till</button>
+            </div>
+            <div id="roster-names"></div>
+          </div>
+          <button type="submit">Skapa lag</button>
+        </fieldset>
+      </form>
+      <p id="profile-proposal" role="status"></p>
+      <p id="roster-notice" role="status"></p>
+      <p>Undvik fullständiga namn. MatchPlanner sparar eller skickar inte spelarnamn. Enhetens tangentbord eller tillägg kan hantera text separat.</p>
+    </section>
+    <div id="panel-match" role="tabpanel" aria-labelledby="tab-match" hidden>
+    <p id="match-unconfirmed">Skapa lag på Start först.</p>
+    <div id="match-content" hidden>
+    <p id="match-notice" role="status"></p>
     <section aria-labelledby="clock-title">
-      <h2 id="clock-title">Matchklocka</h2>
+      <h2 id="clock-title" tabindex="-1">Matchklocka</h2>
       <div class="clock-grid">
         <div><span>Period</span><strong id="period" data-testid="period">—</strong></div>
         <div><span>Spelad tid</span><strong id="elapsed" data-testid="elapsed">—</strong></div>
@@ -34,24 +78,6 @@
     </section>
     <section aria-labelledby="lineup-title">
       <h2 id="lineup-title">Laguppställning</h2>
-      <form id="roster">
-        <fieldset id="setup">
-          <label for="profile">Matchprofil</label>
-          <select id="profile" aria-describedby="profile-proposal" required></select>
-          <label for="count">Antal spelare</label>
-          <input id="count" type="number" step="1" required />
-          <label for="roster-label-mode">Spelarnamn</label>
-          <select id="roster-label-mode" autocomplete="off">
-            <option value="numbered">Numrerade spelare</option>
-            <option value="named">Ange spelarnamn</option>
-          </select>
-          <div id="roster-names" hidden></div>
-          <button type="submit">Skapa lag</button>
-        </fieldset>
-      </form>
-      <p id="profile-proposal" role="status"></p>
-      <p id="roster-notice" role="status"></p>
-      <p>MatchPlanner sparar eller skickar inte spelarnamn. De försvinner vid omladdning. Enhetens tangentbord eller tillägg kan hantera text separat. Undvik fullständiga namn.</p>
       <p>Välj först en spelare på plan, sedan en på bänken. Du bestämmer bytet; tidpunkten registreras.</p>
       <section class="court-panel" aria-labelledby="court-title" aria-describedby="court-description">
         <h3 id="court-title">På plan</h3>
@@ -97,15 +123,20 @@
         <p id="plan-status" role="status"></p>
       </section>
     </section>
-    <section aria-labelledby="report-title">
+    </div>
+    </div>
+    <section id="panel-report" role="tabpanel" aria-labelledby="tab-report" hidden>
+      <p id="report-unconfirmed">Skapa lag på Start först.</p>
+      <div id="report-content" hidden>
       <h2 id="report-title">Deltagande i matchen</h2>
       <p>Spelad tid och vila räknas från registrerad matchtid, inte pauser mellan perioder.</p>
       <table>
         <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th></tr></thead>
         <tbody id="participation"></tbody>
       </table>
-      <h3>Registrerade byten</h3>
-      <ul id="substitutions" aria-label="Registrerade byten"></ul>
+      <details open><summary>Registrerade byten</summary>
+      <ul id="substitutions" aria-label="Registrerade byten"></ul></details>
+      </div>
     </section>
   </main>
   <script type="module" src="./entrypoint.ts"></script>

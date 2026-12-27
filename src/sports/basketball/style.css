@@ -1,4 +1,6 @@
 :root {
+	--accent: #85400d;
+	--jersey: #603b1d;
 	font-family: system-ui, sans-serif;
 	color: #242323;
 	background: #f6f3ef;
@@ -21,7 +23,7 @@ header {
 }
 .eyebrow {
 	font-weight: 700;
-	color: #85400d;
+	color: var(--accent);
 }
 h1,
 h2,
@@ -44,11 +46,12 @@ p {
 	margin: 0.5rem 0;
 }
 .notice {
-	border-left: 0.25rem solid #85400d;
+	border-left: 0.25rem solid var(--accent);
 	padding-left: 0.75rem;
 	font-weight: 600;
 }
-main > section {
+main > section,
+#match-content > section {
 	background: white;
 	border: 1px solid #d6cec5;
 	border-radius: 0.75rem;
@@ -93,8 +96,8 @@ select {
 }
 button {
 	color: white;
-	background: #85400d;
-	border: 2px solid #85400d;
+	background: var(--accent);
+	border: 2px solid var(--accent);
 	padding: 0.4rem;
 	font-weight: 650;
 	cursor: pointer;
@@ -182,8 +185,8 @@ ul {
 	/* Minimum for the neutral lineup block and its touch targets. */
 	min-height: 167px;
 	background: #e8b87b;
-	border: 2px solid #603b1d;
-	color: #603b1d;
+	border: 2px solid var(--jersey);
+	color: var(--jersey);
 }
 .court-markings[data-format="transverse"] {
 	aspect-ratio: 5 / 4;
@@ -263,10 +266,21 @@ ul {
 		align-items: start;
 	}
 	header,
-	section[aria-labelledby="report-title"] {
+	.tabs,
+	[role="tabpanel"] {
 		grid-column: 1 / -1;
 	}
-	main > section {
+	#match-content:not([hidden]) {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+		gap: 1rem;
+		align-items: start;
+	}
+	#match-notice {
+		grid-column: 1 / -1;
+	}
+	main > section,
+	#match-content > section {
 		margin: 0;
 	}
 }
@@ -311,7 +325,7 @@ ul {
 	z-index: 2;
 }
 .players button:not(:disabled):not([aria-pressed="true"]) {
-	color: #603b1d;
+	color: var(--jersey);
 	background: white;
 }
 [data-spot="upper-left"] {
@@ -353,7 +367,7 @@ ul {
 	padding: 4px;
 	max-width: 20rem;
 	background: #e8b87b;
-	border: 2px solid #603b1d;
+	border: 2px solid var(--jersey);
 	border-radius: 0.4rem;
 }
 .court-enclosure:has(.court-markings[data-format="transverse"]) {
@@ -369,7 +383,7 @@ ul {
 	width: calc(100% - 1rem);
 	max-width: 11rem;
 	padding: 4px;
-	border: 2px dashed #603b1d;
+	border: 2px dashed var(--jersey);
 	border-radius: 0.4rem;
 	text-align: center;
 }
@@ -404,7 +418,7 @@ ul {
 	flex: none;
 	width: 34px;
 	height: 28px;
-	background: #603b1d;
+	background: var(--jersey);
 	color: white;
 	font-size: 1rem;
 	font-weight: 750;
@@ -437,7 +451,7 @@ ul {
 	background: #655f59;
 }
 .plan-markers button:not(:disabled):hover .player-badge {
-	background: #85400d;
+	background: var(--accent);
 }
 .player-name {
 	max-width: 100%;
@@ -455,7 +469,7 @@ ul {
 .plan-markers .player-name,
 .plan-markers .player-position {
 	/* Text-only contrast backing; court lines can pass behind either label. */
-	background: #603b1d;
+	background: var(--jersey);
 	color: white;
 	padding-inline: 2px;
 	border-radius: 0.2rem;
@@ -475,7 +489,7 @@ ul {
 	font-size: 0.875rem;
 	font-weight: 700;
 	text-align: center;
-	color: #603b1d;
+	color: var(--jersey);
 }
 .attack-lines {
 	display: none;
@@ -532,12 +546,13 @@ ul {
 	overflow-wrap: anywhere;
 }
 
-#roster-names:not([hidden]) {
+#roster-names {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.5rem;
 	flex-basis: 100%;
 	min-width: 0;
+	margin-top: 0.5rem;
 }
 #roster-names > div {
 	display: grid;
@@ -554,4 +569,69 @@ ul {
 #selection,
 #last-event {
 	overflow-wrap: anywhere;
+}
+
+.tabs {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
+	gap: 0.25rem;
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: #f6f3ef;
+	padding: 0.5rem 0;
+}
+.tabs button[aria-selected="false"] {
+	background: white;
+	color: var(--accent);
+}
+[role="tabpanel"][hidden],
+#numbered-setup[hidden],
+#named-setup[hidden] {
+	display: none;
+}
+#setup {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.count-controls {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: 0.5rem;
+}
+#numbered-setup .count-controls input {
+	width: 100%;
+	text-align: center;
+}
+.name-add {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 0.5rem;
+}
+#named-setup .name-add input {
+	width: 100%;
+}
+#roster-names > div {
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+}
+#roster-names label {
+	grid-column: 1 / -1;
+}
+#roster-names > div button,
+#numbered-setup .count-controls button {
+	min-width: 49px;
+}
+details summary {
+	font-weight: 650;
+	cursor: pointer;
+	min-height: 49px;
+}
+summary:focus-visible {
+	outline: 3px solid #163b72;
+	outline-offset: 3px;
+}
+
+#match-notice:empty {
+	display: none;
 }
