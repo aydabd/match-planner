@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BASKETBALL_PROFILES } from "../../src/sports/basketball/policy.ts";
+import { BASKETBALL_COACH_EVIDENCE } from "../../src/sports/basketball/policySources.ts";
 import { basketballPolicyInventory } from "../basketball-policy-inventory.ts";
 import { validatePolicyInventory } from "../policy-inventory.ts";
 
-test("projects all four profiles and exactly their existing source URLs with one national index", () => {
+test("projects all four profiles and coach evidence source URLs with one national index", () => {
 	const before = JSON.stringify(BASKETBALL_PROFILES);
 	const inventory = basketballPolicyInventory();
 	assert.deepEqual(validatePolicyInventory(inventory).errors, []);
@@ -12,11 +13,12 @@ test("projects all four profiles and exactly their existing source URLs with one
 		inventory.documents.filter(({ kind }) => kind === "index").length,
 		1,
 	);
-	const existing = new Set(
-		BASKETBALL_PROFILES.flatMap(({ sources }) =>
+	const existing = new Set([
+		...BASKETBALL_PROFILES.flatMap(({ sources }) =>
 			Object.values(sources).map(({ url }) => url),
 		),
-	);
+		...BASKETBALL_COACH_EVIDENCE.map(({ document }) => document.url),
+	]);
 	assert.deepEqual(
 		new Set(
 			inventory.documents
@@ -108,4 +110,23 @@ test("does not upgrade historical filenames, old local citations or guidance int
 		"Spelas INTE på fullstor plan utan på tvären alt. i en mindre hall",
 		"Zonpress eller zonförsvar är INTE tillåtet",
 	]);
+});
+
+test("coach evidence has unique source records and never supplies competition rules", () => {
+	const inventory = basketballPolicyInventory();
+	assert.ok(BASKETBALL_COACH_EVIDENCE.length >= 4);
+	for (const { document, kind, summary } of BASKETBALL_COACH_EVIDENCE) {
+		assert.deepEqual(
+			inventory.documents.filter(({ id }) => id === document.id),
+			[document],
+		);
+		const claims = inventory.assertions.filter(
+			({ documentId }) => documentId === document.id,
+		);
+		assert.equal(claims.length, 1);
+		assert.equal(claims[0]?.kind, kind);
+		assert.equal(claims[0]?.scope, summary);
+		assert.ok(kind === "recommendation" || kind === "background");
+	}
+	assert.deepEqual(validatePolicyInventory(inventory).errors, []);
 });

@@ -1,5 +1,6 @@
 import { BASKETBALL_PROFILES } from "../src/sports/basketball/policy.ts";
 import {
+	BASKETBALL_COACH_EVIDENCE,
 	basketballSourceDocuments,
 	COMPETITION_RULES_SECTION,
 } from "../src/sports/basketball/policySources.ts";
@@ -8,7 +9,10 @@ import type { PolicyAssertion, PolicyInventory } from "./policy-inventory.ts";
 /** Project existing immutable basketball citations into the offline inventory. */
 export function basketballPolicyInventory(): PolicyInventory {
 	const sourceDocuments = basketballSourceDocuments();
-	const documents = Object.values(sourceDocuments);
+	const documents = [
+		...Object.values(sourceDocuments),
+		...BASKETBALL_COACH_EVIDENCE.map(({ document }) => document),
+	];
 	const assertions: PolicyAssertion[] = [];
 	for (const profile of BASKETBALL_PROFILES) {
 		for (const source of Object.values(profile.sources)) {
@@ -48,6 +52,25 @@ export function basketballPolicyInventory(): PolicyInventory {
 				limitation: "limitation" in source ? source.limitation : null,
 			});
 		}
+	}
+	for (const {
+		document,
+		kind,
+		section,
+		summary,
+	} of BASKETBALL_COACH_EVIDENCE) {
+		assertions.push({
+			subjectId: "basketball.coach-guidance",
+			documentId: document.id,
+			kind,
+			scope: summary,
+			scopeStatus: "documented",
+			evidenceStatus: kind === "background" ? "background" : "section",
+			checkedAt: document.checkedAt,
+			quotations: [],
+			section,
+			limitation: null,
+		});
 	}
 	return { documents, assertions };
 }

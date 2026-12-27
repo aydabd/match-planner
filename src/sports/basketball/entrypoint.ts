@@ -11,6 +11,7 @@ import {
 	basketballProfile,
 	EASY_BASKET_ORANGE_U11,
 } from "./policy.js";
+import { BASKETBALL_COACH_EVIDENCE } from "./policySources.js";
 import { appendRosterName, playerLabel, rosterLabels } from "./rosterLabels.js";
 import {
 	confirmRotation,
@@ -43,7 +44,7 @@ function mount() {
 	const numberedSetup = element("numbered-setup");
 	const minus = element<HTMLButtonElement>("count-minus");
 	const plus = element<HTMLButtonElement>("count-plus");
-	const tabs = ["start", "match", "report"].map((id) => ({
+	const tabs = ["start", "match", "report", "about"].map((id) => ({
 		tab: element<HTMLButtonElement>(`tab-${id}`),
 		panel: element(`panel-${id}`),
 	}));
@@ -287,9 +288,68 @@ function mount() {
 			return undefined;
 		}
 	}
+	function evidenceLink(title: string, url: string) {
+		const link = document.createElement("a");
+		link.textContent = title;
+		link.href = url;
+		link.target = "_blank";
+		link.rel = "noopener noreferrer";
+		return link;
+	}
+	function sourceItem(title: string, url: string, summary?: string) {
+		const item = document.createElement("li");
+		item.append(evidenceLink(title, url));
+		if (summary !== undefined) {
+			const detail = document.createElement("p");
+			detail.textContent = summary;
+			item.append(detail);
+		}
+		return item;
+	}
+	for (const {
+		document: source,
+		group,
+		title,
+		summary,
+		kind,
+	} of BASKETBALL_COACH_EVIDENCE) {
+		const category =
+			kind === "recommendation" ? "Rekommendation" : "Erfarenhet och forskning";
+		element(`about-${group}`).append(
+			sourceItem(title, source.url, `${category} · ${summary}`),
+		);
+	}
+	function paintAbout(profile: BasketballProfile) {
+		const view = basketballProfileView(profile);
+		setText(
+			element("about-profile"),
+			`${view.title} · ${view.format}. ${view.scope}`,
+		);
+		const clocks = { running: "Rullande klocka" } as const;
+		const changes = { "period-pause": "Byten i periodpaus" } as const;
+		setText(
+			element("about-mechanics"),
+			`${clocks[profile.clock]} · ${changes[profile.substitutions]} · Lagtimeouter: ${profile.teamTimeouts} · ${profile.publicResults ? "Offentliga resultat" : "Inga offentliga resultat"}`,
+		);
+		const sources = profile.sources;
+		const items = [
+			sourceItem("SBBF – Easy Basket-regler", sources.easyBasketRules.url),
+			sourceItem("SBBF – Tävlingsbestämmelser", sources.competitionRules.url),
+			sourceItem(
+				"SBBF – Bestämmelser för Easy Basket",
+				sources.easyBasketProvisions.url,
+			),
+		];
+		if ("skaneEasyBasket" in sources)
+			items.push(
+				sourceItem("Skåne – lokal information", sources.skaneEasyBasket.url),
+			);
+		element("about-rules").replaceChildren(...items);
+	}
 	function paintSetup() {
 		const profile = basketballProfile(controller.read().profileId);
 		const display = basketballProfileView(profile);
+		paintAbout(profile);
 		setText(profileTitle, display.title);
 		setText(profileFormat, display.format);
 		setText(profileScope, display.scope);
