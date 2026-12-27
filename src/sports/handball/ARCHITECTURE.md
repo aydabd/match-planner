@@ -1,6 +1,7 @@
 # Handball architecture
 
-[Entrypoint](entrypoint.ts) owns the DOM and selects the current pilot profile.
+[Entrypoint](entrypoint.ts) owns the DOM, in-memory view selection and roster
+confirmation for the current pilot profile.
 [Match session](matchSession.ts) validates official-clock observations and
 actions against an in-memory snapshot with opaque numeric player references.
 [Local roster labels](rosterLabels.ts) validate optional names held only by

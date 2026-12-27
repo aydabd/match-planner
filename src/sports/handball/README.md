@@ -5,9 +5,10 @@ The local coach pilot supports HF Syd U11–U14 full-court series play for the
 It is not publicly released. Follow the [local launch instructions](ARCHITECTURE.md#local-workflow)
 to explore it with fictional players only.
 
-1. Choose a match profile (U11 is selected initially) and player count, then
-   confirm with **Skapa lag**. This resets the lineup. Select the starting
-   players and a goalkeeper. The confirmed profile is locked after kickoff.
+1. On **Start**, choose the match profile (U11 is selected initially) and
+   numbered or named roster. Confirm with **Skapa lag**; changing a confirmed
+   roster resets the lineup. In **Match**, select the starting players and a
+   goalkeeper. The profile and roster are locked after kickoff.
 2. Start a half, then enter the official elapsed time before each event.
    Record stops, corrections and observed education timeouts as needed.
 3. Fill vacant positions, record substitutions and update the goalkeeper.
@@ -18,14 +19,15 @@ to explore it with fictional players only.
    adjacent role list identify planned positions. Names, when enabled, are shown
    on the shirt badge and in full in the role list or goalkeeper status.
    Deactivation clears the roles, not the lineup.
-4. Review recorded events, measured playing, rest and goalkeeper time and
-   whether measurement is incomplete.
+4. Open **Matchrapport** to review recorded events, measured playing, rest
+   and goalkeeper time and whether measurement is incomplete. Switching
+   views keeps the current match.
 
 The official timekeeper and referee determine time and rules. The clock does
 not advance automatically. The session is not saved; reloading loses the match.
 
 Player numbers are the default. To use names, choose **Namn och spelarnummer**
-and enter 1–40 characters per player before **Skapa lag**. Duplicate names
+and add one player at a time (1–40 characters per name) before **Skapa lag**. Duplicate names
 are allowed; the number always identifies the player. The app does not persist or
 transmit names; reloading discards them. Device keyboards and browser
 extensions may handle entered text separately.

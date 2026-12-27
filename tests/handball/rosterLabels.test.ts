@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+	appendRosterName,
 	playerLabel,
 	playerName,
 	rosterNames,
 } from "../../src/sports/handball/rosterLabels.js";
 
 describe("local roster display labels", () => {
+	it("appends one explicit named player without mutating the draft or exceeding the maximum", () => {
+		const draft = ["Alex"];
+		expect(appendRosterName(draft, " Alex ", 2)).toEqual(["Alex", "Alex"]);
+		expect(draft).toEqual(["Alex"]);
+		for (const name of ["", " ", "A".repeat(41)]) {
+			expect(() => appendRosterName(draft, name, 2)).toThrow();
+		}
+		expect(() => appendRosterName(draft, "Kim", 1)).toThrow();
+	});
+
 	it("retains numeric identity with trimmed duplicate names", () => {
 		const names = rosterNames("named", 2, ["  Alex ", "Alex"]);
 		expect(names).toEqual(["Alex", "Alex"]);

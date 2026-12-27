@@ -24,7 +24,12 @@ import {
 	HF_SYD_U11_2026_27,
 } from "./policy.js";
 import { HANDBALL_POLICY_SOURCES } from "./policySources.js";
-import { playerLabel, playerName, rosterNames } from "./rosterLabels.js";
+import {
+	appendRosterName,
+	playerLabel,
+	playerName,
+	rosterNames,
+} from "./rosterLabels.js";
 
 function attackingPlanControls(
 	element: <T extends HTMLElement>(id: string) => T,
@@ -160,26 +165,75 @@ function mount() {
 		if (!node) throw new Error(`Missing handball element: ${id}`);
 		return node;
 	}
+	const tabs = ["start", "match", "report"] as const;
+	function selectView(
+		view: (typeof tabs)[number],
+		focus: "tab" | "heading" = "tab",
+	) {
+		for (const name of tabs) {
+			const selected = name === view;
+			const tab = element<HTMLButtonElement>(`${name}-tab`);
+			tab.setAttribute("aria-selected", String(selected));
+			tab.tabIndex = selected ? 0 : -1;
+			element(`${name}-panel`).hidden = !selected;
+		}
+		const heading = view === "report" ? "report-view-title" : `${view}-title`;
+		window.scrollTo(0, 0);
+		element(focus === "tab" ? `${view}-tab` : heading).focus({
+			preventScroll: true,
+		});
+	}
+	for (const [index, name] of tabs.entries()) {
+		const tab = element<HTMLButtonElement>(`${name}-tab`);
+		tab.addEventListener("click", () => selectView(name));
+		tab.addEventListener("keydown", (event) => {
+			const next =
+				event.key === "Home"
+					? tabs[0]
+					: event.key === "End"
+						? tabs[tabs.length - 1]
+						: event.key === "ArrowLeft"
+							? tabs[(index + tabs.length - 1) % tabs.length]
+							: event.key === "ArrowRight"
+								? tabs[(index + 1) % tabs.length]
+								: undefined;
+			if (next === undefined) return;
+			event.preventDefault();
+			selectView(next);
+		});
+	}
 	const count = element<HTMLInputElement>("count");
 	const rosterMode = element<HTMLSelectElement>("roster-mode");
 	const nameFieldset = element<HTMLFieldSetElement>("roster-names");
+	const newName = element<HTMLInputElement>("new-name");
+	const addName = element<HTMLButtonElement>("add-name");
 	const nameFields = element("name-fields");
+	const confirm = element<HTMLButtonElement>("confirm-roster");
+	const minus = element<HTMLButtonElement>("count-minus");
+	const plus = element<HTMLButtonElement>("count-plus");
 	let names: readonly string[] = [];
-	const draft: string[] = [];
+	let draft: string[] = [];
+	let confirmed = false;
 	const label = (id: number) => playerLabel(id, names);
+	const named = () => rosterMode.value === "named";
+	const rosterSize = () => (named() ? draft.length : count.valueAsNumber);
+	function showRosterError(message = "") {
+		const error = element("roster-error");
+		error.textContent = message;
+		error.hidden = !message;
+		if (message) error.focus();
+	}
 	function renderNameFields() {
-		const named = rosterMode.value === "named";
-		nameFieldset.hidden = !named;
-		nameFieldset.disabled = !named;
-		const size = count.checkValidity() ? count.valueAsNumber : 0;
 		nameFields.replaceChildren(
-			...Array.from({ length: named ? size : 0 }, (_, index) => {
+			...draft.map((name, index) => {
 				const row = document.createElement("div");
+				row.className = "name-row";
 				const caption = document.createElement("label");
 				const input = document.createElement("input");
 				input.id = `roster-name-${index + 1}`;
 				caption.htmlFor = input.id;
-				caption.textContent = `Namn för spelare ${index + 1}`;
+				caption.textContent = String(index + 1);
+				input.setAttribute("aria-label", `Namn för spelare ${index + 1}`);
 				input.type = "text";
 				input.autocomplete = "off";
 				input.spellcheck = false;
@@ -187,29 +241,40 @@ function mount() {
 				input.autocapitalize = "none";
 				input.required = true;
 				input.maxLength = 40;
-				input.value = draft[index] ?? "";
+				input.value = name;
 				input.addEventListener("input", () => {
 					draft[index] = input.value;
+					showRosterError();
 					render();
 				});
-				row.append(caption, input);
+				const remove = document.createElement("button");
+				remove.type = "button";
+				remove.className = "remove-player";
+				remove.textContent = "×";
+				remove.setAttribute("aria-label", `Ta bort spelare ${index + 1}`);
+				remove.addEventListener("click", () => {
+					if (state.phase !== "ready" || !named()) return;
+					draft.splice(index, 1);
+					renderNameFields();
+					showRosterError();
+					render();
+					if (index < draft.length) element(`roster-name-${index + 1}`).focus();
+					else newName.focus();
+				});
+				row.append(caption, input, remove);
 				return row;
 			}),
 		);
 	}
 	function proposedNames() {
-		return rosterNames(
-			rosterMode.value,
-			count.valueAsNumber,
-			Array.from(
-				{ length: count.checkValidity() ? count.valueAsNumber : 0 },
-				(_, index) => draft[index] ?? "",
-			),
-		);
+		return rosterNames(rosterMode.value, rosterSize(), draft);
 	}
 	function namesPending() {
 		try {
-			return JSON.stringify(proposedNames()) !== JSON.stringify(names);
+			return (
+				(named() && newName.value !== "") ||
+				JSON.stringify(proposedNames()) !== JSON.stringify(names)
+			);
 		} catch {
 			return true;
 		}
@@ -246,6 +311,13 @@ function mount() {
 	setRosterBounds(HF_SYD_U11_2026_27);
 	count.value = String(HF_SYD_U11_2026_27.onCourt * 2);
 	function newSession(size: number, profileId: HandballProfileId) {
+		const profile = getHandballProfile(profileId);
+		if (
+			!Number.isInteger(size) ||
+			size < profile.minStartingPlayers ||
+			size > profile.maxRoster
+		)
+			throw new Error("Invalid roster size");
 		return createHandballSession(
 			Array.from({ length: size }, (_, i) => i + 1),
 			[],
@@ -257,7 +329,7 @@ function mount() {
 	function currentView() {
 		return handballView(
 			state,
-			namesPending() ? Number.NaN : count.valueAsNumber,
+			!confirmed || namesPending() ? Number.NaN : rosterSize(),
 			profileChoice.value,
 		);
 	}
@@ -299,10 +371,42 @@ function mount() {
 		for (const select of [possession, exitOrder, exception])
 			select.disabled = !view.canObserve;
 		element("roster-notice").textContent = view.rosterPending
-			? "Bekräfta matchprofil och antal spelare med Skapa lag."
+			? "Bekräfta matchprofil och antal spelare med Skapa lag under Start."
 			: view.canSetup && !view.canStart
 				? `Välj minst ${profile.minStartingPlayers} spelare och en målvakt för matchstart.`
 				: "";
+	}
+	function renderSetup(view: ReturnType<typeof handballView>) {
+		const profile = getHandballProfile(profileChoice.value);
+		const size = rosterSize();
+		const validSize =
+			Number.isInteger(size) &&
+			size >= profile.minStartingPlayers &&
+			size <= profile.maxRoster;
+		element("draft-format").textContent =
+			`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`;
+		element("roster-count").textContent =
+			`${Number.isInteger(size) ? size : "—"} / ${profile.maxRoster}`;
+		element("numbered-roster").hidden = named();
+		count.disabled = named() || !view.canSetup;
+		nameFieldset.hidden = !named();
+		nameFieldset.disabled = !named();
+		element("empty-roster").hidden = draft.length > 0;
+		addName.disabled = !view.canSetup || draft.length >= profile.maxRoster;
+		minus.disabled =
+			!view.canSetup ||
+			!count.checkValidity() ||
+			size <= profile.minStartingPlayers;
+		plus.disabled =
+			!view.canSetup || !count.checkValidity() || size >= profile.maxRoster;
+		confirm.textContent = view.rosterPending ? "Skapa lag" : "Till match";
+		element("setup-message").textContent = !view.canSetup
+			? "Truppen är låst efter matchstart."
+			: !validSize
+				? `Välj ${profile.minStartingPlayers}–${profile.maxRoster} spelare.`
+				: confirmed && view.rosterPending
+					? "Skapa lag nollställer den tidigare laguppställningen och anfallsplanen."
+					: "";
 	}
 	function renderLineupTime() {
 		const elapsed =
@@ -438,12 +542,12 @@ function mount() {
 		element("unassigned-zone").hidden = layout.unassigned.length === 0;
 
 		bench.replaceChildren(
-			...state.players
+			...(confirmed ? state.players : [])
 				.filter(({ id }) => !state.lineup.includes(id))
 				.map(({ id }) => playerButton(id, false)),
 		);
 		element("participation").replaceChildren(
-			...view.players.map((player) => {
+			...(confirmed ? view.players : []).map((player) => {
 				const row = document.createElement("tr");
 				const name = document.createElement("th");
 				name.scope = "row";
@@ -467,6 +571,7 @@ function mount() {
 			}),
 		);
 		renderControls(view, profile);
+		renderSetup(view);
 		attack.render();
 		renderLineupTime();
 		if (focusId !== undefined) {
@@ -477,7 +582,11 @@ function mount() {
 			if (button && !button.disabled) button.focus();
 			else if (!keeper.disabled) keeper.focus();
 		} else if (focused instanceof HTMLButtonElement && focused.disabled) {
-			if (focused === controls.stop || focused === controls.education) {
+			if (focused.closest("#start-panel")) {
+				if (named() && !newName.disabled) newName.focus();
+				else if (!count.disabled) count.focus();
+				else element("start-tab").focus();
+			} else if (focused === controls.stop || focused === controls.education) {
 				if (!controls.resume.disabled) controls.resume.focus();
 				else element("status").focus();
 			} else if (!start.disabled) start.focus();
@@ -549,11 +658,54 @@ function mount() {
 		renderLineupTime();
 	});
 	count.addEventListener("input", () => {
-		renderNameFields();
+		showRosterError();
 		render();
 	});
+	for (const [button, step] of [
+		[minus, -1],
+		[plus, 1],
+	] as const) {
+		button.addEventListener("click", () => {
+			if (state.phase !== "ready" || named() || !count.checkValidity()) return;
+			const next = count.valueAsNumber + step;
+			if (next < Number(count.min) || next > Number(count.max)) return;
+			count.value = String(next);
+			showRosterError();
+			render();
+		});
+	}
+	function appendName() {
+		if (state.phase !== "ready" || !named()) return;
+		try {
+			draft = appendRosterName(
+				draft,
+				newName.value,
+				getHandballProfile(profileChoice.value).maxRoster,
+			);
+			newName.value = "";
+			showRosterError();
+			renderNameFields();
+			render();
+			newName.focus();
+		} catch {
+			showRosterError(
+				"Ange ett namn (1–40 tecken) och kontrollera att truppen har plats.",
+			);
+		}
+	}
+	addName.addEventListener("click", appendName);
+	newName.addEventListener("input", () => {
+		showRosterError();
+		render();
+	});
+	newName.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			appendName();
+		}
+	});
 	rosterMode.addEventListener("change", () => {
-		renderNameFields();
+		showRosterError();
 		render();
 	});
 	profileChoice.addEventListener("change", () => {
@@ -563,43 +715,47 @@ function mount() {
 		}
 		try {
 			setRosterBounds(getHandballProfile(profileChoice.value));
-			renderNameFields();
-			showError();
+			showRosterError();
 		} catch {
-			showError("Välj en giltig matchprofil.");
+			profileChoice.value = state.profileId;
+			showRosterError("Välj en giltig matchprofil.");
 		}
 		render();
 	});
 	element<HTMLFormElement>("roster").addEventListener("submit", (event) => {
 		event.preventDefault();
-		if (
-			state.phase !== "ready" ||
-			!count.checkValidity() ||
-			!profileChoice.checkValidity()
-		)
+		if (state.phase !== "ready" || !profileChoice.checkValidity()) return;
+		if (named() && newName.value !== "") {
+			showRosterError(
+				"Lägg till spelaren eller töm namnfältet innan du skapar laget.",
+			);
 			return;
+		}
+		if (!currentView().rosterPending) {
+			selectView("match", "heading");
+			return;
+		}
 		try {
 			const profile = getHandballProfile(profileChoice.value);
 			const nextNames = proposedNames();
-			state = newSession(count.valueAsNumber, profile.id);
+			state = newSession(rosterSize(), profile.id);
 			names = nextNames;
-			draft.length = count.valueAsNumber;
-			if (names.length === 0) draft.length = 0;
-			else
-				names.forEach((name, index) => {
-					draft[index] = name;
-				});
+			confirmed = true;
+			draft = [...names];
+			newName.value = "";
 			renderNameFields();
 			attack.reset();
 		} catch {
-			showError(
+			showRosterError(
 				"Välj en giltig matchprofil, antal spelare och giltiga namn (1–40 tecken).",
 			);
 			return;
 		}
 		outgoing = undefined;
 		showError();
+		showRosterError();
 		render();
+		selectView("match", "heading");
 	});
 	start.addEventListener("click", () => {
 		if (currentView().canStart)

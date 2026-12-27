@@ -1,3 +1,13 @@
+export function appendRosterName(
+	draft: readonly string[],
+	name: string,
+	maximum: number,
+): string[] {
+	if (draft.length >= maximum) throw new Error("Roster is full");
+	const validated = rosterNames("named", 1, [name]);
+	return [...draft, ...validated];
+}
+
 export function rosterNames(
 	mode: string,
 	count: number,
