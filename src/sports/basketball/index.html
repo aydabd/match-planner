@@ -9,12 +9,6 @@
 </head>
 <body>
   <main>
-    <div role="tablist" aria-label="Matchplanering" class="tabs">
-      <button id="tab-start" type="button" role="tab" aria-selected="true" aria-controls="panel-start" tabindex="0">Start</button>
-      <button id="tab-match" type="button" role="tab" aria-selected="false" aria-controls="panel-match" tabindex="-1">Match</button>
-      <button id="tab-report" type="button" role="tab" aria-selected="false" aria-controls="panel-report" tabindex="-1">Matchrapport</button>
-      <button id="tab-about" type="button" role="tab" aria-selected="false" aria-controls="panel-about" tabindex="-1">Om</button>
-    </div>
     <header>
       <div class="basketball-header-heading">
         <div class="basketball-header-copy">
@@ -27,6 +21,12 @@
       </div>
       <p>Kontrollera lokala tävlingsregler och följ matchens tidtagare. Detta är tränarens egen matchnotering.</p>
     </header>
+    <div role="tablist" aria-label="Matchplanering" class="tabs">
+      <button id="tab-start" type="button" role="tab" aria-selected="true" aria-controls="panel-start" tabindex="0">Start</button>
+      <button id="tab-match" type="button" role="tab" aria-selected="false" aria-controls="panel-match" tabindex="-1">Match</button>
+      <button id="tab-report" type="button" role="tab" aria-selected="false" aria-controls="panel-report" tabindex="-1">Matchrapport</button>
+      <button id="tab-about" type="button" role="tab" aria-selected="false" aria-controls="panel-about" tabindex="-1">Om</button>
+    </div>
     <section id="panel-start" role="tabpanel" aria-labelledby="tab-start">
       <h2 id="setup-title" tabindex="-1">Ny match</h2>
       <form id="roster">

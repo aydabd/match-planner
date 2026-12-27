@@ -108,6 +108,25 @@ test("editorial header uses a local still and a single finite intro without stea
 			: [initial, { width: 820, height: 1180 }, { width: 1440, height: 900 }];
 	for (const viewport of widths) {
 		await page.setViewportSize(viewport);
+		await page.evaluate(() => window.scrollTo(0, 0));
+		const layout = await page.evaluate(() => {
+			const banner = document.querySelector("main > header");
+			const tabs = document.querySelector("main > [role=tablist]");
+			const panel = document.getElementById("panel-start");
+			if (!banner || !tabs || !panel)
+				throw new Error("Missing banner, tabs or Start panel");
+			return {
+				adjacent:
+					banner.nextElementSibling === tabs &&
+					tabs.nextElementSibling === panel,
+				ordered:
+					banner.getBoundingClientRect().bottom <=
+						tabs.getBoundingClientRect().top &&
+					tabs.getBoundingClientRect().bottom <=
+						panel.getBoundingClientRect().top,
+			};
+		});
+		expect(layout).toEqual({ adjacent: true, ordered: true });
 		const bounds = await header.evaluate((element) => {
 			const heading = element.querySelector("h1");
 			const image = element.querySelector(".basketball-header-visual");
@@ -160,8 +179,9 @@ test("coach chooses roster and records an early substitution without restarting 
 	).toBeVisible();
 	const setupOrder = await page.evaluate(() => {
 		const selectors = [
-			"[role=tablist]",
 			"header",
+			"[role=tablist]",
+			"#panel-start",
 			"#settings-title",
 			"#roster-title",
 			"#roster button[type=submit]",
