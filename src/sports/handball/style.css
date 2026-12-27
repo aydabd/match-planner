@@ -310,7 +310,7 @@ input[aria-invalid="true"] {
 	top: 0;
 	z-index: 4;
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
 	gap: 0.25rem;
 	padding: 0.35rem;
 	margin-bottom: 1rem;
@@ -320,6 +320,7 @@ input[aria-invalid="true"] {
 }
 .page-nav button[role="tab"] {
 	min-width: 0;
+	overflow-wrap: anywhere;
 	padding: 0.4rem 0.15rem;
 	font-size: 0.875rem;
 	color: #235a52;
