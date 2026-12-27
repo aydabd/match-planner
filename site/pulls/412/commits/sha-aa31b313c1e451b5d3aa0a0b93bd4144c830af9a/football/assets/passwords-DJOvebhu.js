@@ -1,0 +1,1 @@
+import{y as e}from"./page-BH-htfgO.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
