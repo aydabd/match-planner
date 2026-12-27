@@ -30,6 +30,7 @@ Do not copy external rules, numeric values or citation lists into prose.
 
 The [neutral evidence inventory contract](../scripts/policy-inventory.ts)
 separates document and assertion scope, quotations and verification status.
+Run `node scripts/policy-control.ts` for the [offline inventory export](../scripts/policy-control.ts).
 Match facts and measurements are separate from opinion, presentation and
 authorization. Missing or unsupported evidence is unassessed. Do not invent
 minimum playing time, infer causes from a single match or determine sanctions.
