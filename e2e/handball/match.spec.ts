@@ -58,7 +58,11 @@ test("editorial header fits every screen and settles after a single intro", asyn
 }) => {
 	const expectHeaderLayout = async (target: Page) => {
 		const band = target.locator(".header-heading");
-		const heading = band.locator("#profile-title");
+		const heading = band.getByRole("heading", {
+			name: "Handboll",
+			level: 1,
+			exact: true,
+		});
 		const photo = band.locator(".header-shot");
 		await expect(heading).toBeVisible();
 		await expect(photo).toBeVisible();
@@ -70,11 +74,14 @@ test("editorial header fits every screen and settles after a single intro", asyn
 			const visual = node
 				.querySelector(".header-shot")
 				?.getBoundingClientRect();
+			const profile = document
+				.querySelector("#profile-title")
+				?.getBoundingClientRect();
 			const details = document
 				.querySelector("#profile-scope")
 				?.getBoundingClientRect();
 			const tabs = document.querySelector(".page-nav")?.getBoundingClientRect();
-			if (!title || !visual || !details || !tabs)
+			if (!title || !visual || !profile || !details || !tabs)
 				throw new Error("Missing editorial header content");
 			return {
 				headingFits: title.left >= bounds.left && title.right <= visual.left,
@@ -84,7 +91,9 @@ test("editorial header fits every screen and settles after a single intro", asyn
 					visual.top >= bounds.top &&
 					visual.bottom <= bounds.bottom,
 				detailsBelow:
-					details.top >= bounds.bottom && tabs.top >= details.bottom,
+					profile.top >= bounds.bottom &&
+					details.top >= profile.bottom &&
+					tabs.top >= details.bottom,
 			};
 		});
 		expect(layout).toEqual({
@@ -397,9 +406,16 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 		"U14",
 	]);
 	await expect(profile).toHaveValue("handball.hf-syd-u11-2026-27.v1");
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-		"HF Syd U11",
-	);
+	const banner = page.locator(".header-heading");
+	const sportHeading = banner.getByRole("heading", {
+		name: "Handboll",
+		level: 1,
+		exact: true,
+	});
+	const activeProfile = page.locator("header > p > #profile-title");
+	await expect(sportHeading).toBeVisible();
+	await expect(banner.locator("#profile-title")).toHaveCount(0);
+	await expect(activeProfile).toHaveText("HF Syd U11");
 	await expect(
 		page.getByText("Seriespel · Fullstor plan · 2026-27", { exact: true }),
 	).toBeVisible();
@@ -407,6 +423,8 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 	await expect(start).toBeEnabled();
 	await show(page, "Start");
 	await profile.selectOption("handball.hf-syd-u12-2026-27.v1");
+	await expect(sportHeading).toBeVisible();
+	await expect(activeProfile).toHaveText("HF Syd U11");
 	await show(page, "Match");
 	await expect(start).toBeDisabled();
 	const disabledKeeper = page.getByRole("button", {
@@ -438,9 +456,8 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 		),
 	).toBeVisible();
 	await click(page, "Skapa lag");
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-		"HF Syd U12",
-	);
+	await expect(sportHeading).toBeVisible();
+	await expect(activeProfile).toHaveText("HF Syd U12");
 	await expect(page.getByTestId("remaining")).toHaveText("25:00");
 	await expect(page.locator("#count")).toHaveValue("8");
 	await expect(
