@@ -16,19 +16,9 @@
           <h1 id="profile-title">Handboll</h1>
         </div>
         <div class="header-visual">
-          <svg class="header-shot" viewBox="0 0 96 64" aria-hidden="true" focusable="false">
-            <rect width="96" height="64" rx="12" fill="#e4edf7" />
-            <path d="M5 55H91" stroke="#94acc8" stroke-width="1.5" stroke-linecap="round" />
-            <path d="M73 53V22H92V53Z" fill="#fff" stroke="#23466d" stroke-width="2" stroke-linejoin="round" />
-            <path d="M79 23V52M86 23V52M74 30H91M74 38H91M74 46H91" stroke="#94acc8" stroke-width="1" />
-            <path d="M73 53V22H92V53" fill="none" stroke="#23466d" stroke-width="3" stroke-linejoin="round" />
-            <path d="M52 11Q69 6 81 33" fill="none" stroke="#a35400" stroke-width="1.5" stroke-dasharray="2 4" stroke-linecap="round" />
-            <circle cx="25" cy="13" r="5" fill="#23466d" />
-            <path d="M18 22Q25 18 32 22L36 33 29 38 15 33Z" fill="#23466d" />
-            <path d="M20 33 15 44 7 48M28 34 37 43 42 53M18 24 11 31 16 36" fill="none" stroke="#23466d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
-            <path class="header-throw-arm" d="M31 25 39 17 47 13" fill="none" stroke="#23466d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
-            <circle class="header-throw-ball" cx="82" cy="37" r="4" fill="#a35400" stroke="#633a00" stroke-width="1" />
-          </svg>
+          <input id="handball-motion-pause" class="header-motion-toggle" type="checkbox" aria-label="Pausa animation" autocomplete="off" />
+          <label class="header-motion" for="handball-motion-pause">Pausa</label>
+          <div class="header-shot" aria-hidden="true"></div>
         </div>
       </div>
       <p id="profile-scope"></p>

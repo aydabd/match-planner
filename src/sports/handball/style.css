@@ -35,46 +35,78 @@ header {
 	min-width: 0;
 }
 .header-visual {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: center;
 	flex: none;
+	width: clamp(5rem, 30vw, 7rem);
 }
 .header-shot {
-	display: block;
-	width: clamp(4rem, 24vw, 6.25rem);
-	height: auto;
+	grid-column: 1 / -1;
+	grid-row: 1;
+	width: 100%;
+	aspect-ratio: 1;
+	border-radius: 0.65rem;
+	background: url("./header-shot.webp") 0 100% / 400% 200% no-repeat;
+}
+.header-motion-toggle,
+.header-motion {
+	display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-	.header-throw-arm {
-		transform-box: fill-box;
-		transform-origin: left bottom;
-		animation: header-handball-throw 2.4s ease-out 1 both;
+	.header-shot {
+		animation: header-shot-loop 2s steps(1, end) infinite;
 	}
-	.header-throw-ball {
-		animation: header-handball-shot 2.4s ease-out 1 both;
+	.header-motion-toggle:checked ~ .header-shot {
+		animation-play-state: paused;
+	}
+	.header-motion {
+		display: flex;
+		grid-row: 2;
+		grid-column: 2;
+		align-items: center;
+		justify-content: center;
+		gap: 0.3rem;
+		min-height: 44px;
+		font-size: 0.75rem;
+		cursor: pointer;
+	}
+	.header-motion-toggle {
+		display: block;
+		grid-row: 2;
+		grid-column: 1;
+		width: 1rem;
+		height: 1rem;
+		min-height: 1rem;
+		flex: none;
+		margin: 0;
 	}
 }
-@keyframes header-handball-throw {
+@keyframes header-shot-loop {
 	0%,
-	20% {
-		transform: rotate(0deg);
-	}
-	42% {
-		transform: rotate(24deg);
-	}
 	100% {
-		transform: rotate(12deg);
+		background-position: 0 0;
 	}
-}
-@keyframes header-handball-shot {
-	0%,
-	20% {
-		transform: translate(-32px, -27px);
+	12.5% {
+		background-position: 33.333% 0;
 	}
-	38% {
-		transform: translate(-18px, -29px);
+	25% {
+		background-position: 66.667% 0;
 	}
-	70%,
-	100% {
-		transform: translate(0, 0);
+	37.5% {
+		background-position: 100% 0;
+	}
+	50% {
+		background-position: 0 100%;
+	}
+	62.5% {
+		background-position: 33.333% 100%;
+	}
+	75% {
+		background-position: 66.667% 100%;
+	}
+	87.5% {
+		background-position: 100% 100%;
 	}
 }
 .eyebrow {

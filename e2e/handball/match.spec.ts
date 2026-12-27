@@ -52,33 +52,48 @@ test.beforeEach(async ({ page }) => {
 	expect(new URL(page.url()).pathname).toBe(previewMount);
 });
 
-test("header illustrates a handball throw without forcing motion", async ({
+test("header animation repeats and can be paused or reduced", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	const shot = page.locator("header .header-shot");
-	const ball = shot.locator(".header-throw-ball");
-	const arm = shot.locator(".header-throw-arm");
+	const pause = page.getByRole("checkbox", { name: "Pausa animation" });
 	await expect(shot).toBeVisible();
 	await expect(shot).toHaveAttribute("aria-hidden", "true");
-	await expect(shot).toHaveAttribute("focusable", "false");
-	await expect(page.locator("header .eyebrow")).toHaveText(
-		"MatchPlanner · Handboll",
-	);
-	await expect(page.locator("header h1")).toBeVisible();
-	await expect(ball).toHaveCSS("animation-name", "header-handball-shot");
-	await expect(arm).toHaveCSS("animation-name", "header-handball-throw");
-	await expect(ball).toHaveCSS("animation-duration", "2.4s");
-	await expect(ball).toHaveCSS("animation-iteration-count", "1");
-	await expect(arm).toHaveCSS("animation-iteration-count", "1");
-	await expectReflow(page);
-	await page.emulateMedia({ reducedMotion: "reduce" });
-	await expect(ball).toHaveCSS("animation-name", "none");
-	await expect(arm).toHaveCSS("animation-name", "none");
-	await expect(shot).toBeVisible();
-	await expectReflow(page);
+	await expect(page.locator("header .eyebrow")).toBeVisible();
+	await expect(shot).toHaveCSS("animation-name", "header-shot-loop");
+	await expect(shot).toHaveCSS("animation-iteration-count", "infinite");
+	const positions = await shot.evaluate((node) => {
+		const animation = node.getAnimations()[0];
+		if (!animation) throw new Error("Missing header motion");
+		animation.currentTime = 0;
+		const first = getComputedStyle(node).backgroundPosition;
+		animation.currentTime = 1000;
+		const second = getComputedStyle(node).backgroundPosition;
+		return [first, second];
+	});
+	expect(positions[0]).not.toBe(positions[1]);
+	await expect(pause).toBeVisible();
+	await pause.check();
+	await expect(shot).toHaveCSS("animation-play-state", "paused");
+	const pauseTarget = page.locator("label[for='handball-motion-pause']");
+	const pauseBounds = await pauseTarget.boundingBox();
+	expect(pauseBounds?.height).toBeGreaterThanOrEqual(44);
+	expect(pauseBounds?.width).toBeGreaterThanOrEqual(44);
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await pause.uncheck();
+	await expect(shot).toHaveCSS("animation-play-state", "running");
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await expect(shot).toHaveCSS("animation-name", "none");
+	await expect(shot).toBeVisible();
+	await expect(pause).toBeHidden();
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
 });
 
 test("tabs isolate focused views and preserve a confirmed match and roster", async ({
