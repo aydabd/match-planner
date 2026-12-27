@@ -33,6 +33,8 @@ test("keyboard controls retain focus while the clock runs", async ({
 	await page.keyboard.press("Enter");
 	await expect(pitch).toHaveAttribute("aria-pressed", "true");
 	await expect(pitch).toBeFocused();
+	await expect(pitch).toHaveCSS("border-top-style", "double");
+	await expect(pitch).toHaveCSS("outline-style", "solid");
 	const bench = match.benchPlayer("Greta");
 	await bench.focus();
 	await match.play(1 / 60);
@@ -117,6 +119,22 @@ test("matchday controls follow the visible order and long names remain readable"
 					const box = button.getBoundingClientRect();
 					if (box.width < 44 || box.height < 44)
 						problems.push(`Small target: ${button.textContent}`);
+					if (button.matches("#pitch .chip")) {
+						const jersey = button.querySelector("svg.player-jersey");
+						const symbol = jersey?.getBoundingClientRect();
+						if (
+							!symbol ||
+							symbol.width < 20 ||
+							symbol.height < 20 ||
+							symbol.left < box.left ||
+							symbol.right > box.right ||
+							symbol.top < box.top ||
+							symbol.bottom > box.bottom
+						)
+							problems.push(
+								`Missing or clipped player symbol: ${button.textContent}`,
+							);
+					}
 					const area = button.closest("#pitch, #benchList");
 					if (!area) throw new Error("Missing lineup area");
 					const bounds = area.getBoundingClientRect();
