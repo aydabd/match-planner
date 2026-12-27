@@ -241,11 +241,15 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 	await show(page, "Match");
 	await click(page, "Stoppa klockan");
 	await expect(
-		page.getByText("Officiell klocka stoppad", { exact: true }),
+		page
+			.locator("#match-panel")
+			.getByText("Officiell klocka stoppad", { exact: true }),
 	).toBeVisible();
 	await click(page, "Återuppta klockan");
 	await expect(
-		page.getByText("Officiell klocka pågår", { exact: true }),
+		page
+			.locator("#match-panel")
+			.getByText("Officiell klocka pågår", { exact: true }),
 	).toBeVisible();
 	await expect(page.getByLabel("Bollinnehav")).toHaveValue("unknown");
 	await expectReflow(page);
@@ -333,7 +337,9 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 	await time(page, "25:00");
 	await click(page, "Avsluta halvlek");
 	await expect(
-		page.getByText("Matchen är avslutad", { exact: true }),
+		page
+			.locator("#match-panel")
+			.getByText("Matchen är avslutad", { exact: true }),
 	).toBeVisible();
 	await show(page, "Matchrapport");
 	await expect(page.getByTestId("measured")).toHaveText("50:00");
@@ -369,22 +375,30 @@ test("explicit education stoppage, correction and halves do not fabricate match 
 	await click(page, "Korrigera klockan");
 	await show(page, "Matchrapport");
 	await expect(page.getByTestId("measured")).toHaveText("10:00");
-	await expect(page.getByText("Delvis mätt", { exact: true })).toBeVisible();
+	await expect(
+		page.locator("#report-panel").getByText("Delvis mätt", { exact: true }),
+	).toBeVisible();
 	await show(page, "Match");
 	await click(page, "Återuppta klockan");
 	await time(page, "20:00");
 	await click(page, "Avsluta halvlek");
-	await expect(page.getByText("Halvtid", { exact: true })).toBeVisible();
+	await expect(
+		page.locator("#match-panel").getByText("Halvtid", { exact: true }),
+	).toBeVisible();
 	await click(page, "Starta halvlek");
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
 	await time(page, "20:00");
 	await click(page, "Avsluta halvlek");
 	await expect(
-		page.getByText("Matchen är avslutad", { exact: true }),
+		page
+			.locator("#match-panel")
+			.getByText("Matchen är avslutad", { exact: true }),
 	).toBeVisible();
 	await show(page, "Matchrapport");
 	await expect(page.getByTestId("measured")).toHaveText("39:55");
-	await expect(page.getByText("Delvis mätt", { exact: true })).toBeVisible();
+	await expect(
+		page.locator("#report-panel").getByText("Delvis mätt", { exact: true }),
+	).toBeVisible();
 	await show(page, "Match");
 });
 
@@ -408,7 +422,9 @@ test("rejects unsupported elapsed time, preserves last observation and ends inco
 	await openDisclosure(page, "clock-options");
 	await click(page, "Avsluta ofullständig vid senast registrerad tid");
 	await expect(
-		page.getByText("Matchen är ofullständig", { exact: true }),
+		page
+			.locator("#match-panel")
+			.getByText("Matchen är ofullständig", { exact: true }),
 	).toBeVisible();
 	await show(page, "Matchrapport");
 	await expect(page.getByTestId("measured")).toHaveText("00:42");
@@ -680,7 +696,9 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 		await tabTo(end);
 		await desktop.keyboard.press("Enter");
 		await expect(
-			desktop.getByText("Matchen är avslutad", { exact: true }),
+			desktop
+				.locator("#match-panel")
+				.getByText("Matchen är avslutad", { exact: true }),
 		).toBeFocused();
 	} finally {
 		await context.close();
