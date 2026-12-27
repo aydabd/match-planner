@@ -380,9 +380,9 @@ test("explicit education stoppage, correction and halves do not fabricate match 
 	await click(page, "Återuppta klockan");
 	await time(page, "20:00");
 	await click(page, "Avsluta halvlek");
-	await expect(
-		page.locator("#match-panel").getByText("Halvtid", { exact: true }),
-	).toBeVisible();
+	const clockStatus = page.locator("#status");
+	await expect(clockStatus).toHaveText("Halvtid");
+	await expect(clockStatus).toBeVisible();
 	await page.locator("#start").click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
 	await time(page, "20:00");

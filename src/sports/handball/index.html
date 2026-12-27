@@ -62,7 +62,18 @@
           </section>
         </fieldset>
       </form>
-      <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
+      <section id="recovery-controls" aria-labelledby="recovery-title">
+        <h3 id="recovery-title">Spara match på enheten</h3>
+        <p class="hint">Frivilligt. Endast spelarnummer, matchuppgifter och inställningar sparas. Namn sparas aldrig.</p>
+        <p id="recovery-status" role="status" tabindex="-1">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
+        <div class="actions">
+          <button id="recovery-open" type="button">Hantera sparad match</button>
+          <button id="recovery-enable" type="button" hidden>Aktivera lokal sparning</button>
+          <button id="recovery-resume" type="button" hidden>Återuppta sparad match</button>
+          <button id="recovery-discard" type="button" hidden>Radera sparad match</button>
+          <button id="recovery-close" type="button" hidden>Pausa sparning (behåll sparad match)</button>
+        </div>
+      </section>
       <details class="help">
         <summary>Om spelarnamn och matchtid</summary>
         <p>Spelarnummer är standard. Appen sparar inte frivilliga namn utanför matchen och skickar inte namn. Enhetens tangentbord och webbläsartillägg kan hantera text separat.</p>
@@ -81,6 +92,19 @@
       </div>
       <progress id="clock-progress" aria-label="Registrerad tid i halvleken" max="1" value="0"></progress>
       <p id="status" role="status" tabindex="-1"></p>
+      <p id="recovery-match-status" role="status"></p>
+      <fieldset id="recovery-sync" hidden>
+        <legend>Synka återupptagen match</legend>
+        <p class="hint">Ange tidtagarens aktuella uppgifter och bekräfta vilka spelare som är på planen. Tid mellan observationerna räknas inte som speltid.</p>
+        <label for="recovery-half">Bekräftad halvlek</label><select id="recovery-half"></select>
+        <label for="recovery-phase">Bekräftad matchstatus</label><select id="recovery-phase"><option value="">Välj</option><option value="active-half">Pågående halvlek</option><option value="half-pause">Halvtid</option></select>
+        <label for="recovery-clock">Bekräftad klockstatus</label><select id="recovery-clock"><option value="">Välj</option><option value="running">Pågår</option><option value="stopped">Stoppad</option><option value="education-timeout">Utbildningstimeout</option></select>
+        <label for="recovery-time">Bekräftad officiell tid (mm:ss)</label><input id="recovery-time" type="text" autocomplete="off" />
+        <fieldset><legend>Spelare på planen</legend><div id="recovery-lineup"></div></fieldset>
+        <label for="recovery-keeper">Bekräftad målvakt</label><select id="recovery-keeper"></select>
+        <label><input id="recovery-confirm-lineup" type="checkbox" /> Jag bekräftar att de valda spelarna är på planen.</label>
+        <button id="recovery-sync-apply" type="button">Bekräfta officiella uppgifter</button>
+      </fieldset>
       <div id="official-controls">
         <label for="official-time">Aktuell officiell tid (mm:ss)</label>
         <input id="official-time" type="text" value="00:00" autocomplete="off" spellcheck="false" aria-describedby="clock-note" />
