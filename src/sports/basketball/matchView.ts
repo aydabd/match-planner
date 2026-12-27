@@ -1,3 +1,4 @@
+import { basketballMatchReport } from "./matchReport.js";
 import type { BasketballSession } from "./matchSession.js";
 import {
 	type BasketballProfile,
@@ -69,7 +70,24 @@ export function basketballView(
 	else if (!active) status = "Periodpaus";
 	else if (atEnd) status = "Periodtiden är slut";
 	else status = state.clockRunning ? "Period pågår" : "Klockan är stoppad";
+	const report = basketballMatchReport(state);
 	return {
+		report: {
+			status:
+				report.status === "not-started"
+					? "Matchen har inte startat."
+					: report.status === "complete"
+						? "Avslutad match – registrerade uppgifter."
+						: "Pågående match – uppgifter hittills.",
+			participation:
+				report.participation === null
+					? null
+					: {
+							played: `${report.participation.played} av ${report.participation.roster}`,
+							spread: duration(report.participation.spreadSeconds),
+						},
+			substitutions: report.substitutions,
+		},
 		period: `${state.period} / ${profile.periods}`,
 		elapsed: duration(state.elapsedSeconds),
 		remaining: duration(remainingSeconds),

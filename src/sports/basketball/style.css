@@ -1,4 +1,6 @@
 :root {
+	--accent: #85400d;
+	--jersey: #603b1d;
 	font-family: system-ui, sans-serif;
 	color: #242323;
 	background: #f6f3ef;
@@ -21,7 +23,7 @@ header {
 }
 .eyebrow {
 	font-weight: 700;
-	color: #85400d;
+	color: var(--accent);
 }
 h1,
 h2,
@@ -44,11 +46,12 @@ p {
 	margin: 0.5rem 0;
 }
 .notice {
-	border-left: 0.25rem solid #85400d;
+	border-left: 0.25rem solid var(--accent);
 	padding-left: 0.75rem;
 	font-weight: 600;
 }
-main > section {
+main > section,
+#match-content > section {
 	background: white;
 	border: 1px solid #d6cec5;
 	border-radius: 0.75rem;
@@ -88,13 +91,13 @@ input,
 select {
 	font: inherit;
 	min-width: 0;
-	min-height: 48px;
+	min-height: 49px;
 	border-radius: 0.4rem;
 }
 button {
 	color: white;
-	background: #85400d;
-	border: 2px solid #85400d;
+	background: var(--accent);
+	border: 2px solid var(--accent);
 	padding: 0.4rem;
 	font-weight: 650;
 	cursor: pointer;
@@ -162,7 +165,7 @@ ul {
 	padding-left: 1.25rem;
 }
 
-/* The court is a schematic reference, not a tactical arrangement. */
+/* Coach-assigned schematic slots; never inferred from the roster. */
 .court-panel {
 	background: #faf2e5;
 	border: 1px solid #a4774d;
@@ -175,12 +178,15 @@ ul {
 }
 .court-markings {
 	position: relative;
-	margin: 0.75rem auto;
+	grid-area: markings;
 	width: 100%;
+	min-width: 0;
 	max-width: 20rem;
+	/* Minimum for the neutral lineup block and its touch targets. */
+	min-height: 167px;
 	background: #e8b87b;
-	border: 2px solid #603b1d;
-	color: #603b1d;
+	border: 2px solid var(--jersey);
+	color: var(--jersey);
 }
 .court-markings[data-format="transverse"] {
 	aspect-ratio: 5 / 4;
@@ -192,19 +198,24 @@ ul {
 .court-markings[data-format="full"] {
 	aspect-ratio: 28 / 15;
 }
-.court-markings::before,
-.court-markings::after {
+.court-lines {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+.court-lines::before,
+.court-lines::after {
 	content: "";
 	position: absolute;
 	left: 50%;
 	top: 50%;
 	transform: translate(-50%, -50%);
 }
-.court-markings::before {
+.court-lines::before {
 	height: 100%;
 	border-left: 2px solid;
 }
-.court-markings::after {
+.court-lines::after {
 	width: 16%;
 	aspect-ratio: 1;
 	border: 2px solid;
@@ -240,15 +251,7 @@ ul {
 .key-right::after {
 	right: 3px;
 }
-.players button:not(:disabled):not([aria-pressed="true"]) {
-	color: #603b1d;
-	background: white;
-}
 @media (max-width: 24rem) {
-	.clock-grid,
-	.actions {
-		grid-template-columns: minmax(0, 1fr);
-	}
 	fieldset {
 		align-items: stretch;
 		flex-direction: column;
@@ -263,10 +266,21 @@ ul {
 		align-items: start;
 	}
 	header,
-	section[aria-labelledby="report-title"] {
+	.tabs,
+	[role="tabpanel"] {
 		grid-column: 1 / -1;
 	}
-	main > section {
+	#match-content:not([hidden]) {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+		gap: 1rem;
+		align-items: start;
+	}
+	#match-notice {
+		grid-column: 1 / -1;
+	}
+	main > section,
+	#match-content > section {
 		margin: 0;
 	}
 }
@@ -276,23 +290,263 @@ ul {
 	z-index: 1;
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
-	grid-template-rows: repeat(3, minmax(0, 1fr));
+	grid-template-rows: repeat(3, minmax(94px, 1fr));
+	grid-template-areas:
+		"upper-left upper-middle upper-right"
+		"middle-left middle-middle middle-right"
+		"lower-left lower-middle lower-right";
+	gap: 4px;
+	padding: 4px;
 	place-items: center;
-	pointer-events: none;
 }
-.plan-markers span:not(:empty) {
-	color: #242323;
-	background: white;
-	border: 2px solid #603b1d;
-	border-radius: 50%;
-	width: 2rem;
-	height: 2rem;
-	font-size: 1rem;
+/* The numeric badge is a match identity, not a recorded jersey number. */
+.players button,
+.plan-markers button {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	min-width: 0;
+}
+.plan-markers button {
+	width: 100%;
+	max-width: 5.5rem;
+	min-height: 49px;
+	border-radius: 0.4rem;
+	padding: 2px;
 	line-height: 1;
+	font-weight: 700;
+	color: #3a2110;
+	background: transparent;
+	border-color: transparent;
+}
+.plan-markers button:focus-visible {
+	z-index: 2;
+}
+.players button:not(:disabled):not([aria-pressed="true"]) {
+	color: var(--jersey);
+	background: white;
+}
+[data-spot="upper-left"] {
+	grid-area: upper-left;
+}
+[data-spot="upper-middle"] {
+	grid-area: upper-middle;
+}
+[data-spot="upper-right"] {
+	grid-area: upper-right;
+}
+[data-spot="middle-left"] {
+	grid-area: middle-left;
+}
+[data-spot="middle-middle"] {
+	grid-area: middle-middle;
+}
+[data-spot="middle-right"] {
+	grid-area: middle-right;
+}
+[data-spot="lower-left"] {
+	grid-area: lower-left;
+}
+[data-spot="lower-middle"] {
+	grid-area: lower-middle;
+}
+[data-spot="lower-right"] {
+	grid-area: lower-right;
+}
+.court-enclosure {
+	display: grid;
+	/* Schematic minimum height must not widen the court via its aspect ratio. */
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-areas: "markings";
+	min-width: 0;
+	justify-items: center;
+	align-items: center;
+	margin: 0.75rem auto;
+	padding: 4px;
+	max-width: 20rem;
+	background: #e8b87b;
+	border: 2px solid var(--jersey);
+	border-radius: 0.4rem;
+}
+.court-enclosure:has(.court-markings[data-format="transverse"]) {
+	max-width: calc(13rem + 12px);
+}
+.court-enclosure[data-plan="true"] {
+	grid-template-areas: "direction" "markings" "neutral";
+	gap: 4px;
+}
+#unassigned-panel {
+	grid-area: markings;
+	z-index: 2;
+	width: calc(100% - 1rem);
+	max-width: 11rem;
+	padding: 4px;
+	border: 2px dashed var(--jersey);
+	border-radius: 0.4rem;
+	text-align: center;
+}
+.court-enclosure[data-plan="true"] #unassigned-panel {
+	grid-area: neutral;
+	width: 100%;
+	max-width: none;
+	background: #faf2e5;
+	border-style: solid;
+}
+#unassigned-title {
+	margin: 0;
+	background: #faf2e5;
+	border-radius: 0.25rem;
+	font-size: 0.875rem;
+	line-height: 1.2;
+}
+#unassigned-players {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	justify-content: center;
+	gap: 4px;
+	margin-top: 4px;
+}
+#unassigned-players button {
+	padding: 2px;
+	line-height: 1;
+}
+
+.player-badge {
 	display: grid;
 	place-items: center;
+	flex: none;
+	width: 34px;
+	height: 28px;
+	background: var(--jersey);
+	color: white;
+	font-size: 1rem;
+	font-weight: 750;
+	line-height: 1;
+	clip-path: polygon(
+		20% 0,
+		36% 0,
+		42% 12%,
+		58% 12%,
+		64% 0,
+		80% 0,
+		100% 30%,
+		84% 45%,
+		84% 100%,
+		16% 100%,
+		16% 45%,
+		0 30%
+	);
+}
+.plan-markers .player-badge {
+	width: 42px;
+	height: 34px;
+	font-size: 1.125rem;
+}
+.plan-markers button[aria-pressed="true"] .player-badge {
+	text-decoration: underline double;
+	text-underline-offset: 3px;
+}
+.plan-markers button:disabled .player-badge {
+	background: #655f59;
+}
+.plan-markers button:not(:disabled):hover .player-badge {
+	background: var(--accent);
+}
+.player-name {
+	max-width: 100%;
+	font-size: 0.875rem;
+	line-height: 1.15;
 	font-weight: 700;
 }
+.player-position {
+	max-width: 100%;
+	font-size: 0.75rem;
+	line-height: 1.15;
+	font-weight: 650;
+	overflow-wrap: anywhere;
+}
+.plan-markers .player-name,
+.plan-markers .player-position {
+	/* Text-only contrast backing; court lines can pass behind either label. */
+	background: var(--jersey);
+	color: white;
+	padding-inline: 2px;
+	border-radius: 0.2rem;
+}
+.plan-markers .player-name,
+#unassigned-players .player-name {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+#bench .player-name {
+	overflow-wrap: anywhere;
+}
+#attack-direction {
+	grid-area: direction;
+	margin: 0.25rem;
+	font-size: 0.875rem;
+	font-weight: 700;
+	text-align: center;
+	color: var(--jersey);
+}
+.attack-lines {
+	display: none;
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+}
+.court-enclosure[data-plan="true"] {
+	max-width: 20rem;
+}
+.court-enclosure[data-plan="true"] .court-markings {
+	aspect-ratio: 1 / 1;
+	max-width: 20rem;
+	min-height: 348px;
+}
+.court-enclosure[data-plan="true"] .plan-markers {
+	/* Keep the target basket visible above even the nearest placement. */
+	top: 40px;
+}
+.court-enclosure[data-plan="true"] .court-lines {
+	display: none;
+}
+.court-enclosure[data-plan="true"] .attack-lines {
+	display: block;
+}
+
+.bench-panel {
+	background: #f6f3ef;
+	border: 1px solid #d6cec5;
+	border-radius: 0.6rem;
+	padding: 0.75rem;
+}
+.bench-panel h3 {
+	margin-top: 0;
+}
+.report-facts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+	gap: 0.5rem;
+}
+.report-facts > div {
+	background: #f6f3ef;
+	border: 1px solid #d6cec5;
+	border-radius: 0.6rem;
+	padding: 0.5rem;
+}
+.report-facts dd {
+	font-size: 1.15rem;
+	font-weight: 650;
+	margin: 0;
+}
+
 #plan-draft {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -309,12 +563,13 @@ ul {
 	overflow-wrap: anywhere;
 }
 
-#roster-names:not([hidden]) {
+#roster-names {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.5rem;
 	flex-basis: 100%;
 	min-width: 0;
+	margin-top: 0.5rem;
 }
 #roster-names > div {
 	display: grid;
@@ -328,7 +583,73 @@ ul {
 #plan-draft label,
 #plan-list,
 #substitutions,
+#rotation-status,
 #selection,
 #last-event {
 	overflow-wrap: anywhere;
+}
+
+.tabs {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
+	gap: 0.25rem;
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: #f6f3ef;
+	padding: 0.5rem 0;
+}
+.tabs button[aria-selected="false"] {
+	background: white;
+	color: var(--accent);
+}
+[role="tabpanel"][hidden],
+#numbered-setup[hidden],
+#named-setup[hidden] {
+	display: none;
+}
+#setup {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.count-controls {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: 0.5rem;
+}
+#numbered-setup .count-controls input {
+	width: 100%;
+	text-align: center;
+}
+.name-add {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 0.5rem;
+}
+#named-setup .name-add input {
+	width: 100%;
+}
+#roster-names > div {
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+}
+#roster-names label {
+	grid-column: 1 / -1;
+}
+#roster-names > div button,
+#numbered-setup .count-controls button {
+	min-width: 49px;
+}
+details summary {
+	font-weight: 650;
+	cursor: pointer;
+	min-height: 49px;
+}
+summary:focus-visible {
+	outline: 3px solid #163b72;
+	outline-offset: 3px;
+}
+
+#match-notice:empty {
+	display: none;
 }
