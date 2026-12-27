@@ -25,6 +25,58 @@ main {
 header {
 	padding: 0.25rem 0 0.6rem;
 }
+.header-heading {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+}
+.header-copy {
+	flex: 1;
+	min-width: 0;
+}
+.header-visual {
+	flex: none;
+}
+.header-shot {
+	display: block;
+	width: clamp(4rem, 24vw, 6.25rem);
+	height: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.header-throw-arm {
+		transform-box: fill-box;
+		transform-origin: left bottom;
+		animation: header-handball-throw 2.4s ease-out 1 both;
+	}
+	.header-throw-ball {
+		animation: header-handball-shot 2.4s ease-out 1 both;
+	}
+}
+@keyframes header-handball-throw {
+	0%,
+	20% {
+		transform: rotate(0deg);
+	}
+	42% {
+		transform: rotate(24deg);
+	}
+	100% {
+		transform: rotate(12deg);
+	}
+}
+@keyframes header-handball-shot {
+	0%,
+	20% {
+		transform: translate(-32px, -27px);
+	}
+	38% {
+		transform: translate(-18px, -29px);
+	}
+	70%,
+	100% {
+		transform: translate(0, 0);
+	}
+}
 .eyebrow {
 	font-weight: 700;
 	color: var(--accent);
