@@ -334,6 +334,7 @@ function mount() {
 	const start = element<HTMLButtonElement>("start");
 	const clockReport = element<HTMLButtonElement>("clock-report");
 	const remove = element<HTMLButtonElement>("remove");
+	const cancelSelection = element<HTMLButtonElement>("cancel-selection");
 	const controls = {
 		observe: element<HTMLButtonElement>("observe"),
 		stop: element<HTMLButtonElement>("stop"),
@@ -523,8 +524,14 @@ function mount() {
 				: decision.status === "due"
 					? "Dags att överväga byte."
 					: `Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
-			element("review-pair").textContent =
-				`Förslag: ${label(decision.outgoing)} ut, ${label(decision.incoming)} in.`;
+			const outgoingName = label(decision.outgoing);
+			const incomingName = label(decision.incoming);
+			const outgoingNode = element("review-outgoing");
+			const incomingNode = element("review-incoming");
+			if (outgoingNode.textContent !== outgoingName)
+				outgoingNode.textContent = outgoingName;
+			if (incomingNode.textContent !== incomingName)
+				incomingNode.textContent = incomingName;
 		} else {
 			const messages = {
 				off: "Välj kontrollintervall.",
@@ -540,6 +547,16 @@ function mount() {
 		}
 		const status = element("review-status");
 		if (status.textContent !== message) status.textContent = message;
+		const announcement = element("review-announcement");
+		const announced = !reviewEnabled
+			? ""
+			: active
+				? `${!reviewTimeMatches() ? "Registrera aktuell officiell tid före val." : decision.status === "due" ? "Dags att överväga byte." : "Bytesförslag närmar sig."} Ut: ${label(decision.outgoing)}. In: ${label(decision.incoming)}.`
+				: decision.status === "waiting"
+					? "Bytespåminnelse aktiverad."
+					: message;
+		if (announcement.textContent !== announced)
+			announcement.textContent = announced;
 	}
 	let outgoing: number | undefined;
 	function showError(message = "", invalidOfficialTime = false) {
@@ -582,6 +599,8 @@ function mount() {
 		}
 		element("clock-options").hidden = !view.canAbandon;
 		remove.disabled = !view.canEdit || outgoing === undefined;
+		cancelSelection.disabled = remove.disabled;
+		cancelSelection.hidden = cancelSelection.disabled;
 		keeper.disabled = !view.canEdit;
 		for (const select of [possession, exitOrder, exception])
 			select.disabled = !view.canObserve;
@@ -681,11 +700,19 @@ function mount() {
 		element("education-departure-count").textContent = String(
 			view.educationDepartureEvents,
 		);
-		element("last-event").textContent = view.events.slice(-1)[0] ?? "";
-		element("selection").textContent =
+		const actual = view.latestSubstitution;
+		const event = element("last-event");
+		const recorded = actual
+			? `Senaste enskilda byte · Halvlek ${actual.half} · ${actual.elapsed} · Ut: ${label(actual.outgoing)} · In: ${label(actual.incoming)} · ${actual.assessment}`
+			: (view.events.slice(-1)[0] ?? "");
+		if (event.textContent !== recorded) event.textContent = recorded;
+		event.dataset.deviation = String(actual?.deviation === true);
+		const selection = element("selection");
+		const selected =
 			outgoing === undefined
 				? ""
-				: `${label(outgoing)} vald. Välj ersättare eller ta bort.`;
+				: `Ut: ${label(outgoing)}. Välj spelaren som går in.`;
+		if (selection.textContent !== selected) selection.textContent = selected;
 		keeper.replaceChildren(
 			new Option("Okänd", "unknown"),
 			new Option("Tomt mål", "empty"),
@@ -706,6 +733,7 @@ function mount() {
 				`${label(id)} på ${onCourt ? "plan" : "bänk"}`,
 			);
 			if (onCourt) button.setAttribute("aria-pressed", String(outgoing === id));
+			else if (outgoing !== undefined) button.dataset.incomingChoice = "true";
 			button.disabled =
 				!view.canEdit ||
 				(!onCourt &&
@@ -1141,6 +1169,12 @@ function mount() {
 	controls.abandon.addEventListener("click", () =>
 		apply({ type: "abandon", elapsedSeconds: state.elapsedSeconds }),
 	);
+	cancelSelection.addEventListener("click", () => {
+		if (!currentView().canEdit || outgoing === undefined) return;
+		const previous = outgoing;
+		outgoing = undefined;
+		render(previous);
+	});
 	remove.addEventListener("click", () => {
 		if (outgoing !== undefined)
 			updateLineup(

@@ -1705,3 +1705,60 @@ test("live clock emphasizes official time and shows only relevant match controls
 	).toBeVisible();
 	await expect(page.locator("#report-view-title")).toBeFocused();
 });
+
+test("visible outgoing and incoming choices preserve coach control and actual substitution feedback", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await kickoff(page);
+	await click(page, "Aktivera bytespåminnelser");
+	await page.getByLabel("Kontrollintervall (minuter)").selectOption("2");
+	await time(page, "01:00");
+	await click(page, "Registrera tid");
+	await expect(page.locator("#review-outgoing")).toHaveText("Spelare 2");
+	await expect(page.locator("#review-incoming")).toHaveText("Spelare 8");
+	await expect(page.locator("#review-announcement")).toContainText(
+		"Ut: Spelare 2. In: Spelare 8.",
+	);
+	const player = page.getByRole("button", {
+		name: "Spelare 2 på plan",
+		exact: true,
+	});
+	await player.click();
+	await expect(player).toHaveAttribute("aria-pressed", "true");
+	await expect(page.locator("#selection")).toContainText("Ut: Spelare 2");
+	const incoming = page.getByRole("button", {
+		name: "Spelare 8 på bänk",
+		exact: true,
+	});
+	await expect(incoming).toHaveAttribute("data-incoming-choice", "true");
+	await click(page, "Avbryt val");
+	await expect(player).toBeFocused();
+	await expect(player).toHaveAttribute("aria-pressed", "false");
+	await expect(page.locator("#cancel-selection")).toBeHidden();
+	await show(page, "Matchrapport");
+	await expect(page.locator("#events li")).toHaveCount(1);
+	await show(page, "Match");
+	await time(page, "01:10");
+	await player.click();
+	await incoming.click();
+	await expect(page.getByTestId("elapsed")).toHaveText("01:10");
+	await expect(
+		page.getByRole("button", { name: "Spelare 8 på plan", exact: true }),
+	).toBeVisible();
+	await expect(page.locator("#last-event")).toContainText(
+		"01:10 · Ut: Spelare 2 · In: Spelare 8",
+	);
+	await time(page, "01:30");
+	await click(page, "Registrera tid");
+	await expect(page.locator("#last-event")).toContainText(
+		"01:10 · Ut: Spelare 2 · In: Spelare 8",
+	);
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await show(page, "Matchrapport");
+	await expect(page.locator("#events li")).toHaveCount(2);
+	await expect(page.locator("#events li").last()).toContainText(
+		"01:10 · 2 ut, 8 in",
+	);
+});

@@ -108,14 +108,18 @@
         <button id="review-toggle" type="button" aria-expanded="false" aria-controls="review-panel">Aktivera bytespåminnelser</button>
         <div id="review-panel" hidden>
           <div class="field"><label for="review-interval">Kontrollintervall (minuter)</label><select id="review-interval"></select></div>
-          <p id="review-status" role="status"></p>
+          <p id="review-status"></p>
+          <p id="review-announcement" role="status" class="visually-hidden"></p>
           <button id="review-estimate-toggle" type="button" aria-pressed="false" hidden>Uppskattad nedräkning</button>
           <div id="review-estimate-panel" hidden>
             <p id="estimate-clock" role="timer" aria-label="Uppskattad nedräkning"></p>
             <p id="estimate-warning" class="notice" role="status" hidden>Kontrollera officiell tid – kontrollen kan närma sig.</p>
           </div>
           <div id="review-proposal" hidden>
-            <p id="review-pair"></p>
+            <dl id="review-pair" class="swap-pair" aria-label="Föreslaget byte">
+              <div><dt>Ut</dt><dd id="review-outgoing"></dd></div>
+              <div><dt>In</dt><dd id="review-incoming"></dd></div>
+            </dl>
             <p class="hint" id="review-reason">Mest mätt speltid bland utespelare, minst på bänken.</p>
             <p class="hint">Kontrollera att spelare kan byta. Registrera först när bytet faktiskt sker; tid och regler avgörs inte av förslaget.</p>
             <div class="actions">
@@ -182,7 +186,10 @@
       <h3>På bänk</h3>
       <p id="selection" role="status"></p>
       <div class="players" id="bench"></div>
-      <button id="remove" type="button">Ta bort vald spelare</button>
+      <div class="actions bench-actions">
+        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
+        <button id="remove" type="button">Ta bort vald spelare</button>
+      </div>
       <div class="field"><label for="keeper">Målvakt</label><select id="keeper"></select></div>
       <details>
         <summary>Frivilliga observationer för nästa byte</summary>

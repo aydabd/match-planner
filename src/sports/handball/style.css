@@ -759,3 +759,35 @@ input[aria-invalid="true"] {
 #unassigned-players button:focus-visible {
 	position: relative;
 }
+
+.swap-pair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.5rem;
+	margin: 0.5rem 0;
+}
+.swap-pair > div {
+	border: 1px solid var(--accent);
+	border-radius: 0.4rem;
+	padding: 0.5rem;
+}
+.swap-pair dt {
+	font-weight: 700;
+	color: var(--accent);
+}
+.swap-pair dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.bench-actions #cancel-selection[hidden] {
+	display: none;
+}
+#bench button[data-incoming-choice="true"]:not(:disabled) {
+	box-shadow: inset 0 0 0 2px var(--accent);
+}
+#last-event[data-deviation="true"] {
+	border-color: #a35400;
+	color: #633a00;
+	background: #fff3d4;
+	padding-block: 0.35rem;
+}
