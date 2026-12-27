@@ -17,6 +17,7 @@ export default defineConfig({
 				"src/application/facts/**/*.ts",
 				"src/adapters/device/matchRecords.ts",
 				"src/shared/recoveryScope.ts",
+				"src/shared/recoveryStorage.ts",
 				"src/ui/draftStorage.ts",
 				"src/ui/sessionStorage.ts",
 			],
