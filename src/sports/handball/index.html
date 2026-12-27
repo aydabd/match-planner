@@ -74,20 +74,24 @@
     <section class="clock-panel" aria-labelledby="clock-title">
       <h2 id="clock-title">Matchklocka</h2>
       <div class="clock-grid">
+        <div class="clock-primary"><span>Senast registrerat</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
         <div><span>Halvlek</span><strong id="half">—</strong></div>
-        <div><span>Senast registrerat</span><strong id="elapsed" data-testid="elapsed">—</strong></div>
         <div><span>Kvar i halvlek</span><strong id="remaining" data-testid="remaining">—</strong></div>
       </div>
+      <progress id="clock-progress" aria-label="Registrerad tid i halvleken" max="1" value="0"></progress>
       <p id="status" role="status" tabindex="-1"></p>
-      <label for="official-time">Aktuell officiell tid (mm:ss)</label>
-      <input id="official-time" type="text" value="00:00" autocomplete="off" spellcheck="false" aria-describedby="clock-note" />
-      <p id="clock-note" class="hint">Ange tidtagarens tid före varje händelse. Klockan räknar inte automatiskt.</p>
-      <div class="actions">
-        <button id="start" type="button">Starta halvlek</button>
+      <div id="official-controls">
+        <label for="official-time">Aktuell officiell tid (mm:ss)</label>
+        <input id="official-time" type="text" value="00:00" autocomplete="off" spellcheck="false" aria-describedby="clock-note" />
+        <p id="clock-note" class="hint">Ange tidtagarens tid före varje händelse. Klockan räknar inte automatiskt.</p>
+      </div>
+      <div class="actions clock-actions">
+        <button id="start" type="button">Starta matchen</button>
         <button id="observe" type="button">Registrera tid</button>
         <button id="stop" type="button">Stoppa klockan</button>
         <button id="resume" type="button">Återuppta klockan</button>
         <button id="end" type="button">Avsluta halvlek</button>
+        <button id="clock-report" type="button" hidden>Visa matchrapport</button>
       </div>
       <details class="secondary-controls" id="clock-options">
         <summary>Fler klockåtgärder</summary>

@@ -332,6 +332,7 @@ function mount() {
 	const setup = element<HTMLFieldSetElement>("setup");
 	const error = element("error");
 	const start = element<HTMLButtonElement>("start");
+	const clockReport = element<HTMLButtonElement>("clock-report");
 	const remove = element<HTMLButtonElement>("remove");
 	const controls = {
 		observe: element<HTMLButtonElement>("observe"),
@@ -509,14 +510,15 @@ function mount() {
 		estimateToggle.disabled = !view.canEdit || reviewSchedule === undefined;
 		renderEstimate();
 		const active = decision.status === "soon" || decision.status === "due";
+		element("review-reminder").dataset.urgent = String(active);
 		element("review-proposal").hidden = !active;
 		reviewApply.disabled = reviewIgnore.disabled =
 			!active || !view.canEdit || !reviewTimeMatches();
+		let message: string;
 		if (decision.status === "waiting") {
-			element("review-status").textContent =
-				`Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
+			message = `Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
 		} else if (active) {
-			element("review-status").textContent = !reviewTimeMatches()
+			message = !reviewTimeMatches()
 				? "Registrera aktuell officiell tid före val."
 				: decision.status === "due"
 					? "Dags att överväga byte."
@@ -534,8 +536,10 @@ function mount() {
 				"no-outfield": "Ingen rekommendation: inga utespelare på plan.",
 				"no-time": "Ingen ny kontroll före halvlekens slut.",
 			};
-			element("review-status").textContent = messages[decision.status];
+			message = messages[decision.status];
 		}
+		const status = element("review-status");
+		if (status.textContent !== message) status.textContent = message;
 	}
 	let outgoing: number | undefined;
 	function showError(message = "", invalidOfficialTime = false) {
@@ -553,7 +557,12 @@ function mount() {
 		view: ReturnType<typeof handballView>,
 		profile: HandballProfile,
 	) {
+		start.textContent = view.startLabel;
 		start.disabled = !view.canStart;
+		start.hidden = view.primaryClockAction !== "start";
+		clockReport.hidden = view.primaryClockAction !== "report";
+		clockReport.disabled = clockReport.hidden;
+		element("official-controls").hidden = !view.canObserve;
 		setup.disabled = !view.canSetup;
 		official.disabled = !view.canObserve;
 		controls.observe.disabled = !view.canStop;
@@ -563,6 +572,15 @@ function mount() {
 		controls.correct.disabled = !view.canObserve;
 		controls.end.disabled = !view.canObserve;
 		controls.abandon.disabled = !view.canAbandon;
+		for (const control of [
+			controls.observe,
+			controls.stop,
+			controls.resume,
+			controls.end,
+		]) {
+			control.hidden = control.disabled;
+		}
+		element("clock-options").hidden = !view.canAbandon;
 		remove.disabled = !view.canEdit || outgoing === undefined;
 		keeper.disabled = !view.canEdit;
 		for (const select of [possession, exitOrder, exception])
@@ -633,6 +651,9 @@ function mount() {
 		element("half").textContent = view.half;
 		element("elapsed").textContent = view.elapsed;
 		element("remaining").textContent = view.remaining;
+		const progress = element<HTMLProgressElement>("clock-progress");
+		progress.max = view.clockProgress.max;
+		progress.value = view.clockProgress.value;
 		element("status").textContent = view.status;
 		element("education-tip").hidden = !view.educationDue;
 		element("measured").textContent = view.measured;
@@ -1083,6 +1104,7 @@ function mount() {
 		render();
 		selectView("match", "heading");
 	});
+	clockReport.addEventListener("click", () => selectView("report", "heading"));
 	start.addEventListener("click", () => {
 		if (currentView().canStart)
 			apply({ type: "start-half", elapsedSeconds: 0 });

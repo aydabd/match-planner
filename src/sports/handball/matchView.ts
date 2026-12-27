@@ -97,6 +97,15 @@ export function handballView(
 							? "Officiell klocka pågår"
 							: "Officiell klocka stoppad";
 	return {
+		primaryClockAction: finished
+			? "report"
+			: active
+				? running
+					? "observe"
+					: "resume"
+				: "start",
+		startLabel: ready ? "Starta matchen" : "Starta nästa halvlek",
+		clockProgress: { value: state.elapsedSeconds, max: profile.periodSeconds },
 		half: `${state.half} / ${profile.periods}`,
 		elapsed: duration(state.elapsedSeconds),
 		remaining: duration(profile.periodSeconds - state.elapsedSeconds),
