@@ -1371,3 +1371,58 @@ test("tabs keep the match state and provide a keyboard path through the report",
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	}
 });
+
+test("coach reviews, edits and confirms a suggested placement without changing match facts", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	const toggle = page.getByRole("button", { name: "Planera placeringar" });
+	const suggest = page.getByRole("button", { name: "Föreslå placeringar" });
+	const apply = page.getByRole("button", { name: "Bekräfta placeringar" });
+	const position = (player: number) =>
+		page.getByLabel(`Placering för spelare ${player}`, { exact: true });
+	const markers = page.locator("#plan-markers").getByRole("button");
+	await confirmDefault(page);
+	await expect(suggest).toBeHidden();
+	await toggle.click();
+	await suggest.click();
+	await expect(position(1)).toHaveValue("middle-left");
+	await expect(position(2)).toHaveValue("middle-right");
+	await expect(markers).toHaveCount(0);
+	await position(1).selectOption("middle-right");
+	await position(2).selectOption("middle-left");
+	await apply.click();
+	await expect(markers).toHaveCount(4);
+	await expect(
+		page.getByRole("button", { name: "Spelare 1 Höger vinge på plan" }),
+	).toBeVisible();
+	await suggest.click();
+	await expect(
+		page.getByRole("button", { name: "Spelare 1 Höger vinge på plan" }),
+	).toBeVisible();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.clock.fastForward(10000);
+	await apply.click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+	await show(page, "Matchrapport");
+	await expect(
+		page
+			.getByRole("list", { name: "Registrerade byten" })
+			.getByRole("listitem"),
+	).toHaveCount(0);
+	await expect(
+		page.getByRole("row", { name: "Spelare 1 00:10 00:00" }),
+	).toBeVisible();
+	await show(page, "Match");
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await page.clock.resume();
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await toggle.click();
+	await expect(markers).toHaveCount(0);
+	await toggle.click();
+	await expect(position(1)).toHaveValue("");
+});

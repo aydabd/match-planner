@@ -5,6 +5,7 @@ import {
 	enableSchematicPlan,
 	reconcileSchematicPlan,
 	schematicSpots,
+	suggestSchematicDraft,
 } from "../../src/sports/basketball/schematicPlan.js";
 
 it("requires explicit enable and accepts incomplete, atomic assignments", () => {
@@ -79,4 +80,34 @@ it("maps every existing coordinate to a distinct hoop-relative planning area", (
 		"lower-middle": "Toppen",
 		"lower-right": "Höger yta",
 	});
+});
+
+it("suggests stable, distinct illustrative spots without applying them", () => {
+	const three = enableSchematicPlan([9, 2, 5]);
+	const four = enableSchematicPlan([9, 2, 5, 1]);
+	expect(suggestSchematicDraft(three)).toEqual([
+		{ player: 2, spot: "middle-left" },
+		{ player: 5, spot: "middle-right" },
+		{ player: 9, spot: "lower-middle" },
+	]);
+	const draft = suggestSchematicDraft(four);
+	expect(draft).toEqual([
+		{ player: 1, spot: "middle-left" },
+		{ player: 2, spot: "middle-right" },
+		{ player: 5, spot: "lower-middle" },
+		{ player: 9, spot: "upper-middle" },
+	]);
+	expect(four.placements).toEqual([]);
+	const confirmed = applySchematicDraft(four, four, draft);
+	expect(suggestSchematicDraft(confirmed)).toEqual(draft);
+	expect(confirmed.placements).toEqual(draft);
+	expect(() => applySchematicDraft(confirmed, four, draft)).toThrow();
+	for (const plan of [
+		disabledSchematicPlan,
+		enableSchematicPlan([1, 2]),
+		enableSchematicPlan([1, 1, 2]),
+		enableSchematicPlan([0, 1, 2]),
+		enableSchematicPlan([1, 2, 3, 4, 5]),
+	])
+		expect(() => suggestSchematicDraft(plan)).toThrow();
 });

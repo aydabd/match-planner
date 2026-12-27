@@ -70,3 +70,28 @@ export function applySchematicDraft(
 	}
 	return Object.freeze({ ...plan, placements: Object.freeze(placements) });
 }
+
+export function suggestSchematicDraft(
+	plan: SchematicPlan,
+): readonly Placement[] {
+	if (
+		!plan.enabled ||
+		(plan.lineup.length !== 3 && plan.lineup.length !== 4) ||
+		new Set(plan.lineup).size !== plan.lineup.length ||
+		plan.lineup.some((id) => !Number.isSafeInteger(id) || id < 1)
+	)
+		throw new Error("Invalid lineup for schematic suggestion");
+	const spots: readonly Spot[] = [
+		"middle-left",
+		"middle-right",
+		"lower-middle",
+		"upper-middle",
+	];
+	return [...plan.lineup]
+		.sort((a, b) => a - b)
+		.map((player, index) => {
+			const spot = spots[index];
+			if (!spot) throw new Error("Missing schematic spot");
+			return { player, spot };
+		});
+}

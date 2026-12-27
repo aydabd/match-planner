@@ -16,6 +16,7 @@ import {
 	reconcileSchematicPlan,
 	type SchematicPlan,
 	schematicSpots,
+	suggestSchematicDraft,
 } from "./schematicPlan.js";
 
 function mount() {
@@ -104,6 +105,7 @@ function mount() {
 	const planForm = element<HTMLFormElement>("plan-form");
 	const planDraft = element<HTMLFieldSetElement>("plan-draft");
 	const planApply = element<HTMLButtonElement>("plan-apply");
+	const planSuggest = element<HTMLButtonElement>("plan-suggest");
 	const planStatus = element("plan-status");
 	const participation = element("participation");
 	const substitutions = element("substitutions");
@@ -359,6 +361,7 @@ function mount() {
 		attackDirection.hidden = !plan.enabled;
 		planDraft.disabled = locked;
 		planApply.disabled = locked;
+		planSuggest.disabled = locked;
 		setText(
 			courtPurpose,
 			plan.enabled
@@ -403,6 +406,22 @@ function mount() {
 		);
 		paintPlan();
 		paintLineup();
+	});
+	planSuggest.addEventListener("click", () => {
+		if (
+			!confirmed ||
+			controller.read().phase === "complete" ||
+			!plan.enabled ||
+			plan !== draftBase
+		)
+			return;
+		const draft = suggestSchematicDraft(plan);
+		for (const { player, select } of draftControls) {
+			const placement = draft.find((item) => item.player === player);
+			if (!placement) throw new Error("Missing suggested placement");
+			select.value = placement.spot;
+		}
+		setText(planStatus, "Granska och ändra förslaget innan du bekräftar.");
 	});
 	planForm.addEventListener("submit", (event) => {
 		event.preventDefault();
