@@ -7,6 +7,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZIP_BZIP2, ZIP_DEFLATED, ZIP_LZMA, ZIP_STORED, ZipFile, ZipInfo
@@ -484,7 +485,9 @@ class VerifiedReleaseBundleTest(unittest.TestCase):
         for sport in ("football", "basketball", "handball"):
             with self.subTest(sport=sport):
                 archive = self.bundle(sport)
-                with self.verified(archive, sport) as site:
+                with self.verified(archive, sport) as (site, digest):
+                    with ZipFile(archive) as zipped:
+                        self.assertEqual(digest, json.loads(zipped.read("manifest.json"))["digest"])
                     private_root = site.parent.parent
                     self.assertEqual(stat.S_IMODE(private_root.stat().st_mode) & 0o077, 0)
                     self.assertEqual((site / "index.html").read_text(), "production")
@@ -497,9 +500,25 @@ class VerifiedReleaseBundleTest(unittest.TestCase):
                 self.assertFalse(private_root.exists())
         archive = self.bundle("handball")
         with self.assertRaisesRegex(RuntimeError, "consumer failed"):
-            with self.verified(archive, "handball") as site:
+            with self.verified(archive, "handball") as (site, _):
                 raise RuntimeError("consumer failed")
         self.assertFalse(site.parent.parent.exists())
+
+    def test_rejects_noncanonical_verifier_output_and_cleans_private_bundle(self):
+        archive = self.bundle("handball")
+        real_temp = tempfile.TemporaryDirectory
+        before = set(self.root.iterdir())
+        for stdout in (b"", b"a" * 64, b"A" * 64 + b"\n",
+                       b"a" * 64 + b"\nextra\n"):
+            with self.subTest(stdout=stdout), patch.object(
+                    stage_preview.tempfile, "TemporaryDirectory",
+                    side_effect=lambda: real_temp(dir=self.root)), patch.object(
+                    stage_preview.subprocess, "run", return_value=subprocess.CompletedProcess(
+                        [], 0, stdout=stdout, stderr=b"")):
+                with self.assertRaisesRegex(ValueError, "Invalid verified manifest digest"):
+                    with self.verified(archive, "handball"):
+                        self.fail("Invalid digest yielded a verified bundle")
+                self.assertEqual(set(self.root.iterdir()), before)
 
     def test_rejects_mismatched_raw_archive_and_invalid_identity(self):
         archive = self.bundle("handball")
@@ -616,20 +635,20 @@ class ReleaseMountCompositionTest(unittest.TestCase):
         basketball = self.bundle("basketball", extra=[("assets/stale.js", "old basketball")])
         handball = self.bundle("handball", extra=[("assets/stale.js", "old handball")])
         football = self.bundle("football")
-        with self.compose(self.site, basketball, "basketball") as first:
+        with self.compose(self.site, basketball, "basketball") as (first, _):
             self.assertEqual(self.snapshot(self.site), original)
             first_state = self.snapshot(first)
             self.assertEqual({name: value for name, value in first_state.items()
                               if name != "basketball" and not name.startswith("basketball/")}, original)
             self.assertEqual((first / "basketball/index.html").read_bytes(), b"production")
             self.assertFalse((first / "basketball/sw.js").exists())
-            with self.compose(first, handball, "handball") as second:
+            with self.compose(first, handball, "handball") as (second, _):
                 self.assertEqual(self.snapshot(first), first_state)
                 second_state = self.snapshot(second)
                 self.assertEqual({name: value for name, value in second_state.items()
                                   if name != "handball" and not name.startswith("handball/")}, first_state)
                 self.assertFalse((second / "handball/sw.js").exists())
-                with self.compose(second, football, "football") as third:
+                with self.compose(second, football, "football") as (third, _):
                     self.assertEqual(self.snapshot(second), second_state)
                     third_state = self.snapshot(third)
                     for reserved in ("football", "basketball", "handball", "directory", "pulls"):
@@ -639,7 +658,7 @@ class ReleaseMountCompositionTest(unittest.TestCase):
                     self.assertEqual((third / "index.html").read_bytes(), b"production")
                     self.assertEqual((third / "sw.js").read_bytes(), b"worker")
                     for sport in ("basketball", "handball"):
-                        with self.subTest(sport=sport), self.compose(third, self.bundle(sport), sport) as updated:
+                        with self.subTest(sport=sport), self.compose(third, self.bundle(sport), sport) as (updated, _):
                             self.assertEqual(self.snapshot(third), third_state)
                             updated_state = self.snapshot(updated)
                             self.assertEqual(
@@ -741,6 +760,187 @@ class ReleaseMountCompositionTest(unittest.TestCase):
             self.assertFalse(destination.exists())
             self.assertFalse(destination.parent.exists())
         self.assertEqual(self.snapshot(self.site), original)
+
+
+class ReleaseIntegrationTest(unittest.TestCase):
+    setUp = PreviewTest.setUp
+    commit = VerifiedReleaseBundleTest.commit
+    repository = VerifiedReleaseBundleTest.repository
+    version = VerifiedReleaseBundleTest.version
+    manifest_script = VerifiedReleaseBundleTest.manifest_script
+    bundle = VerifiedReleaseBundleTest.bundle
+    verified = VerifiedReleaseBundleTest.verified
+    put = ReleaseMountCompositionTest.put
+    snapshot = ReleaseMountCompositionTest.snapshot
+    helper = Path(__file__).with_name("release-integration.ts").resolve()
+    repo = {"id": 123, "fullName": "owner/match-planner"}
+
+    def call(self, operation, **inputs):
+        result = subprocess.run(
+            ["node", str(self.helper)], input=json.dumps(dict(
+                operation=operation, repository=self.repo, **inputs)),
+            text=True, capture_output=True, timeout=30,
+        )
+        if result.returncode:
+            raise ValueError(result.stderr)
+        return json.loads(result.stdout)
+
+    def seed(self):
+        records = {}
+        for number, sport in enumerate(("football", "basketball", "handball"), start=1):
+            archive = self.bundle(sport, extra=[("assets/old.js", sport)])
+            raw = archive.read_bytes()
+            # Independent saved marker fixture from the real producer's sidecar.
+            with ZipFile(archive) as zipped:
+                digest = json.loads(zipped.read("manifest.json"))["digest"]
+            records[sport] = dict(version=self.version, commit=self.commit,
+                                  manifestDigest=digest, workflowId=number,
+                                  runId=number, runAttempt=1, artifactId=number,
+                                  archiveSize=len(raw), archiveSha256=hashlib.sha256(raw).hexdigest())
+            with self.verified(archive, sport) as (built, _):
+                target = self.site if sport == "football" else self.site / sport
+                shutil.copytree(built, target, dirs_exist_ok=True)
+            archive.unlink()
+        self.put(self.site, "pulls/12/preview-version.json", b"preview marker")
+        self.put(self.site, "pulls/12/index.html", b"preview")
+        self.put(self.site, "directory/index.html", b"directory")
+        marker = self.root / "release.json"
+        marker.write_text(json.dumps(dict(schemaVersion=2, repository=self.repo,
+                                          pendingSport=None, sports=records),
+                                     separators=(",", ":")) + "\n")
+        return marker
+
+    def provider(self, archive):
+        raw = archive.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        version_blob = json.dumps({"version": self.version})
+        blob = version_blob.encode()
+        slug = self.repo["fullName"]
+        repo = {"id": self.repo["id"], "full_name": slug}
+        expected = dict(repositoryId=repo["id"], repositoryFullName=slug,
+                        workflowId=10, workflowPath=".github/workflows/release.yml",
+                        runId=11, runAttempt=1, sport="football", version=self.version,
+                        commit=self.commit, artifactId=12, artifactDigest=digest,
+                        versionBlobSha=hashlib.sha1(f"blob {len(blob)}\0".encode() + blob).hexdigest(),
+                        nowMs=0)
+        run = dict(id=11, run_attempt=1, workflow_id=10, path=expected["workflowPath"],
+                   event="push", head_branch="main", head_sha=self.commit,
+                   status="in_progress", conclusion=None, repository=repo, head_repository=repo)
+        job = dict(id=13, name="Check and build", run_id=11, head_sha=self.commit,
+                   head_branch="main", status="completed", conclusion="success")
+        artifact = dict(id=12, name="release-bundle-football-" + self.commit,
+                        size_in_bytes=len(raw), digest="sha256:" + digest,
+                        expired=False, expires_at="2030-01-01T00:00:00Z",
+                        workflow_run=dict(id=11, repository_id=repo["id"],
+                                          head_repository_id=repo["id"], head_branch="main",
+                                          head_sha=self.commit))
+        tag = dict(ref="refs/tags/matchplanner-v" + self.version,
+                   object=dict(type="commit", sha=self.commit))
+        return dict(expected=expected, run=run, jobs=dict(total_count=1, jobs=[job]),
+                    artifacts=dict(total_count=1, artifacts=[artifact]), tag=tag, versionBlob=version_blob)
+
+    @contextmanager
+    def candidate(self, marker, archive, provider):
+        prior = self.call("prior", site=str(self.site), marker=str(marker), **provider)
+        selected = prior["selected"]
+        with stage_preview.compose_release_site(
+                self.site, archive, sport=selected["sport"], version=selected["version"],
+                commit=selected["commit"], repository=selected["repository"],
+                archive_sha256=selected["archiveSha256"], archive_size=selected["archiveSize"],
+        ) as (site, digest):
+            record = dict(version=selected["version"], commit=selected["commit"],
+                          manifestDigest=digest, workflowId=provider["expected"]["workflowId"],
+                          runId=provider["expected"]["runId"], runAttempt=provider["expected"]["runAttempt"],
+                          artifactId=selected["artifactId"], archiveSize=selected["archiveSize"],
+                          archiveSha256=selected["archiveSha256"])
+            planned = self.call("stage", site=str(site), prior=prior["state"], selected=record)
+            yield site, planned, record
+
+    def test_verified_candidate_recovers_from_saved_bytes_only(self):
+        marker = self.seed()
+        original, marker_bytes = self.snapshot(self.site), marker.read_bytes()
+        self.version, self.commit = "2.0.0", "b" * 40
+        archive = self.bundle("football", extra=[("assets/new.js", "next")])
+        provider = self.provider(archive)
+        saved = self.root / "saved"
+        with self.candidate(marker, archive, provider) as (site, planned, record):
+            self.assertEqual(planned["kind"], "stage")
+            self.assertEqual(json.loads(planned["marker"])["pendingSport"], "football")
+            self.assertFalse((site / "assets/old.js").exists())
+            self.assertEqual((site / "assets/new.js").read_text(), "next")
+            for mount in ("basketball", "handball", "pulls", "directory"):
+                self.assertEqual(self.snapshot(site / mount), self.snapshot(self.site / mount))
+            shutil.copytree(site, saved)
+            saved_marker = self.root / "saved-release.json"
+            saved_marker.write_text(planned["marker"])
+        self.assertFalse(site.parent.exists())
+        self.assertEqual(self.snapshot(self.site), original)
+        self.assertEqual(marker.read_bytes(), marker_bytes)
+        # Simulated failed deployment: recover from immutable saved bytes only.
+        archive.unlink()
+        recovery = dict(site=str(saved), marker=str(saved_marker), selected=record)
+        self.assertEqual(self.call("recover", **recovery), {"kind": "retry"})
+        with self.assertRaisesRegex(ValueError, "identity mismatch"):
+            self.call("recover", **(recovery | {"selected": record | {"runId": 999}}))
+        sibling = saved / "handball/index.html"
+        content = sibling.read_bytes()
+        sibling.write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            self.call("recover", **recovery)
+        sibling.write_bytes(content)
+        # Hypothetical caller decision only; no Pages deployment is proven here.
+        saved_marker.write_text(self.call("confirm", **recovery))
+        self.assertEqual(self.call("recover", **recovery), {"kind": "noop"})
+        self.assertEqual(json.loads(saved_marker.read_text())["pendingSport"], None)
+        self.assertEqual(self.snapshot(self.site), original)
+        self.assertEqual(marker.read_bytes(), marker_bytes)
+
+    def test_invalid_inputs_never_publish_or_change_saved_snapshot(self):
+        marker = self.seed()
+        self.version, self.commit = "2.0.0", "b" * 40
+        archive = self.bundle("football")
+        provider = self.provider(archive)
+        initial = marker.read_bytes()
+        def reject(inputs, regex):
+            before = self.snapshot(self.site)
+            marker_before = marker.read_bytes()
+            paths_before = set(self.root.iterdir())
+            real_temp = tempfile.TemporaryDirectory
+            with patch.object(stage_preview.tempfile, "TemporaryDirectory",
+                              side_effect=lambda: real_temp(dir=self.root)):
+                with self.assertRaisesRegex(ValueError, regex), self.candidate(marker, archive, inputs):
+                    self.fail("Invalid candidate accepted")
+            self.assertEqual(self.snapshot(self.site), before)
+            self.assertEqual(marker.read_bytes(), marker_before)
+            self.assertEqual(set(self.root.iterdir()), paths_before)
+        reject(provider | {"run": provider["run"] | {"head_sha": "c" * 40}}, "run identity")
+        reject(provider | {"tag": provider["tag"] | {"ref": "refs/tags/wrong"}}, "tag reference")
+        artifact = provider["artifacts"]["artifacts"][0]
+        reject(provider | {"artifacts": {"total_count": 1, "artifacts": [
+            artifact | {"size_in_bytes": artifact["size_in_bytes"] + 1}]}}, "ordinary file")
+        reject(provider | {
+            "expected": provider["expected"] | {"artifactDigest": "0" * 64},
+            "artifacts": {"total_count": 1, "artifacts": [artifact | {"digest": "sha256:" + "0" * 64}]},
+        }, "digest or size mismatch")
+        with ZipFile(archive, "a") as zipped:
+            zipped.writestr("site/tampered.txt", "extra")
+        reject(self.provider(archive), "manifest mismatch")
+        archive.unlink()
+        self.version = "0.9.0"
+        archive = self.bundle("football")
+        reject(self.provider(archive), "stale")
+        self.version = "1.0.0"
+        archive = self.bundle("football")
+        reject(self.provider(archive), "identity collision")
+        pending = json.loads(initial)
+        pending["pendingSport"] = "basketball"
+        marker.write_text(json.dumps(pending, separators=(",", ":")) + "\n")
+        reject(self.provider(archive), "pending deployment")
+        marker.write_bytes(initial)
+        sibling = self.site / "basketball/index.html"
+        sibling.write_bytes(b"tampered")
+        reject(self.provider(archive), "digest mismatch")
+        self.assertEqual(marker.read_bytes(), initial)
 
 
 if __name__ == "__main__":
