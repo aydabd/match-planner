@@ -14,7 +14,6 @@
       <h1 id="profile-title">Easy Basket</h1>
       <p id="format"></p>
       <p id="profile-scope"></p>
-      <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
       <p>Kontrollera lokala tävlingsregler och följ matchens tidtagare. Detta är tränarens egen matchnotering.</p>
     </header>
     <div role="tablist" aria-label="Matchplanering" class="tabs">
@@ -55,6 +54,18 @@
       </form>
       <p id="profile-proposal" role="status"></p>
       <p id="roster-notice" role="status"></p>
+      <section aria-labelledby="recovery-title">
+        <h3 id="recovery-title">Lokal återställning</h3>
+        <p>Frivilligt. Endast bekräftad match och numrerade spelare sparas, aldrig spelarnamn. Förhandsvisningar och lokala tester sparar bara inom fliken. En återställning ersätter aktuell osparad match.</p>
+        <p id="recovery-status" role="status" tabindex="-1" class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
+        <div id="recovery-actions" class="actions">
+          <button type="button" id="recovery-enable">Spara match lokalt</button>
+          <button type="button" id="recovery-resume">Återuppta sparad match</button>
+          <button type="button" id="recovery-confirm" hidden>Bekräfta att klockan gick och uppställningen var oförändrad</button>
+          <button type="button" id="recovery-cancel" hidden>Avsluta lokal sparning (behåll sparad match)</button>
+          <button type="button" id="recovery-discard" hidden>Radera sparad match</button>
+        </div>
+      </section>
       <p>Undvik fullständiga namn. MatchPlanner sparar eller skickar inte spelarnamn. Enhetens tangentbord eller tillägg kan hantera text separat.</p>
     </section>
     <div id="panel-match" role="tabpanel" aria-labelledby="tab-match" hidden>

@@ -1,0 +1,310 @@
+import { expect, it, vi } from "vitest";
+import type {
+	RecoveryLease,
+	RecoveryOpenResult,
+} from "../../src/shared/recoveryStorage.js";
+import { createBasketballController } from "../../src/sports/basketball/clockController.js";
+import {
+	createBasketballRecoveryFlow,
+	type RecoveryView,
+} from "../../src/sports/basketball/recoveryFlow.js";
+import { encodeBasketballSnapshot } from "../../src/sports/basketball/recoverySnapshot.js";
+import { disabledSchematicPlan } from "../../src/sports/basketball/schematicPlan.js";
+
+function fixture(initial?: string) {
+	let raw = initial;
+	let now = 0;
+	let wall = 10000;
+	let controller = createBasketballController(
+		[1, 2, 3, 4, 5],
+		[1, 2, 3, 4],
+		() => now,
+		"basketball.easy-basket-orange-u11.v1",
+	);
+	const lease: RecoveryLease = {
+		kind: "ready",
+		key: "test",
+		read: vi.fn<RecoveryLease["read"]>(() =>
+			raw === undefined ? { kind: "empty" } : { kind: "record", raw },
+		),
+		write: vi.fn<RecoveryLease["write"]>((value) => {
+			raw = String(value);
+			return { kind: "written" };
+		}),
+		remove: vi.fn<RecoveryLease["remove"]>(() => {
+			raw = undefined;
+			return { kind: "deleted" };
+		}),
+		release: vi.fn<RecoveryLease["release"]>(async () => ({
+			kind: "released",
+		})),
+	};
+	const encode = () =>
+		encodeBasketballSnapshot({
+			schemaVersion: 1,
+			confirmed: true,
+			checkpoint: controller.checkpoint(wall),
+			plan: disabledSchematicPlan,
+			rotationEnabled: false,
+		});
+	const restore = vi.fn(
+		(result: { controller: ReturnType<typeof createBasketballController> }) => {
+			controller = result.controller;
+		},
+	);
+	const update = vi.fn<(view: RecoveryView) => void>();
+	const open = vi.fn<() => Promise<RecoveryOpenResult>>(async () => lease);
+	const snapshot = vi.fn<() => string | undefined>(encode);
+	const flow = createBasketballRecoveryFlow({
+		open,
+		snapshot,
+		now: () => now,
+		wall: () => wall,
+		restore,
+		update,
+	});
+	return {
+		flow,
+		lease,
+		controller,
+		encode,
+		restore,
+		update,
+		open,
+		snapshot,
+		raw: () => raw,
+		advance: (ms: number) => {
+			now += ms;
+			wall += ms;
+		},
+	};
+}
+
+it("never writes until explicitly enabled, captures accepted state, and stops without deleting", async () => {
+	const { flow, lease } = fixture();
+	flow.capture();
+	expect(lease.write).not.toHaveBeenCalled();
+	await flow.enable();
+	expect(lease.write).toHaveBeenCalledTimes(1);
+	flow.capture();
+	expect(lease.write).toHaveBeenCalledTimes(2);
+	await flow.cancel();
+	flow.capture();
+	expect(lease.write).toHaveBeenCalledTimes(2);
+	expect(lease.remove).not.toHaveBeenCalled();
+	expect(lease.release).toHaveBeenCalledTimes(1);
+});
+
+it("does not overwrite existing records until explicitly discarded or resumed", async () => {
+	const saved = fixture().encode();
+	const { flow, lease, restore, raw } = fixture(saved);
+	await flow.enable();
+	flow.capture();
+	expect(lease.write).not.toHaveBeenCalled();
+	expect(raw()).toBe(saved);
+	await flow.resume();
+	expect(restore).toHaveBeenCalledOnce();
+	expect(lease.write).toHaveBeenCalledOnce();
+});
+
+it("requires explicit running continuity, retaining the record without changing data otherwise", async () => {
+	const original = fixture();
+	original.controller.dispatch({ type: "start-period" });
+	const saved = original.encode();
+	const { flow, lease, restore, raw, advance } = fixture(saved);
+	advance(3000);
+	await flow.resume();
+	expect(restore).not.toHaveBeenCalled();
+	flow.capture();
+	expect(raw()).toBe(saved);
+	expect(lease.write).not.toHaveBeenCalled();
+	await flow.confirmContinuity();
+	expect(restore.mock.calls[0]?.[0].controller.read().elapsedSeconds).toBe(3);
+});
+
+it("keeps invalid records until a separate deliberate discard", async () => {
+	const { flow, lease, raw } = fixture("{");
+	await flow.resume();
+	flow.capture();
+	expect(lease.write).not.toHaveBeenCalled();
+	expect(raw()).toBe("{");
+	await flow.discard();
+	expect(lease.remove).toHaveBeenCalledOnce();
+	expect(raw()).toBeUndefined();
+});
+
+it("before a roster is confirmed, opt-in acquires a lease without writing and then saves the first accepted roster", async () => {
+	const { flow, snapshot, lease, update } = fixture();
+	snapshot.mockReturnValueOnce(undefined);
+	await flow.enable();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "waiting-roster", active: true }),
+	);
+	expect(lease.write).not.toHaveBeenCalled();
+	flow.capture();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "saved", active: true }),
+	);
+	expect(lease.write).toHaveBeenCalledOnce();
+});
+
+it.each(["denied", "contended", "unavailable"] as const)(
+	"shows %s without attempting a write",
+	async (kind) => {
+		const { flow, open, lease, update } = fixture();
+		open.mockResolvedValueOnce({ kind });
+		await flow.enable();
+		expect(update).toHaveBeenLastCalledWith(
+			expect.objectContaining({ status: kind, active: false }),
+		);
+		expect(lease.write).not.toHaveBeenCalled();
+	},
+);
+
+it("quota during capture disables recovery and retains prior value", async () => {
+	const { flow, lease, update, raw } = fixture();
+	await flow.enable();
+	const previous = raw();
+	vi.mocked(lease.write).mockReturnValueOnce({ kind: "quota" });
+	flow.capture();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "quota", active: false }),
+	);
+	expect(raw()).toBe(previous);
+	expect(lease.remove).not.toHaveBeenCalled();
+});
+
+it("pagehide captures a checkpoint and releases, but does not silently restart on reshow", async () => {
+	const { flow, lease, open, controller, advance, raw } = fixture();
+	await flow.enable();
+	controller.dispatch({ type: "start-period" });
+	advance(1500);
+	flow.pagehide();
+	expect(JSON.parse(raw() ?? "null").checkpoint.elapsedMs).toBe(1500);
+	expect(lease.release).toHaveBeenCalledOnce();
+	flow.capture();
+	expect(lease.write).toHaveBeenCalledTimes(2);
+	expect(open).toHaveBeenCalledOnce();
+});
+
+it("pagehide during in-flight opening must release a late lease without reading or writing", async () => {
+	const { flow, lease, open } = fixture();
+	let resolve!: (value: RecoveryOpenResult) => void;
+	open.mockReturnValueOnce(
+		new Promise((done) => {
+			resolve = done;
+		}),
+	);
+	const opening = flow.enable();
+	flow.pagehide();
+	resolve(lease);
+	await opening;
+	expect(lease.release).toHaveBeenCalledOnce();
+	expect(lease.read).not.toHaveBeenCalled();
+	expect(lease.write).not.toHaveBeenCalled();
+});
+
+it("unsupported saved record remains until explicit deletion", async () => {
+	const raw = fixture()
+		.encode()
+		.replace('"schemaVersion":1', '"schemaVersion":2');
+	const { flow, update, lease } = fixture(raw);
+	await flow.resume();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "unsupported", canDiscard: true }),
+	);
+	expect(lease.write).not.toHaveBeenCalled();
+	await flow.cancel();
+	expect(lease.remove).not.toHaveBeenCalled();
+});
+
+it("resuming without a record leaves saving disabled", async () => {
+	const { flow, lease, update } = fixture();
+	await flow.resume();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "empty", active: false }),
+	);
+	expect(lease.write).not.toHaveBeenCalled();
+	expect(lease.release).toHaveBeenCalledOnce();
+});
+
+it("opening rejection and storage read failure are explicit and fail closed", async () => {
+	const { flow, open, lease, update } = fixture();
+	open.mockRejectedValueOnce(new Error("unavailable"));
+	await flow.enable();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "unavailable", active: false }),
+	);
+	vi.mocked(lease.read).mockReturnValueOnce({ kind: "unavailable" });
+	await flow.enable();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "unavailable", active: false }),
+	);
+	expect(lease.release).toHaveBeenCalledOnce();
+});
+
+it("oversized record stays unmodified, and release failure is explicit", async () => {
+	const { flow, lease, update } = fixture();
+	vi.mocked(lease.read).mockReturnValueOnce({ kind: "oversized" });
+	await flow.enable();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "oversized", canDiscard: true }),
+	);
+	expect(lease.write).not.toHaveBeenCalled();
+	vi.mocked(lease.release).mockResolvedValueOnce({ kind: "unavailable" });
+	await flow.cancel();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "unavailable", active: false }),
+	);
+});
+
+it("snapshot encoding failure disables saving with no data overwritten", async () => {
+	const { flow, snapshot, lease, update } = fixture();
+	snapshot.mockImplementationOnce(() => {
+		throw new Error("invalid");
+	});
+	await flow.enable();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "invalid", active: false }),
+	);
+	expect(lease.write).not.toHaveBeenCalled();
+});
+
+it("expired or rollback checkpoint does not restore and remains available for explicit discard", async () => {
+	const saved = fixture().encode();
+	const { flow, advance, restore, update, raw } = fixture(saved);
+	advance(-1);
+	await flow.resume();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "clock-rollback", canDiscard: true }),
+	);
+	expect(raw()).toBe(saved);
+	expect(restore).not.toHaveBeenCalled();
+	await flow.cancel();
+	advance(24 * 60 * 60 * 1000 + 1000);
+	await flow.resume();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "expired", canDiscard: true }),
+	);
+	expect(raw()).toBe(saved);
+	expect(restore).not.toHaveBeenCalled();
+});
+
+it("pagehide retains failed capture status and previous record instead of reporting off", async () => {
+	const { flow, lease, raw, update } = fixture();
+	await flow.enable();
+	const previous = raw();
+	vi.mocked(lease.write).mockReturnValueOnce({ kind: "quota" });
+	flow.pagehide();
+	await Promise.resolve();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "quota", active: false }),
+	);
+	expect(raw()).toBe(previous);
+	expect(lease.remove).not.toHaveBeenCalled();
+	expect(lease.release).toHaveBeenCalledOnce();
+	flow.pagehide();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "quota", active: false }),
+	);
+});
