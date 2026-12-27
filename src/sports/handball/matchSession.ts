@@ -187,6 +187,23 @@ function timestamp(state: HandballSession): Timestamp {
 	return { half: state.half, elapsedSeconds: state.elapsedSeconds };
 }
 
+export function suggestStartingLineup(
+	state: HandballSession,
+	goalkeeper: number,
+) {
+	const roster = state.players.map(({ id }) => id);
+	if (state.phase !== "ready" || !roster.includes(goalkeeper))
+		throw new Error("Starting lineup requires a selected roster goalkeeper");
+	const profile = getHandballProfile(state.profileId);
+	const outfield = roster
+		.filter((id) => id !== goalkeeper)
+		.slice(0, profile.onCourt - 1);
+	return {
+		lineup: roster.filter((id) => id === goalkeeper || outfield.includes(id)),
+		goalkeeper,
+	};
+}
+
 function withEvent(state: HandballSession, event: MatchEvent): HandballSession {
 	return { ...state, events: [...state.events, event] };
 }

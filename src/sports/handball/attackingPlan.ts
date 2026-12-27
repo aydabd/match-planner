@@ -58,3 +58,42 @@ export function reconcilePlan(plan: AttackPlan, state: Lineup): AttackPlan {
 	}
 	return changed ? { ...plan, placements } : plan;
 }
+
+export function suggestRoles(plan: AttackPlan, state: Lineup): AttackPlan {
+	if (!plan.enabled || typeof state.goalkeeper !== "number")
+		throw new Error("Select goalkeeper and activate plan first");
+	let next = plan;
+	const roles = Object.keys(ATTACK_ROLES).filter(isAttackRole);
+	for (const player of eligiblePlayers(state)) {
+		if (Object.values(next.placements).includes(player)) continue;
+		const vacant = roles.find((role) => next.placements[role] === undefined);
+		if (vacant === undefined) break;
+		next = assignRole(next, state, player, vacant);
+	}
+	return next;
+}
+
+export function swapRoles(
+	plan: AttackPlan,
+	state: Lineup,
+	player: number,
+	target: AttackRole,
+): AttackPlan {
+	const previous = Object.keys(plan.placements)
+		.filter(isAttackRole)
+		.find((role) => plan.placements[role] === player);
+	const occupant = plan.placements[target];
+	if (
+		!plan.enabled ||
+		previous === undefined ||
+		previous === target ||
+		occupant === undefined ||
+		!eligiblePlayers(state).includes(player) ||
+		!eligiblePlayers(state).includes(occupant)
+	)
+		throw new Error("Choose two assigned outfield players");
+	return {
+		...plan,
+		placements: { ...plan.placements, [previous]: occupant, [target]: player },
+	};
+}

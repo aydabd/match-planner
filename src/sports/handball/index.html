@@ -103,6 +103,17 @@
     <section class="lineup-panel" aria-labelledby="lineup-title">
       <h2 id="lineup-title">Laguppställning</h2>
       <p id="roster-notice" role="status"></p>
+      <section id="starting-proposal" aria-label="Startförslag" hidden>
+        <div class="field"><label for="proposal-keeper">Målvakt för förslag</label><select id="proposal-keeper"></select></div>
+        <button id="propose-start" type="button">Föreslå startuppställning</button>
+        <div id="start-proposal-draft" hidden>
+          <p id="start-proposal-summary" role="status"></p>
+          <div class="actions">
+            <button id="apply-start-proposal" type="button">Använd förslag</button>
+            <button id="cancel-start-proposal" type="button">Behåll uppställning</button>
+          </div>
+        </div>
+      </section>
       <p class="hint">Välj från bänken, eller tryck på en spelare på plan för att byta.</p>
       <p id="lineup-time" class="notice" role="status"></p>
       <h3 id="on-court-title">På plan</h3>
@@ -169,9 +180,10 @@
       <button id="attack-toggle" type="button" aria-expanded="false" aria-controls="attack-plan">Aktivera anfallsplan</button>
       <div id="attack-plan" hidden>
         <p class="hint">Avaktivering rensar rollerna. Låt unga spelare prova olika roller. <span id="attack-source-mount"></span>.</p>
+        <button id="attack-suggest" type="button">Föreslå positioner</button>
         <div class="field"><label for="attack-player">Spelare för anfallsroll</label><select id="attack-player"></select></div>
         <div class="field"><label for="attack-role">Anfallsroll</label><select id="attack-role"></select></div>
-        <div class="actions"><button id="attack-apply" type="button">Tilldela roll</button><button id="attack-clear" type="button">Rensa spelarens roll</button></div>
+        <div class="actions"><button id="attack-apply" type="button">Tilldela roll</button><button id="attack-swap" type="button">Byt positioner</button><button id="attack-clear" type="button">Rensa spelarens roll</button></div>
         <p id="attack-message" role="status"></p>
       </div>
       </details>

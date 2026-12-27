@@ -1283,3 +1283,98 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await expect(mode).toHaveValue("numbered");
 	await expect(page.getByText("Alex", { exact: false })).toHaveCount(0);
 });
+
+test("start proposal is explicit, editable and separate from match observations", async ({
+	page,
+}) => {
+	await show(page, "Match");
+	await expect(
+		page.getByRole("button", { name: "Föreslå startuppställning" }),
+	).toHaveCount(0);
+	await show(page, "Start");
+	await page.getByLabel("Antal spelare").fill("8");
+	await click(page, "Skapa lag");
+	await expect(
+		page.getByRole("button", { name: "Föreslå startuppställning" }),
+	).toBeDisabled();
+	await page.getByLabel("Målvakt för förslag").selectOption("8");
+	await click(page, "Föreslå startuppställning");
+	await expect(
+		page.getByRole("button", { name: "Spelare 1 på bänk" }),
+	).toBeVisible();
+	await expect(page.locator("#start-proposal-summary")).toContainText(
+		"Spelare 8",
+	);
+	await click(page, "Använd förslag");
+	await expect(
+		page.getByRole("button", { name: "Spelare 8 MV på plan" }),
+	).toBeVisible();
+	await click(page, "Spelare 2 på plan");
+	await click(page, "Spelare 7 på bänk");
+	await page.getByLabel("Målvakt för förslag").selectOption("1");
+	await click(page, "Föreslå startuppställning");
+	await expect(
+		page.getByRole("button", { name: "Spelare 8 MV på plan" }),
+	).toBeVisible();
+	await click(page, "Behåll uppställning");
+	await expect(
+		page.getByRole("button", { name: "Spelare 7 på plan" }),
+	).toBeVisible();
+	await click(page, "Föreslå startuppställning");
+	await click(page, "Ersätt uppställning");
+	await expect(
+		page.getByRole("button", { name: "Spelare 1 MV på plan" }),
+	).toBeVisible();
+	await openDisclosure(page, "attack-options");
+	await expect(
+		page.getByRole("button", { name: "Föreslå positioner" }),
+	).toHaveCount(0);
+	await click(page, "Aktivera anfallsplan");
+	await click(page, "Föreslå positioner");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 2");
+	await page.getByLabel("Spelare för anfallsroll").selectOption("2");
+	await page.getByLabel("Anfallsroll", { exact: true }).selectOption("M6");
+	await click(page, "Byt positioner");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 3");
+	await expect(page.locator("#court-role-M6")).toContainText("Spelare 2");
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await show(page, "Matchrapport");
+	await expect(page.getByTestId("measured")).toHaveText("00:00");
+	await expect(page.locator("#events li")).toHaveCount(0);
+	await show(page, "Match");
+	await click(page, "Starta halvlek");
+	await expect(
+		page.getByRole("button", { name: "Föreslå startuppställning" }),
+	).toHaveCount(0);
+	await show(page, "Matchrapport");
+	await expect(page.locator("#events li")).toHaveCount(1);
+	await expect(page.getByTestId("measured")).toHaveText("00:00");
+});
+
+test("visible starting draft wraps long names and shows legal vacancies", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 720 });
+	await page.getByLabel("Spelarnamn").selectOption("named");
+	const add = page.getByLabel("Spelarens namn", { exact: true });
+	const longName = "W".repeat(40);
+	for (let id = 1; id <= 5; id++) {
+		await add.fill(id === 1 ? longName : `Test ${id}`);
+		await click(page, "Lägg till");
+	}
+	await click(page, "Skapa lag");
+	await page.getByLabel("Målvakt för förslag").selectOption("1");
+	await click(page, "Föreslå startuppställning");
+	const summary = page.locator("#start-proposal-summary");
+	await expect(summary).toBeVisible();
+	await expect(summary).toContainText("5/7 spelare");
+	await expect(summary).toContainText(longName);
+	await expect(summary).toHaveCSS("overflow-wrap", "anywhere");
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await click(page, "Använd förslag");
+	await expect(
+		page.getByRole("button", { name: "Starta halvlek" }),
+	).toBeEnabled();
+});
