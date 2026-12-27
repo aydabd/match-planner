@@ -25,6 +25,103 @@ test.describe("Goalkeepers", () => {
 		await expect(setup.squadCount).toHaveText("8 av minst 7");
 	});
 
+	for (const name of ["Greta", "Alva"]) {
+		test(`an unassigned goalkeeper can be explicitly selected: ${name}`, async ({
+			setup,
+			match,
+		}) => {
+			await setup.startMatch();
+			const empty = match.pitchArea.getByRole("button", {
+				name: "Välj målvakt",
+			});
+			await expect(empty).toBeVisible();
+			await expect(empty).toHaveAccessibleDescription("Målvakt");
+			await expect(match.keeper).toHaveCount(0);
+			await empty.press("Enter");
+			const panel = match.root.locator("#keeperPanel");
+			const select = panel.getByLabel("Ny målvakt");
+			const confirm = panel.getByRole("button", { name: "Byt målvakt" });
+			await expect(select).toHaveValue("");
+			await expect(confirm).toBeDisabled();
+			await select.selectOption({ label: name });
+			await confirm.press("Enter");
+			await expect(match.keeper).toHaveText(name);
+			await expect(match.keeper).toBeFocused();
+			await expect(empty).toHaveCount(0);
+			await expect(match.pitchPlayers).toHaveCount(6);
+			await expect(match.benchPlayers).toHaveCount(1);
+			await match.startClock();
+			await match.play(1 / 60);
+			await expect(match.time).toHaveText("00:01");
+			await match.resetMatch();
+			await expect(match.keeper).toHaveText(name);
+			await expect(match.pitchPlayers).toHaveCount(6);
+			await expect(match.benchPlayers).toHaveCount(1);
+			expect(
+				[
+					...(await match.pitchPlayers.allTextContents()),
+					...(await match.benchPlayers.allTextContents()),
+					await match.keeper.innerText(),
+				].sort(),
+			).toEqual([...SQUAD].sort());
+		});
+	}
+
+	test("kickoff closes vacant keeper selection and temporary swaps cannot introduce a keeper", async ({
+		setup,
+		match,
+	}) => {
+		await setup.startMatch();
+		await match.pitchArea.getByRole("button", { name: "Välj målvakt" }).click();
+		const panel = match.root.locator("#keeperPanel");
+		await panel.getByLabel("Ny målvakt").selectOption({ label: "Alva" });
+		await match.startClock();
+		await expect(panel).toBeHidden();
+		await expect(
+			match.pitchArea.locator(".keeper-unassigned-status"),
+		).toHaveText(
+			"Målvakt ej vald. Välj målvakt före avspark eller i truppinställningarna.",
+		);
+		await expect(
+			match.pitchArea.getByRole("button", { name: "Välj målvakt" }),
+		).toHaveCount(0);
+		await match.swapTemporarily("Alva", "Greta", "1 min");
+		await match.play(1);
+		await expect(match.pitchPlayer("Alva")).toBeVisible();
+		await expect(match.keeper).toHaveCount(0);
+		await expect(match.pitchPlayers).toHaveCount(6);
+		await expect(match.benchPlayers).toHaveCount(2);
+		await expect(match.time).toHaveText("01:00");
+	});
+
+	test("limited rules require a starting keeper in setup and reset preserves the vacant goal", async ({
+		setup,
+		match,
+	}) => {
+		await setup.chooseTeamRules("Ersättare");
+		await setup.startMatch();
+		await expect(
+			match.pitchArea.locator(".keeper-unassigned-status"),
+		).toHaveText(
+			"Målvakt ej vald. Välj startande målvakt i truppinställningarna.",
+		);
+		await expect(
+			match.pitchArea.getByRole("button", { name: "Välj målvakt" }),
+		).toHaveCount(0);
+		await match.startClock();
+		await match.play(1 / 60);
+		await expect(match.limitedStatus).toHaveText(
+			"Byten kvar 5/5 · Tillfällen kvar 3/3",
+		);
+		await match.resetMatch();
+		await expect(match.keeper).toHaveCount(0);
+		await expect(match.pitchPlayers).toHaveCount(6);
+		await expect(match.benchPlayers).toHaveCount(2);
+		await expect(
+			match.pitchArea.getByRole("button", { name: "Välj målvakt" }),
+		).toHaveCount(0);
+	});
+
 	test("the keeper stays in goal while the outfield rotates, and earns minutes", async ({
 		setup,
 		match,

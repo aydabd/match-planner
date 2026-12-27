@@ -2,7 +2,13 @@ import type { Locator } from "@playwright/test";
 import { expect, test } from "../fixtures.js";
 
 /** Enough players for any team size, 11v11 included. */
-const BIG_SQUAD = Array.from({ length: 12 }, (_, i) => `Spelare ${i + 1}`);
+const BIG_SQUAD = [
+	"A\u030Asa",
+	"Émile",
+	"𐐀ri",
+	...Array.from({ length: 9 }, (_, i) => `Spelare ${i + 1}`),
+];
+const EXPECTED_INITIALS = ["Å", "É", "𐐀", ...Array(9).fill("S")];
 
 /** Every player chip sits fully inside the pitch, side by side. */
 async function expectAllInside(players: Locator, pitch: Locator) {
@@ -56,7 +62,12 @@ test.describe("Choosing team size and formation", () => {
 		await expect(match.formatLabel).toHaveText(
 			"11v11 (4-3-3), byte var 10 min",
 		);
-		await expect(match.zoneLabels).toHaveText(["Anfall", "Mittfält", "Back"]);
+		await expect(match.zoneLabels).toHaveText([
+			"Anfall",
+			"Mittfält",
+			"Back",
+			"Målvakt",
+		]);
 		await expect(match.pitchPlayers).toHaveCount(10);
 		await expect(match.benchPlayers).toHaveCount(2);
 	});
@@ -81,6 +92,7 @@ test.describe("Choosing team size and formation", () => {
 			"Mittfält",
 			"Defensivt mittfält",
 			"Back",
+			"Målvakt",
 		]);
 		await expect(match.pitchPlayers).toHaveCount(10);
 	});
@@ -173,7 +185,34 @@ for (const { size, count, marks } of [
 		await expect(
 			markings.locator("path[stroke-dasharray]:visible"),
 		).toHaveCount(size === "7v7" ? 1 : 0);
-		await expect(match.pitchArea.getByRole("button")).toHaveCount(count);
+		const players = match.pitchArea.getByRole("button");
+		await expect(players).toHaveCount(count);
+		for (const player of await players.all()) {
+			const name = await player.locator(".player-name").innerText();
+			const initial = EXPECTED_INITIALS[BIG_SQUAD.indexOf(name)];
+			expect(initial).toBeDefined();
+			await expect(player).toHaveAccessibleName(name);
+			const symbol = player.locator(".player-symbol");
+			await expect(symbol).toHaveAttribute("aria-hidden", "true");
+			await expect(symbol).toHaveAttribute("data-initial", initial as string);
+			expect(
+				await symbol.evaluate(
+					(element) => getComputedStyle(element, "::after").content,
+				),
+			).toBe(JSON.stringify(initial));
+			const jersey = player.locator("svg.player-jersey");
+			await expect(jersey).toBeVisible();
+			await expect(jersey).toHaveAttribute("aria-hidden", "true");
+			await expect(jersey).toHaveAttribute("focusable", "false");
+			const zone = player.locator("xpath=../..");
+			await expect(player).toHaveAccessibleDescription(
+				await zone.locator(".zone-label").innerText(),
+			);
+		}
+		await expect(match.keeper).toHaveAccessibleDescription("Målvakt");
+		await expect(
+			match.root.locator("#benchList svg.player-jersey"),
+		).toHaveCount(0);
 		await expect(match.keeper).toHaveText(BIG_SQUAD[11] as string);
 		await expect(match.zoneLabels.first()).toHaveText("Anfall");
 		await expect(match.zoneLabels.last()).toHaveText("Målvakt");
@@ -184,11 +223,26 @@ for (const { size, count, marks } of [
 			].sort(),
 		).toEqual([...BIG_SQUAD].sort());
 		const first = match.pitchPlayers.first();
+		await expect(first).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(match.keeper).toHaveCSS(
+			"background-color",
+			"rgba(0, 0, 0, 0)",
+		);
+		await expect(first.locator(".player-jersey")).toHaveCSS(
+			"fill",
+			"rgb(255, 255, 255)",
+		);
+		await expect(match.keeper.locator(".player-jersey")).not.toHaveCSS(
+			"fill",
+			"rgb(255, 255, 255)",
+		);
 		await first.click();
 		await expect(first).toHaveAttribute("aria-pressed", "true");
+		await expect(first).toHaveCSS("border-top-style", "double");
 		await first.focus();
 		await first.press("Enter");
 		await expect(first).toHaveAttribute("aria-pressed", "false");
 		await expect(first).toBeFocused();
+		await expect(first).toHaveCSS("outline-style", "solid");
 	});
 }
