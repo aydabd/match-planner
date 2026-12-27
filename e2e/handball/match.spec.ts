@@ -75,7 +75,9 @@ test("editorial header fits every screen and settles after a single intro", asyn
 			const visual = node
 				.querySelector(".header-shot")
 				?.getBoundingClientRect();
-			const tabs = document.querySelector(".page-nav")?.getBoundingClientRect();
+			const header = node.closest("header");
+			const tabs = document.querySelector(".page-nav");
+			const active = document.querySelector("#start-panel");
 			const settings = document
 				.querySelector("#settings-title")
 				?.getBoundingClientRect();
@@ -91,7 +93,9 @@ test("editorial header fits every screen and settles after a single intro", asyn
 			if (
 				!title ||
 				!visual ||
+				!header ||
 				!tabs ||
+				!active ||
 				!settings ||
 				!roster ||
 				!confirm ||
@@ -105,7 +109,13 @@ test("editorial header fits every screen and settles after a single intro", asyn
 					Math.abs(visual.width - visual.height) <= 1 &&
 					visual.top >= bounds.top &&
 					visual.bottom <= bounds.bottom,
-				tabsAbove: tabs.bottom <= bounds.top,
+				pageOrder:
+					header.nextElementSibling === tabs &&
+					tabs.nextElementSibling === active &&
+					header.getBoundingClientRect().bottom <=
+						tabs.getBoundingClientRect().top &&
+					tabs.getBoundingClientRect().bottom <=
+						active.getBoundingClientRect().top,
 				startOrder:
 					settings.bottom <= roster.top &&
 					roster.bottom <= confirm.top &&
@@ -115,7 +125,7 @@ test("editorial header fits every screen and settles after a single intro", asyn
 		expect(layout).toEqual({
 			headingFits: true,
 			photoFits: true,
-			tabsAbove: true,
+			pageOrder: true,
 			startOrder: true,
 		});
 		await expect(target.getByRole("tab")).toHaveText([
