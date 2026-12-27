@@ -1,4 +1,5 @@
-import { type HandballSession, handballParticipation } from "./matchSession.js";
+import { handballReport } from "./handballReport.js";
+import type { HandballSession } from "./matchSession.js";
 import { getHandballProfile, type HandballProfileId } from "./policy.js";
 
 export function duration(seconds: number) {
@@ -81,7 +82,7 @@ export function handballView(
 			proposedProfileId !== state.profileId);
 	const running = state.clock === "running";
 	const due = profile.educationTimeoutDueSeconds[state.half - 1];
-	const report = handballParticipation(state);
+	const report = handballReport(state);
 	const status = ready
 		? "Redo"
 		: state.phase === "complete"
@@ -123,15 +124,45 @@ export function handballView(
 				(event) =>
 					event.half === state.half && event.type === "education-timeout",
 			),
+		reportPhase: rosterPending
+			? "Bekräfta matchprofil och trupp"
+			: {
+					ready: "Ej startad",
+					"active-half": "Pågående match",
+					"half-pause": "Halvtid",
+					complete: "Avslutad match",
+					incomplete: "Ofullständig match",
+				}[report.phase],
+		reportQuality:
+			report.measuredSeconds === 0
+				? report.participationQuality === "partial"
+					? "Ingen mätt tid (ofullständig mätning)"
+					: "Ingen mätt tid"
+				: report.participationQuality === "partial"
+					? "Delvis mätt"
+					: "Mätta intervall",
+		nominalTime: rosterPending ? "—" : duration(report.nominalSeconds),
+		playersWithTime: rosterPending
+			? "—"
+			: `${report.playersWithTime}/${report.players.length}`,
+		spread:
+			report.spreadSeconds === undefined ? "—" : duration(report.spreadSeconds),
+		substitutionCount: report.substitutionCount,
+		substitutionAssessments: report.substitutionAssessments,
+		otherLineupChanges: report.otherLineupChanges,
+		educationTimeouts: report.educationTimeouts,
+		educationDepartureEvents: report.educationDepartureEvents,
 		measured: duration(report.measuredSeconds),
 		partial: report.participationQuality === "partial",
 		unknownGoalkeeper: duration(report.unknownGoalkeeperSeconds),
-		players: report.players.map((player) => ({
-			id: player.id,
-			played: duration(player.playedSeconds),
-			rest: duration(player.restSeconds),
-			goalkeeper: duration(player.goalkeeperSeconds),
-		})),
+		players: rosterPending
+			? []
+			: report.players.map((player) => ({
+					id: player.id,
+					played: duration(player.playedSeconds),
+					rest: duration(player.restSeconds),
+					goalkeeper: duration(player.goalkeeperSeconds),
+				})),
 		events: state.events.map(eventLabel),
 	};
 }
