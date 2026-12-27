@@ -78,6 +78,33 @@ describe("changeKeeper", () => {
 		return { state, assignment };
 	}
 
+	it.each(["p7", "p1"])(
+		"assigns %s to an empty goal without losing an outfield seat",
+		(next) => {
+			const state = createSchedulerState(FORMAT_7V7, 600, ids(7), null);
+			const assignment: MutableAssignment = {
+				zones: { back: ["p1", "p2"], mid: ["p3", "p4", "p5"], fwd: ["p6"] },
+				bench: ["p7"],
+			};
+			expect(changeKeeper(state, assignment, next)).toBe(true);
+			expect(state.keeperId).toBe(next);
+			expect(assignment.bench).toEqual([]);
+			expect([...onPitch(assignment), next].sort()).toEqual(ids(7));
+		},
+	);
+
+	it("leaves an empty goal unassigned if no player can cover the outfield seat", () => {
+		const state = createSchedulerState(FORMAT_7V7, 600, ids(6), null);
+		const assignment: MutableAssignment = {
+			zones: { back: ["p1", "p2"], mid: ["p3", "p4", "p5"], fwd: ["p6"] },
+			bench: [],
+		};
+		const before = structuredClone(assignment);
+		expect(changeKeeper(state, assignment, "p1")).toBe(false);
+		expect(state.keeperId).toBeNull();
+		expect(assignment).toEqual(before);
+	});
+
 	it("brings a bench player into goal and sends the old keeper to the bench", () => {
 		const { state, assignment } = match();
 

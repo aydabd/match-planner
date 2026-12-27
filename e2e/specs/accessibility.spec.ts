@@ -119,7 +119,7 @@ test("matchday controls follow the visible order and long names remain readable"
 					const box = button.getBoundingClientRect();
 					if (box.width < 44 || box.height < 44)
 						problems.push(`Small target: ${button.textContent}`);
-					if (button.closest("#pitch")) {
+					if (button.matches("#pitch .chip")) {
 						const jersey = button.querySelector("svg.player-jersey");
 						const symbol = jersey?.getBoundingClientRect();
 						if (

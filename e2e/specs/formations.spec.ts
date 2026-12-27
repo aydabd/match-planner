@@ -62,7 +62,12 @@ test.describe("Choosing team size and formation", () => {
 		await expect(match.formatLabel).toHaveText(
 			"11v11 (4-3-3), byte var 10 min",
 		);
-		await expect(match.zoneLabels).toHaveText(["Anfall", "Mittfält", "Back"]);
+		await expect(match.zoneLabels).toHaveText([
+			"Anfall",
+			"Mittfält",
+			"Back",
+			"Målvakt",
+		]);
 		await expect(match.pitchPlayers).toHaveCount(10);
 		await expect(match.benchPlayers).toHaveCount(2);
 	});
@@ -87,6 +92,7 @@ test.describe("Choosing team size and formation", () => {
 			"Mittfält",
 			"Defensivt mittfält",
 			"Back",
+			"Målvakt",
 		]);
 		await expect(match.pitchPlayers).toHaveCount(10);
 	});
@@ -217,11 +223,18 @@ for (const { size, count, marks } of [
 			].sort(),
 		).toEqual([...BIG_SQUAD].sort());
 		const first = match.pitchPlayers.first();
-		await expect(match.keeper).not.toHaveCSS(
+		await expect(first).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(match.keeper).toHaveCSS(
 			"background-color",
-			await first.evaluate(
-				(element) => getComputedStyle(element).backgroundColor,
-			),
+			"rgba(0, 0, 0, 0)",
+		);
+		await expect(first.locator(".player-jersey")).toHaveCSS(
+			"fill",
+			"rgb(255, 255, 255)",
+		);
+		await expect(match.keeper.locator(".player-jersey")).not.toHaveCSS(
+			"fill",
+			"rgb(255, 255, 255)",
 		);
 		await first.click();
 		await expect(first).toHaveAttribute("aria-pressed", "true");
