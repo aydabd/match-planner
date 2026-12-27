@@ -1,0 +1,1 @@
+import{y as e}from"./page-LtE4f3wA.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
