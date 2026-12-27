@@ -6,8 +6,13 @@ import {
 import {
 	basketballProfileView,
 	basketballView,
+	rotationListView,
 } from "../../src/sports/basketball/matchView.js";
 import { basketballProfile } from "../../src/sports/basketball/policy.js";
+import {
+	projectRotation,
+	suggestRotation,
+} from "../../src/sports/basketball/rotationSuggestion.js";
 
 describe("basketball profile presentation", () => {
 	it.each([
@@ -213,4 +218,90 @@ describe("basketball match presentation", () => {
 			canEnd: false,
 		});
 	});
+});
+
+it("projects actual period progress and explicit start actions without changing elapsed match time", () => {
+	const ready = createBasketballSession(
+		[1, 2, 3, 4],
+		[1, 2, 3],
+		"basketball.easy-basket-blue-u8-u9.v1",
+	);
+	expect(basketballView(ready, null).clock).toEqual({
+		value: 0,
+		max: 240,
+		startLabel: "Starta matchen",
+	});
+	const active = act(ready, { type: "start-period" });
+	const observed = act(active, { type: "advance-clock", elapsedSeconds: 180 });
+	expect(basketballView(observed, null).clock).toMatchObject({
+		value: 180,
+		max: 240,
+	});
+	const stopped = act(observed, { type: "stop-clock" });
+	expect(basketballView(stopped, null).clock).toMatchObject({
+		value: 180,
+		max: 240,
+	});
+	const resumed = act(stopped, { type: "resume-clock" });
+	const atEnd = act(resumed, { type: "advance-clock", elapsedSeconds: 240 });
+	expect(basketballView(atEnd, null).clock).toMatchObject({
+		value: 240,
+		max: 240,
+	});
+	const pause = act(atEnd, { type: "end-period" });
+	expect(basketballView(pause, null).clock).toEqual({
+		value: 240,
+		max: 240,
+		startLabel: "Starta period 2",
+	});
+	const next = act(pause, { type: "start-period" });
+	expect(basketballView(next, null)).toMatchObject({
+		elapsed: "04:00",
+		remaining: "04:00",
+		clock: { value: 0, max: 240 },
+	});
+});
+
+it("shows only the current legal-stage rotation list with distinct local labels", () => {
+	const ready = createBasketballSession(
+		[1, 2, 3, 4, 5, 6],
+		[1, 2, 3, 4],
+		"basketball.easy-basket-orange-u11.v1",
+	);
+	const active = act(ready, { type: "start-period" });
+	const before = act(active, { type: "advance-clock", elapsedSeconds: 181 });
+	const projected = projectRotation(before);
+	const name = (id: number) => `Demo (${id})`;
+	expect(
+		rotationListView(before, false, projected, undefined, name),
+	).toBeNull();
+	expect(rotationListView(before, true, projected, undefined, name)).toEqual({
+		kind: "preliminary",
+		outgoing: ["Demo (3)", "Demo (4)"],
+		incoming: ["Demo (5)", "Demo (6)"],
+	});
+	const boundary = act(before, { type: "advance-clock", elapsedSeconds: 240 });
+	expect(
+		rotationListView(
+			boundary,
+			true,
+			projectRotation(boundary),
+			undefined,
+			name,
+		),
+	).toBeNull();
+	const pause = act(boundary, { type: "end-period" });
+	const proposal = suggestRotation(pause);
+	if (proposal.kind !== "proposal") throw new Error("Missing proposal");
+	expect(
+		rotationListView(pause, true, projectRotation(pause), proposal, name),
+	).toEqual({
+		kind: "confirmable",
+		outgoing: ["Demo (3)", "Demo (4)"],
+		incoming: ["Demo (5)", "Demo (6)"],
+	});
+	const manual = act(pause, { type: "set-lineup", lineup: [1, 2, 3, 5] });
+	expect(
+		rotationListView(manual, true, projectRotation(manual), proposal, name),
+	).toBeNull();
 });

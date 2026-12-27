@@ -60,7 +60,7 @@ main > section,
 }
 .clock-grid {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 0.5rem;
 	text-align: center;
 }
@@ -79,12 +79,35 @@ main > section,
 	display: block;
 	font-size: 0.85rem;
 }
+.clock-grid .match-time {
+	grid-column: 1 / -1;
+	background: transparent;
+	padding: 0.1rem 0;
+}
+.match-time strong {
+	font-size: clamp(3rem, 15vw, 4.5rem);
+	line-height: 1.05;
+}
+#period-progress {
+	grid-column: 1 / -1;
+	width: 100%;
+	height: 0.65rem;
+	accent-color: var(--accent);
+}
+#clock-card[data-cue="upcoming"],
+#clock-card[data-cue="boundary"] {
+	border-color: #85400d;
+	background: #fff1d9;
+}
 .actions,
 .players {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 0.5rem;
 	margin-top: 0.6rem;
+}
+#clock-card .actions {
+	grid-template-columns: minmax(0, 1fr);
 }
 button,
 input,
@@ -146,6 +169,10 @@ select:focus-visible,
 a:focus-visible {
 	outline: 3px solid #163b72;
 	outline-offset: 3px;
+}
+#clock-card[data-cue="boundary"] #status {
+	color: #713509;
+	text-decoration: underline;
 }
 table {
 	border-collapse: collapse;
@@ -652,4 +679,42 @@ summary:focus-visible {
 
 #match-notice:empty {
 	display: none;
+}
+
+.rotation-lists:not([hidden]) {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.5rem;
+	overflow-wrap: anywhere;
+}
+.rotation-lists h4 {
+	margin: 0.25rem 0;
+}
+.rotation-lists ul {
+	margin-top: 0;
+}
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+#on-court button[aria-pressed="true"] {
+	outline: 2px solid #85400d;
+	outline-offset: 0;
+}
+#on-court button[aria-pressed="true"]:focus-visible {
+	outline: 3px solid #163b72;
+	outline-offset: 3px;
+}
+#cancel-selection {
+	margin-top: 0.5rem;
+}
+#last-event[data-assessment="deviation"] {
+	background: #fff1d9;
+	color: #713509;
 }

@@ -5,6 +5,10 @@ import {
 	type BasketballProfileId,
 	basketballProfile,
 } from "./policy.js";
+import type {
+	projectRotation,
+	RotationProposal,
+} from "./rotationSuggestion.js";
 
 const profileLabels: Record<BasketballProfileId, string> = {
 	"basketball.easy-basket-blue-u8-u9.v1": "Easy Basket Blå U8–U9",
@@ -88,6 +92,13 @@ export function basketballView(
 						},
 			substitutions: report.substitutions,
 		},
+		clock: {
+			value: profile.periodSeconds - remainingSeconds,
+			max: profile.periodSeconds,
+			startLabel: ready
+				? "Starta matchen"
+				: `Starta period ${state.period + 1}`,
+		},
 		period: `${state.period} / ${profile.periods}`,
 		elapsed: duration(state.elapsedSeconds),
 		remaining: duration(remainingSeconds),
@@ -112,4 +123,27 @@ export function basketballView(
 				`${duration(event.elapsedSeconds)} · Period ${event.period} · ${event.outgoing.map(formatEventPlayer).join(", ")} ut, ${event.incoming.map(formatEventPlayer).join(", ")} in · ${assessments[event.assessment]}`,
 		),
 	};
+}
+
+export function rotationListView(
+	state: BasketballSession,
+	enabled: boolean,
+	preview: ReturnType<typeof projectRotation>,
+	proposal: RotationProposal | undefined,
+	label: (id: number) => string,
+) {
+	if (!enabled) return null;
+	if (state.phase === "active-period" && preview.kind === "projection")
+		return {
+			kind: "preliminary",
+			outgoing: preview.outgoing.map(label),
+			incoming: preview.incoming.map(label),
+		} as const;
+	if (state.phase === "period-pause" && proposal?.base === state)
+		return {
+			kind: "confirmable",
+			outgoing: proposal.outgoing.map(label),
+			incoming: proposal.incoming.map(label),
+		} as const;
+	return null;
 }
