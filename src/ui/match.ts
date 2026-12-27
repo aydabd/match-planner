@@ -502,7 +502,8 @@ export function createMatchView(
 	let pitchKey = "";
 	let pitchControls: ({ id: string; button: HTMLButtonElement } & PitchSlot)[] =
 		[];
-	let keeperControl: { id: string; button: HTMLButtonElement } | null = null;
+	let keeperControl: { id: string | null; button: HTMLButtonElement } | null =
+		null;
 	let benchKey = "";
 	let benchControls: { id: string; button: HTMLButtonElement }[] = [];
 	let swapPanelKey = "";
@@ -535,17 +536,40 @@ export function createMatchView(
 		)?.focus();
 	}
 
-	function pitchChip(
+	function playerChip(
 		id: string,
-		zoneId: string,
-		idx: number,
+		descriptionId: string,
+		keeper: boolean,
 	): HTMLButtonElement {
-		const el = document.createElement("button");
-		el.type = "button";
-		el.className = "chip";
-		el.textContent = nameOf(id);
-		el.addEventListener("click", () => onPitchClick(zoneId, idx));
-		return el;
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = keeper ? "chip gk" : "chip";
+		button.setAttribute("aria-describedby", descriptionId);
+
+		const svgNamespace = "http://www.w3.org/2000/svg";
+		const jersey = document.createElementNS(svgNamespace, "svg");
+		jersey.setAttribute("class", "player-jersey");
+		jersey.setAttribute("viewBox", "0 0 24 24");
+		jersey.setAttribute("aria-hidden", "true");
+		jersey.setAttribute("focusable", "false");
+		const shirt = document.createElementNS(svgNamespace, "path");
+		shirt.setAttribute(
+			"d",
+			"M8 2 2 5 0 11l5 2 1-3v12h12V10l1 3 5-2-2-6-6-3a4 4 0 0 1-8 0Z",
+		);
+		jersey.append(shirt);
+		const playerName = nameOf(id);
+		const symbol = document.createElement("span");
+		symbol.className = "player-symbol";
+		symbol.setAttribute("aria-hidden", "true");
+		// A display-only initial, not a squad number. Keep the full name intact.
+		symbol.dataset.initial = Array.from(playerName.normalize("NFC"))[0] ?? "";
+		symbol.append(jersey);
+		const name = document.createElement("span");
+		name.className = "player-name";
+		name.textContent = playerName;
+		button.append(symbol, name);
+		return button;
 	}
 
 	/** Every player's rests so far, from the timeline. */
@@ -614,7 +638,9 @@ export function createMatchView(
 				zone.id,
 				players.map((id) => [id, nameOf(id)]),
 			]),
-			keeperId === null ? null : [keeperId, nameOf(keeperId)],
+			keeperId === null
+				? [null, canSelectVacantKeeper()]
+				: [keeperId, nameOf(keeperId)],
 		]);
 		if (pitchKey !== key) {
 			const focused = pitchControls.find(
@@ -632,34 +658,50 @@ export function createMatchView(
 				const label = document.createElement("span");
 				label.className = "zone-label";
 				label.textContent = TEXT.match.zoneName(zone.id);
+				label.id = `pitch-zone-${zone.id}`;
 				const chips = document.createElement("div");
 				chips.className = "line-chips";
 				for (const [idx, id] of players.entries()) {
-					const button = pitchChip(id, zone.id, idx);
+					const button = playerChip(id, label.id, false);
+					button.addEventListener("click", () => onPitchClick(zone.id, idx));
 					pitchControls.push({ zoneId: zone.id, idx, id, button });
 					chips.appendChild(button);
 				}
 				row.append(label, chips);
 				els.pitchRows.appendChild(row);
 			}
-			if (keeperId !== null) {
-				const row = document.createElement("div");
-				row.className = "line-row";
-				const label = document.createElement("span");
-				label.className = "zone-label";
-				label.textContent = TEXT.match.keeperLine;
-				const chips = document.createElement("div");
-				chips.className = "line-chips";
-				const chip = document.createElement("button");
-				chip.type = "button";
-				chip.className = "chip gk";
-				chip.textContent = nameOf(keeperId);
+			const row = document.createElement("div");
+			row.className = "line-row";
+			const label = document.createElement("span");
+			label.className = "zone-label";
+			label.textContent = TEXT.match.keeperLine;
+			label.id = "pitch-keeper";
+			const chips = document.createElement("div");
+			chips.className = "line-chips";
+			if (keeperId === null && !canSelectVacantKeeper()) {
+				const status = document.createElement("span");
+				status.className = "keeper-unassigned-status";
+				status.textContent = live.limited
+					? TEXT.match.keeperChooseInSetup
+					: TEXT.match.keeperChooseBeforeKickoff;
+				chips.appendChild(status);
+			} else {
+				const chip =
+					keeperId === null
+						? document.createElement("button")
+						: playerChip(keeperId, label.id, true);
+				if (keeperId === null) {
+					chip.type = "button";
+					chip.className = "keeper-unassigned";
+					chip.textContent = TEXT.match.chooseKeeper;
+					chip.setAttribute("aria-describedby", label.id);
+				}
 				chip.addEventListener("click", toggleKeeperPanel);
 				keeperControl = { id: keeperId, button: chip };
 				chips.appendChild(chip);
-				row.append(label, chips);
-				els.pitchRows.appendChild(row);
 			}
+			row.append(label, chips);
+			els.pitchRows.appendChild(row);
 			if (focused) focusPitchSlot(focused);
 			else if (keeperFocused)
 				(keeperControl?.button ?? pitchControls[0]?.button)?.focus();
@@ -719,8 +761,24 @@ export function createMatchView(
 		);
 	}
 
+	function canSelectVacantKeeper(): boolean {
+		return (
+			live !== null &&
+			live.clock.phase === "beforeKickoff" &&
+			live.limited === null &&
+			live.substitutions.kind === "free"
+		);
+	}
+
+	function canOpenKeeperPanel(): boolean {
+		return (
+			live !== null &&
+			(live.schedulerState.keeperId !== null || canSelectVacantKeeper())
+		);
+	}
+
 	function toggleKeeperPanel(): void {
-		if (!live || live.schedulerState.keeperId === null) return;
+		if (!canOpenKeeperPanel()) return;
 		keeperPanelOpen = !keeperPanelOpen;
 		renderKeeperPanel();
 		renderPitch();
@@ -728,15 +786,24 @@ export function createMatchView(
 
 	function renderKeeperPanel(): void {
 		const keeperId = live?.schedulerState.keeperId ?? null;
-		const open = keeperPanelOpen && keeperId !== null;
+		const open = keeperPanelOpen && canOpenKeeperPanel();
 		els.keeperPanel.classList.toggle("show", open);
-		if (!open || keeperId === null) return;
-		els.keeperPanelText.textContent = TEXT.match.keeperInGoal(nameOf(keeperId));
+		if (!open) return;
+		els.keeperPanelText.textContent =
+			keeperId === null
+				? TEXT.match.keeperNotChosen
+				: TEXT.match.keeperInGoal(nameOf(keeperId));
 		fillKeeperOptions(els.keeperPanelSelect, keeperCandidates(), null);
+		const blank = document.createElement("option");
+		blank.value = "";
+		blank.textContent = TEXT.match.chooseKeeper;
+		els.keeperPanelSelect.prepend(blank);
+		els.keeperPanelSelect.value = "";
+		els.keeperPanelConfirm.disabled = true;
 	}
 
 	function confirmKeeperChange(): void {
-		if (!live) return;
+		if (!canOpenKeeperPanel()) return;
 		const next = els.keeperPanelSelect.value;
 		if (!next) return;
 		if (!switchKeeper(next)) {
@@ -1949,6 +2016,10 @@ export function createMatchView(
 		live.clock = kickoff(live.clock);
 		if (live.clock.phase !== "playing") return;
 		if (kickingOff) {
+			if (live.schedulerState.keeperId === null) {
+				keeperPanelOpen = false;
+				renderKeeperPanel();
+			}
 			live.timeline.push({ type: "periodStart", at: now(), period: 1 });
 			noteLineup();
 			live.selected = null;
@@ -2039,17 +2110,19 @@ export function createMatchView(
 	): boolean {
 		if (!live) return false;
 		const fromId = live.schedulerState.keeperId;
+		if (fromId === null && !canSelectVacantKeeper()) return false;
 		const changed = options.beforeNextLineup
 			? assignKeeper(live.schedulerState, toId)
 			: changeKeeper(live.schedulerState, live.currentAssignment, toId);
 		if (!changed || live.schedulerState.keeperId === fromId) return false;
-		live.timeline.push({
-			type: "keeperChange",
-			at: now(),
-			period: live.clock.period,
-			fromId,
-			toId,
-		});
+		if (fromId !== null)
+			live.timeline.push({
+				type: "keeperChange",
+				at: now(),
+				period: live.clock.period,
+				fromId,
+				toId,
+			});
 		live.pendingSwap = null;
 		if (!options.beforeNextLineup) noteLineup();
 		replanLimited();
@@ -2301,6 +2374,9 @@ export function createMatchView(
 		els.nextPeriodBtn.addEventListener("click", beginNextPeriod);
 		els.breakKeeperSelect.addEventListener("change", () => {
 			if (live) live.nextKeeperId = els.breakKeeperSelect.value;
+		});
+		els.keeperPanelSelect.addEventListener("change", () => {
+			els.keeperPanelConfirm.disabled = els.keeperPanelSelect.value === "";
 		});
 		els.keeperPanelConfirm.addEventListener("click", confirmKeeperChange);
 		els.keeperPanelCancel.addEventListener("click", () => {

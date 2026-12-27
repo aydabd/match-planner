@@ -1022,6 +1022,12 @@ export const TEXT = {
 
 		// Goalkeeper
 		keeperLine: "Målvakt",
+		chooseKeeper: "Välj målvakt",
+		keeperNotChosen: "Målvakt ej vald.",
+		keeperChooseInSetup:
+			"Målvakt ej vald. Välj startande målvakt i truppinställningarna.",
+		keeperChooseBeforeKickoff:
+			"Målvakt ej vald. Välj målvakt före avspark eller i truppinställningarna.",
 		inGoal: "i mål",
 		keeperInGoal: (name: string) => `${name} står i mål. Vem ska ta över?`,
 		goalkeeperOption: (name: string) => `${name} (målvakt)`,
