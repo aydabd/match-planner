@@ -220,7 +220,13 @@ test("all eight periods need an explicit end and a new start", async ({
 		page.getByText("Matchen är avslutad", { exact: true }),
 	).toBeVisible();
 	await expect(page.getByTestId("elapsed")).toHaveText("32:00");
-	await show(page, "Matchrapport");
+	await page.getByRole("button", { name: "Visa matchrapport" }).click();
+	await expect(
+		page.getByRole("tab", { name: "Matchrapport", exact: true }),
+	).toBeFocused();
+	await expect(
+		page.getByRole("tabpanel", { name: "Matchrapport" }),
+	).toBeVisible();
 	await expect(page.locator("#report-status")).toHaveText(
 		"Avslutad match – registrerade uppgifter.",
 	);

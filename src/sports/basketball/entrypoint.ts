@@ -53,28 +53,36 @@ function mount() {
 	const numberedSetup = element("numbered-setup");
 	const minus = element<HTMLButtonElement>("count-minus");
 	const plus = element<HTMLButtonElement>("count-plus");
-	const tabs = ["start", "match", "report", "about"].map((id) => ({
-		tab: element<HTMLButtonElement>(`tab-${id}`),
-		panel: element(`panel-${id}`),
-	}));
+	function page(id: string) {
+		return {
+			tab: element<HTMLButtonElement>(`tab-${id}`),
+			panel: element(`panel-${id}`),
+		};
+	}
+	const pages = {
+		start: page("start"),
+		match: page("match"),
+		report: page("report"),
+		about: page("about"),
+	};
+	const tabs = Object.values(pages);
 	const recoveryStatus = element("recovery-status");
 	const recoveryActions = element("recovery-actions");
-	const startPanel = element("panel-start");
-	function showTab(index: number, focus = true) {
-		for (const [i, { tab, panel }] of tabs.entries()) {
-			const selected = i === index;
+	function showTab(selectedPage: ReturnType<typeof page>) {
+		for (const { tab, panel } of tabs) {
+			const selected = tab === selectedPage.tab;
 			panel.hidden = !selected;
 			tab.tabIndex = selected ? 0 : -1;
 			tab.setAttribute("aria-selected", String(selected));
 		}
-		if (index === 0) recoveryActions.before(recoveryStatus);
-		else startPanel.before(recoveryStatus);
-		if (focus) tabs[index]?.tab.focus({ preventScroll: true });
+		if (selectedPage === pages.start) recoveryActions.before(recoveryStatus);
+		else pages.start.panel.before(recoveryStatus);
+		selectedPage.tab.focus({ preventScroll: true });
 		window.scrollTo(0, 0);
 	}
-	for (const [index, { tab }] of tabs.entries()) {
-		tab.addEventListener("click", () => showTab(index));
-		tab.addEventListener("keydown", (event) => {
+	for (const [index, target] of tabs.entries()) {
+		target.tab.addEventListener("click", () => showTab(target));
+		target.tab.addEventListener("keydown", (event) => {
 			const next =
 				event.key === "ArrowRight"
 					? (index + 1) % tabs.length
@@ -85,9 +93,10 @@ function mount() {
 							: event.key === "End"
 								? tabs.length - 1
 								: undefined;
-			if (next === undefined) return;
+			const nextPage = next === undefined ? undefined : tabs[next];
+			if (!nextPage) return;
 			event.preventDefault();
-			showTab(next);
+			showTab(nextPage);
 		});
 	}
 	labelMode.value = "numbered";
@@ -268,7 +277,7 @@ function mount() {
 			paintSetup();
 			paintPlan();
 			paintLineup();
-			showTab(1);
+			showTab(pages.match);
 		},
 		update: (view) => {
 			const focused = document.activeElement;
@@ -1013,7 +1022,7 @@ function mount() {
 			!view.profilePending &&
 			!labelsPending(nextLabels)
 		) {
-			showTab(1);
+			showTab(pages.match);
 			return;
 		}
 		controller = newController(size, profile);
@@ -1035,7 +1044,7 @@ function mount() {
 		paintSetup();
 		paintLineup();
 		recovery.capture();
-		showTab(1);
+		showTab(pages.match);
 	});
 	profileChoice.addEventListener("change", () => {
 		paintSetup();
@@ -1052,7 +1061,7 @@ function mount() {
 	stop.addEventListener("click", () => dispatch({ type: "stop-clock" }));
 	resume.addEventListener("click", () => dispatch({ type: "resume-clock" }));
 	end.addEventListener("click", () => dispatch({ type: "end-period" }));
-	reportAction.addEventListener("click", () => showTab(2));
+	reportAction.addEventListener("click", () => showTab(pages.report));
 	paintNameInputs();
 	paintSetup();
 	paintLineup();
