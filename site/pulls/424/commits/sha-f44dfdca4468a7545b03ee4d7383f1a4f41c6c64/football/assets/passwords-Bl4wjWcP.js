@@ -1,0 +1,1 @@
+import{y as e}from"./page-BmtqmMkC.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
