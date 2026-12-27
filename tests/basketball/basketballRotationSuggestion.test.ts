@@ -6,6 +6,7 @@ import {
 } from "../../src/sports/basketball/matchSession.js";
 import {
 	confirmRotation,
+	projectRotation,
 	suggestRotation,
 } from "../../src/sports/basketball/rotationSuggestion.js";
 
@@ -89,4 +90,46 @@ it("ranks measured play time, then retained players and stable numeric identity 
 	).toBe(720);
 	const noBench = end(elapsed(start(create([1, 2, 3], [3, 2, 1], blue)), 240));
 	expect(suggestRotation(noBench).kind).toBe("no-change");
+});
+
+it("projects only in the last running minute of a non-final period without fabricating facts", () => {
+	const ready = create([1, 2, 3, 4, 5, 6], [1, 2, 3, 4], orange);
+	const active = start(ready);
+	expect(projectRotation(ready).kind).toBe("unavailable");
+	expect(projectRotation(elapsed(active, 179)).kind).toBe("unavailable");
+	const window = elapsed(active, 180);
+	expect(projectRotation(window)).toEqual({
+		kind: "projection",
+		outgoing: [3, 4],
+		incoming: [5, 6],
+	});
+	expect(window.players[0]?.playedSeconds).toBe(180);
+	expect(window.substitutions).toEqual([]);
+	expect(suggestRotation(window).kind).toBe("unavailable");
+	const stopped = apply(window, { type: "stop-clock" });
+	expect(projectRotation(stopped).kind).toBe("unavailable");
+	const edited = apply(window, { type: "set-lineup", lineup: [1, 2, 3, 5] });
+	expect(projectRotation(edited)).toEqual({
+		kind: "projection",
+		outgoing: [2, 3],
+		incoming: [6, 4],
+	});
+	expect(edited.substitutions).toHaveLength(1);
+	const boundary = elapsed(edited, 240);
+	expect(projectRotation(boundary).kind).toBe("unavailable");
+	const pause = end(boundary);
+	expect(projectRotation(pause).kind).toBe("unavailable");
+	expect(suggestRotation(pause)).toMatchObject({
+		kind: "proposal",
+		outgoing: [2, 3],
+		incoming: [6, 4],
+	});
+	let final = pause;
+	for (let period = 2; period < 8; period++)
+		final = end(elapsed(start(final), period * 240));
+	expect(projectRotation(elapsed(start(final), 8 * 240 - 30)).kind).toBe(
+		"unavailable",
+	);
+	const noBench = elapsed(start(create([1, 2, 3], [3, 2, 1], blue)), 180);
+	expect(projectRotation(noBench).kind).toBe("no-change");
 });

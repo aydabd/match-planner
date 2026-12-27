@@ -1,5 +1,5 @@
 import { createBasketballController } from "./clockController.js";
-import type { BasketballAction } from "./matchSession.js";
+import type { BasketballAction, BasketballSession } from "./matchSession.js";
 import { basketballProfileView, basketballView } from "./matchView.js";
 import {
 	BASKETBALL_PROFILES,
@@ -10,6 +10,7 @@ import {
 import { appendRosterName, playerLabel, rosterLabels } from "./rosterLabels.js";
 import {
 	confirmRotation,
+	projectRotation,
 	type RotationProposal,
 	suggestRotation,
 } from "./rotationSuggestion.js";
@@ -301,7 +302,8 @@ function mount() {
 		);
 	}
 	function paintClock(force = false) {
-		const view = basketballView(controller.read(), proposal());
+		const state = controller.read();
+		const view = basketballView(state, proposal());
 		setText(elapsed, view.elapsed);
 		setText(remaining, view.remaining);
 		setText(period, view.period);
@@ -354,6 +356,7 @@ function mount() {
 		setText(rosterNotice, notice);
 		setText(element("match-notice"), confirmed ? notice : "");
 		if (force || view.elapsed !== lastElapsed) {
+			paintRotation(state);
 			const report = view.report;
 			setText(reportStatus, report.status);
 			reportNoTime.hidden = report.participation !== null;
@@ -613,8 +616,22 @@ function mount() {
 		if (suggestion.kind === "proposal") rotationProposal = suggestion;
 		else rotationNoChange = suggestion.kind === "no-change";
 	}
-	function paintRotation() {
-		const state = controller.read();
+	function activeRotationMessage(state: BasketballSession) {
+		const profile = basketballProfile(state.profileId);
+		if (state.period === profile.periods)
+			return "Sista perioden. Inga fler bytesförslag.";
+		if (state.elapsedSeconds === state.period * profile.periodSeconds)
+			return "Periodtiden är slut. Bekräfta periodpaus för bytesförslag.";
+		if (!state.clockRunning)
+			return "Klockan är stoppad. Förhandsvisningen pausas.";
+		const preview = projectRotation(state);
+		if (preview.kind === "projection")
+			return `Preliminärt förslag inför periodpaus: ${preview.outgoing.map(label).join(", ")} ut · ${preview.incoming.map(label).join(", ")} in. Bekräfta först i periodpaus.`;
+		if (preview.kind === "no-change")
+			return "Preliminärt förslag inför periodpaus: inget byte föreslås.";
+		return "Nästa möjliga byte: periodpaus när periodtiden är slut.";
+	}
+	function paintRotation(state = controller.read()) {
 		const available = state.phase === "period-pause";
 		rotationToggle.disabled = !confirmed || state.phase === "complete";
 		rotationToggle.setAttribute("aria-pressed", String(rotationEnabled));
@@ -628,9 +645,7 @@ function mount() {
 			state.phase === "complete"
 				? "Matchen är avslutad."
 				: state.phase === "active-period"
-					? state.period === basketballProfile(state.profileId).periods
-						? "Sista perioden. Inga fler bytesförslag."
-						: "Nästa möjliga byte: periodpaus när periodtiden är slut."
+					? activeRotationMessage(state)
 					: state.phase === "ready"
 						? "Förslag visas i periodpaus."
 						: proposal

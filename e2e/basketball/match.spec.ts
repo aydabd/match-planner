@@ -1552,3 +1552,70 @@ test("report distinguishes unconfirmed, unmeasured and partial participation", a
 	).toBeLessThanOrEqual(320);
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
+
+test("preliminary rotation preview follows the running clock and observed changes without applying a swap", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await confirmDefault(page);
+	const toggle = page.getByRole("button", { name: "Visa bytesförslag" });
+	const apply = page.getByRole("button", { name: "Bekräfta föreslagna byten" });
+	const advice = page.locator("#rotation-status");
+	const events = page
+		.getByRole("list", { name: "Registrerade byten" })
+		.getByRole("listitem");
+	await toggle.click();
+	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.clock.fastForward(179000);
+	await expect(page.getByTestId("remaining")).toHaveText("01:01");
+	await expect(advice).not.toContainText("Preliminärt");
+	await page.clock.fastForward(1000);
+	await expect(page.getByTestId("remaining")).toHaveText("01:00");
+	await expect(advice).toContainText("Preliminärt förslag inför periodpaus");
+	await expect(advice).toContainText("Spelare 3, Spelare 4 ut");
+	await expect(advice).toContainText("Spelare 5, Spelare 6 in");
+	await expect(apply).toBeHidden();
+	await show(page, "Matchrapport");
+	await expect(events).toHaveCount(0);
+	await expect(
+		page.getByRole("row", { name: "Spelare 1 03:00 00:00" }),
+	).toBeVisible();
+	await show(page, "Match");
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await expect(advice).not.toContainText("Preliminärt");
+	await page.clock.fastForward(10000);
+	await expect(page.getByTestId("remaining")).toHaveText("01:00");
+	await page.getByRole("button", { name: "Återuppta klockan" }).click();
+	await expect(advice).toContainText("Preliminärt");
+	await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await expect(advice).toContainText("Spelare 2, Spelare 3 ut");
+	await expect(advice).toContainText("Spelare 6, Spelare 4 in");
+	await expect(apply).toBeHidden();
+	await toggle.click();
+	await expect(advice).toBeHidden();
+	await toggle.click();
+	await expect(advice).toContainText("Preliminärt");
+	await page.clock.fastForward(60000);
+	await expect(advice).not.toContainText("Preliminärt");
+	await expect(apply).toBeHidden();
+	await page.getByRole("button", { name: "Avsluta period" }).click();
+	await expect(advice).toContainText("Spelare 2, Spelare 3 ut");
+	await expect(advice).not.toContainText("Preliminärt");
+	await expect(apply).toBeVisible();
+	await show(page, "Matchrapport");
+	await expect(events).toHaveCount(1);
+	await expect(events).toHaveText(
+		"03:00 · Period 1 · 4 ut, 5 in · Avvikelse: byte under period",
+	);
+	await expect(
+		page.getByRole("row", { name: "Spelare 5 01:00 03:00" }),
+	).toBeVisible();
+	await show(page, "Match");
+	await page.clock.resume();
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
