@@ -12,4 +12,4 @@ to explore it with fictional player numbers or names.
 6. On **Om**, find rules for the confirmed match profile, Swedish development guidance and international experience.
 
 The clock is a coach's aid, not the official timekeeper. Confirm local event
-rules; the Skåne U10 Cup format and other local variations are not supported. The session is not saved; reloading the page loses the match.
+rules; the Skåne U10 Cup format and other local variations are not supported. Local recovery is optional on **Start**. Saving stores confirmed numeric match data, not player names; reloading loses unsaved changes. Preview and local test storage is limited to the tab.

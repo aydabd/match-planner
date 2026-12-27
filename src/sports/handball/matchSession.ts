@@ -9,6 +9,7 @@ import {
 
 type Phase = "ready" | "active-half" | "half-pause" | "complete" | "incomplete";
 type Clock = "running" | "stopped" | "education-timeout";
+type LivePhase = "active-half" | "half-pause";
 type Goalkeeper = number | "empty" | "unknown";
 
 interface Participation {
@@ -22,6 +23,14 @@ interface Timestamp {
 	readonly elapsedSeconds: number;
 }
 
+interface RecoveryObservation {
+	readonly half: number;
+	readonly phase: LivePhase;
+	readonly clock: Clock;
+	readonly lineup: readonly number[];
+	readonly goalkeeper: Goalkeeper;
+}
+
 type MatchEvent = Timestamp &
 	(
 		| {
@@ -33,6 +42,12 @@ type MatchEvent = Timestamp &
 					| "abandon";
 		  }
 		| { readonly type: "end-half"; readonly early: boolean }
+		| (RecoveryObservation & {
+				readonly type: "recovery-gap";
+				readonly previousPhase: LivePhase;
+				readonly previousHalf: number;
+				readonly previousElapsedSeconds: number;
+		  })
 		| {
 				readonly type: "clock-correction";
 				readonly previousElapsedSeconds: number;
@@ -65,6 +80,8 @@ export interface HandballSession {
 	/** Immutable catalogue identity selected at setup, never changed by actions. */
 	readonly profileId: HandballProfileId;
 	readonly phase: Phase;
+	/** Reopened live match must be synchronized to actual observations before recording events. */
+	readonly recoveryPending: boolean;
 	readonly half: number;
 	readonly clock: Clock;
 	/** Official elapsed seconds in the observed half, not wall time. */
@@ -90,6 +107,7 @@ export type HandballAction = { readonly elapsedSeconds: number } & (
 				| "abandon";
 	  }
 	| { readonly type: "stop-clock"; readonly reason: "education" | "other" }
+	| (RecoveryObservation & { readonly type: "recover-sync" })
 	| {
 			readonly type: "set-lineup";
 			readonly lineup: readonly number[];
@@ -136,6 +154,7 @@ export function createHandballSession(
 	return Object.freeze({
 		profileId: profile.id,
 		phase: "ready",
+		recoveryPending: false,
 		half: 0,
 		clock: "stopped",
 		elapsedSeconds: 0,
@@ -151,6 +170,18 @@ export function createHandballSession(
 		goalkeeper,
 		events: [],
 	});
+}
+
+function livePhase(phase: Phase): phase is LivePhase {
+	return phase === "active-half" || phase === "half-pause";
+}
+
+/** Preserve saved facts while requiring new observations when reopening a live match. */
+export function markHandballSessionRecovered(
+	state: HandballSession,
+): HandballSession {
+	if (state.recoveryPending || !livePhase(state.phase)) return state;
+	return Object.freeze({ ...state, recoveryPending: true });
 }
 
 /** Measure only the interval up to an explicit official observation. */
@@ -294,7 +325,72 @@ function reduceHandballAction(
 	if (!Number.isSafeInteger(next) || next < 0 || next > profile.periodSeconds)
 		throw new Error("Invalid handball elapsed time");
 
+	if (
+		state.recoveryPending &&
+		action.type !== "recover-sync" &&
+		!(action.type === "abandon" && next === state.elapsedSeconds)
+	)
+		throw new Error("Synchronize the recovered handball match first");
+
 	switch (action.type) {
+		case "recover-sync": {
+			if (
+				!state.recoveryPending ||
+				!livePhase(state.phase) ||
+				!Number.isSafeInteger(action.half) ||
+				action.half < state.half ||
+				action.half > profile.periods ||
+				!livePhase(action.phase) ||
+				(action.clock !== "running" &&
+					action.clock !== "stopped" &&
+					action.clock !== "education-timeout") ||
+				(action.phase === "half-pause" &&
+					(action.half === profile.periods || action.clock !== "stopped")) ||
+				(state.phase === "half-pause" &&
+					action.half === state.half &&
+					action.phase !== "half-pause")
+			)
+				throw new Error("Invalid handball recovery observation");
+			validateLineup(
+				profile,
+				state.players.map(({ id }) => id),
+				action.lineup,
+				action.goalkeeper,
+			);
+			// A gap is not a measured interval or an observed substitution.
+			const noUnobservedPlay =
+				state.phase === "half-pause" &&
+				((action.phase === "half-pause" &&
+					action.half === state.half &&
+					next === state.elapsedSeconds) ||
+					(action.phase === "active-half" &&
+						action.half === state.half + 1 &&
+						next === 0));
+			const updated: HandballSession = {
+				...state,
+				recoveryPending: false,
+				phase: action.phase,
+				half: action.half,
+				clock: action.clock,
+				elapsedSeconds: next,
+				lineup: [...action.lineup],
+				goalkeeper: action.goalkeeper,
+				participationQuality: noUnobservedPlay
+					? state.participationQuality
+					: "partial",
+			};
+			return withEvent(updated, {
+				...timestamp(updated),
+				type: "recovery-gap",
+				previousPhase: state.phase,
+				previousHalf: state.half,
+				previousElapsedSeconds: state.elapsedSeconds,
+				phase: action.phase,
+				clock: action.clock,
+				lineup: [...action.lineup],
+				goalkeeper: action.goalkeeper,
+			});
+		}
 		case "start-half": {
 			if (
 				active ||
@@ -366,7 +462,12 @@ function reduceHandballAction(
 			const incomplete =
 				early ||
 				observed.events.some(
-					(event) => event.type === "end-half" && event.early,
+					(event) =>
+						(event.type === "end-half" && event.early) ||
+						(event.type === "recovery-gap" &&
+							event.previousPhase === "active-half" &&
+							(event.previousHalf !== event.half ||
+								event.phase === "half-pause")),
 				);
 			return withEvent(
 				{
@@ -393,6 +494,7 @@ function reduceHandballAction(
 				{
 					...observed,
 					phase: "incomplete",
+					recoveryPending: false,
 					clock: "stopped",
 					participationQuality: "partial",
 				},
@@ -411,6 +513,7 @@ export function handballParticipation(state: HandballSession) {
 	return {
 		profileId: state.profileId,
 		phase: state.phase,
+		recoveryPending: state.recoveryPending,
 		participationQuality: state.participationQuality,
 		measuredSeconds: state.measuredSeconds,
 		unknownGoalkeeperSeconds: state.unknownGoalkeeperSeconds,

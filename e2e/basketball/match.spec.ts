@@ -367,7 +367,7 @@ test("match remains local, preserves existing storage and is accessible", async 
 	await expect(page.getByRole("tabpanel", { name: "Start" })).toBeVisible();
 	await expect(
 		page.getByText(
-			"Matchen sparas inte. Om du laddar om sidan försvinner den.",
+			"Lokal sparning är avstängd. Osparade ändringar försvinner vid omladdning. En tidigare sparad match kan finnas kvar.",
 			{ exact: true },
 		),
 	).toBeVisible();
@@ -1810,6 +1810,10 @@ test("About shows only committed profile rules and separate development evidence
 	await profile.selectOption("basketball.easy-basket-purple-u12.v1");
 	await show(page, "Om");
 	const panel = page.getByRole("tabpanel", { name: "Om" });
+	await expect(page.locator("#recovery-status")).toContainText(
+		"Lokal sparning är avstängd",
+	);
+	await expect(page.locator("#recovery-enable")).toBeHidden();
 	const rules = panel.locator("#about-rules");
 	await expect(panel.locator("#about-profile")).toContainText("Orange U11");
 	await expect(panel.locator("#about-mechanics")).toContainText(
