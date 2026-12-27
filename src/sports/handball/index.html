@@ -107,6 +107,7 @@
           <p id="review-status" role="status"></p>
           <div id="review-proposal" hidden>
             <p id="review-pair"></p>
+            <p class="hint" id="review-reason">Mest mätt speltid bland utespelare, minst på bänken.</p>
             <p class="hint">Kontrollera att spelare kan byta. Registrera först när bytet faktiskt sker; tid och regler avgörs inte av förslaget.</p>
             <div class="actions">
               <button id="review-apply" type="button">Registrera föreslaget byte</button>
@@ -210,12 +211,27 @@
     <section class="report-panel" aria-labelledby="report-title">
       <h2 id="report-title">Deltagande i matchen</h2>
       <p class="hint">Observerad tid. Korrigeringar kan göra mätningen ofullständig.</p>
+      <p><strong id="report-phase">—</strong> · Planerad matchtid: <strong id="nominal-time">—</strong></p>
       <p>Mätt tid: <strong id="measured" data-testid="measured">—</strong> · <strong id="quality"></strong></p>
       <p>Okänd målvaktstid: <strong id="unknown-keeper">—</strong></p>
+      <p>Spelare med mätt speltid: <strong id="players-with-time">—</strong></p>
+      <p>Skillnad i mätt speltid (mest–minst i truppen): <strong id="spread">—</strong></p>
       <table>
         <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th><th scope="col">Målvakt</th></tr></thead>
         <tbody id="participation"></tbody>
       </table>
+      <h3>Observerade byten</h3>
+      <p>Registrerade enskilda byten: <strong id="substitution-count">—</strong></p>
+      <p class="hint">Bedömningen avser observerad utträdesordning och bollinnehav, inte hela regelverket.</p>
+      <dl class="report-counts">
+        <div><dt>Ordning och bollinnehav stämmer</dt><dd id="rule-matched-count">—</dd></div>
+        <div><dt>Observerat undantag</dt><dd id="exception-count">—</dd></div>
+        <div><dt>Avvikelse</dt><dd id="deviation-count">—</dd></div>
+        <div><dt>Ej bedömt</dt><dd id="unassessed-count">—</dd></div>
+        <div><dt>Andra lagändringar</dt><dd id="other-lineup-count">—</dd></div>
+        <div><dt>Registrerade utbildningstimeouter</dt><dd id="education-count">—</dd></div>
+        <div><dt>Händelser med spelare som lämnat planen under utbildningstimeout</dt><dd id="education-departure-count">—</dd></div>
+      </dl>
       <details open>
         <summary>Registrerade händelser</summary>
         <p class="hint">Händelser använder spelarnummer.</p>

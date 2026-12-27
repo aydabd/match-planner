@@ -1398,6 +1398,9 @@ test("optional reviews use observed time, explicit ignore, manual changes and ob
 	await expect(status).toContainText("01:00");
 	await expect(page.locator("#review-pair")).toContainText("Spelare 2");
 	await expect(page.locator("#review-pair")).toContainText("Spelare 8");
+	await expect(page.locator("#review-reason")).toHaveText(
+		"Mest mätt speltid bland utespelare, minst på bänken.",
+	);
 	await click(page, "Hoppa över förslaget");
 	await expect(status).toContainText("02:00");
 	await expect(
@@ -1444,4 +1447,59 @@ test("optional reviews use observed time, explicit ignore, manual changes and ob
 		page.getByRole("button", { name: "Registrera föreslaget byte" }),
 	).toHaveCount(0);
 	await expect(page.getByTestId("elapsed")).toHaveText("04:30");
+});
+
+test("report summaries describe actual measured play and narrow observed substitution evidence", async ({
+	page,
+}) => {
+	await show(page, "Matchrapport");
+	await expect(page.locator("#report-phase")).toHaveText(
+		"Bekräfta matchprofil och trupp",
+	);
+	await expect(page.locator("#players-with-time")).toHaveText("—");
+	await expect(page.locator("#nominal-time")).toHaveText("—");
+	await expect(page.locator("#participation tr")).toHaveCount(0);
+	await setupLineup(page);
+	await show(page, "Matchrapport");
+	await expect(page.locator("#report-phase")).toHaveText("Ej startad");
+	await expect(page.locator("#quality")).toHaveText("Ingen mätt tid");
+	await expect(page.locator("#spread")).toHaveText("—");
+	await expect(page.locator("#nominal-time")).toHaveText("40:00");
+	await expect(page.locator("#players-with-time")).toHaveText("0/8");
+	await expect(page.locator("#participation tr")).toHaveCount(8);
+	await expect(page.locator("#substitution-count")).toHaveText("0");
+	await show(page, "Match");
+	await click(page, "Starta halvlek");
+	await time(page, "00:30");
+	await page
+		.getByText("Frivilliga observationer för nästa byte", { exact: true })
+		.click();
+	await page.getByLabel("Bollinnehav").selectOption("own");
+	await page.getByLabel("Utträdesordning").selectOption("true");
+	await click(page, "Spelare 2 på plan");
+	await click(page, "Spelare 8 på bänk");
+	await time(page, "00:50");
+	await click(page, "Spelare 3 på plan");
+	await click(page, "Spelare 2 på bänk");
+	await show(page, "Matchrapport");
+	await expect(page.locator("#report-phase")).toHaveText("Pågående match");
+	await expect(page.getByTestId("measured")).toHaveText("00:50");
+	await expect(page.locator("#players-with-time")).toHaveText("8/8");
+	await expect(page.locator("#spread")).toHaveText("00:30");
+	await expect(page.locator("#substitution-count")).toHaveText("2");
+	await expect(page.locator("#rule-matched-count")).toHaveText("1");
+	await expect(page.locator("#unassessed-count")).toHaveText("1");
+	await expect(page.locator("#deviation-count")).toHaveText("0");
+	await expect(page.locator("#exception-count")).toHaveText("0");
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await show(page, "Match");
+	await time(page, "00:40");
+	await openDisclosure(page, "clock-options");
+	await click(page, "Korrigera klockan");
+	await show(page, "Matchrapport");
+	await expect(page.locator("#quality")).toHaveText("Delvis mätt");
+	await expect(page.getByTestId("measured")).toHaveText("00:50");
+	await expect(page.locator("#spread")).toHaveText("00:30");
+	await expect(page.locator("#substitution-count")).toHaveText("2");
 });

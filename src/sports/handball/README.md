@@ -26,8 +26,9 @@ to explore it with fictional players only.
    on the shirt badge and in full in the role list or goalkeeper status.
    Deactivation clears the roles, not the lineup.
 4. Open **Matchrapport** to review recorded events, measured playing, rest
-   and goalkeeper time and whether measurement is incomplete. Switching
-   views keeps the current match.
+   and goalkeeper time and whether measurement is incomplete. The report
+   describes measured playing-time differences and actual observed substitution
+   evidence; it does not grade rule compliance. Switching views keeps the current match.
 
 The official timekeeper and referee determine time and rules. The clock does
 not advance automatically. The session is not saved; reloading loses the match.

@@ -584,9 +584,29 @@ function mount() {
 		element("education-tip").hidden = !view.educationDue;
 		element("measured").textContent = view.measured;
 		element("unknown-keeper").textContent = view.unknownGoalkeeper;
-		element("quality").textContent = view.partial
-			? "Delvis mätt"
-			: "Mätta intervall";
+		element("quality").textContent = view.reportQuality;
+		element("report-phase").textContent = view.reportPhase;
+		element("nominal-time").textContent = view.nominalTime;
+		element("players-with-time").textContent = view.playersWithTime;
+		element("spread").textContent = view.spread;
+		element("substitution-count").textContent = String(view.substitutionCount);
+		element("rule-matched-count").textContent = String(
+			view.substitutionAssessments["rule-matched"],
+		);
+		element("exception-count").textContent = String(
+			view.substitutionAssessments["official-exception"],
+		);
+		element("deviation-count").textContent = String(
+			view.substitutionAssessments.deviation,
+		);
+		element("unassessed-count").textContent = String(
+			view.substitutionAssessments.unassessed,
+		);
+		element("other-lineup-count").textContent = String(view.otherLineupChanges);
+		element("education-count").textContent = String(view.educationTimeouts);
+		element("education-departure-count").textContent = String(
+			view.educationDepartureEvents,
+		);
 		element("last-event").textContent = view.events.slice(-1)[0] ?? "";
 		element("selection").textContent =
 			outgoing === undefined
@@ -691,7 +711,7 @@ function mount() {
 				.map(({ id }) => playerButton(id, false)),
 		);
 		element("participation").replaceChildren(
-			...(confirmed ? view.players : []).map((player) => {
+			...view.players.map((player) => {
 				const row = document.createElement("tr");
 				const name = document.createElement("th");
 				name.scope = "row";
