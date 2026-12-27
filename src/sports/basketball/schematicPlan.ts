@@ -1,13 +1,13 @@
 export const schematicSpots = Object.freeze({
-	"upper-left": "Övre vänster",
-	"upper-middle": "Övre mitten",
-	"upper-right": "Övre höger",
-	"middle-left": "Mitten vänster",
-	"middle-middle": "Mitten",
-	"middle-right": "Mitten höger",
-	"lower-left": "Nedre vänster",
-	"lower-middle": "Nedre mitten",
-	"lower-right": "Nedre höger",
+	"upper-left": "Vänster hörn",
+	"upper-middle": "Nära korg",
+	"upper-right": "Höger hörn",
+	"middle-left": "Vänster vinge",
+	"middle-middle": "Högt i mitten",
+	"middle-right": "Höger vinge",
+	"lower-left": "Vänster yta",
+	"lower-middle": "Toppen",
+	"lower-right": "Höger yta",
 } as const);
 
 type Spot = keyof typeof schematicSpots;
@@ -69,4 +69,29 @@ export function applySchematicDraft(
 		placements.push(Object.freeze({ player, spot: spot as Spot }));
 	}
 	return Object.freeze({ ...plan, placements: Object.freeze(placements) });
+}
+
+export function suggestSchematicDraft(
+	plan: SchematicPlan,
+): readonly Placement[] {
+	if (
+		!plan.enabled ||
+		(plan.lineup.length !== 3 && plan.lineup.length !== 4) ||
+		new Set(plan.lineup).size !== plan.lineup.length ||
+		plan.lineup.some((id) => !Number.isSafeInteger(id) || id < 1)
+	)
+		throw new Error("Invalid lineup for schematic suggestion");
+	const spots: readonly Spot[] = [
+		"middle-left",
+		"middle-right",
+		"lower-middle",
+		"upper-middle",
+	];
+	return [...plan.lineup]
+		.sort((a, b) => a - b)
+		.map((player, index) => {
+			const spot = spots[index];
+			if (!spot) throw new Error("Missing schematic spot");
+			return { player, spot };
+		});
 }
