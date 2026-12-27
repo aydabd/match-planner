@@ -364,7 +364,7 @@ test("match remains local, preserves existing storage and is accessible", async 
 	await expect(page.getByRole("tabpanel", { name: "Start" })).toBeVisible();
 	await expect(
 		page.getByText(
-			"Matchen sparas inte. Om du laddar om sidan försvinner den.",
+			"Lokal sparning är avstängd. Osparade ändringar försvinner vid omladdning. En tidigare sparad match kan finnas kvar.",
 			{ exact: true },
 		),
 	).toBeVisible();

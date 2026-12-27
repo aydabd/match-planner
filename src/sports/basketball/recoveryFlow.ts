@@ -1,0 +1,203 @@
+import type {
+	RecoveryLease,
+	RecoveryOpenResult,
+} from "../../shared/recoveryStorage.js";
+import { restoreBasketballController } from "./clockController.js";
+import { parseBasketballSnapshot } from "./recoverySnapshot.js";
+
+type Snapshot = Extract<
+	ReturnType<typeof parseBasketballSnapshot>,
+	{ kind: "valid" }
+>["snapshot"];
+type Restored = Extract<
+	ReturnType<typeof restoreBasketballController>,
+	{ kind: "restored" }
+> & { snapshot: Snapshot };
+export type RecoveryStatus =
+	| "off"
+	| "opening"
+	| "waiting-roster"
+	| "saved"
+	| "existing"
+	| "empty"
+	| "needs-sync"
+	| "invalid"
+	| "unsupported"
+	| "expired"
+	| "clock-rollback"
+	| "oversized"
+	| "quota"
+	| "denied"
+	| "contended"
+	| "unavailable"
+	| "released"
+	| "deleted";
+export interface RecoveryView {
+	status: RecoveryStatus;
+	active: boolean;
+	canResume: boolean;
+	canDiscard: boolean;
+	canConfirmContinuity: boolean;
+	busy: boolean;
+	canCancel: boolean;
+}
+interface RecoveryFlowOptions {
+	open(): Promise<RecoveryOpenResult>;
+	snapshot(): string | undefined;
+	now(): number;
+	wall(): number;
+	restore(result: Restored): void;
+	update(view: RecoveryView): void;
+}
+
+/** A lease is acquired only by a coach action; an existing record blocks all writes. */
+export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
+	let lease: RecoveryLease | undefined;
+	let active = false;
+	let pending: Snapshot | undefined;
+	let existing = false;
+	let busy = false;
+	let generation = 0;
+	let status: RecoveryStatus = "off";
+	function paint() {
+		options.update({
+			status,
+			active,
+			canResume:
+				!!lease &&
+				!!pending &&
+				status !== "needs-sync" &&
+				status !== "expired" &&
+				status !== "clock-rollback",
+			canDiscard: !!lease && existing,
+			canConfirmContinuity: !!lease && status === "needs-sync",
+			busy,
+			canCancel: !!lease || busy,
+		});
+	}
+	function set(next: RecoveryStatus) {
+		status = next;
+		paint();
+	}
+	async function close(next: RecoveryStatus) {
+		const held = lease;
+		const request = ++generation;
+		lease = undefined;
+		active = false;
+		pending = undefined;
+		existing = false;
+		busy = !!held;
+		set(next);
+		if (held) {
+			const released = await held.release();
+			if (request !== generation) return;
+			if (released.kind === "unavailable") status = "unavailable";
+		}
+		busy = false;
+		paint();
+	}
+	function capture() {
+		if (!active || !lease) return;
+		let raw: string | undefined;
+		try {
+			raw = options.snapshot();
+		} catch {
+			void close("invalid");
+			return;
+		}
+		if (raw === undefined) {
+			set("waiting-roster");
+			return;
+		}
+		const result = lease.write(raw);
+		if (result.kind === "written") {
+			existing = true;
+			set("saved");
+		} else void close(result.kind);
+	}
+	function restore(continuity: "confirmed" | "unconfirmed") {
+		if (!pending || !lease) return;
+		const result = restoreBasketballController(
+			pending.checkpoint,
+			options.now,
+			options.wall(),
+			continuity,
+		);
+		if (result.kind !== "restored") {
+			set(result.kind);
+			return;
+		}
+		options.restore({ ...result, snapshot: pending });
+		pending = undefined;
+		active = true;
+		capture();
+	}
+	async function open(mode: "enable" | "resume") {
+		if (busy || active) return;
+		if (lease) {
+			if (mode === "resume") restore("unconfirmed");
+			return;
+		}
+		const request = ++generation;
+		busy = true;
+		set("opening");
+		const result = await options
+			.open()
+			.catch(() => ({ kind: "unavailable" }) as const);
+		if (request !== generation) {
+			if (result.kind === "ready") await result.release();
+			return;
+		}
+		busy = false;
+		if (result.kind !== "ready") {
+			set(result.kind);
+			return;
+		}
+		lease = result;
+		const found = lease.read();
+		if (found.kind === "empty") {
+			if (mode === "enable") {
+				active = true;
+				capture();
+			} else await close("empty");
+			return;
+		}
+		if (found.kind === "oversized") {
+			existing = true;
+			set("oversized");
+			return;
+		}
+		if (found.kind !== "record") {
+			await close(found.kind);
+			return;
+		}
+		existing = true;
+		const parsed = parseBasketballSnapshot(found.raw);
+		if (parsed.kind !== "valid") {
+			set(parsed.kind);
+			return;
+		}
+		pending = parsed.snapshot;
+		if (mode === "resume") restore("unconfirmed");
+		else set("existing");
+	}
+	paint();
+	return {
+		enable: () => open("enable"),
+		resume: () => open("resume"),
+		confirmContinuity() {
+			if (status === "needs-sync") restore("confirmed");
+		},
+		capture,
+		cancel: () => close("off"),
+		async discard() {
+			if (!lease || !existing || busy) return;
+			const result = lease.remove();
+			await close(result.kind);
+		},
+		pagehide() {
+			capture();
+			if (lease || status === "opening") void close("off");
+		},
+	};
+}
