@@ -220,6 +220,10 @@ test("all eight periods need an explicit end and a new start", async ({
 	).toBeVisible();
 	await expect(page.getByTestId("elapsed")).toHaveText("32:00");
 	await show(page, "Matchrapport");
+	await expect(page.locator("#report-status")).toHaveText(
+		"Avslutad match – registrerade uppgifter.",
+	);
+	await expect(page.locator("#report-matched")).toHaveText("1");
 	await expect(
 		page.getByRole("row", { name: "Spelare 1 04:00 28:00" }),
 	).toBeVisible();
@@ -1493,6 +1497,56 @@ test("opt-in rotation advice respects the period boundary and records only coach
 	).toBeVisible();
 	await show(page, "Match");
 	await page.clock.resume();
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("report distinguishes unconfirmed, unmeasured and partial participation", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	const report = page.getByRole("tabpanel", { name: "Matchrapport" });
+	const table = report.getByRole("table");
+	await show(page, "Matchrapport");
+	await expect(report).toContainText("Skapa lag på Start först.");
+	await expect(report.locator("#report-status")).toBeHidden();
+	await show(page, "Start");
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await confirmDefault(page);
+	await show(page, "Matchrapport");
+	await expect(report.locator("#report-status")).toHaveText(
+		"Matchen har inte startat.",
+	);
+	await expect(report).toContainText("Ingen speltid registrerad.");
+	await expect(table).toBeHidden();
+	await expect(report.locator("#report-substitutions")).toBeHidden();
+	await show(page, "Match");
+	await page.getByRole("button", { name: "Starta period" }).click();
+	await show(page, "Matchrapport");
+	await expect(report.locator("#report-status")).toHaveText(
+		"Pågående match – uppgifter hittills.",
+	);
+	await expect(table).toBeHidden();
+	await expect(report.locator("#report-matched")).toHaveText("0");
+	await page.clock.fastForward(10000);
+	await expect(report.locator("#report-played")).toHaveText("4 av 6");
+	await expect(report.locator("#report-spread")).toHaveText("00:10");
+	await expect(table).toBeVisible();
+	await show(page, "Match");
+	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await page.clock.fastForward(10000);
+	await show(page, "Matchrapport");
+	await expect(report.locator("#report-played")).toHaveText("5 av 6");
+	await expect(report.locator("#report-spread")).toHaveText("00:20");
+	await expect(report.locator("#report-deviation")).toHaveText("1");
+	await expect(report.locator("#report-unassessed")).toHaveText("0");
+	await show(page, "Match");
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await page.clock.resume();
+	await show(page, "Matchrapport");
 	expect(
 		await page.evaluate(() => document.documentElement.scrollWidth),
 	).toBeLessThanOrEqual(320);

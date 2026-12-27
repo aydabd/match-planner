@@ -530,6 +530,23 @@ ul {
 .bench-panel h3 {
 	margin-top: 0;
 }
+.report-facts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+	gap: 0.5rem;
+}
+.report-facts > div {
+	background: #f6f3ef;
+	border: 1px solid #d6cec5;
+	border-radius: 0.6rem;
+	padding: 0.5rem;
+}
+.report-facts dd {
+	font-size: 1.15rem;
+	font-weight: 650;
+	margin: 0;
+}
+
 #plan-draft {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));

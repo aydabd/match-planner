@@ -8,7 +8,7 @@ to explore it with fictional player numbers or names.
 2. On **Match**, start a period and stop or resume the coach's clock as needed.
 3. The court schematic follows the confirmed match profile. Optionally enable **Planera placeringar**, choose areas relative to the upper basket or use **Föreslå placeringar** to fill an editable draft, then explicitly confirm. Assigned players appear as numbered badges with names (when enabled) and the confirmed location label. Other players on court remain selectable in the clearly labelled unassigned group. Full player labels are visible in the list next to the court. These are planned placements, not tracked positions or recommended formations. Choose an on-court player and then a player on the bench to record a substitution; the incoming player remains unassigned until you confirm a placement.
 4. Enable **Visa bytesförslag** for suggestions based on recorded playing time, available only during confirmed period pauses. Confirm the suggestion or make your own changes; disable it at any time before match completion.
-5. On **Matchrapport**, review recorded substitutions and playing and rest time.
+5. On **Matchrapport**, review recorded substitutions, playing/rest time, participation counts and the measured spread in playing time. Partial reports show only observations so far.
 
 The clock is a coach's aid, not the official timekeeper. Confirm local event
 rules; the Skåne U10 Cup format and other local variations are not supported. The session is not saved; reloading the page loses the match.

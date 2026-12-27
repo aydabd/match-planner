@@ -139,13 +139,29 @@
       <p id="report-unconfirmed">Skapa lag på Start först.</p>
       <div id="report-content" hidden>
       <h2 id="report-title">Deltagande i matchen</h2>
+      <p id="report-status"></p>
+      <p id="report-no-time">Ingen speltid registrerad.</p>
+      <div id="report-participation" hidden>
+      <dl class="report-facts">
+        <div><dt>Spelare med speltid</dt><dd id="report-played"></dd></div>
+        <div><dt>Skillnad i speltid (mest–minst)</dt><dd id="report-spread"></dd></div>
+      </dl>
       <p>Spelad tid och vila räknas från registrerad matchtid, inte pauser mellan perioder.</p>
       <table>
         <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th></tr></thead>
         <tbody id="participation"></tbody>
       </table>
+      </div>
+      <div id="report-substitutions" hidden>
+      <h3>Bedömning av registrerade byten</h3>
+      <dl class="report-facts">
+        <div><dt>I periodpaus</dt><dd id="report-matched"></dd></div>
+        <div><dt>Under period (avvikelse)</dt><dd id="report-deviation"></dd></div>
+        <div><dt>Ej bedömda</dt><dd id="report-unassessed"></dd></div>
+      </dl>
       <details open><summary>Registrerade byten</summary>
       <ul id="substitutions" aria-label="Registrerade byten"></ul></details>
+      </div>
       </div>
     </section>
   </main>

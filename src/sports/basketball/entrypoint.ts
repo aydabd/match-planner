@@ -113,6 +113,15 @@ function mount() {
 	const planSuggest = element<HTMLButtonElement>("plan-suggest");
 	const planStatus = element("plan-status");
 	const participation = element("participation");
+	const reportStatus = element("report-status");
+	const reportNoTime = element("report-no-time");
+	const reportParticipation = element("report-participation");
+	const reportPlayed = element("report-played");
+	const reportSpread = element("report-spread");
+	const reportSubstitutions = element("report-substitutions");
+	const reportMatched = element("report-matched");
+	const reportDeviation = element("report-deviation");
+	const reportUnassessed = element("report-unassessed");
 	const substitutions = element("substitutions");
 	const rotationToggle = element<HTMLButtonElement>("rotation-toggle");
 	const rotationDetails = element("rotation-details");
@@ -345,6 +354,20 @@ function mount() {
 		setText(rosterNotice, notice);
 		setText(element("match-notice"), confirmed ? notice : "");
 		if (force || view.elapsed !== lastElapsed) {
+			const report = view.report;
+			setText(reportStatus, report.status);
+			reportNoTime.hidden = report.participation !== null;
+			reportParticipation.hidden = report.participation === null;
+			if (report.participation !== null) {
+				setText(reportPlayed, report.participation.played);
+				setText(reportSpread, report.participation.spread);
+			}
+			reportSubstitutions.hidden = report.substitutions === null;
+			if (report.substitutions !== null) {
+				setText(reportMatched, String(report.substitutions.matched));
+				setText(reportDeviation, String(report.substitutions.deviation));
+				setText(reportUnassessed, String(report.substitutions.unassessed));
+			}
 			participation.replaceChildren(
 				...view.players.map((player) => {
 					const row = document.createElement("tr");
