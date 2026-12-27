@@ -588,6 +588,9 @@ test("optional coach placement plan is independent of lineup and match time", as
 			exact: true,
 		});
 	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await expect(
+		page.getByText("Anfallsriktning", { exact: false }),
+	).toBeHidden();
 	await expect(position(1)).toBeHidden();
 	await expect(assigned.getByRole("button")).toHaveCount(0);
 	await expect(unassigned.getByRole("button")).toHaveCount(4);
@@ -607,6 +610,13 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await page.keyboard.press("Space");
 	await expect(toggle).toHaveAttribute("aria-pressed", "true");
 	await expect(position(1)).toHaveValue("");
+	await expect(
+		page.getByText("Anfallsriktning", { exact: false }),
+	).toBeVisible();
+	await expect(page.locator("#court-markings")).toHaveAttribute(
+		"data-format",
+		"reduced",
+	);
 	if (testInfo.project.name === "phone") {
 		await page
 			.getByLabel("Matchprofil")
@@ -632,7 +642,7 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await position(2).selectOption("lower-right");
 	await apply.focus();
 	await page.keyboard.press("Enter");
-	await expect(confirmed).toContainText("Spelare 1: Övre vänster");
+	await expect(confirmed).toContainText("Spelare 1: Vänster hörn");
 	await expect(
 		assigned.getByRole("button", { name: "Spelare 1 på plan" }),
 	).toHaveAttribute("data-spot", "upper-left");
@@ -640,14 +650,14 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await expect(
 		unassigned.getByRole("button", { name: "Spelare 1 på plan" }),
 	).toHaveCount(0);
-	await expect(onCourt(1)).toHaveAccessibleDescription(/Övre vänster/);
+	await expect(onCourt(1)).toHaveAccessibleDescription(/Vänster hörn/);
 	await expect(page.locator("#court-enclosure + #plan-list")).toBeVisible();
 	await expect(page.locator("#on-court").getByRole("button")).toHaveCount(4);
 	await position(1).selectOption("lower-right");
 	await position(2).selectOption("upper-left");
 	await apply.click();
-	await expect(confirmed).toContainText("Spelare 2: Övre vänster");
-	await expect(confirmed).toContainText("Spelare 1: Nedre höger");
+	await expect(confirmed).toContainText("Spelare 2: Vänster hörn");
+	await expect(confirmed).toContainText("Spelare 1: Höger yta");
 	if (testInfo.project.name === "phone") {
 		await page.setViewportSize({ width: 320, height: 640 });
 		// Check the requested CSS width, not an expanded mobile layout viewport.
@@ -676,7 +686,7 @@ test("optional coach placement plan is independent of lineup and match time", as
 		}
 		await position(20).selectOption("middle-left");
 		await apply.click();
-		await expect(confirmed).toContainText("Spelare 20: Mitten vänster");
+		await expect(confirmed).toContainText("Spelare 20: Vänster vinge");
 		await expect(
 			assigned.getByRole("button", { name: "Spelare 20 på plan" }),
 		).toBeVisible();
@@ -821,7 +831,7 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await apply.click();
 	await page.clock.fastForward(220000);
 	await page.getByRole("button", { name: "Avsluta period" }).click();
-	await expect(confirmed).toContainText("Spelare 2: Övre vänster");
+	await expect(confirmed).toContainText("Spelare 2: Vänster hörn");
 	for (let period = 2; period <= 8; period++) {
 		await page.getByRole("button", { name: "Starta period" }).click();
 		await page.clock.fastForward(240000);
@@ -830,7 +840,7 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await expect(toggle).toBeDisabled();
 	await expect(position(2)).toBeDisabled();
 	await expect(apply).toBeDisabled();
-	await expect(confirmed).toContainText("Spelare 2: Övre vänster");
+	await expect(confirmed).toContainText("Spelare 2: Vänster hörn");
 });
 
 test("named roster confirmation preserves numeric identity and local labels", async ({
@@ -950,12 +960,16 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	});
 	const confirmed = page.getByRole("list", { name: "Bekräftade placeringar" });
 	await expect(
-		assigned.getByRole("button", { name: "Spelare 1: Demo A på plan" }),
-	).toHaveText("1");
+		assigned
+			.getByRole("button", { name: "Spelare 1: Demo A på plan" })
+			.locator(".player-name"),
+	).toHaveText("Demo A");
 	await expect(
-		assigned.getByRole("button", { name: `Spelare 4: ${long} på plan` }),
-	).toHaveText("4");
-	await expect(confirmed).toContainText(`${long} (4): Nedre höger`);
+		assigned
+			.getByRole("button", { name: `Spelare 4: ${long} på plan` })
+			.locator(".player-name"),
+	).toHaveText(long);
+	await expect(confirmed).toContainText(`${long} (4): Höger yta`);
 	await start.click();
 	await expect(mode).toBeDisabled();
 	await expect(name(1)).toBeDisabled();
@@ -989,10 +1003,12 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	await page.getByRole("button", { name: "Bekräfta placeringar" }).click();
 	await expect(
 		page.getByRole("list", { name: "Bekräftade placeringar" }),
-	).toContainText("Demo A (5): Övre vänster");
+	).toContainText("Demo A (5): Vänster hörn");
 	await expect(
-		assigned.getByRole("button", { name: "Spelare 5: Demo A på plan" }),
-	).toHaveText("5");
+		assigned
+			.getByRole("button", { name: "Spelare 5: Demo A på plan" })
+			.locator(".player-name"),
+	).toHaveText("Demo A");
 	if (testInfo.project.name === "phone") {
 		await page.setViewportSize({ width: 320, height: 640 });
 		expect(
@@ -1015,4 +1031,139 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	await expect(
 		court.getByRole("button", { name: "Spelare 1 på plan" }),
 	).toBeVisible();
+});
+
+test("hoop-relative plan keeps all spots readable with duplicate names and player 20", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.getByLabel("Antal spelare").fill("20");
+	await page.getByLabel("Spelarnamn").selectOption("named");
+	const duplicate = "X".repeat(40);
+	for (let id = 1; id <= 20; id++)
+		await page
+			.getByLabel(`Namn för spelare ${id}`, { exact: true })
+			.fill(duplicate);
+	await page.getByRole("button", { name: "Skapa lag" }).click();
+	await page
+		.getByRole("button", { name: `Spelare 4: ${duplicate} på plan` })
+		.click();
+	await page.getByRole("button", { name: `${duplicate} (20) på bänk` }).click();
+	await page.getByRole("button", { name: "Planera placeringar" }).click();
+	const direction = page.getByText("Anfallsriktning", { exact: false });
+	await expect(direction).toBeVisible();
+	const grid = page.locator("#plan-markers");
+	const picker = page.getByLabel(`Placering för ${duplicate} (20)`, {
+		exact: true,
+	});
+	const apply = page.getByRole("button", { name: "Bekräfta placeringar" });
+	const marker = grid.getByRole("button", {
+		name: `Spelare 20: ${duplicate} på plan`,
+	});
+	const spots = [
+		["upper-left", "Vänster hörn"],
+		["upper-middle", "Nära korg"],
+		["upper-right", "Höger hörn"],
+		["middle-left", "Vänster vinge"],
+		["middle-middle", "Högt i mitten"],
+		["middle-right", "Höger vinge"],
+		["lower-left", "Vänster yta"],
+		["lower-middle", "Toppen"],
+		["lower-right", "Höger yta"],
+	] as const;
+	for (const [index, [spot, label]] of spots.entries()) {
+		await picker.selectOption(spot);
+		await apply.click();
+		await expect(marker).toHaveAccessibleDescription(
+			`${duplicate} (20): ${label}`,
+		);
+		await expect(marker.locator(".player-badge")).toHaveText("20");
+		await expect(marker.locator(".player-name")).toHaveText(duplicate);
+		const position = marker.locator(".player-position");
+		await expect(position).toHaveText(label);
+		await expect(position).toBeVisible();
+		const bounds = await grid.boundingBox();
+		const box = await marker.boundingBox();
+		const positionBox = await position.boundingBox();
+		if (!bounds || !box || !positionBox)
+			throw new Error("Missing visible court marker or position");
+		expect(positionBox.x).toBeGreaterThanOrEqual(box.x);
+		expect(positionBox.x + positionBox.width).toBeLessThanOrEqual(
+			box.x + box.width,
+		);
+		expect(positionBox.y).toBeGreaterThanOrEqual(box.y);
+		expect(positionBox.y + positionBox.height).toBeLessThanOrEqual(
+			box.y + box.height,
+		);
+		expect(
+			await position.evaluate(
+				(node) =>
+					node.scrollWidth <= node.clientWidth &&
+					node.scrollHeight <= node.clientHeight,
+			),
+		).toBe(true);
+		expect(box.width).toBeGreaterThanOrEqual(48);
+		expect(box.height).toBeGreaterThanOrEqual(48);
+		const hoop = await page.locator(".attack-lines circle").boundingBox();
+		if (!hoop) throw new Error("Missing visible target basket");
+		expect(box.y).toBeGreaterThanOrEqual(hoop.y + hoop.height);
+		expect(
+			Math.floor(((box.x + box.width / 2 - bounds.x) / bounds.width) * 3),
+		).toBe(index % 3);
+		expect(
+			Math.floor(((box.y + box.height / 2 - bounds.y) / bounds.height) * 3),
+		).toBe(Math.floor(index / 3));
+		await expect(marker.locator(".player-name")).toBeVisible();
+	}
+	for (const [id, spot] of [
+		[1, "upper-right"],
+		[2, "middle-right"],
+		[3, "lower-middle"],
+	] as const) {
+		await page
+			.getByLabel(`Placering för ${duplicate} (${id})`, { exact: true })
+			.selectOption(spot);
+	}
+	await apply.click();
+	await expect(grid.getByRole("button")).toHaveCount(4);
+	await expect(
+		page.getByRole("region", { name: "På plan utan placering" }),
+	).toBeHidden();
+	expect(
+		await grid.evaluate((grid) => {
+			const bounds = grid.getBoundingClientRect();
+			const markers = [...grid.querySelectorAll("button")];
+			return markers.every((node, index) => {
+				const box = node.getBoundingClientRect();
+				const name = node
+					.querySelector(".player-name")
+					?.getBoundingClientRect();
+				return (
+					name &&
+					name.left >= box.left &&
+					name.right <= box.right &&
+					box.left >= bounds.left &&
+					box.right <= bounds.right &&
+					box.top >= bounds.top &&
+					box.bottom <= bounds.bottom &&
+					markers.slice(index + 1).every((other) => {
+						const next = other.getBoundingClientRect();
+						return (
+							box.right <= next.left ||
+							box.left >= next.right ||
+							box.bottom <= next.top ||
+							box.top >= next.bottom
+						);
+					})
+				);
+			});
+		}),
+	).toBe(true);
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
+	await page.getByRole("button", { name: "Planera placeringar" }).click();
+	await expect(direction).toBeHidden();
+	await expect(grid.getByRole("button")).toHaveCount(0);
+	await expect(page.locator(".player-position")).toHaveCount(0);
 });

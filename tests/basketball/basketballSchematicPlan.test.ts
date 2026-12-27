@@ -4,6 +4,7 @@ import {
 	disabledSchematicPlan,
 	enableSchematicPlan,
 	reconcileSchematicPlan,
+	schematicSpots,
 } from "../../src/sports/basketball/schematicPlan.js";
 
 it("requires explicit enable and accepts incomplete, atomic assignments", () => {
@@ -64,4 +65,18 @@ it("prunes only departing players and rejects drafts from earlier lineups or ena
 	expect(() =>
 		applySchematicDraft(enableSchematicPlan([1, 2, 3, 4]), assigned, []),
 	).toThrow();
+});
+
+it("maps every existing coordinate to a distinct hoop-relative planning area", () => {
+	expect(schematicSpots).toEqual({
+		"upper-left": "Vänster hörn",
+		"upper-middle": "Nära korg",
+		"upper-right": "Höger hörn",
+		"middle-left": "Vänster vinge",
+		"middle-middle": "Högt i mitten",
+		"middle-right": "Höger vinge",
+		"lower-left": "Vänster yta",
+		"lower-middle": "Toppen",
+		"lower-right": "Höger yta",
+	});
 });

@@ -55,6 +55,7 @@ function mount() {
 	const unassignedPanel = element("unassigned-panel");
 	const courtEnclosure = element("court-enclosure");
 	const courtMarkings = element("court-markings");
+	const attackDirection = element("attack-direction");
 	const courtFormat = element("court-format");
 	const bench = element("bench");
 	const courtPurpose = element("court-purpose");
@@ -247,12 +248,14 @@ function mount() {
 		draftBase = plan;
 		planToggle.setAttribute("aria-pressed", String(plan.enabled));
 		planDetails.hidden = !plan.enabled;
+		courtEnclosure.dataset.plan = String(plan.enabled);
+		attackDirection.hidden = !plan.enabled;
 		planDraft.disabled = locked;
 		planApply.disabled = locked;
 		setText(
 			courtPurpose,
 			plan.enabled
-				? "Välj en numrerad spelare direkt på planen. Placeringarna är tränarens planering, inte faktiska positioner."
+				? "Anfall mot korgen upptill. Placeringarna är tränarens egen planering, inte faktiska positioner."
 				: "Visar vilka som spelar, inte deras positioner. Välj spelare i gruppen på planen.",
 		);
 		planDraft.replaceChildren();
@@ -322,8 +325,18 @@ function mount() {
 		function playerButton(id: number, onCourt: boolean) {
 			const button = document.createElement("button");
 			button.type = "button";
-			button.textContent = label(id);
 			const name = confirmedLabels.get(id);
+			const badge = document.createElement("span");
+			badge.className = "player-badge";
+			badge.setAttribute("aria-hidden", "true");
+			badge.textContent = String(id);
+			button.append(badge);
+			if (name !== undefined) {
+				const caption = document.createElement("span");
+				caption.className = "player-name";
+				caption.textContent = name;
+				button.append(caption);
+			}
 			button.setAttribute(
 				"aria-label",
 				onCourt && name !== undefined
@@ -358,16 +371,20 @@ function mount() {
 				: undefined;
 			const player = courtButtons.find(([id]) => id === placement?.player);
 			if (!player || !placement) continue;
-			const [id, button] = player;
+			const [, button] = player;
 			button.dataset.spot = placement.spot;
-			button.textContent = String(id);
+			const position = document.createElement("span");
+			position.className = "player-position";
+			// The same full location is already read via the accessible description.
+			position.setAttribute("aria-hidden", "true");
+			position.textContent = schematicSpots[placement.spot];
+			button.append(position);
 			assigned.push(button);
 		}
 		const showLegend = plan.enabled || confirmedLabels.size > 0;
 		const legend: HTMLLIElement[] = [];
 		for (const [id, button] of courtButtons) {
 			if (!button.dataset.spot) {
-				button.textContent = String(id);
 				unassigned.push(button);
 			}
 			if (showLegend) {
@@ -387,7 +404,6 @@ function mount() {
 			plan.enabled ? "Bekräftade placeringar" : "Spelare på plan",
 		);
 		planList.replaceChildren(...legend);
-		courtEnclosure.dataset.assigned = String(assigned.length > 0);
 		unassignedPanel.hidden = unassigned.length === 0;
 		planMarkers.replaceChildren(...assigned);
 		unassignedPlayers.replaceChildren(...unassigned);

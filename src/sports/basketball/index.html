@@ -57,11 +57,16 @@
         <h3 id="court-title">På plan</h3>
         <p id="court-description"><span id="court-format"></span> Schematisk plan, inte skalenlig. <span id="court-purpose">Visar vilka som spelar, inte deras positioner.</span></p>
         <div id="on-court">
-          <div id="court-enclosure" class="court-enclosure" data-assigned="false">
+          <div id="court-enclosure" class="court-enclosure" data-plan="false">
+            <p id="attack-direction" hidden>Anfallsriktning ↑ · Planerad anfallsuppställning</p>
             <div class="court-markings" id="court-markings">
               <div class="court-lines" aria-hidden="true">
                 <span class="key key-left"></span><span class="key key-right"></span>
               </div>
+              <svg class="attack-lines" viewBox="0 0 300 260" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <path d="M113 0V94H187V0 M113 94A37 37 0 0 0 187 94 M35 0V35C35 187 265 187 265 35V0 M135 9H165" />
+                <circle cx="150" cy="22" r="8" />
+              </svg>
               <div id="plan-markers" class="plan-markers"></div>
             </div>
             <section id="unassigned-panel" aria-labelledby="unassigned-title">

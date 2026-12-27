@@ -1,13 +1,13 @@
 export const schematicSpots = Object.freeze({
-	"upper-left": "Övre vänster",
-	"upper-middle": "Övre mitten",
-	"upper-right": "Övre höger",
-	"middle-left": "Mitten vänster",
-	"middle-middle": "Mitten",
-	"middle-right": "Mitten höger",
-	"lower-left": "Nedre vänster",
-	"lower-middle": "Nedre mitten",
-	"lower-right": "Nedre höger",
+	"upper-left": "Vänster hörn",
+	"upper-middle": "Nära korg",
+	"upper-right": "Höger hörn",
+	"middle-left": "Vänster vinge",
+	"middle-middle": "Högt i mitten",
+	"middle-right": "Höger vinge",
+	"lower-left": "Vänster yta",
+	"lower-middle": "Toppen",
+	"lower-right": "Höger yta",
 } as const);
 
 type Spot = keyof typeof schematicSpots;

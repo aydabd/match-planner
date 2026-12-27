@@ -3,7 +3,7 @@
 The local coach pilot supports HF Syd U11–U14 full-court series play for the
 2026–27 season, with a Swedish interface. Other ages and formats are not supported.
 It is not publicly released. Follow the [local launch instructions](ARCHITECTURE.md#local-workflow)
-to explore it with fictional player numbers only.
+to explore it with fictional players only.
 
 1. Choose a match profile (U11 is selected initially) and player count, then
    confirm with **Skapa lag**. This resets the lineup. Select the starting
@@ -19,3 +19,9 @@ to explore it with fictional player numbers only.
 
 The official timekeeper and referee determine time and rules. The clock does
 not advance automatically. The session is not saved; reloading loses the match.
+
+Player numbers are the default. To use names, choose **Namn och spelarnummer**
+and enter 1–40 characters per player before **Skapa lag**. Duplicate names
+are allowed; the number always identifies the player. The app does not persist or
+transmit names; reloading discards them. Device keyboards and browser
+extensions may handle entered text separately.

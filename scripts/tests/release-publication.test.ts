@@ -1,0 +1,584 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+import { validateReleasePublication } from "../release-publication.ts";
+
+const repository = { id: 1389752766, full_name: "aydabd/match-planner" };
+const commit = "2a3676a1a0b3a2e694ee2c659212f6f4dd72577b";
+const blob = Buffer.from('{"version":"0.29.0"}\n');
+// Independent `git hash-object --stdin` identity of the fixture.
+const blobSha = "d77858609228cb7c93cee8840cd68ffe139219c1";
+const digest = "a".repeat(64);
+const tagRef = "refs/tags/matchplanner-v0.29.0";
+const tagSha = "b".repeat(40);
+const archive = `release-bundle-football-${commit}`;
+const expires = "2027-01-25T10:00:00Z";
+const nowMs = Date.parse("2026-12-26T10:00:00Z");
+const path = ".github/workflows/release.yml";
+const limit = 20 * 1024 * 1024;
+
+function fixture() {
+	const expected = {
+		repositoryId: repository.id,
+		repositoryFullName: repository.full_name,
+		workflowId: 368925157,
+		workflowPath: path,
+		runId: 52000703737,
+		runAttempt: 1,
+		sport: "football",
+		version: "0.29.0",
+		commit,
+		versionBlobSha: blobSha,
+		artifactId: 17912518576,
+		artifactDigest: digest,
+		nowMs,
+	};
+	const run = {
+		id: expected.runId,
+		workflow_id: expected.workflowId,
+		path,
+		event: "push",
+		head_branch: "main",
+		head_sha: commit,
+		run_attempt: 1,
+		status: "in_progress",
+		conclusion: null,
+		repository: { ...repository },
+		head_repository: { ...repository },
+	};
+	const builder = {
+		id: 399444496,
+		name: "Check and build",
+		run_id: expected.runId,
+		head_sha: commit,
+		head_branch: "main",
+		status: "completed",
+		conclusion: "success",
+	};
+	const jobs = {
+		total_count: 2,
+		jobs: [
+			builder,
+			{
+				...builder,
+				id: 399444497,
+				name: "Publish release and active previews",
+				status: "in_progress",
+				conclusion: null,
+			},
+		],
+	};
+	const artifact = {
+		id: expected.artifactId,
+		name: archive,
+		size_in_bytes: limit,
+		digest: `sha256:${digest}`,
+		expired: false,
+		expires_at: expires,
+		workflow_run: {
+			id: expected.runId,
+			repository_id: repository.id,
+			head_repository_id: repository.id,
+			head_branch: "main",
+			head_sha: commit,
+		},
+	};
+	const artifacts = { total_count: 1, artifacts: [artifact] };
+	const ref = { ref: tagRef, object: { type: "commit", sha: commit } };
+	const annotated = {
+		sha: tagSha,
+		tag: "matchplanner-v0.29.0",
+		object: { type: "commit", sha: commit },
+	};
+	return { expected, run, jobs, builder, artifacts, artifact, ref, annotated };
+}
+
+type Fixture = ReturnType<typeof fixture>;
+function validate(
+	f: Fixture,
+	tag: unknown = undefined,
+	contents: Uint8Array = blob,
+) {
+	return validateReleasePublication(
+		f.expected,
+		f.run,
+		f.jobs,
+		f.artifacts,
+		f.ref,
+		tag,
+		contents,
+	);
+}
+const result = {
+	sport: "football",
+	version: "0.29.0",
+	commit,
+	repository: "match-planner",
+	artifactId: 17912518576,
+	archiveSize: limit,
+	archiveSha256: digest,
+};
+
+test("same first-attempt push run with independent approved tag/blob and upload output returns archive identity only", () => {
+	assert.deepEqual(validate(fixture()), result);
+});
+test("accepts one exact annotated tag object targeting the approved commit", () => {
+	const f = fixture();
+	f.ref.object = { type: "tag", sha: tagSha };
+	assert.deepEqual(validate(f, f.annotated), result);
+});
+test("matches an explicitly selected canonical main-ref workflow path, not an arbitrary suffix", () => {
+	const f = fixture();
+	f.expected.workflowPath = f.run.path = `${path}@main`;
+	assert.deepEqual(validate(f), result);
+});
+test("unrelated artifacts cannot satisfy the exact selected archive identity", () => {
+	const f = fixture();
+	f.artifacts.artifacts.push({
+		...f.artifact,
+		id: 17912518577,
+		name: "unrelated",
+	});
+	f.artifacts.total_count++;
+	assert.deepEqual(validate(f), result);
+});
+function rejects(label: string, mutate: (f: Fixture) => void) {
+	test(`rejects ${label}`, () => {
+		const f = fixture();
+		mutate(f);
+		assert.throws(() => validate(f));
+	});
+}
+for (const [label, mutate] of [
+	[
+		"unknown sport",
+		(f) => {
+			f.expected.sport = "basketball";
+		},
+	],
+	[
+		"handball without separate release policy",
+		(f) => {
+			f.expected.sport = "handball";
+		},
+	],
+	[
+		"invalid expected repo ID",
+		(f) => {
+			f.expected.repositoryId = 0;
+		},
+	],
+	[
+		"invalid expected repo slug",
+		(f) => {
+			f.expected.repositoryFullName = "one/../two";
+		},
+	],
+	[
+		"invalid expected workflow ID",
+		(f) => {
+			f.expected.workflowId = -1;
+		},
+	],
+	[
+		"invalid expected run ID",
+		(f) => {
+			f.expected.runId = Number.MAX_SAFE_INTEGER + 1;
+		},
+	],
+	[
+		"wrong expected attempt",
+		(f) => {
+			f.expected.runAttempt = f.run.run_attempt = 2;
+		},
+	],
+	[
+		"wrong actual attempt",
+		(f) => {
+			f.run.run_attempt = 2;
+		},
+	],
+	[
+		"wrong actual run",
+		(f) => {
+			f.run.id++;
+		},
+	],
+	[
+		"wrong workflow ID",
+		(f) => {
+			f.run.workflow_id++;
+		},
+	],
+	[
+		"wrong workflow path",
+		(f) => {
+			f.run.path = ".github/workflows/preview-build-v2.yml";
+		},
+	],
+	[
+		"unapproved main-ref spelling",
+		(f) => {
+			f.run.path = `${path}@main`;
+		},
+	],
+	[
+		"arbitrary path suffix even if expectations match",
+		(f) => {
+			f.run.path = f.expected.workflowPath = `${path}@refs/heads/evil`;
+		},
+	],
+	[
+		"wrong event",
+		(f) => {
+			f.run.event = "pull_request";
+		},
+	],
+	[
+		"wrong branch",
+		(f) => {
+			f.run.head_branch = "feature";
+		},
+	],
+	[
+		"wrong commit",
+		(f) => {
+			f.run.head_sha = "f".repeat(40);
+		},
+	],
+	[
+		"wrong run status",
+		(f) => {
+			f.run.status = "completed";
+		},
+	],
+	[
+		"non-null run conclusion",
+		(f) => {
+			Object.assign(f.run, { conclusion: "success" });
+		},
+	],
+	[
+		"wrong source repo ID",
+		(f) => {
+			f.run.repository.id++;
+		},
+	],
+	[
+		"wrong source repo name",
+		(f) => {
+			f.run.repository.full_name = "other/repo";
+		},
+	],
+	[
+		"wrong head repo ID",
+		(f) => {
+			f.run.head_repository.id++;
+		},
+	],
+	[
+		"wrong head repo name",
+		(f) => {
+			f.run.head_repository.full_name = "other/repo";
+		},
+	],
+	[
+		"invalid expected commit",
+		(f) => {
+			f.expected.commit = "xyz";
+		},
+	],
+	[
+		"unstable version",
+		(f) => {
+			f.expected.version = "0.29.0-rc.1";
+		},
+	],
+	[
+		"build metadata version",
+		(f) => {
+			f.expected.version = "0.29.0+build";
+		},
+	],
+	[
+		"wrong tag ref",
+		(f) => {
+			f.ref.ref += "-evil";
+		},
+	],
+	[
+		"wrong tag commit",
+		(f) => {
+			f.ref.object.sha = "f".repeat(40);
+		},
+	],
+	[
+		"wrong tag object type",
+		(f) => {
+			f.ref.object.type = "tree";
+		},
+	],
+	[
+		"missing annotated object",
+		(f) => {
+			f.ref.object.type = "tag";
+		},
+	],
+	[
+		"wrong independently resolved blob SHA",
+		(f) => {
+			f.expected.versionBlobSha = "e".repeat(40);
+		},
+	],
+	[
+		"incomplete jobs page",
+		(f) => {
+			f.jobs.total_count++;
+		},
+	],
+	[
+		"jobs page beyond bound",
+		(f) => {
+			f.jobs.jobs = Array.from({ length: 101 }, (_, i) => ({
+				...f.builder,
+				id: i + 1,
+			}));
+			f.jobs.total_count = 101;
+		},
+	],
+	[
+		"missing builder",
+		(f) => {
+			f.builder.name = "Other";
+		},
+	],
+	[
+		"ambiguous builder",
+		(f) => {
+			f.jobs.jobs.push({ ...f.builder, id: 399444498 });
+			f.jobs.total_count++;
+		},
+	],
+	[
+		"duplicate job ID",
+		(f) => {
+			f.jobs.jobs.push({ ...f.builder, name: "Other" });
+			f.jobs.total_count++;
+		},
+	],
+	[
+		"wrong builder run",
+		(f) => {
+			f.builder.run_id++;
+		},
+	],
+	[
+		"wrong builder SHA",
+		(f) => {
+			f.builder.head_sha = "f".repeat(40);
+		},
+	],
+	[
+		"wrong builder branch",
+		(f) => {
+			f.builder.head_branch = "other";
+		},
+	],
+	[
+		"unfinished builder",
+		(f) => {
+			f.builder.status = "in_progress";
+		},
+	],
+	[
+		"unsuccessful builder",
+		(f) => {
+			f.builder.conclusion = "failure";
+		},
+	],
+	[
+		"incomplete artifact page",
+		(f) => {
+			f.artifacts.total_count++;
+		},
+	],
+	[
+		"legacy split archive",
+		(f) => {
+			f.artifact.name = `release-site-${commit}`;
+		},
+	],
+	[
+		"preview archive",
+		(f) => {
+			f.artifact.name = `preview-v2-373-${commit}-football`;
+		},
+	],
+	[
+		"ambiguous selected artifact",
+		(f) => {
+			f.artifacts.artifacts.push({ ...f.artifact, id: 17912518577 });
+			f.artifacts.total_count++;
+		},
+	],
+	[
+		"duplicate artifact ID",
+		(f) => {
+			f.artifacts.artifacts.push({ ...f.artifact, name: "other" });
+			f.artifacts.total_count++;
+		},
+	],
+	[
+		"mismatched uploader ID",
+		(f) => {
+			f.artifact.id++;
+		},
+	],
+	[
+		"invalid uploader ID",
+		(f) => {
+			f.expected.artifactId = f.artifact.id = 0;
+		},
+	],
+	[
+		"mismatched uploader digest",
+		(f) => {
+			f.artifact.digest = `sha256:${"f".repeat(64)}`;
+		},
+	],
+	[
+		"noncanonical uploader digest",
+		(f) => {
+			f.expected.artifactDigest = `sha256:${digest}`;
+		},
+	],
+	[
+		"noncanonical REST digest",
+		(f) => {
+			f.artifact.digest = digest;
+		},
+	],
+	[
+		"wrong artifact source run",
+		(f) => {
+			f.artifact.workflow_run.id++;
+		},
+	],
+	[
+		"wrong artifact source repo",
+		(f) => {
+			f.artifact.workflow_run.repository_id++;
+		},
+	],
+	[
+		"wrong artifact source head repo",
+		(f) => {
+			f.artifact.workflow_run.head_repository_id++;
+		},
+	],
+	[
+		"wrong artifact source branch",
+		(f) => {
+			f.artifact.workflow_run.head_branch = "other";
+		},
+	],
+	[
+		"wrong artifact source SHA",
+		(f) => {
+			f.artifact.workflow_run.head_sha = "f".repeat(40);
+		},
+	],
+	[
+		"empty archive",
+		(f) => {
+			f.artifact.size_in_bytes = 0;
+		},
+	],
+	[
+		"fractional archive bytes",
+		(f) => {
+			f.artifact.size_in_bytes = 1.5;
+		},
+	],
+	[
+		"oversized archive",
+		(f) => {
+			f.artifact.size_in_bytes = limit + 1;
+		},
+	],
+	[
+		"expired artifact flag",
+		(f) => {
+			f.artifact.expired = true;
+		},
+	],
+	[
+		"expired timestamp",
+		(f) => {
+			f.artifact.expires_at = "2026-12-25T10:00:00Z";
+		},
+	],
+	[
+		"expiry equal to clock",
+		(f) => {
+			f.artifact.expires_at = "2026-12-26T10:00:00Z";
+		},
+	],
+	[
+		"noncanonical expiry offset",
+		(f) => {
+			f.artifact.expires_at = "2027-01-25T10:00:00+00:00";
+		},
+	],
+	[
+		"invalid calendar expiry",
+		(f) => {
+			f.artifact.expires_at = "2027-02-31T10:00:00Z";
+		},
+	],
+	[
+		"invalid clock",
+		(f) => {
+			f.expected.nowMs = Number.NaN;
+		},
+	],
+] satisfies [string, (f: Fixture) => void][])
+	rejects(label, mutate);
+
+test("rejects tag object substitutions and unexpected annotations", () => {
+	const direct = fixture();
+	assert.throws(() => validate(direct, direct.annotated));
+	for (const tag of [
+		{ ...direct.annotated, sha: "f".repeat(40) },
+		{ ...direct.annotated, tag: "other" },
+		{ ...direct.annotated, object: { type: "tag", sha: commit } },
+		{ ...direct.annotated, object: { type: "commit", sha: "f".repeat(40) } },
+	]) {
+		const f = fixture();
+		f.ref.object = { type: "tag", sha: tagSha };
+		assert.throws(() => validate(f, tag));
+	}
+});
+test("rejects changed bytes even when version still matches, or wrong version in an independently resolved blob", () => {
+	const f = fixture();
+	assert.throws(() =>
+		validate(f, undefined, Buffer.from('{"version":"0.29.0"}')),
+	);
+	const wrong = Buffer.from('{"version":"0.30.0"}');
+	f.expected.versionBlobSha = createHash("sha1")
+		.update(`blob ${wrong.length}\0`)
+		.update(wrong)
+		.digest("hex");
+	assert.throws(() => validate(f, undefined, wrong));
+});
+
+test("rejects sparse or incomplete job and artifact lists", () => {
+	const jobs = fixture();
+	jobs.jobs.jobs.length++;
+	jobs.jobs.total_count++;
+	assert.throws(() => validate(jobs));
+	const artifacts = fixture();
+	artifacts.artifacts.artifacts.length++;
+	artifacts.artifacts.total_count++;
+	assert.throws(() => validate(artifacts));
+});

@@ -610,3 +610,97 @@ test("optional attacking plan follows committed lineup without changing match ti
 		page.getByRole("button", { name: "Avaktivera och rensa anfallsplan" }),
 	).toBeDisabled();
 });
+
+test("named roster uses explicit local labels and numeric identity", async ({
+	page,
+}) => {
+	const mode = page.getByLabel("Spelarnamn");
+	const start = page.getByRole("button", { name: "Starta halvlek" });
+	await page.getByLabel("Antal spelare").fill("8");
+	await mode.selectOption("named");
+	await expect(start).toBeDisabled();
+	await click(page, "Skapa lag");
+	await expect(page.getByLabel("Namn för spelare 1")).toBeFocused();
+	for (let id = 1; id <= 8; id++) {
+		const field = page.getByLabel(`Namn för spelare ${id}`);
+		await expect(field).toHaveAttribute("autocomplete", "off");
+		await expect(field).toHaveAttribute("spellcheck", "false");
+		await expect(field).toHaveAttribute("autocorrect", "off");
+		await expect(field).toHaveAttribute("autocapitalize", "none");
+		expect(await field.getAttribute("name")).toBeNull();
+		await field.fill(
+			id === 1 || id === 8
+				? " Alex "
+				: id === 2
+					? "A".repeat(40)
+					: `Test ${id}`,
+		);
+	}
+	await page.getByLabel("Namn för spelare 1").fill("   ");
+	await click(page, "Skapa lag");
+	await expect(page.getByRole("alert")).toBeVisible();
+	await expect(start).toBeDisabled();
+	await page.getByLabel("Namn för spelare 1").fill(" Alex ");
+	await click(page, "Skapa lag");
+	await expect(page.getByRole("alert")).toBeHidden();
+	for (let id = 1; id <= 7; id++) {
+		await click(
+			page,
+			`Spelare ${id} · ${id === 1 ? "Alex" : id === 2 ? "A".repeat(40) : `Test ${id}`} på bänk`,
+		);
+	}
+	const keeper = page.getByLabel("Målvakt", { exact: true });
+	await keeper.selectOption("1");
+	await mode.selectOption("numbered");
+	await expect(start).toBeDisabled();
+	await expect(
+		page.getByRole("button", { name: "Spelare 1 · Alex på plan" }),
+	).toBeDisabled();
+	await mode.selectOption("named");
+	await expect(start).toBeEnabled();
+	await click(page, "Starta halvlek");
+	await expect(mode).toBeDisabled();
+	await time(page, "00:30");
+	await page.getByRole("button", { name: "Spelare 1 · Alex på plan" }).focus();
+	await page.keyboard.press("Space");
+	await click(page, "Spelare 8 · Alex på bänk");
+	await expect(
+		page.getByRole("button", { name: "Spelare 8 · Alex på plan" }),
+	).toBeFocused();
+	await keeper.selectOption("8");
+	await expect(page.locator("#keeper-status")).toHaveText(
+		"Målvakt: spelare 8 · Alex",
+	);
+	await click(page, "Aktivera anfallsplan");
+	await page.getByLabel("Spelare för anfallsroll").selectOption("2");
+	await page.getByLabel("Anfallsroll", { exact: true }).selectOption("V6");
+	await click(page, "Tilldela roll");
+	await expect(
+		page.getByRole("list", { name: "Planerade anfallsroller" }),
+	).toContainText(`Spelare 2 · ${"A".repeat(40)}`);
+	await expect(page.locator("#attack-markers text")).toHaveText("2");
+	await time(page, "01:00");
+	await click(page, "Registrera tid");
+	await expect(
+		page.getByRole("row", { name: "Spelare 8 · Alex 00:30 00:30 00:30" }),
+	).toBeVisible();
+	await page.setViewportSize({ width: 320, height: 760 });
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= innerWidth,
+		),
+	).toBe(true);
+	expect(
+		(
+			await new AxeBuilder({ page })
+				.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+				.analyze()
+		).violations,
+	).toEqual([]);
+	expect(
+		await page.evaluate(() => [localStorage.length, sessionStorage.length]),
+	).toEqual([0, 0]);
+	await page.reload();
+	await expect(mode).toHaveValue("numbered");
+	await expect(page.getByText("Alex", { exact: false })).toHaveCount(0);
+});

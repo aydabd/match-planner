@@ -285,3 +285,31 @@ input[aria-invalid="true"] {
 	outline: 3px solid #163b72;
 	outline-offset: 3px;
 }
+
+#roster-names {
+	width: 100%;
+}
+#roster-names[hidden] {
+	display: none;
+}
+#name-fields {
+	display: grid;
+	gap: 0.5rem;
+	width: 100%;
+}
+#name-fields input {
+	display: block;
+	width: 100%;
+}
+#on-court button,
+#bench button,
+#selection,
+#keeper-status,
+#attack-roles,
+#attack-unassigned,
+#participation th {
+	overflow-wrap: anywhere;
+}
+#participation {
+	overflow-wrap: anywhere;
+}

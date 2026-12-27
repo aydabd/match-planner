@@ -189,7 +189,7 @@ test("actual verifier CLI rejects missing or malformed identity and leaks no sid
 	const ok = run(args);
 	assert.equal(ok.status, 0, ok.stderr);
 	assert.equal(ok.stderr, "");
-	assert.equal(ok.stdout, "Sport artifact manifest verified.\n");
+	assert.equal(ok.stdout, `${f.expected.digest}\n`);
 	for (const values of [
 		args.slice(0, -1),
 		[...args, sentinel],
