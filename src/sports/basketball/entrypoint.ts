@@ -90,6 +90,8 @@ function mount() {
 	const setup = element<HTMLFieldSetElement>("setup");
 	const rosterNotice = element("roster-notice");
 	const elapsed = element("elapsed");
+	const clockCard = element("clock-card");
+	const periodProgress = element<HTMLProgressElement>("period-progress");
 	const remaining = element("remaining");
 	const period = element("period");
 	const status = element("status");
@@ -133,7 +135,8 @@ function mount() {
 	const stop = element<HTMLButtonElement>("stop");
 	const resume = element<HTMLButtonElement>("resume");
 	const end = element<HTMLButtonElement>("end");
-	const clockButtons = [start, stop, resume, end];
+	const reportAction = element<HTMLButtonElement>("report-action");
+	const clockButtons = [start, stop, resume, end, reportAction];
 
 	function newController(size: number, profile: BasketballProfile) {
 		const roster = Array.from({ length: size }, (_, i) => i + 1);
@@ -308,6 +311,9 @@ function mount() {
 		setText(remaining, view.remaining);
 		setText(period, view.period);
 		setText(status, view.status);
+		setText(start, view.clock.startLabel);
+		periodProgress.max = view.clock.max;
+		periodProgress.value = view.clock.value;
 		const focused = document.activeElement;
 		const nextLabels = draftLabels();
 		const pendingLabels = labelsPending(nextLabels);
@@ -324,6 +330,10 @@ function mount() {
 		resume.disabled = !view.canResume;
 		end.disabled = !view.canEnd;
 		setup.disabled = !view.canSetup;
+		reportAction.disabled = state.phase !== "complete";
+		for (const button of clockButtons)
+			button.hidden =
+				button.disabled && !(button === start && state.phase === "ready");
 		if (clockButtons.some((button) => button === focused && button.disabled))
 			(clockButtons.find((button) => !button.disabled) ?? status).focus();
 		let notice = "";
@@ -616,7 +626,10 @@ function mount() {
 		if (suggestion.kind === "proposal") rotationProposal = suggestion;
 		else rotationNoChange = suggestion.kind === "no-change";
 	}
-	function activeRotationMessage(state: BasketballSession) {
+	function activeRotationMessage(
+		state: BasketballSession,
+		preview: ReturnType<typeof projectRotation>,
+	) {
 		const profile = basketballProfile(state.profileId);
 		if (state.period === profile.periods)
 			return "Sista perioden. Inga fler bytesförslag.";
@@ -624,7 +637,6 @@ function mount() {
 			return "Periodtiden är slut. Bekräfta periodpaus för bytesförslag.";
 		if (!state.clockRunning)
 			return "Klockan är stoppad. Förhandsvisningen pausas.";
-		const preview = projectRotation(state);
 		if (preview.kind === "projection")
 			return `Preliminärt förslag inför periodpaus: ${preview.outgoing.map(label).join(", ")} ut · ${preview.incoming.map(label).join(", ")} in. Bekräfta först i periodpaus.`;
 		if (preview.kind === "no-change")
@@ -638,6 +650,18 @@ function mount() {
 		rotationDetails.hidden = !rotationEnabled;
 		rotationRefresh.hidden = !available;
 		rotationApply.hidden = !available || !rotationProposal;
+		const preview = rotationEnabled
+			? projectRotation(state)
+			: ({ kind: "unavailable" } as const);
+		const atBoundary =
+			state.phase === "active-period" &&
+			state.elapsedSeconds ===
+				state.period * basketballProfile(state.profileId).periodSeconds;
+		clockCard.dataset.cue = atBoundary
+			? "boundary"
+			: preview.kind === "projection"
+				? "upcoming"
+				: "neutral";
 		if (!rotationEnabled) return;
 		const proposal = rotationProposal;
 		setText(
@@ -645,7 +669,7 @@ function mount() {
 			state.phase === "complete"
 				? "Matchen är avslutad."
 				: state.phase === "active-period"
-					? activeRotationMessage(state)
+					? activeRotationMessage(state, preview)
 					: state.phase === "ready"
 						? "Förslag visas i periodpaus."
 						: proposal
@@ -776,6 +800,7 @@ function mount() {
 	stop.addEventListener("click", () => dispatch({ type: "stop-clock" }));
 	resume.addEventListener("click", () => dispatch({ type: "resume-clock" }));
 	end.addEventListener("click", () => dispatch({ type: "end-period" }));
+	reportAction.addEventListener("click", () => showTab(2));
 	paintNameInputs();
 	paintSetup();
 	paintLineup();

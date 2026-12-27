@@ -88,6 +88,13 @@ export function basketballView(
 						},
 			substitutions: report.substitutions,
 		},
+		clock: {
+			value: profile.periodSeconds - remainingSeconds,
+			max: profile.periodSeconds,
+			startLabel: ready
+				? "Starta matchen"
+				: `Starta period ${state.period + 1}`,
+		},
 		period: `${state.period} / ${profile.periods}`,
 		elapsed: duration(state.elapsedSeconds),
 		remaining: duration(remainingSeconds),

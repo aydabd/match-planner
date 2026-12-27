@@ -214,3 +214,45 @@ describe("basketball match presentation", () => {
 		});
 	});
 });
+
+it("projects actual period progress and explicit start actions without changing elapsed match time", () => {
+	const ready = createBasketballSession(
+		[1, 2, 3, 4],
+		[1, 2, 3],
+		"basketball.easy-basket-blue-u8-u9.v1",
+	);
+	expect(basketballView(ready, null).clock).toEqual({
+		value: 0,
+		max: 240,
+		startLabel: "Starta matchen",
+	});
+	const active = act(ready, { type: "start-period" });
+	const observed = act(active, { type: "advance-clock", elapsedSeconds: 180 });
+	expect(basketballView(observed, null).clock).toMatchObject({
+		value: 180,
+		max: 240,
+	});
+	const stopped = act(observed, { type: "stop-clock" });
+	expect(basketballView(stopped, null).clock).toMatchObject({
+		value: 180,
+		max: 240,
+	});
+	const resumed = act(stopped, { type: "resume-clock" });
+	const atEnd = act(resumed, { type: "advance-clock", elapsedSeconds: 240 });
+	expect(basketballView(atEnd, null).clock).toMatchObject({
+		value: 240,
+		max: 240,
+	});
+	const pause = act(atEnd, { type: "end-period" });
+	expect(basketballView(pause, null).clock).toEqual({
+		value: 240,
+		max: 240,
+		startLabel: "Starta period 2",
+	});
+	const next = act(pause, { type: "start-period" });
+	expect(basketballView(next, null)).toMatchObject({
+		elapsed: "04:00",
+		remaining: "04:00",
+		clock: { value: 0, max: 240 },
+	});
+});

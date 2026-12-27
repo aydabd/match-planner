@@ -25,7 +25,7 @@ test("coach chooses roster and records an early substitution without restarting 
 	await expect(
 		page.getByRole("button", { name: "Spelare 5 på plan" }),
 	).toBeVisible();
-	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.locator("#start").click();
 	await page.clock.fastForward(10000);
 	await page.getByRole("button", { name: "Spelare 5 på plan" }).click();
 	await page.getByRole("button", { name: "Spelare 1 på bänk" }).click();
@@ -197,13 +197,11 @@ test("all eight periods need an explicit end and a new start", async ({
 }) => {
 	await confirmDefault(page);
 	for (let period = 1; period <= 8; period++) {
-		await page.getByRole("button", { name: "Starta period" }).click();
+		await page.locator("#start").click();
 		await page.clock.fastForward(240000);
 		await expect(page.getByTestId("remaining")).toHaveText("00:00");
 		await expect(page.getByTestId("period")).toHaveText(`${period} / 8`);
-		await expect(
-			page.getByRole("button", { name: "Starta period" }),
-		).toBeDisabled();
+		await expect(page.locator("#start")).toBeDisabled();
 		await page.getByRole("button", { name: "Avsluta period" }).click();
 		if (period === 1) {
 			await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
@@ -234,9 +232,7 @@ test("all eight periods need an explicit end and a new start", async ({
 		page.getByRole("row", { name: "Spelare 2 32:00 00:00" }),
 	).toBeVisible();
 	await show(page, "Match");
-	await expect(
-		page.getByRole("button", { name: "Starta period" }),
-	).toBeDisabled();
+	await expect(page.locator("#start")).toBeDisabled();
 });
 
 test("coach explicitly selects the national Blue profile and completes six periods", async ({
@@ -330,7 +326,7 @@ test("match remains local, preserves existing storage and is accessible", async 
 		).toBe(true);
 	}
 	await confirmDefault(page);
-	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.locator("#start").click();
 	await page.clock.fastForward(2000);
 	await expect(page.getByTestId("elapsed")).toHaveText("00:02");
 	const state = await page.evaluate(async () => ({
@@ -844,7 +840,7 @@ test("optional coach placement plan is independent of lineup and match time", as
 			),
 		).toBe(true);
 	}
-	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.locator("#start").click();
 	await page.clock.fastForward(10000);
 	await position(2).selectOption("middle-middle");
 	await onCourt(1, "Höger yta").focus();
@@ -910,7 +906,7 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await page.getByRole("button", { name: "Avsluta period" }).click();
 	await expect(confirmed).toContainText("Spelare 2: Vänster hörn");
 	for (let period = 2; period <= 8; period++) {
-		await page.getByRole("button", { name: "Starta period" }).click();
+		await page.locator("#start").click();
 		await page.clock.fastForward(240000);
 		await page.getByRole("button", { name: "Avsluta period" }).click();
 	}
@@ -1330,9 +1326,7 @@ test("tabs keep the match state and provide a keyboard path through the report",
 			.getByRole("tabpanel", { name: "Match" })
 			.getByText("Skapa lag på Start först."),
 	).toBeVisible();
-	await expect(
-		page.getByRole("button", { name: "Starta period" }),
-	).toBeHidden();
+	await expect(page.locator("#start")).toBeHidden();
 	await page.keyboard.press("Home");
 	await expect(startTab).toBeFocused();
 	const count = page.getByLabel("Antal spelare", { exact: true });
@@ -1349,7 +1343,7 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	await expect(
 		page.getByRole("button", { name: "Spelare 5 på plan" }),
 	).toBeVisible();
-	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.locator("#start").click();
 	await page.clock.fastForward(10000);
 	await matchTab.focus();
 	await page.keyboard.press("End");
@@ -1405,7 +1399,7 @@ test("coach reviews, edits and confirms a suggested placement without changing m
 		page.getByRole("button", { name: "Spelare 1 Höger vinge på plan" }),
 	).toBeVisible();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
-	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.locator("#start").click();
 	await page.clock.fastForward(10000);
 	await apply.click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:10");
@@ -1444,7 +1438,7 @@ test("opt-in rotation advice respects the period boundary and records only coach
 	await expect(toggle).toHaveAttribute("aria-pressed", "false");
 	await expect(apply).toBeHidden();
 	await toggle.click();
-	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.locator("#start").click();
 	await page.clock.fastForward(230000);
 	await expect(page.getByTestId("remaining")).toHaveText("00:10");
 	await expect(advice).toContainText("periodpaus");
@@ -1472,7 +1466,7 @@ test("opt-in rotation advice respects the period boundary and records only coach
 	await toggle.click();
 	await expect(advice).toHaveText("Inget byte föreslås.");
 	await expect(apply).toBeHidden();
-	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.locator("#start").click();
 	await page.clock.fastForward(10000);
 	await expect(page.getByTestId("elapsed")).toHaveText("04:10");
 	await toggle.click();
@@ -1523,7 +1517,7 @@ test("report distinguishes unconfirmed, unmeasured and partial participation", a
 	await expect(table).toBeHidden();
 	await expect(report.locator("#report-substitutions")).toBeHidden();
 	await show(page, "Match");
-	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.locator("#start").click();
 	await show(page, "Matchrapport");
 	await expect(report.locator("#report-status")).toHaveText(
 		"Pågående match – uppgifter hittills.",
@@ -1566,7 +1560,7 @@ test("preliminary rotation preview follows the running clock and observed change
 		.getByRole("list", { name: "Registrerade byten" })
 		.getByRole("listitem");
 	await toggle.click();
-	await page.getByRole("button", { name: "Starta period" }).click();
+	await page.locator("#start").click();
 	await page.clock.fastForward(179000);
 	await expect(page.getByTestId("remaining")).toHaveText("01:01");
 	await expect(advice).not.toContainText("Preliminärt");
@@ -1618,4 +1612,83 @@ test("preliminary rotation preview follows the running clock and observed change
 		await page.evaluate(() => document.documentElement.scrollWidth),
 	).toBeLessThanOrEqual(320);
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("the compact match clock exposes one relevant action, clear cues and cumulative time", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await confirmDefault(page);
+	const clock = page.locator("#clock-card");
+	const action = clock.locator(".actions button:visible");
+	const timer = page.getByRole("timer", { name: "Spelad tid" });
+	const progress = page.getByRole("progressbar", {
+		name: "Spelad tid i perioden",
+	});
+	const toggle = page.getByRole("button", { name: "Visa bytesförslag" });
+	await expect(action).toHaveCount(1);
+	await expect(action).toHaveText("Starta matchen");
+	await expect(timer).toHaveText("00:00");
+	await expect(progress).toHaveAttribute("max", "240");
+	await expect(progress).toHaveAttribute("value", "0");
+	await toggle.click();
+	await action.focus();
+	await page.keyboard.press("Enter");
+	await expect(action).toHaveText("Stoppa klockan");
+	await expect(action).toBeFocused();
+	await page.clock.fastForward(179000);
+	await expect(clock).toHaveAttribute("data-cue", "neutral");
+	await page.clock.fastForward(1000);
+	await expect(clock).toHaveAttribute("data-cue", "upcoming");
+	await expect(clock.locator("#rotation-status")).toContainText(
+		"Preliminärt förslag inför periodpaus",
+	);
+	await expect(timer).toHaveText("03:00");
+	await expect(progress).toHaveAttribute("value", "180");
+	await page.keyboard.press("Enter");
+	await expect(action).toHaveText("Återuppta klockan");
+	await expect(action).toBeFocused();
+	await expect(clock).toHaveAttribute("data-cue", "neutral");
+	await page.keyboard.press("Enter");
+	await expect(action).toHaveText("Stoppa klockan");
+	await expect(clock).toHaveAttribute("data-cue", "upcoming");
+	await toggle.click();
+	await expect(clock).toHaveAttribute("data-cue", "neutral");
+	await toggle.click();
+	await action.focus();
+	await page.clock.fastForward(60000);
+	await expect(action).toHaveText("Avsluta period");
+	await expect(action).toBeFocused();
+	await expect(clock).toHaveAttribute("data-cue", "boundary");
+	await expect(clock.locator("#status")).toHaveText("Periodtiden är slut");
+	await expect(
+		page.getByRole("button", { name: "Bekräfta föreslagna byten" }),
+	).toBeHidden();
+	await page.keyboard.press("Enter");
+	await expect(action).toHaveText("Starta period 2");
+	await expect(action).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(timer).toHaveText("04:00");
+	await expect(progress).toHaveAttribute("value", "0");
+	await expect(page.getByTestId("remaining")).toHaveText("04:00");
+	await page.clock.fastForward(10000);
+	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await expect(timer).toHaveText("04:10");
+	await action.click();
+	await page.clock.resume();
+	for (const viewport of [
+		{ width: 320, height: 640 },
+		{ width: 844, height: 390 },
+		{ width: 820, height: 1180 },
+	]) {
+		await page.setViewportSize(viewport);
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(viewport.width);
+		const bounds = await action.boundingBox();
+		expect(bounds?.height).toBeGreaterThanOrEqual(48);
+		expect(bounds?.width).toBeGreaterThanOrEqual(48);
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	}
 });
