@@ -76,7 +76,11 @@ test("editorial header uses a local still and a single finite intro without stea
 			),
 		)
 		.toBe(true);
-	await expect(title).toHaveText("Easy Basket Orange U11");
+	await expect(title).toHaveText("Basket");
+	await expect(header.locator("#profile-title")).toHaveCount(0);
+	await expect(page.locator("header > #profile-title")).toHaveText(
+		"Easy Basket Orange U11",
+	);
 	await expect(page.locator("#format")).toBeVisible();
 	await expect(page.locator("#profile-scope")).toBeVisible();
 
@@ -124,6 +128,7 @@ test("editorial header uses a local still and a single finite intro without stea
 		expect(bounds.pictureHeight).toBeCloseTo(bounds.pictureWidth, 0);
 		expect(bounds.pictureWidth).toBeGreaterThanOrEqual(80);
 		await expect(startTab).toBeVisible();
+		await expect(title).toHaveText("Basket");
 	}
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
@@ -186,11 +191,13 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	]);
 	await profile.selectOption({ label: "Easy Basket Lila U12" });
 	await expect(kickoff).toBeDisabled();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
+	await expect(page.locator("#profile-title")).toHaveText(
 		"Easy Basket Orange U11",
 	);
 	await create.click();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
+	await expect(page.locator("#profile-title")).toHaveText(
 		"Easy Basket Lila U12",
 	);
 	await expect(page.getByTestId("period")).toHaveText("0 / 8");
@@ -216,7 +223,8 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 		"Välj en stödd matchprofil",
 	);
 	await create.click();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
+	await expect(page.locator("#profile-title")).toHaveText(
 		"Easy Basket Lila U12",
 	);
 	await show(page, "Match");
@@ -240,7 +248,8 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 		"Välj en stödd matchprofil",
 	);
 	await create.click();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
+	await expect(page.locator("#profile-title")).toHaveText(
 		"Easy Basket Lila U12",
 	);
 	await expect(page.getByTestId("period")).toHaveText("0 / 8");
@@ -369,7 +378,8 @@ test("coach explicitly selects the national Blue profile and completes six perio
 	await expect(kickoff).toBeDisabled();
 	await count.fill("6");
 	await page.getByRole("button", { name: "Skapa lag" }).click();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
+	await expect(page.locator("#profile-title")).toHaveText(
 		"Easy Basket Blå U8–U9",
 	);
 	await expect(page.locator("#format")).toHaveText("3 mot 3 · 6 × 4 minuter");
