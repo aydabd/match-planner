@@ -794,3 +794,33 @@ input[aria-invalid="true"] {
 	background: #fff3d4;
 	padding-block: 0.35rem;
 }
+
+#recovery-sync[hidden],
+#recovery-controls button[hidden] {
+	display: none;
+}
+#recovery-sync:not([hidden]) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	padding: 0.75rem;
+	border: 1px solid var(--accent);
+	border-radius: 0.4rem;
+}
+#recovery-lineup {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.25rem 0.5rem;
+}
+#recovery-sync #recovery-lineup label,
+#recovery-sync label:has(#recovery-confirm-lineup) {
+	display: flex;
+	align-items: center;
+	min-height: 48px;
+	gap: 0.5rem;
+}
+#recovery-sync input[type="checkbox"] {
+	width: 24px;
+	height: 24px;
+	min-height: 24px;
+	flex-shrink: 0;
+}

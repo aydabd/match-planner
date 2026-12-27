@@ -144,9 +144,10 @@ function directlyNamesBrowserStorage(path: string, source: string): boolean {
 	);
 }
 
-describe("single place for browser storage", () => {
-	it("owns the browser storage boundary in football, not the legacy UI", () => {
+describe("explicit browser storage boundaries", () => {
+	it("owns the browser storage boundaries outside the legacy UI", () => {
 		expect(existsSync("src/sports/football/appStorage.ts")).toBe(true);
+		expect(existsSync("src/shared/browserRecovery.ts")).toBe(true);
 		expect(existsSync("src/ui/appStorage.ts")).toBe(false);
 	});
 	function sourceFiles(dir: string): string[] {
@@ -175,16 +176,16 @@ describe("single place for browser storage", () => {
 		).toBe(false);
 	});
 
-	it("only the explicit football module directly names browser storage", () => {
-		const offenders = sourceFiles("src")
+	it("only the explicit storage adapters directly name browser storage", () => {
+		const adapters = sourceFiles("src")
 			.filter((file) => /\.[cm]?[jt]sx?$/.test(file))
-			.filter(
-				(file) => file !== join("src", "sports", "football", "appStorage.ts"),
-			)
 			.filter((file) =>
 				directlyNamesBrowserStorage(file, readFileSync(file, "utf8")),
 			);
-		expect(offenders).toEqual([]);
+		expect(adapters.sort()).toEqual([
+			join("src", "shared", "browserRecovery.ts"),
+			join("src", "sports", "football", "appStorage.ts"),
+		]);
 	});
 });
 
