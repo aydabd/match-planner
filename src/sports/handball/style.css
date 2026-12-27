@@ -127,6 +127,9 @@ section {
 	font-size: clamp(2.5rem, 10vw, 3.75rem);
 	line-height: 1.15;
 }
+.clock-grid #coach-clock-note[hidden] {
+	display: none;
+}
 .clock-grid span {
 	display: block;
 	font-size: 0.85rem;
