@@ -14,13 +14,13 @@
       <h1 id="profile-title">Easy Basket</h1>
       <p id="format"></p>
       <p id="profile-scope"></p>
-      <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
       <p>Kontrollera lokala tävlingsregler och följ matchens tidtagare. Detta är tränarens egen matchnotering.</p>
     </header>
     <div role="tablist" aria-label="Matchplanering" class="tabs">
       <button id="tab-start" type="button" role="tab" aria-selected="true" aria-controls="panel-start" tabindex="0">Start</button>
       <button id="tab-match" type="button" role="tab" aria-selected="false" aria-controls="panel-match" tabindex="-1">Match</button>
       <button id="tab-report" type="button" role="tab" aria-selected="false" aria-controls="panel-report" tabindex="-1">Matchrapport</button>
+      <button id="tab-about" type="button" role="tab" aria-selected="false" aria-controls="panel-about" tabindex="-1">Om</button>
     </div>
     <section id="panel-start" role="tabpanel" aria-labelledby="tab-start">
       <h2 id="setup-title" tabindex="-1">Skapa lag</h2>
@@ -55,6 +55,18 @@
       </form>
       <p id="profile-proposal" role="status"></p>
       <p id="roster-notice" role="status"></p>
+      <section aria-labelledby="recovery-title">
+        <h3 id="recovery-title">Lokal återställning</h3>
+        <p>Frivilligt. Endast bekräftad match och numrerade spelare sparas, aldrig spelarnamn. Förhandsvisningar och lokala tester sparar bara inom fliken. En återställning ersätter aktuell osparad match.</p>
+        <p id="recovery-status" role="status" tabindex="-1" class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
+        <div id="recovery-actions" class="actions">
+          <button type="button" id="recovery-enable">Spara match lokalt</button>
+          <button type="button" id="recovery-resume">Återuppta sparad match</button>
+          <button type="button" id="recovery-confirm" hidden>Bekräfta att klockan gick och uppställningen var oförändrad</button>
+          <button type="button" id="recovery-cancel" hidden>Avsluta lokal sparning (behåll sparad match)</button>
+          <button type="button" id="recovery-discard" hidden>Radera sparad match</button>
+        </div>
+      </section>
       <p>Undvik fullständiga namn. MatchPlanner sparar eller skickar inte spelarnamn. Enhetens tangentbord eller tillägg kan hantera text separat.</p>
     </section>
     <div id="panel-match" role="tabpanel" aria-labelledby="tab-match" hidden>
@@ -171,6 +183,20 @@
       <ul id="substitutions" aria-label="Registrerade byten"></ul></details>
       </div>
       </div>
+    </section>
+    <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+      <h2>Om MatchPlanner</h2>
+      <p>Matchrapporten visar registrerad speltid, vila och byten, inte spelarens skicklighet eller efterlevnad av alla regler.</p>
+      <h3>Regler för aktiv matchprofil</h3>
+      <p id="about-profile"></p>
+      <p id="about-mechanics"></p>
+      <p>Kontrollera alltid arrangörens aktuella regler.</p>
+      <ul id="about-rules"></ul>
+      <h3>Riktlinjer och erfarenheter i Sverige</h3>
+      <ul id="about-sweden"></ul>
+      <h3>Internationella erfarenheter och forskning</h3>
+      <p>Inspiration till långsiktig utveckling, inte svenska tävlingsregler.</p>
+      <ul id="about-international"></ul>
     </section>
   </main>
   <script type="module" src="./entrypoint.ts"></script>

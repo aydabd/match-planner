@@ -148,3 +148,97 @@ export function basketballSourceDocuments() {
 		},
 	} as const;
 }
+
+const checkedAt = "2026-12-27";
+function coachEvidenceDocument(
+	id: string,
+	publisher: string,
+	url: string,
+	publicationDate: string | null,
+) {
+	return {
+		id,
+		lineageId: id,
+		kind: "document",
+		publisher,
+		url,
+		edition: { kind: "undated", label: null },
+		publicationDate,
+		effectiveSeason: null,
+		checkedAt,
+		authorityIndexId: null,
+	} as const;
+}
+
+export const BASKETBALL_COACH_EVIDENCE = [
+	{
+		document: coachEvidenceDocument(
+			"basketball.sbbf.match-development",
+			"Svenska Basketbollförbundet",
+			"https://www.basket.se/aktiva/tranare/matchen-som-utvecklingsmiljo/",
+			null,
+		),
+		kind: "recommendation",
+		group: "sweden",
+		section: "Få avbytare och mycket speltid per individ",
+		title: "Matchen som utvecklingsmiljö",
+		summary:
+			"Ge alla mycket speltid, prioritera utveckling och reflektion. Uppmuntra flera idrotter upp till 15–16 års ålder.",
+	},
+	{
+		document: coachEvidenceDocument(
+			"basketball.sbbf.u8-u14-evaluation.2026",
+			"Svenska Basketbollförbundet",
+			"https://www.basket.se/nyheter/utvardering-regler-och-spelformer-for-u8-u14/",
+			"2026-10-14",
+		),
+		kind: "background",
+		group: "sweden",
+		section: null,
+		title: "Utvärdering av U8–U14",
+		summary:
+			"228 enkätsvar och dialog med 34 föreningar. Många upplevde ökad delaktighet; speltid och stora spelargrupper i U13 var fortsatt utmaningar. Ingen kontrollstudie.",
+	},
+	{
+		document: coachEvidenceDocument(
+			"basketball.usab.youth-guidelines",
+			"USA Basketball och NBA",
+			"https://youthguidelines.nba.com/",
+			null,
+		),
+		kind: "recommendation",
+		group: "international",
+		section: "Sports Specialization; Rules and Standards Charts",
+		title: "USA – Youth Basketball Guidelines",
+		summary:
+			"Uppmuntrar rättvis speltid och varierad idrott; vänta med specialisering till minst 14 års ålder.",
+	},
+	{
+		document: coachEvidenceDocument(
+			"basketball.australia.coach-education.2026",
+			"Basketball Australia",
+			"https://www.play.aus.basketball/news/4514405/your-next-learning-step-recommended-learning-pathways-for-every-coach",
+			"2026-06-09",
+		),
+		kind: "recommendation",
+		group: "international",
+		section: "Participation Coach",
+		title: "Australien – tränarutbildning",
+		summary:
+			"Fokusera på spelglädje, trygghet och deltagande i tränarens utveckling.",
+	},
+	{
+		document: coachEvidenceDocument(
+			"basketball.kinesiology.small-sided-games.2021",
+			"Kinesiology",
+			"https://hrcak.srce.hr/file/371682",
+			"2021-03-30",
+		),
+		kind: "background",
+		group: "international",
+		section: null,
+		title: "Studie om smålagsspel (2021)",
+		summary:
+			"I en studie av tio U16-flickor från samma lag gav mindre lag fler tekniska och taktiska aktioner per minut. Långsiktig effekt är inte fastställd.",
+	},
+] as const;
