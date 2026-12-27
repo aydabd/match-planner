@@ -17,6 +17,10 @@ to explore it with fictional players only.
    official time (half the interval when shorter than two minutes). This is
    your chosen reminder, not a rule or automatic substitution. Register an
    actual observed substitution, ignore the reminder, or change players manually.
+   **Uppskattad nedräkning** is a separate opt-in warning based on the latest
+   explicitly registered time and elapsed device time. It does not update the
+   official clock or suggest a swap. Register official time to sync it, including
+   after returning to Match; stops pause it and the referee's time always governs.
 3. Fill vacant positions, record substitutions and update the goalkeeper.
    Record optional substitution observations only when observed.
    Optionally suggest, assign, swap or clear attacking roles on the schematic;

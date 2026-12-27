@@ -105,6 +105,11 @@
         <div id="review-panel" hidden>
           <div class="field"><label for="review-interval">Kontrollintervall (minuter)</label><select id="review-interval"></select></div>
           <p id="review-status" role="status"></p>
+          <button id="review-estimate-toggle" type="button" aria-pressed="false" hidden>Uppskattad nedräkning</button>
+          <div id="review-estimate-panel" hidden>
+            <p id="estimate-clock" role="timer" aria-label="Uppskattad nedräkning"></p>
+            <p id="estimate-warning" class="notice" role="status" hidden>Kontrollera officiell tid – kontrollen kan närma sig.</p>
+          </div>
           <div id="review-proposal" hidden>
             <p id="review-pair"></p>
             <p class="hint" id="review-reason">Mest mätt speltid bland utespelare, minst på bänken.</p>

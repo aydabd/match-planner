@@ -7,6 +7,7 @@ import {
 import { HF_SYD_U11_2026_27 } from "../../src/sports/handball/policy";
 import {
 	createReviewSchedule,
+	estimateReviewCountdown,
 	ignoreReview,
 	reviewReminder,
 } from "../../src/sports/handball/reviewReminder";
@@ -210,4 +211,89 @@ it("a one-minute review cannot reappear immediately after an explicit ignore", (
 		status: "waiting",
 		remainingSeconds: 60,
 	});
+});
+
+it("estimates only from an explicitly synced acknowledged waiting reminder, never from wall time alone", () => {
+	const state = kickoff();
+	const schedule = createReviewSchedule(state, 3);
+	const decision = reviewReminder(state, schedule);
+	expect(estimateReviewCountdown(decision, schedule, undefined, 1000)).toEqual({
+		status: "resync",
+	});
+	expect(estimateReviewCountdown(decision, schedule, 1000, 1000)).toEqual({
+		status: "countdown",
+		remainingSeconds: 180,
+	});
+	expect(estimateReviewCountdown(decision, schedule, 1000, 120999)).toEqual({
+		status: "countdown",
+		remainingSeconds: 61,
+	});
+	expect(estimateReviewCountdown(decision, schedule, 1000, 121000)).toEqual({
+		status: "check-official",
+	});
+	expect(estimateReviewCountdown(decision, schedule, 1000, 400000)).toEqual({
+		status: "check-official",
+	});
+	expect(estimateReviewCountdown(decision, schedule, 1000, 999)).toEqual({
+		status: "resync",
+	});
+	expect(reviewReminder(state, schedule)).toEqual({
+		status: "waiting",
+		remainingSeconds: 180,
+	});
+	expect(state.measuredSeconds).toBe(0);
+	expect(state.elapsedSeconds).toBe(0);
+	expect(state.events).toHaveLength(1);
+});
+
+it("the advisory uses the same shorter lead, and is inactive once official time is near review or paused", () => {
+	const state = kickoff();
+	const schedule = createReviewSchedule(state, 1);
+	expect(
+		estimateReviewCountdown(
+			reviewReminder(state, schedule),
+			schedule,
+			0,
+			29000,
+		),
+	).toEqual({ status: "countdown", remainingSeconds: 31 });
+	expect(
+		estimateReviewCountdown(
+			reviewReminder(state, schedule),
+			schedule,
+			0,
+			30000,
+		),
+	).toEqual({ status: "check-official" });
+	const observed = observe(state, 30);
+	expect(reviewReminder(observed, schedule)).toMatchObject({ status: "soon" });
+	expect(
+		estimateReviewCountdown(
+			reviewReminder(observed, schedule),
+			schedule,
+			0,
+			30000,
+		),
+	).toEqual({ status: "inactive" });
+	const stopped = applyHandballAction(state, {
+		type: "stop-clock",
+		reason: "education",
+		elapsedSeconds: 0,
+	});
+	expect(
+		estimateReviewCountdown(
+			reviewReminder(stopped, schedule),
+			schedule,
+			0,
+			30000,
+		),
+	).toEqual({ status: "inactive" });
+	expect(
+		estimateReviewCountdown(
+			reviewReminder(state, undefined),
+			undefined,
+			0,
+			30000,
+		),
+	).toEqual({ status: "inactive" });
 });

@@ -1521,3 +1521,89 @@ test("report summaries describe actual measured play and narrow observed substit
 	await expect(page.locator("#spread")).toHaveText("00:30");
 	await expect(page.locator("#substitution-count")).toHaveText("2");
 });
+
+test("optional estimated countdown warns without recording official time or suggesting a swap", async ({
+	page,
+}) => {
+	await page.clock.install();
+	await kickoff(page);
+	await expect(
+		page.getByRole("button", { name: "Uppskattad nedräkning" }),
+	).toHaveCount(0);
+	await click(page, "Aktivera bytespåminnelser");
+	await page.getByLabel("Kontrollintervall (minuter)").selectOption("3");
+	const toggle = page.getByRole("button", { name: "Uppskattad nedräkning" });
+	const estimate = page.locator("#estimate-clock");
+	const warning = page.locator("#estimate-warning");
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await expect(estimate).toBeHidden();
+	await toggle.click();
+	await expect(estimate).toContainText("Registrera officiell tid");
+	await page.clock.fastForward(121_000);
+	await expect(warning).toBeHidden();
+	await click(page, "Registrera tid");
+	await expect(estimate).toContainText("≈");
+	await page.clock.fastForward(121_000);
+	await expect(warning).toHaveText(
+		"Kontrollera officiell tid – kontrollen kan närma sig.",
+	);
+	await expect(warning).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Registrera föreslaget byte" }),
+	).toHaveCount(0);
+	await expect(page.getByLabel("Aktuell officiell tid (mm:ss)")).toHaveValue(
+		"00:00",
+	);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	await show(page, "Matchrapport");
+	await expect(page.getByTestId("measured")).toHaveText("00:00");
+	await expect(page.locator("#events li")).toHaveCount(1);
+	await show(page, "Match");
+	await expect(estimate).toContainText("Registrera officiell tid");
+	await time(page, "01:00");
+	await click(page, "Registrera tid");
+	await expect(estimate).toContainText("≈");
+	await page.evaluate(() =>
+		document.dispatchEvent(new Event("visibilitychange")),
+	);
+	await expect(estimate).toContainText("Registrera officiell tid");
+	await click(page, "Registrera tid");
+	await expect(estimate).toContainText("≈");
+	await click(page, "Stoppa klockan");
+	await expect(estimate).toHaveText("Uppskattningen är pausad.");
+	await page.clock.fastForward(121_000);
+	await expect(warning).toBeHidden();
+	await click(page, "Återuppta klockan");
+	await expect(estimate).toContainText("≈");
+	await openDisclosure(page, "clock-options");
+	await click(page, "Utbildningstimeout observerad");
+	await expect(estimate).toHaveText("Uppskattningen är pausad.");
+	await click(page, "Återuppta klockan");
+	await page.clock.fastForward(61_000);
+	await expect(warning).toBeVisible();
+	await expect(page.getByTestId("elapsed")).toHaveText("01:00");
+	await time(page, "02:00");
+	await click(page, "Registrera tid");
+	await expect(warning).toBeHidden();
+	await expect(
+		page.getByRole("button", { name: "Registrera föreslaget byte" }),
+	).toBeEnabled();
+	await expect(page.locator("#review-pair")).toContainText("Spelare 2");
+	await click(page, "Hoppa över förslaget");
+	await expect(estimate).toContainText("Registrera officiell tid");
+	await click(page, "Registrera tid");
+	await expect(estimate).toContainText("≈");
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await time(page, "20:00");
+	await click(page, "Avsluta halvlek");
+	await expect(estimate).toHaveText("Uppskattningen är pausad.");
+	await click(page, "Starta halvlek");
+	await expect(estimate).toContainText("≈");
+	await time(page, "00:01");
+	await openDisclosure(page, "clock-options");
+	await click(page, "Korrigera klockan");
+	await expect(estimate).toHaveText("Uppskattningen är pausad.");
+	await toggle.click();
+	await expect(estimate).toBeHidden();
+});

@@ -29,7 +29,9 @@ import {
 import { HANDBALL_POLICY_SOURCES } from "./policySources.js";
 import {
 	createReviewSchedule,
+	estimateReviewCountdown,
 	ignoreReview,
+	type ReviewReminder,
 	type ReviewSchedule,
 	reviewReminder,
 } from "./reviewReminder.js";
@@ -217,6 +219,8 @@ function mount() {
 			tab.tabIndex = selected ? 0 : -1;
 			element(`${name}-panel`).hidden = !selected;
 		}
+		if (view !== "match") estimateSyncedAt = undefined;
+		renderEstimate();
 		const heading = view === "report" ? "report-view-title" : `${view}-title`;
 		window.scrollTo(0, 0);
 		element(focus === "tab" ? `${view}-tab` : heading).focus({
@@ -424,6 +428,49 @@ function mount() {
 	const reviewInterval = element<HTMLSelectElement>("review-interval");
 	const reviewApply = element<HTMLButtonElement>("review-apply");
 	const reviewIgnore = element<HTMLButtonElement>("review-ignore");
+	const estimateToggle = element<HTMLButtonElement>("review-estimate-toggle");
+	const estimateClock = element("estimate-clock");
+	const estimateWarning = element("estimate-warning");
+	let estimateEnabled = false;
+	let estimateSyncedAt: number | undefined;
+	let estimateTimer: number | undefined;
+	let estimateDecision: ReviewReminder = { status: "off" };
+	function stopEstimateTimer() {
+		if (estimateTimer !== undefined) window.clearInterval(estimateTimer);
+		estimateTimer = undefined;
+	}
+	function renderEstimate() {
+		estimateToggle.setAttribute("aria-pressed", String(estimateEnabled));
+		element("review-estimate-panel").hidden = !estimateEnabled;
+		if (!estimateEnabled || document.hidden || element("match-panel").hidden) {
+			estimateSyncedAt = undefined;
+			stopEstimateTimer();
+			return;
+		}
+		const estimate = estimateReviewCountdown(
+			estimateDecision,
+			reviewSchedule,
+			estimateSyncedAt,
+			performance.now(),
+		);
+		estimateWarning.hidden = estimate.status !== "check-official";
+		estimateClock.hidden = estimate.status === "check-official";
+		if (estimate.status === "countdown") {
+			estimateClock.textContent = `≈ ${duration(estimate.remainingSeconds)} till kontroll (uppskattat)`;
+			if (estimateTimer === undefined)
+				estimateTimer = window.setInterval(renderEstimate, 1000);
+			return;
+		}
+		stopEstimateTimer();
+		if (estimate.status === "inactive") {
+			estimateSyncedAt = undefined;
+			estimateClock.textContent = "Uppskattningen är pausad.";
+		} else if (estimate.status === "resync") {
+			estimateSyncedAt = undefined;
+			estimateClock.textContent =
+				"Registrera officiell tid för uppskattad nedräkning.";
+		}
+	}
 	let reviewEnabled = false;
 	let reviewSchedule: ReviewSchedule | undefined;
 	let reviewProfile: HandballProfileId | undefined;
@@ -446,6 +493,8 @@ function mount() {
 			);
 			reviewSchedule = undefined;
 			reviewEnabled = false;
+			estimateEnabled = false;
+			estimateSyncedAt = undefined;
 		}
 		reviewToggle.disabled = !view.canEdit;
 		reviewToggle.textContent = reviewEnabled
@@ -455,6 +504,10 @@ function mount() {
 		element("review-panel").hidden = !reviewEnabled;
 		reviewInterval.disabled = !view.canEdit;
 		const decision = reviewReminder(state, reviewSchedule);
+		estimateDecision = decision;
+		estimateToggle.hidden = reviewSchedule === undefined;
+		estimateToggle.disabled = !view.canEdit || reviewSchedule === undefined;
+		renderEstimate();
 		const active = decision.status === "soon" || decision.status === "due";
 		element("review-proposal").hidden = !active;
 		reviewApply.disabled = reviewIgnore.disabled =
@@ -782,6 +835,14 @@ function mount() {
 			return;
 		}
 		outgoing = undefined;
+		estimateSyncedAt =
+			estimateEnabled &&
+			state.phase === "active-half" &&
+			state.clock === "running" &&
+			!document.hidden &&
+			!element("match-panel").hidden
+				? performance.now()
+				: undefined;
 		showError();
 		official.value = duration(state.elapsedSeconds);
 		for (const select of [possession, exitOrder, exception])
@@ -859,6 +920,8 @@ function mount() {
 		reviewEnabled = !reviewEnabled;
 		reviewInterval.value = "";
 		reviewSchedule = undefined;
+		estimateEnabled = false;
+		estimateSyncedAt = undefined;
 		renderReview(currentView());
 		if (reviewEnabled) reviewInterval.focus();
 	});
@@ -868,7 +931,19 @@ function mount() {
 			reviewInterval.value === ""
 				? undefined
 				: createReviewSchedule(state, Number(reviewInterval.value));
+		estimateSyncedAt = undefined;
+		if (reviewSchedule === undefined) estimateEnabled = false;
 		renderReview(currentView());
+	});
+	estimateToggle.addEventListener("click", () => {
+		if (estimateToggle.disabled) return;
+		estimateEnabled = !estimateEnabled;
+		estimateSyncedAt = undefined;
+		renderEstimate();
+	});
+	document.addEventListener("visibilitychange", () => {
+		estimateSyncedAt = undefined;
+		renderEstimate();
 	});
 	reviewApply.addEventListener("click", () => {
 		const decision = reviewReminder(state, reviewSchedule);
@@ -896,6 +971,7 @@ function mount() {
 		)
 			return;
 		reviewSchedule = ignoreReview(state, reviewSchedule);
+		estimateSyncedAt = undefined;
 		renderReview(currentView());
 		reviewInterval.focus();
 	});

@@ -3,6 +3,10 @@ import { getHandballProfile } from "./policy.js";
 
 export const REVIEW_LEAD_SECONDS = 60;
 
+function reviewLeadSeconds(intervalSeconds: number) {
+	return Math.min(REVIEW_LEAD_SECONDS, intervalSeconds / 2);
+}
+
 export interface ReviewSchedule {
 	readonly profileId: HandballSession["profileId"];
 	readonly intervalSeconds: number;
@@ -105,10 +109,7 @@ export function reviewReminder(
 	const due = anchor + schedule.intervalSeconds;
 	if (due >= periodSeconds) return { status: "no-time" };
 	const remainingSeconds = Math.max(0, due - state.elapsedSeconds);
-	if (
-		remainingSeconds >
-		Math.min(REVIEW_LEAD_SECONDS, schedule.intervalSeconds / 2)
-	)
+	if (remainingSeconds > reviewLeadSeconds(schedule.intervalSeconds))
 		return { status: "waiting", remainingSeconds };
 	return {
 		status: remainingSeconds === 0 ? "due" : "soon",
@@ -126,4 +127,26 @@ export function ignoreReview(
 	if (status !== "soon" && status !== "due")
 		throw new Error("No current reminder");
 	return { ...schedule, half: state.half, anchorSeconds: state.elapsedSeconds };
+}
+
+export function estimateReviewCountdown(
+	reminder: ReviewReminder,
+	schedule: ReviewSchedule | undefined,
+	syncedAt: number | undefined,
+	now: number,
+) {
+	if (schedule === undefined || reminder.status !== "waiting")
+		return { status: "inactive" } as const;
+	if (
+		syncedAt === undefined ||
+		!Number.isFinite(syncedAt) ||
+		!Number.isFinite(now) ||
+		now < syncedAt
+	)
+		return { status: "resync" } as const;
+	const remainingSeconds =
+		reminder.remainingSeconds - Math.floor((now - syncedAt) / 1000);
+	if (remainingSeconds <= reviewLeadSeconds(schedule.intervalSeconds))
+		return { status: "check-official" } as const;
+	return { status: "countdown", remainingSeconds } as const;
 }
