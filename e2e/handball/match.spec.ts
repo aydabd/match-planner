@@ -66,6 +66,7 @@ test("editorial header fits every screen and settles after a single intro", asyn
 		const photo = band.locator(".header-shot");
 		await expect(heading).toBeVisible();
 		await expect(photo).toBeVisible();
+		await expect(target.locator("header")).toHaveText("MatchPlanner Handboll");
 		const layout = await band.evaluate((node) => {
 			const bounds = node.getBoundingClientRect();
 			const title = node
@@ -74,14 +75,8 @@ test("editorial header fits every screen and settles after a single intro", asyn
 			const visual = node
 				.querySelector(".header-shot")
 				?.getBoundingClientRect();
-			const profile = document
-				.querySelector("#profile-title")
-				?.getBoundingClientRect();
-			const details = document
-				.querySelector("#profile-scope")
-				?.getBoundingClientRect();
 			const tabs = document.querySelector(".page-nav")?.getBoundingClientRect();
-			if (!title || !visual || !profile || !details || !tabs)
+			if (!title || !visual || !tabs)
 				throw new Error("Missing editorial header content");
 			return {
 				headingFits: title.left >= bounds.left && title.right <= visual.left,
@@ -90,16 +85,13 @@ test("editorial header fits every screen and settles after a single intro", asyn
 					Math.abs(visual.width - visual.height) <= 1 &&
 					visual.top >= bounds.top &&
 					visual.bottom <= bounds.bottom,
-				detailsBelow:
-					profile.top >= bounds.bottom &&
-					details.top >= profile.bottom &&
-					tabs.top >= details.bottom,
+				tabsBelow: tabs.top >= bounds.bottom,
 			};
 		});
 		expect(layout).toEqual({
 			headingFits: true,
 			photoFits: true,
-			detailsBelow: true,
+			tabsBelow: true,
 		});
 		await expectReflow(target);
 	};
@@ -412,20 +404,39 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 		level: 1,
 		exact: true,
 	});
-	const activeProfile = page.locator("header > p > #profile-title");
-	await expect(sportHeading).toBeVisible();
-	await expect(banner.locator("#profile-title")).toHaveCount(0);
+	const settings = page.locator(
+		"#start-panel section[aria-labelledby='settings-title']",
+	);
+	const activeProfile = settings.locator("#profile-title");
+	const activeScope = settings.locator("#profile-scope");
+	const activeFormat = settings.locator("#format");
+	const assertGenericHeader = async () => {
+		await expect(sportHeading).toBeVisible();
+		await expect(page.locator("header")).toHaveText("MatchPlanner Handboll");
+		await expect(
+			page.locator(
+				"header #profile-title, header #profile-scope, header #format",
+			),
+		).toHaveCount(0);
+	};
+	await assertGenericHeader();
+	await expect(activeProfile).toBeVisible();
 	await expect(activeProfile).toHaveText("HF Syd U11");
-	await expect(
-		page.getByText("Seriespel · Fullstor plan · 2026-27", { exact: true }),
-	).toBeVisible();
+	await expect(activeScope).toHaveText("Seriespel · Fullstor plan · 2026-27");
+	await expect(activeFormat).toHaveText("7 mot 7 · 2 × 20 minuter");
 	await setupLineup(page);
 	await expect(start).toBeEnabled();
 	await show(page, "Start");
 	await profile.selectOption("handball.hf-syd-u12-2026-27.v1");
-	await expect(sportHeading).toBeVisible();
+	await assertGenericHeader();
 	await expect(activeProfile).toHaveText("HF Syd U11");
+	await expect(activeFormat).toHaveText("7 mot 7 · 2 × 20 minuter");
+	await expect(settings.locator("#draft-format")).toHaveText(
+		"7 mot 7 · 2 × 25 minuter",
+	);
 	await show(page, "Match");
+	await assertGenericHeader();
+	await expect(activeProfile).toBeHidden();
 	await expect(start).toBeDisabled();
 	const disabledKeeper = page.getByRole("button", {
 		name: "Spelare 1 MV på plan",
@@ -456,8 +467,15 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 		),
 	).toBeVisible();
 	await click(page, "Skapa lag");
-	await expect(sportHeading).toBeVisible();
+	await show(page, "Start");
+	await assertGenericHeader();
+	await expect(activeProfile).toBeVisible();
 	await expect(activeProfile).toHaveText("HF Syd U12");
+	await expect(activeScope).toHaveText("Seriespel · Fullstor plan · 2026-27");
+	await expect(activeFormat).toHaveText("7 mot 7 · 2 × 25 minuter");
+	await show(page, "Match");
+	await assertGenericHeader();
+	await expect(activeProfile).toBeHidden();
 	await expect(page.getByTestId("remaining")).toHaveText("25:00");
 	await expect(page.locator("#count")).toHaveValue("8");
 	await expect(
@@ -489,6 +507,8 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 			.getByText("Matchen är avslutad", { exact: true }),
 	).toBeVisible();
 	await show(page, "Matchrapport");
+	await assertGenericHeader();
+	await expect(activeProfile).toBeHidden();
 	await expect(page.getByTestId("measured")).toHaveText("50:00");
 	await show(page, "Match");
 	await expect(page.locator("#match-profile")).toBeDisabled();

@@ -19,9 +19,6 @@
           <img src="./header-shot.webp" alt="" width="192" height="192" />
         </div>
       </div>
-      <p><strong id="profile-title"></strong></p>
-      <p id="profile-scope"></p>
-      <p id="format"></p>
     </header>
     <div class="page-nav" aria-label="Sidor" role="tablist">
       <button id="start-tab" type="button" role="tab" aria-selected="true" aria-controls="start-panel">Start</button>
@@ -37,6 +34,7 @@
             <label for="match-profile">Matchprofil</label>
             <select id="match-profile" required aria-describedby="draft-format"></select>
             <p id="draft-format" class="hint"></p>
+            <p class="hint">Aktiv matchprofil: <span id="profile-title"></span> · <span id="profile-scope"></span> · <span id="format"></span></p>
           </section>
           <section aria-labelledby="roster-title">
             <div class="step-head">
