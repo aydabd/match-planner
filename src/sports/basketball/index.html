@@ -19,9 +19,6 @@
           <img class="basketball-header-shot" src="./header-shot.webp" alt="" width="192" height="192" />
         </div>
       </div>
-      <p id="profile-title" class="eyebrow"></p>
-      <p id="format"></p>
-      <p id="profile-scope"></p>
       <p class="notice">Matchen sparas inte. Om du laddar om sidan försvinner den.</p>
       <p>Kontrollera lokala tävlingsregler och följ matchens tidtagare. Detta är tränarens egen matchnotering.</p>
     </header>
@@ -36,6 +33,11 @@
         <fieldset id="setup">
           <label for="profile">Matchprofil</label>
           <select id="profile" aria-describedby="profile-proposal" required></select>
+          <div>
+            <p>Aktiv matchprofil: <span id="profile-title"></span></p>
+            <p id="format"></p>
+            <p id="profile-scope"></p>
+          </div>
           <label for="roster-label-mode">Spelarnamn</label>
           <select id="roster-label-mode" autocomplete="off">
             <option value="numbered">Numrerade spelare</option>

@@ -77,12 +77,16 @@ test("editorial header uses a local still and a single finite intro without stea
 		)
 		.toBe(true);
 	await expect(title).toHaveText("Basket");
-	await expect(header.locator("#profile-title")).toHaveCount(0);
-	await expect(page.locator("header > #profile-title")).toHaveText(
+	await expect(
+		page.locator(
+			"header #profile-title, header #format, header #profile-scope",
+		),
+	).toHaveCount(0);
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Orange U11",
 	);
-	await expect(page.locator("#format")).toBeVisible();
-	await expect(page.locator("#profile-scope")).toBeVisible();
+	await expect(page.locator("#panel-start #format")).toBeVisible();
+	await expect(page.locator("#panel-start #profile-scope")).toBeVisible();
 
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.reload();
@@ -129,6 +133,7 @@ test("editorial header uses a local still and a single finite intro without stea
 		expect(bounds.pictureWidth).toBeGreaterThanOrEqual(80);
 		await expect(startTab).toBeVisible();
 		await expect(title).toHaveText("Basket");
+		await expect(page.locator("#panel-start #profile-title")).toBeVisible();
 	}
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
@@ -192,12 +197,12 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	await profile.selectOption({ label: "Easy Basket Lila U12" });
 	await expect(kickoff).toBeDisabled();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
-	await expect(page.locator("#profile-title")).toHaveText(
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Orange U11",
 	);
 	await create.click();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
-	await expect(page.locator("#profile-title")).toHaveText(
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Lila U12",
 	);
 	await expect(page.getByTestId("period")).toHaveText("0 / 8");
@@ -208,6 +213,7 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	const chosenPlayer = page.getByRole("button", { name: "Spelare 5 på plan" });
 	await expect(chosenPlayer).toBeVisible();
 	await show(page, "Start");
+	await expect(page.locator("#panel-start #profile-title")).toBeVisible();
 	await profile.evaluate((element: HTMLSelectElement) => {
 		element.value = "";
 		element.dispatchEvent(new Event("change"));
@@ -224,7 +230,7 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	);
 	await create.click();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
-	await expect(page.locator("#profile-title")).toHaveText(
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Lila U12",
 	);
 	await show(page, "Match");
@@ -249,7 +255,7 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	);
 	await create.click();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
-	await expect(page.locator("#profile-title")).toHaveText(
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Lila U12",
 	);
 	await expect(page.getByTestId("period")).toHaveText("0 / 8");
@@ -379,10 +385,12 @@ test("coach explicitly selects the national Blue profile and completes six perio
 	await count.fill("6");
 	await page.getByRole("button", { name: "Skapa lag" }).click();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
-	await expect(page.locator("#profile-title")).toHaveText(
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Blå U8–U9",
 	);
-	await expect(page.locator("#format")).toHaveText("3 mot 3 · 6 × 4 minuter");
+	await expect(page.locator("#panel-start #format")).toHaveText(
+		"3 mot 3 · 6 × 4 minuter",
+	);
 	await expect(page.getByTestId("period")).toHaveText("0 / 6");
 	await expect(page.locator("#on-court").getByRole("button")).toHaveCount(3);
 	await expect(page.locator("#bench").getByRole("button")).toHaveCount(3);
