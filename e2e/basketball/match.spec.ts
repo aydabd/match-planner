@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 test("coach chooses roster and records an early substitution without restarting the clock", async ({
 	page,
 }) => {
-	await page.getByLabel("Antal spelare").fill("6");
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
 	await page.getByRole("button", { name: "Skapa lag" }).click();
 	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
 	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
@@ -60,7 +60,7 @@ test("coach chooses roster and records an early substitution without restarting 
 test("rejects out-of-range roster sizes and cancels a lineup selection", async ({
 	page,
 }) => {
-	const count = page.getByLabel("Antal spelare");
+	const count = page.getByLabel("Antal spelare", { exact: true });
 	const kickoff = page.locator("#start");
 	const profile = page.getByLabel("Matchprofil");
 	const create = page.getByRole("button", { name: "Skapa lag" });
@@ -239,7 +239,7 @@ test("coach explicitly selects the national Blue profile and completes six perio
 	page,
 }) => {
 	const profile = page.getByLabel("Matchprofil");
-	const count = page.getByLabel("Antal spelare");
+	const count = page.getByLabel("Antal spelare", { exact: true });
 	const kickoff = page.locator("#start");
 	await profile.selectOption({ label: "Easy Basket Blå U10" });
 	await expect(page.locator("#profile-proposal")).toContainText(
@@ -434,7 +434,7 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	if (testInfo.project.name === "phone") {
 		await page.setViewportSize({ width: 320, height: 640 });
 		await show(page, "Start");
-		await page.getByLabel("Antal spelare").fill("20");
+		await page.getByLabel("Antal spelare", { exact: true }).fill("20");
 		await create.click();
 		await expect(court.getByRole("button")).toHaveCount(4);
 		await expect(bench.getByRole("button")).toHaveCount(16);
@@ -462,7 +462,7 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	}
 	await show(page, "Start");
 	await profile.selectOption({ label: "Easy Basket Blå U8–U9" });
-	await page.getByLabel("Antal spelare").fill("6");
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
 	await create.click();
 	await expect(markings).toHaveAttribute("data-format", "transverse");
 	await expect(court).toHaveAccessibleDescription(/Plan på tvären/);
@@ -667,9 +667,9 @@ test("optional coach placement plan is independent of lineup and match time", as
 		await page
 			.getByLabel("Matchprofil")
 			.selectOption({ label: "Easy Basket Lila U12" });
-		await page.getByLabel("Antal spelare").fill("20");
+		await page.getByLabel("Antal spelare", { exact: true }).fill("20");
 	} else {
-		await page.getByLabel("Antal spelare").fill("9");
+		await page.getByLabel("Antal spelare", { exact: true }).fill("9");
 	}
 	await page.getByRole("button", { name: "Skapa lag" }).click();
 	if (testInfo.project.name === "phone") {
@@ -912,7 +912,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	page,
 }, testInfo) => {
 	const mode = page.getByLabel("Spelarnamn");
-	const count = page.getByLabel("Antal spelare");
+	const count = page.getByLabel("Antal spelare", { exact: true });
 	const create = page.getByRole("button", { name: "Skapa lag" });
 	const start = page.locator("#start");
 	const name = (id: number) =>
@@ -1135,7 +1135,7 @@ test("hoop-relative plan keeps all spots readable with duplicate names and playe
 	page,
 }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
-	await page.getByLabel("Antal spelare").fill("20");
+	await page.getByLabel("Antal spelare", { exact: true }).fill("20");
 	await page.getByLabel("Spelarnamn").selectOption("named");
 	const duplicate = "X".repeat(40);
 	for (let id = 1; id <= 20; id++) {
@@ -1323,7 +1323,7 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	).toBeHidden();
 	await page.keyboard.press("Home");
 	await expect(startTab).toBeFocused();
-	const count = page.getByLabel("Antal spelare");
+	const count = page.getByLabel("Antal spelare", { exact: true });
 	await page.getByRole("button", { name: "Minska antal spelare" }).click();
 	await expect(count).toHaveValue("7");
 	await page.getByRole("button", { name: "Öka antal spelare" }).click();
