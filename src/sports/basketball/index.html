@@ -61,25 +61,32 @@
     <p id="match-unconfirmed">Skapa lag på Start först.</p>
     <div id="match-content" hidden>
     <p id="match-notice" role="status"></p>
-    <section aria-labelledby="clock-title">
+    <section id="clock-card" aria-labelledby="clock-title" data-cue="neutral">
       <h2 id="clock-title" tabindex="-1">Matchklocka</h2>
       <div class="clock-grid">
+        <div class="match-time"><span id="elapsed-label">Spelad tid</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-labelledby="elapsed-label">—</strong></div>
         <div><span>Period</span><strong id="period" data-testid="period">—</strong></div>
-        <div><span>Spelad tid</span><strong id="elapsed" data-testid="elapsed">—</strong></div>
         <div><span>Kvar i perioden</span><strong id="remaining" data-testid="remaining">—</strong></div>
+        <progress id="period-progress" aria-label="Spelad tid i perioden" max="1" value="0"></progress>
       </div>
       <p id="status" role="status" tabindex="-1"></p>
       <div class="actions">
-        <button id="start" type="button">Starta period</button>
+        <button id="start" type="button">Starta matchen</button>
         <button id="stop" type="button">Stoppa klockan</button>
         <button id="resume" type="button">Återuppta klockan</button>
         <button id="end" type="button">Avsluta period</button>
+        <button id="report-action" type="button" hidden>Visa matchrapport</button>
       </div>
       <section aria-labelledby="rotation-title">
         <h3 id="rotation-title">Bytesförslag</h3>
         <button id="rotation-toggle" type="button" aria-pressed="false">Visa bytesförslag</button>
         <div id="rotation-details" hidden>
-          <p id="rotation-status" role="status"></p>
+          <p id="rotation-status"></p>
+          <p id="rotation-announcement" class="visually-hidden" role="status" aria-atomic="true"></p>
+          <div id="rotation-lists" class="rotation-lists" hidden>
+            <div><h4>Ut</h4><ul id="rotation-out" aria-label="Ut"></ul></div>
+            <div><h4>In</h4><ul id="rotation-in" aria-label="In"></ul></div>
+          </div>
           <button id="rotation-refresh" type="button" hidden>Föreslå byten</button>
           <button id="rotation-apply" type="button" hidden>Bekräfta föreslagna byten</button>
         </div>
@@ -116,6 +123,7 @@
       <section class="bench-panel" aria-labelledby="bench-title">
         <h3 id="bench-title">På bänk</h3>
         <div class="players" id="bench"></div>
+        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
       </section>
       <p id="last-event" class="notice" role="status"></p>
       <section aria-labelledby="plan-title">
