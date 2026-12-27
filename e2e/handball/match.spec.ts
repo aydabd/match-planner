@@ -158,9 +158,19 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 	await expect(start).toBeEnabled();
 	await profile.selectOption("handball.hf-syd-u12-2026-27.v1");
 	await expect(start).toBeDisabled();
-	await expect(
-		page.getByRole("button", { name: "Spelare 1 MV på plan" }),
-	).toBeDisabled();
+	const disabledKeeper = page.getByRole("button", {
+		name: "Spelare 1 MV på plan",
+	});
+	await expect(disabledKeeper).toBeDisabled();
+	await expect(disabledKeeper).toHaveCSS(
+		"background-color",
+		"rgba(0, 0, 0, 0)",
+	);
+	await expect(disabledKeeper).toHaveCSS("cursor", "default");
+	await expect(disabledKeeper.locator(".marker-number")).toHaveCSS(
+		"background-color",
+		"rgb(101, 95, 89)",
+	);
 	await expect(page.getByTestId("remaining")).toHaveText("20:00");
 	await expect(
 		page.getByText("Bekräfta matchprofil och antal spelare med Skapa lag.", {
@@ -379,6 +389,13 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 		await expect(desktop.locator("#keeper-status")).toHaveText(
 			"Målvakt: spelare 1",
 		);
+		const hoverKeeper = desktop.getByRole("button", {
+			name: "Spelare 1 MV på plan",
+		});
+		await hoverKeeper.hover();
+		await expect(hoverKeeper).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(hoverKeeper).toHaveCSS("border-top-width", "0px");
+		await expect(hoverKeeper).toHaveCSS("cursor", "pointer");
 		const start = desktop.getByRole("button", { name: "Starta halvlek" });
 		await start.focus();
 		await desktop.keyboard.press("Enter");
@@ -530,6 +547,64 @@ test("optional attacking plan follows committed lineup without changing match ti
 	page,
 }) => {
 	await setupLineup(page, 12);
+	async function verifyShirt(marker: Locator, keeper: boolean) {
+		const actual = await marker.evaluate((button) => {
+			const shirt = button.querySelector(".marker-number");
+			const role = button.querySelector(".marker-role");
+			const court = document.querySelector("#court-surface svg > rect");
+			const area = document.querySelector("#court-end path[fill]");
+			if (!shirt || !role || !court || !area)
+				throw new Error("Missing court marker");
+			const luminance = (color: string) => {
+				const values = color
+					.match(/\d+(?:\.\d+)?/g)
+					?.slice(0, 3)
+					.map(Number);
+				if (values?.length !== 3) throw new Error("Missing RGB color");
+				const [r = 0, g = 0, b = 0] = values.map((value) => {
+					const v = value / 255;
+					return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+				});
+				return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+			};
+			const contrast = (a: string, b: string) => {
+				const x = luminance(a),
+					y = luminance(b);
+				return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+			};
+			const control = getComputedStyle(button);
+			const jersey = getComputedStyle(shirt);
+			const plate = getComputedStyle(role);
+			return {
+				transparent:
+					control.backgroundColor === "rgba(0, 0, 0, 0)" &&
+					control.borderTopWidth === "0px",
+				silhouette: jersey.clipPath.startsWith("polygon("),
+				jerseyColor: jersey.backgroundColor,
+				numberContrast: contrast(jersey.color, jersey.backgroundColor),
+				courtContrast: contrast(
+					jersey.backgroundColor,
+					getComputedStyle(court).fill,
+				),
+				areaContrast: contrast(
+					jersey.backgroundColor,
+					getComputedStyle(area).fill,
+				),
+				roleContrast: contrast(plate.color, plate.backgroundColor),
+				cursor: control.cursor,
+			};
+		});
+		expect(actual.transparent).toBe(true);
+		expect(actual.silhouette).toBe(true);
+		expect(actual.jerseyColor).toBe(
+			keeper ? "rgb(138, 76, 19)" : "rgb(35, 90, 82)",
+		);
+		expect(actual.numberContrast).toBeGreaterThanOrEqual(4.5);
+		expect(actual.courtContrast).toBeGreaterThanOrEqual(3);
+		expect(actual.areaContrast).toBeGreaterThanOrEqual(3);
+		expect(actual.roleContrast).toBeGreaterThanOrEqual(4.5);
+		expect(actual.cursor).toBe("pointer");
+	}
 	async function verifyCourt(expected: readonly string[]) {
 		const geometry = await page
 			.locator("#on-court button")
@@ -635,6 +710,15 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await expect(
 		page.locator("#court-players button[data-position=keeper]"),
 	).toHaveAccessibleName("Spelare 1 MV på plan");
+	expect(
+		await page
+			.locator("#court-players button[data-position=keeper]")
+			.textContent(),
+	).toBe("1 MV");
+	await verifyShirt(
+		page.locator("#court-players button[data-position=keeper]"),
+		true,
+	);
 	await expect(page.locator("#attack-direction")).toContainText(
 		"Anfallsriktning",
 	);
@@ -678,6 +762,13 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await expect(
 		page.locator("#court-players button[data-position=V6]"),
 	).toHaveAccessibleName("Spelare 2 V6 på plan");
+	expect(
+		await page.locator("#court-players button[data-position=V6]").textContent(),
+	).toBe("2 V6");
+	await verifyShirt(
+		page.locator("#court-players button[data-position=V6]"),
+		false,
+	);
 	await player.selectOption("3");
 	await click(page, "Tilldela roll");
 	await expect(roles).toContainText("Vänsterkant (V6): Spelare 2");
@@ -696,6 +787,12 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await page.keyboard.press("Space");
 	await expect(outgoing).toBeFocused();
 	await expect(outgoing).toHaveAttribute("aria-pressed", "true");
+	await expect(outgoing).toHaveCSS("outline-width", "3px");
+	await expect(outgoing).toHaveCSS("outline-color", "rgb(22, 59, 114)");
+	await expect(outgoing.locator(".marker-role")).toHaveCSS(
+		"background-color",
+		"rgb(35, 90, 82)",
+	);
 	const incoming = page.getByRole("button", {
 		name: "Spelare 12 på bänk",
 		exact: true,
@@ -706,6 +803,8 @@ test("optional attacking plan follows committed lineup without changing match ti
 			break;
 	}
 	await expect(incoming).toBeFocused();
+	await expect(outgoing).toHaveCSS("outline-width", "2px");
+	await expect(outgoing).toHaveCSS("outline-color", "rgb(36, 35, 35)");
 	await page.keyboard.press("Enter");
 	await expect(roles).toContainText("Vänsterkant (V6): Ej tilldelad");
 	await expect(roles).toContainText("Mittnia (M9): Spelare 3");
@@ -937,11 +1036,13 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await expect(namedMarker).toHaveAccessibleName(
 		`Spelare 2 V6 ${"A".repeat(40)} på plan`,
 	);
+	expect(await namedMarker.textContent()).toBe(`2 V6 ${"A".repeat(40)}`);
 	const namedKeeper = page.locator("#court-players [data-position=keeper]");
 	await expect(namedKeeper.locator(".marker-number")).toHaveText("8");
 	await expect(namedKeeper.locator(".marker-role")).toHaveText("MV");
 	await expect(namedKeeper.locator(".marker-name")).toHaveText("Alex");
 	await expect(namedKeeper).toHaveAccessibleName("Spelare 8 MV Alex på plan");
+	expect(await namedKeeper.textContent()).toBe("8 MV Alex");
 	for (const [id, position] of [
 		[3, "M6"],
 		[4, "H6"],
@@ -968,6 +1069,14 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await expectReflow(page);
 	for (const marker of [namedMarker, namedKeeper]) {
 		await expect(marker.locator(".marker-name")).toBeVisible();
+		await expect(marker.locator(".marker-name")).toHaveCSS(
+			"color",
+			"rgb(35, 90, 82)",
+		);
+		await expect(marker.locator(".marker-name")).toHaveCSS(
+			"background-color",
+			"rgb(255, 248, 233)",
+		);
 		const sizing = await marker.evaluate((button) => {
 			const box = button.getBoundingClientRect();
 			const name = button.querySelector(".marker-name");

@@ -344,21 +344,28 @@ input[aria-invalid="true"] {
 	justify-items: center;
 	gap: 1px;
 }
-#court-players button:where(:not(:disabled)) {
+/* Only the shirt and its small labels are painted; the full button is a hit area. */
+#court-players button {
 	color: #235a52;
-	background: #fff;
+	background: transparent;
+	border: 0;
 }
 #court-players button:where([aria-pressed="true"]:not(:disabled)) {
-	color: #242323;
-	background: #bee5d8;
-	border-color: #242323;
+	outline: 2px solid #242323;
+	outline-offset: 1px;
+}
+#court-players
+	button:where([aria-pressed="true"]:not(:disabled))
+	:is(.marker-role, .marker-name) {
+	color: #fff;
+	background: #235a52;
 }
 .marker-number {
 	/* Locally drawn shirt, not a position marker supplied by an outside asset. */
 	display: grid;
 	place-items: center;
-	width: 32px;
-	height: 26px;
+	width: 36px;
+	height: 30px;
 	clip-path: polygon(
 		20% 0,
 		35% 0,
@@ -387,14 +394,20 @@ input[aria-invalid="true"] {
 	font-size: 0.75rem;
 	line-height: 1;
 }
+/* Compact contrast plates below the standalone silhouette. */
+.marker-role,
+.marker-name {
+	background: #fff8e9;
+	border-radius: 0.2rem;
+	padding-inline: 2px;
+}
 #court-players .named-marker {
 	grid-template-columns: minmax(0, 1fr);
 	gap: 0;
-	border-width: 1px;
 }
 .named-marker .marker-number {
-	width: 28px;
-	height: 22px;
+	width: 32px;
+	height: 24px;
 	font-size: 0.75rem;
 }
 .named-marker .marker-role {
@@ -402,9 +415,8 @@ input[aria-invalid="true"] {
 }
 .marker-name {
 	display: block;
-	width: 100%;
+	max-width: 100%;
 	min-width: 0;
-	padding: 0 1px;
 	font-size: 0.6875rem;
 	font-weight: 650;
 	line-height: 1;
@@ -418,6 +430,9 @@ input[aria-invalid="true"] {
 }
 #court-players button:disabled .marker-number {
 	background: #655f59;
+}
+#court-players button:where(:disabled) {
+	color: #655f59;
 }
 #court-players .empty-role {
 	color: #5b3b20;
@@ -478,8 +493,8 @@ input[aria-invalid="true"] {
 		height: 54px;
 	}
 	.named-marker .marker-number {
-		width: 32px;
-		height: 26px;
+		width: 36px;
+		height: 28px;
 		font-size: 0.875rem;
 	}
 	.named-marker .marker-role {
@@ -492,6 +507,10 @@ input[aria-invalid="true"] {
 	display: none;
 }
 
+#court-players button:focus-visible {
+	outline: 3px solid #163b72;
+	outline-offset: 3px;
+}
 #court-players button:focus-visible,
 #unassigned-players button:focus-visible {
 	z-index: 1;

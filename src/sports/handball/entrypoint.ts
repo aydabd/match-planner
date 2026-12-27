@@ -404,7 +404,8 @@ function mount() {
 				const roleBadge = document.createElement("span");
 				roleBadge.className = "marker-role";
 				roleBadge.textContent = role;
-				button.replaceChildren(number, roleBadge);
+				// Keep text tokens separated for accessible label matching, even in a grid.
+				button.replaceChildren(number, " ", roleBadge);
 				const name = playerName(id, names);
 				button.setAttribute(
 					"aria-label",
@@ -415,7 +416,7 @@ function mount() {
 					nameBadge.className = "marker-name";
 					nameBadge.textContent = name;
 					button.classList.add("named-marker");
-					button.append(nameBadge);
+					button.append(" ", nameBadge);
 				}
 				return place(button, position);
 			}),
