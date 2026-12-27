@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "pr": "412", "repository": "match-planner", "commit": "a79f86bfef158549619cd4c4d020e79a40ae50e8", "sports": [{"sport": "football", "version": "0.28.0"}, {"sport": "basketball", "version": "0.1.0"}, {"sport": "handball", "version": "0.1.0"}]}
