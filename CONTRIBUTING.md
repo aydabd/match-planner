@@ -37,6 +37,22 @@ architecture has the commands:
 - [Basketball](src/sports/basketball/ARCHITECTURE.md#local-workflow)
 - [Handball](src/sports/handball/ARCHITECTURE.md#local-workflow)
 
+## Targeted browser scenarios
+
+Use the [behavior-based verification rules](AGENTS.md#behavior-based-verification)
+for native test metadata. As scenarios are tagged, use the relevant sport-owned
+command with Playwright's filters. For example:
+
+```sh
+npm run test:e2e:football -- --list
+npm run test:e2e:football -- --grep @smoke
+npm run test:e2e:football -- --grep @business --ui
+```
+
+Filter runs are for development and demonstrations; run the full applicable
+suite for verification. The issue tracker owns requirements and acceptance
+criteria, not this guide.
+
 ## Link Control
 
 [Link Control CI](.github/workflows/link-control.yml) checks tracked Markdown
