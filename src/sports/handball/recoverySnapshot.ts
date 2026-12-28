@@ -4,6 +4,10 @@ import {
 	createPlan,
 	isAttackRole,
 } from "./attackingPlan.js";
+import {
+	type HandballMatchIdentity,
+	isHandballIdentity,
+} from "./matchIdentity.js";
 import type { HandballSession } from "./matchSession.js";
 import {
 	type HandballJournal,
@@ -22,13 +26,12 @@ export interface HandballReviewSettings {
 	readonly estimateEnabled: boolean;
 }
 
-export interface HandballRecoverySnapshot {
-	readonly version: 1;
+export type HandballRecoverySnapshot = HandballMatchIdentity & {
 	readonly confirmed: true;
 	readonly journal: HandballJournal;
 	readonly attackPlan: AttackPlan;
 	readonly review: HandballReviewSettings;
-}
+};
 
 type ReadResult =
 	| {
@@ -118,18 +121,25 @@ export function readHandballSnapshot(raw: string): ReadResult {
 			!Number.isSafeInteger(value.version)
 		)
 			return { status: "invalid" };
-		if (value.version !== 1) return { status: "unsupported" };
+		if (value.version !== 1 && value.version !== 2)
+			return { status: "unsupported" };
+		const fields = ["version", "confirmed", "journal", "attackPlan", "review"];
 		if (
-			!exactRecord(value, [
-				"version",
-				"confirmed",
-				"journal",
-				"attackPlan",
-				"review",
-			]) ||
+			!exactRecord(
+				value,
+				value.version === 1 ? fields : [...fields, "matchId"],
+			) ||
 			value.confirmed !== true
 		)
 			return { status: "invalid" };
+
+		let identity: HandballMatchIdentity;
+		if (value.version === 1) identity = { version: 1 };
+		else {
+			if (value.matchId !== null && !isHandballIdentity(value.matchId))
+				return { status: "invalid" };
+			identity = { version: 2, matchId: value.matchId };
+		}
 
 		const replay = readHandballJournal(JSON.stringify(value.journal));
 		if (replay.status !== "valid") return replay;
@@ -140,7 +150,7 @@ export function readHandballSnapshot(raw: string): ReadResult {
 		return {
 			status: "valid",
 			snapshot: {
-				version: 1,
+				...identity,
 				confirmed: true,
 				journal: replay.journal,
 				attackPlan,

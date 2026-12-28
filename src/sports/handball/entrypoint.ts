@@ -13,6 +13,10 @@ import {
 } from "./attackingPlan.js";
 import { courtCoordinate, courtDisplay } from "./courtLayout.js";
 import {
+	type HandballMatchIdentity,
+	isHandballIdentity,
+} from "./matchIdentity.js";
+import {
 	applyHandballAction,
 	createHandballSession,
 	type HandballAction,
@@ -473,6 +477,7 @@ function mount() {
 		element("about-coach-sources").append(heading, text, citation);
 	}
 	let journal: HandballJournal | undefined;
+	let identity: HandballMatchIdentity = { version: 1 };
 	let lease: RecoveryLease | undefined;
 	let saving = false;
 	let opening = false;
@@ -517,7 +522,7 @@ function mount() {
 			if (!journal || !confirmed) throw new Error("Unrecorded session");
 			const raw = encodeHandballSnapshot(
 				{
-					version: 1,
+					...identity,
 					confirmed: true,
 					journal,
 					attackPlan: attack.getPlan(),
@@ -644,6 +649,10 @@ function mount() {
 		const { snapshot, session } = recovered;
 		state = markHandballSessionRecovered(session);
 		journal = snapshot.journal;
+		identity =
+			snapshot.version === 1
+				? { version: 1 }
+				: { version: 2, matchId: snapshot.matchId };
 		if (state !== session) recordAction({ type: "mark-recovered" });
 		profileChoice.value = state.profileId;
 		setRosterBounds(getHandballProfile(state.profileId));
@@ -1596,6 +1605,14 @@ function mount() {
 			const nextNames = proposedNames();
 			state = newSession(rosterSize(), profile.id);
 			journal = beginHandballJournal(state);
+			let matchId: string | null = null;
+			try {
+				const candidate = globalThis.crypto?.randomUUID?.();
+				if (isHandballIdentity(candidate)) matchId = candidate;
+			} catch {
+				// Secure identity is optional; do not fabricate one.
+			}
+			identity = { version: 2, matchId };
 			names = nextNames;
 			confirmed = true;
 			draft = [...names];

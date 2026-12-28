@@ -161,7 +161,7 @@ it("requires bounded compact canonical JSON and explicit versions", () => {
 	expect(readHandballSnapshot(undefined as unknown as string)).toEqual({
 		status: "invalid",
 	});
-	expect(read({ version: 2 })).toEqual({ status: "unsupported" });
+	expect(read({ version: 3 })).toEqual({ status: "unsupported" });
 	expect(read({ version: "1" })).toEqual({ status: "invalid" });
 	expect(read({ journal: { ...snapshot.journal, version: 2 } })).toEqual({
 		status: "unsupported",
@@ -244,4 +244,56 @@ it("allows only interval minutes supported by the replayed match profile", () =>
 			review: { enabled: true, intervalMinutes: 25, estimateEnabled: true },
 		}),
 	).toMatchObject({ status: "valid" });
+});
+
+it("preserves the legacy snapshot shape without fabricating a match identity", () => {
+	const raw = encodeHandballSnapshot(snapshot, pending());
+	const replay = readHandballSnapshot(raw);
+	expect(replay.status).toBe("valid");
+	if (replay.status !== "valid") throw new Error("Missing legacy snapshot");
+	expect(replay.snapshot).not.toHaveProperty("matchId");
+	expect(encodeHandballSnapshot(replay.snapshot, replay.session)).toBe(raw);
+});
+
+it.each(["00000000-0000-4000-8000-000000000003", null])(
+	"round-trips an explicit v2 match identity %s without modifying journal facts",
+	(matchId) => {
+		const { version: _version, ...common } = snapshot;
+		const value = { version: 2, matchId, ...common } as const;
+		const raw = JSON.stringify(value);
+		const replay = readHandballSnapshot(raw);
+		expect(replay).toEqual({
+			status: "valid",
+			snapshot: value,
+			session: pending(),
+		});
+		if (replay.status !== "valid") throw new Error("Missing v2 snapshot");
+		expect(encodeHandballSnapshot(replay.snapshot, replay.session)).toBe(raw);
+		expect(() => encodeHandballSnapshot(replay.snapshot, observed())).toThrow();
+	},
+);
+
+it.each([
+	{ version: 2 },
+	{ version: 2, matchId: "00000000-0000-0000-0000-000000000000" },
+	{ version: 2, matchId: "00000000-0000-5000-8000-000000000003" },
+	{ version: 2, matchId: "ABCDEF00-0000-4000-8000-000000000003" },
+	{ version: 2, matchId: " 00000000-0000-4000-8000-000000000003" },
+	{ version: 2, matchId: "00000000-0000-4000-7000-000000000003" },
+	{ version: 2, matchId: "player name" },
+	{ version: 2, matchId: 1 },
+	{ version: 2, matchId: {} },
+	{ version: 1, matchId: null },
+	{ version: 2, matchId: null, names: ["player name"] },
+])("rejects malformed or unexpected match identity %j", (extra) => {
+	expect(read(extra)).toEqual({ status: "invalid" });
+});
+
+it("rejects duplicate identity fields in a v2 snapshot", () => {
+	const raw = JSON.stringify({ ...snapshot, version: 2, matchId: null });
+	expect(
+		readHandballSnapshot(
+			raw.replace('"matchId":null', '"matchId":null,"matchId":null'),
+		),
+	).toEqual({ status: "invalid" });
 });

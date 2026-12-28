@@ -2,9 +2,29 @@ import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
-test("explicit numeric recovery resumes official observations without inventing playtime", async ({
-	page,
-}) => {
+import { readHandballSnapshot } from "../../src/sports/handball/recoverySnapshot.js";
+
+function confirmedSnapshot(raw: string | null) {
+	if (raw === null) throw new Error("Missing recovery snapshot");
+	const decoded = readHandballSnapshot(raw);
+	if (decoded.status !== "valid" || decoded.snapshot.version !== 2)
+		throw new Error("Expected a valid version 2 recovery snapshot");
+	return decoded.snapshot;
+}
+
+function confirmedMatchId(raw: string | null): string {
+	const { matchId } = confirmedSnapshot(raw);
+	if (matchId === null) throw new Error("Missing match identity");
+	return matchId;
+}
+
+test("explicit numeric recovery resumes official observations without inventing playtime", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "#417 recovery identity acceptance",
+	},
+}, async ({ page }) => {
 	await page.goto("./");
 	if (new URL(page.url()).pathname !== "/") {
 		await page.locator("#recovery-open").click();
@@ -35,6 +55,12 @@ test("explicit numeric recovery resumes official observations without inventing 
 		"Match sparad på enheten.",
 	);
 	await expect(page.locator("#recovery-status")).toBeFocused();
+	const entry = await page.evaluate(() =>
+		Object.entries(sessionStorage).find(([key]) => key.includes(":recovery:")),
+	);
+	if (!entry) throw new Error("Missing active recovery snapshot");
+	const [key, raw] = entry;
+	const matchId = confirmedMatchId(raw);
 	await page.reload();
 	await page.locator("#recovery-open").click();
 	await expect(page.locator("#recovery-status")).toContainText(
@@ -43,6 +69,11 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await page.locator("#recovery-resume").click();
 	await expect(page.locator("#recovery-sync")).toBeVisible();
 	await expect(page.locator("#elapsed")).toHaveText("00:30");
+	expect(
+		confirmedMatchId(
+			await page.evaluate((key) => sessionStorage.getItem(key), key),
+		),
+	).toBe(matchId);
 	await page.locator("#recovery-half").selectOption("1");
 	await page.locator("#recovery-phase").selectOption("active-half");
 	await page.locator("#recovery-clock").selectOption("running");
@@ -54,6 +85,11 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await page.locator("#recovery-sync-apply").click();
 	await expect(page.locator("#recovery-sync")).toBeHidden();
 	await expect(page.locator("#elapsed")).toHaveText("01:00");
+	expect(
+		confirmedMatchId(
+			await page.evaluate((key) => sessionStorage.getItem(key), key),
+		),
+	).toBe(matchId);
 	await expect(page.locator("#status")).toBeFocused();
 	await page.locator("#report-tab").click();
 	const row = page.getByRole("row").filter({
@@ -62,6 +98,35 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await expect(row.getByRole("cell").first()).toHaveText("00:30");
 	await expect(page.locator("#measured")).toHaveText("00:30");
 	await expect(page.locator("#quality")).toHaveText("Delvis mätt");
+	await page.locator("#match-tab").click();
+	await page.locator("#official-time").fill("01:15");
+	await page.locator("#observe").click();
+	await expect(page.locator("#elapsed")).toHaveText("01:15");
+	expect(
+		confirmedMatchId(
+			await page.evaluate((key) => sessionStorage.getItem(key), key),
+		),
+	).toBe(matchId);
+	await page.evaluate(() =>
+		window.dispatchEvent(
+			new PageTransitionEvent("pagehide", { persisted: true }),
+		),
+	);
+	expect(
+		confirmedMatchId(
+			await page.evaluate((key) => sessionStorage.getItem(key), key),
+		),
+	).toBe(matchId);
+	await page.reload();
+	await page.locator("#recovery-open").click();
+	await expect(page.locator("#recovery-resume")).toBeVisible();
+	await page.locator("#recovery-resume").click();
+	await expect(page.locator("#elapsed")).toHaveText("01:15");
+	expect(
+		confirmedMatchId(
+			await page.evaluate((key) => sessionStorage.getItem(key), key),
+		),
+	).toBe(matchId);
 	await page.locator("#start-tab").click();
 	await page.locator("#recovery-discard").click();
 	await expect(page.locator("#recovery-status")).toBeFocused();
@@ -72,10 +137,13 @@ test("explicit numeric recovery resumes official observations without inventing 
 	).toEqual([]);
 });
 
-test("recovery omits display names and declines an existing invalid record or competing lease", async ({
-	page,
-	context,
-}) => {
+test("recovery omits display names and declines an existing invalid record or competing lease", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "#417 recovery identity acceptance",
+	},
+}, async ({ page, context }) => {
 	await page.goto("./");
 	test.skip(
 		new URL(page.url()).pathname !== "/",
@@ -108,16 +176,35 @@ test("recovery omits display names and declines an existing invalid record or co
 	await page.locator("#recovery-close").click();
 	await expect(page.locator("#recovery-status")).toBeFocused();
 	if (!entry) throw new Error("Expected the test recovery record");
-	await page.evaluate(([key]) => sessionStorage.setItem(key, "invalid"), entry);
-	await page.reload();
-	await page.locator("#recovery-open").click();
-	await expect(page.locator("#recovery-status")).toContainText("invalid");
-	await expect(page.locator("#recovery-resume")).toBeHidden();
-	await expect(page.locator("#recovery-enable")).toBeHidden();
-	await page.locator("#recovery-discard").click();
-	expect(
-		await page.evaluate(([key]) => sessionStorage.getItem(key), entry),
-	).toBeNull();
+	const [key, raw] = entry;
+	const snapshot = confirmedSnapshot(raw);
+	for (const fixture of [
+		{ raw: "invalid", status: "invalid" },
+		{ raw: JSON.stringify({ ...snapshot, version: 3 }), status: "unsupported" },
+		{
+			raw: JSON.stringify({ ...snapshot, matchId: "invalid" }),
+			status: "invalid",
+		},
+	]) {
+		await page.evaluate(([key, raw]) => sessionStorage.setItem(key, raw), [
+			key,
+			fixture.raw,
+		] as const);
+		await page.reload();
+		await page.locator("#recovery-open").click();
+		await expect(page.locator("#recovery-status")).toContainText(
+			fixture.status,
+		);
+		await expect(page.locator("#recovery-resume")).toBeHidden();
+		await expect(page.locator("#recovery-enable")).toBeHidden();
+		expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
+			fixture.raw,
+		);
+		await page.locator("#recovery-discard").click();
+		expect(
+			await page.evaluate((key) => sessionStorage.getItem(key), key),
+		).toBeNull();
+	}
 });
 
 test("returning via page lifecycle does not enable recovery for a coach who never opted in", async ({
@@ -222,9 +309,13 @@ test("a failed pagehide save remains visible after a persisted return and offici
 	await expect(page.locator("#recovery-status")).toContainText("inaktuell");
 });
 
-test("changing a saved ready roster requires pausing or deleting recovery first", async ({
-	page,
-}) => {
+test("changing a saved ready roster requires pausing or deleting recovery first", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "#417 recovery identity acceptance",
+	},
+}, async ({ page }) => {
 	await page.goto("./");
 	test.skip(
 		new URL(page.url()).pathname !== "/",
@@ -239,6 +330,7 @@ test("changing a saved ready roster requires pausing or deleting recovery first"
 		Object.entries(sessionStorage).find(([key]) => key.includes(":recovery:")),
 	);
 	if (!saved) throw new Error("Missing test checkpoint");
+	const oldId = confirmedMatchId(saved[1]);
 	await page.locator("#count").fill("9");
 	await page.locator("#confirm-roster").click();
 	await expect(page.locator("#roster-error")).toContainText(
@@ -253,12 +345,25 @@ test("changing a saved ready roster requires pausing or deleting recovery first"
 	expect(
 		await page.evaluate(([key]) => sessionStorage.getItem(key), saved),
 	).toBe(saved[1]);
+	await page.locator("#start-tab").click();
+	await page.locator("#recovery-open").click();
+	await page.locator("#recovery-discard").click();
+	await page.locator("#recovery-enable").click();
+	const replacement = await page.evaluate(
+		([key]) => sessionStorage.getItem(key),
+		saved,
+	);
+	expect(confirmedMatchId(replacement)).not.toBe(oldId);
+	expect(replacement).toContain('"roster":[1,2,3,4,5,6,7,8,9]');
 });
 
-test("canonical production persists after closing the page and preview commits cannot replace its record", async ({
-	page,
-	context,
-}) => {
+test("canonical production persists after closing the page and preview commits cannot replace its record", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "#417 recovery identity acceptance",
+	},
+}, async ({ page, context }) => {
 	const origin = "https://aydabd.github.io";
 	const production = "/match-planner/handball/";
 	const previewA =
@@ -338,6 +443,7 @@ test("canonical production persists after closing the page and preview commits c
 	);
 	if (!saved) throw new Error("Missing synthetic production checkpoint");
 	expect(saved[0]).toContain(":production");
+	const productionId = confirmedMatchId(saved[1]);
 	expect(saved[1]).toContain('"roster":[1,2,3,4,5,6,7,8]');
 	expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
 	await page.locator("#recovery-close").click();
@@ -349,7 +455,19 @@ test("canonical production persists after closing the page and preview commits c
 	await reopened.locator("#recovery-resume").click();
 	await reopened.locator("#start-tab").click();
 	await expect(reopened.locator("#count")).toHaveValue("8");
-	await reopened.locator("#recovery-close").click();
+	await reopened.locator("#confirm-roster").click();
+	await expect(reopened.locator("#match-panel")).toBeVisible();
+	await reopened.locator("#start-tab").click();
+	await reopened.evaluate(() =>
+		window.dispatchEvent(
+			new PageTransitionEvent("pagehide", { persisted: true }),
+		),
+	);
+	expect(
+		confirmedMatchId(
+			await reopened.evaluate(([key]) => localStorage.getItem(key), saved),
+		),
+	).toBe(productionId);
 	expect(
 		await reopened.evaluate(([key]) => localStorage.getItem(key), saved),
 	).toBe(saved[1]);
@@ -368,6 +486,7 @@ test("canonical production persists after closing the page and preview commits c
 	);
 	if (!firstPreview) throw new Error("Missing synthetic preview checkpoint");
 	expect(firstPreview[0]).toContain("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+	expect(confirmedMatchId(firstPreview[1])).not.toBe(productionId);
 	expect(firstPreview[1]).toContain('"roster":[1,2,3,4,5,6,7,8,9]');
 	expect(
 		await reopened.evaluate(([key]) => localStorage.getItem(key), saved),
@@ -406,4 +525,80 @@ test("canonical production persists after closing the page and preview commits c
 		await reopened.evaluate(([key]) => localStorage.getItem(key), saved),
 	).toBe(saved[1]);
 	await reopened.close();
+});
+
+test("legacy snapshots remain legacy when recaptured", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "#417 recovery identity acceptance",
+	},
+}, async ({ page }) => {
+	await page.goto("./");
+	test.skip(
+		new URL(page.url()).pathname !== "/",
+		"Local nested paths intentionally deny recovery.",
+	);
+	await page.locator("#count").fill("8");
+	await page.locator("#confirm-roster").click();
+	await page.locator("#start-tab").click();
+	await page.locator("#recovery-open").click();
+	await page.locator("#recovery-enable").click();
+	await expect(page.locator("#recovery-status")).toHaveText(
+		"Match sparad på enheten.",
+	);
+	const entry = await page.evaluate(() =>
+		Object.entries(sessionStorage).find(([key]) => key.includes(":recovery:")),
+	);
+	if (!entry) throw new Error("Missing recovery snapshot");
+	const [key, raw] = entry;
+	const snapshot = confirmedSnapshot(raw);
+	await page.locator("#recovery-close").click();
+	const { matchId: _, ...legacy } = snapshot;
+	const legacyRaw = JSON.stringify({ ...legacy, version: 1 });
+	await page.evaluate(([key, raw]) => sessionStorage.setItem(key, raw), [
+		key,
+		legacyRaw,
+	] as const);
+	await page.reload();
+	await page.locator("#recovery-open").click();
+	await page.locator("#recovery-resume").click();
+	expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
+		legacyRaw,
+	);
+});
+
+test("secure UUID unavailability is recorded explicitly without blocking a new roster", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "#417 recovery identity acceptance",
+	},
+}, async ({ page }) => {
+	await page.addInitScript(() => {
+		Object.defineProperty(Crypto.prototype, "randomUUID", {
+			configurable: true,
+			value: undefined,
+		});
+	});
+	await page.goto("./");
+	test.skip(
+		new URL(page.url()).pathname !== "/",
+		"Local nested paths intentionally deny recovery.",
+	);
+	await page.locator("#count").fill("8");
+	await page.locator("#confirm-roster").click();
+	await page.locator("#start-tab").click();
+	await page.locator("#recovery-open").click();
+	await page.locator("#recovery-enable").click();
+	await expect(page.locator("#recovery-status")).toHaveText(
+		"Match sparad på enheten.",
+	);
+	const raw = await page.evaluate(() => {
+		const entry = Object.entries(sessionStorage).find(([key]) =>
+			key.includes(":recovery:"),
+		);
+		return entry ? entry[1] : null;
+	});
+	expect(confirmedSnapshot(raw).matchId).toBeNull();
 });

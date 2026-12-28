@@ -1,4 +1,5 @@
 import { handballReport } from "./handballReport.js";
+import { isHandballIdentity } from "./matchIdentity.js";
 import type { HandballSession } from "./matchSession.js";
 import { getHandballProfile, type HandballProfileId } from "./policy.js";
 
@@ -8,18 +9,8 @@ export interface HandballStatisticsScope {
 	readonly profileId: HandballProfileId;
 }
 
-function isOpaqueId(value: unknown): value is string {
-	return (
-		typeof value === "string" &&
-		value.length === 36 &&
-		/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
-			value,
-		)
-	);
-}
-
 function checkScope(scope: HandballStatisticsScope) {
-	if (!isOpaqueId(scope.teamId) || !isOpaqueId(scope.seasonId))
+	if (!isHandballIdentity(scope.teamId) || !isHandballIdentity(scope.seasonId))
 		throw new Error("Invalid handball statistics scope");
 	getHandballProfile(scope.profileId);
 }
@@ -34,7 +25,7 @@ export function finalizeHandballMatch(
 	if (
 		(session.phase !== "complete" && session.phase !== "incomplete") ||
 		scope.profileId !== session.profileId ||
-		!isOpaqueId(matchId)
+		!isHandballIdentity(matchId)
 	)
 		throw new Error("Invalid finalized handball match or scope");
 
@@ -237,7 +228,7 @@ function readHistoryRecord(
 		return invalidHistory();
 	if (
 		value.schemaVersion !== 1 ||
-		!isOpaqueId(value.matchId) ||
+		!isHandballIdentity(value.matchId) ||
 		!hasFields(value.scope, ["teamId", "seasonId", "profileId"]) ||
 		value.scope.teamId !== scope.teamId ||
 		value.scope.seasonId !== scope.seasonId ||
