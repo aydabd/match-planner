@@ -53,6 +53,54 @@ header p {
 	margin: 0.15rem 0;
 	font-size: 0.875rem;
 }
+.header-heading {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) clamp(5rem, 26vw, 9rem);
+	align-items: center;
+	gap: 0.25rem;
+	margin-bottom: 0.5rem;
+	overflow: hidden;
+	border-radius: 0.75rem;
+	background: linear-gradient(115deg, #172f55, #101f39);
+	color: #fff;
+}
+.header-title {
+	min-width: 0;
+	padding: 0.75rem 0 0.75rem 0.85rem;
+	overflow-wrap: anywhere;
+}
+.header-heading .eyebrow {
+	margin: 0 0 0.25rem;
+	color: #80b5f8;
+}
+.header-heading h1 {
+	margin: 0;
+}
+.header-shot {
+	aspect-ratio: 1;
+	overflow: hidden;
+	mask-image: linear-gradient(to right, transparent, #000 16%);
+}
+.header-shot img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transform: scale(1.025);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.header-shot img {
+		animation: header-shot-intro 3.2s ease-out;
+	}
+}
+@keyframes header-shot-intro {
+	from {
+		transform: scale(1);
+	}
+	to {
+		transform: scale(1.025);
+	}
+}
 
 .notice {
 	border-left: 0.25rem solid var(--accent);
@@ -378,7 +426,7 @@ input[aria-invalid="true"] {
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
 	gap: 0.25rem;
 	padding: 0.35rem;
-	margin-bottom: 1rem;
+	margin-bottom: 0.5rem;
 	background: #f6f3ef;
 	border: 1px solid #d6cec5;
 	border-radius: 0.75rem;
@@ -543,7 +591,12 @@ input[aria-invalid="true"] {
 #selection:empty,
 #last-event:empty,
 #attack-message:empty {
-	display: none;
+	margin: 0;
+}
+#lineup-time:empty,
+#last-event:empty {
+	padding: 0;
+	border: 0;
 }
 
 /* Coordinates follow the same viewBox as the schematic. Rotate the court and
