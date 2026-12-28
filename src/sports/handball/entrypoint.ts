@@ -34,7 +34,10 @@ import {
 	type HandballSubstitutionObservation,
 	HF_SYD_U11_2026_27,
 } from "./policy.js";
-import { HANDBALL_POLICY_SOURCES } from "./policySources.js";
+import {
+	HANDBALL_COACH_EVIDENCE,
+	HANDBALL_POLICY_SOURCES,
+} from "./policySources.js";
 import {
 	appendHandballJournal,
 	beginHandballJournal,
@@ -231,7 +234,7 @@ function mount() {
 		if (!node) throw new Error(`Missing handball element: ${id}`);
 		return node;
 	}
-	const tabs = ["start", "match", "report"] as const;
+	const tabs = ["start", "match", "report", "about"] as const;
 	function selectView(
 		view: (typeof tabs)[number],
 		focus: "tab" | "heading" = "tab",
@@ -245,6 +248,7 @@ function mount() {
 		}
 		if (view !== "match") estimateSyncedAt = undefined;
 		renderEstimate();
+		if (view === "about") renderAboutProfile();
 		const heading = view === "report" ? "report-view-title" : `${view}-title`;
 		window.scrollTo(0, 0);
 		element(focus === "tab" ? `${view}-tab` : heading).focus({
@@ -396,6 +400,78 @@ function mount() {
 		);
 	}
 	let state = newSession(count.valueAsNumber, HF_SYD_U11_2026_27.id);
+	function sourceLink(url: string, label: string) {
+		const link = document.createElement("a");
+		link.href = url;
+		link.target = "_blank";
+		link.rel = "noopener noreferrer";
+		link.textContent = `${label} (ny flik)`;
+		return link;
+	}
+	function renderAboutProfile() {
+		const status = element("about-profile-status");
+		const rules = element("about-profile-rules");
+		rules.hidden = !confirmed;
+		if (!confirmed) {
+			status.textContent = "Bekräfta matchprofil och trupp under Start.";
+			return;
+		}
+		const profile = getHandballProfile(state.profileId);
+		const { district, ageClass, season } = profile.applicability;
+		const { hfSyd, tbbu, playingRules } = profile.sources;
+		status.textContent = `${district} ${ageClass} · Seriespel · Fullstor plan · ${season}`;
+		const due = profile.educationTimeoutDueSeconds[0];
+		element("about-rules").replaceChildren(
+			...[
+				`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter · högst ${profile.maxRoster} spelare.`,
+				"Byt vid eget bollinnehav, med undantag vid skada. Utträde före inträde; domaren avgör undantag.",
+				`Utbildningstimeout omkring ${duration(due)} per halvlek, vid nästa naturliga avbrott. Domaren ansvarar och spelarna stannar på planen.`,
+				profile.publicResults
+					? "Resultat får visas enligt förbundets bestämmelser; appen publicerar inga resultat."
+					: "Resultat och tabeller visas inte offentligt.",
+			].map((text) => {
+				const item = document.createElement("li");
+				item.textContent = text;
+				return item;
+			}),
+		);
+		element("about-participation").textContent =
+			profile.participationRecommendation ===
+			"equal-opportunities-and-playing-time"
+				? "Ge alla lika mycket speltid och goda upplevelser."
+				: "Låt spelarna utvecklas i flera olika positioner.";
+		element("about-profile-sources").replaceChildren(
+			sourceLink(
+				hfSyd.url,
+				`HF Syd · Seriespel ${season} · ${ageClass} · Kontrollerad ${hfSyd.checked}`,
+			),
+			sourceLink(
+				tbbu.url,
+				`SHF · TBBU ${season} · §§ ${tbbu.sections.substitutions}, ${tbbu.sections.educationTimeout}, ${tbbu.sections.maxRoster}, ${tbbu.sections.publicResults} · ${tbbu.sections.participationRecommendation} · Kontrollerad ${tbbu.checked}`,
+			),
+			sourceLink(
+				playingRules.url,
+				`SHF · Spelregler december 2025 · ${playingRules.section} · Kontrollerad ${playingRules.checked}`,
+			),
+		);
+	}
+	for (const {
+		document: source,
+		kind,
+		title,
+		summary,
+		limitation,
+	} of HANDBALL_COACH_EVIDENCE) {
+		const heading = document.createElement("h4");
+		heading.textContent = title;
+		const text = document.createElement("p");
+		text.textContent = `${summary} ${limitation}`;
+		const citation = sourceLink(
+			source.url,
+			`${kind === "recommendation" ? "Rekommendation" : "Bakgrund"} · ${source.publisher} · Kontrollerad ${source.checkedAt}`,
+		);
+		element("about-coach-sources").append(heading, text, citation);
+	}
 	let journal: HandballJournal | undefined;
 	let lease: RecoveryLease | undefined;
 	let saving = false;

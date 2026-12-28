@@ -23,6 +23,102 @@ export const HANDBALL_POLICY_SOURCES = Object.freeze({
 	} as const),
 } as const);
 
+const coachEvidenceChecked = "2026-12-28";
+function coachDocument(
+	id: string,
+	publisher: string,
+	url: string,
+	publicationDate: string | null,
+) {
+	return {
+		id,
+		lineageId: id,
+		kind: "document",
+		publisher,
+		url,
+		edition: { kind: "undated", label: null },
+		publicationDate,
+		effectiveSeason: null,
+		checkedAt: coachEvidenceChecked,
+		authorityIndexId: null,
+	} as const;
+}
+
+export const HANDBALL_COACH_EVIDENCE = [
+	{
+		document: coachDocument(
+			"handball.shf.youth-policy",
+			"Svenska Handbollförbundet",
+			"https://svenskhandboll.se/Svenska_Handbollforbundet/policys--riktlinjer/barn--och-ungdomshandboll",
+			"2022-11-23",
+		),
+		kind: "recommendation",
+		title: "Barn- och ungdomshandboll",
+		section: "Barnhandboll och ungdomshandboll",
+		summary:
+			"Skapa trygghet, glädje och möjligheter att utvecklas. Prioritera individens utveckling och långsiktigt deltagande.",
+		limitation: "Rekommendationer, inte en bedömning av enskilda spelare.",
+	},
+	{
+		document: coachDocument(
+			"handball.shf.mini-background",
+			"Svenska Handbollförbundet",
+			"https://svenskhandboll.se/handboll-i-sverige/domare--funktionar/spelregler/spelregler-for-minihandboll",
+			"2022-11-24",
+		),
+		kind: "background",
+		title: "Lärdomar från nordisk minihandboll",
+		section: "Bakgrund till förändrade regler",
+		summary:
+			"SHF beskriver erfarenheter från Danmark och Norge för att öka barns aktivitet och bollkontakt.",
+		limitation:
+			"Bakgrund från annan spelform, inte regler för den här matchen.",
+	},
+	{
+		document: coachDocument(
+			"handball.dk.coach-guidance",
+			"DanskHåndbold",
+			"https://www.danskhaandbold.dk/traening-forskning/rigtig-sjov-handbold",
+			null,
+		),
+		kind: "recommendation",
+		title: "Danmark – Rigtig, sjov håndbold",
+		section: "Rigtig, sjov håndbold",
+		summary:
+			"Ge alla likvärdiga möjligheter; se matchen som lärande och ge utrymme för andra idrotter.",
+		limitation: "Dansk vägledning, inte svenska tävlingsregler.",
+	},
+	{
+		document: coachDocument(
+			"handball.no.child-guidance",
+			"Norges Håndballforbund",
+			"https://www.handball.no/regioner/region-ost/utvikling/handballtrening/barnehandball/barnehandballens-retningslinjer/",
+			null,
+		),
+		kind: "recommendation",
+		title: "Norge – Barnehåndball",
+		section: "På kamp!",
+		summary:
+			"Låt alla delta, ge ungefär lika mycket speltid och uppmuntra försök och lagkamrater.",
+		limitation: "Norsk vägledning för 6–12 år, inte svenska tävlingsregler.",
+	},
+	{
+		document: coachDocument(
+			"handball.bentzen.retention.2021",
+			"Norwegian School of Sport Sciences",
+			"https://nva.sikt.no/registration/0198cc499a45-76e8521f-86e3-489e-9228-867c4321663d",
+			null,
+		),
+		kind: "background",
+		title: "Studie om att sluta med handboll (2021)",
+		section: null,
+		summary:
+			"Intervjuer med tio unga norska spelare som slutade visade att även andra delar av livet hade betydelse.",
+		limitation:
+			"Kvalitativ studie över två säsonger; visar inte vilka åtgärder som orsakar längre deltagande.",
+	},
+] as const;
+
 /** Tooling-only evidence; lazily construct so browser builds omit unused metadata. */
 export function handballSourceDocuments() {
 	const indexEvidence = {

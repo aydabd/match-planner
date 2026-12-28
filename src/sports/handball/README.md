@@ -34,9 +34,10 @@ to explore it with fictional players only.
    and goalkeeper time and whether measurement is incomplete. The report
    describes measured playing-time differences and actual observed substitution
    evidence; it does not grade rule compliance. Switching views keeps the current match.
+5. Open **Om** for the confirmed match profile, source links and coaching guidance.
 
 The official timekeeper and referee determine time and rules. Only registered
-observations count in reports. The session is not saved; reloading loses the match.
+observations count in reports. Local match saving is optional under Start.
 
 Player numbers are the default. To use names, choose **Namn och spelarnummer**
 and add one player at a time (1–40 characters per name) before **Skapa lag**. Duplicate names
