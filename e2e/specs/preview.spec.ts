@@ -6,6 +6,18 @@ import {
 	encryptJson,
 	securePackageToJson,
 } from "../../src/core/securePackage.js";
+import { newRoster, rosterToJson } from "../../src/core/storage.js";
+import {
+	EMPTY_TEAMS_FILE,
+	teamsFileToJson,
+	withActiveTeam,
+	withTeam,
+} from "../../src/core/teams.js";
+import {
+	STORAGE_KEYS,
+	teamScoped,
+} from "../../src/sports/football/appStorage.js";
+import { DEFAULT_FORMAT } from "../../src/sports/football/formations.js";
 import { makeMatchFile } from "../../tests/support/matchFiles.js";
 import { expect, test } from "../fixtures.js";
 
@@ -105,4 +117,138 @@ test("preview keeps the release storage, other previews and offline data untouch
 	expect(storage.other).toBe("other preview");
 	expect(storage.previewKeys.length).toBeGreaterThan(0);
 	expect(storage.workers).toHaveLength(0);
+});
+
+test("fictional practice advances real periods and keeps ordinary records unchanged", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/305 (preview simulation)",
+	},
+}, async ({ page, setup, match }) => {
+	await setup.open();
+	await setup.addPlayers(["Ordinarie demo"]);
+	const teamId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+	const teams = teamsFileToJson(
+		withActiveTeam(
+			withTeam(EMPTY_TEAMS_FILE, {
+				id: teamId,
+				name: "Fiktivt produktionslag",
+			}),
+			teamId,
+		),
+	);
+	const roster = rosterToJson(
+		newRoster({
+			formatId: DEFAULT_FORMAT.id,
+			players: [{ id: "prod-demo-1", name: "Fiktiv produktion" }],
+		}),
+	);
+	const releaseEntries: [string, string][] = [
+		[STORAGE_KEYS.teams, teams],
+		[teamScoped(STORAGE_KEYS.draft, teamId), roster],
+	];
+	await page.evaluate((entries) => {
+		for (const [key, value] of entries) localStorage.setItem(key, value);
+	}, releaseEntries);
+	const ordinaryBytes = () =>
+		page.evaluate(() => {
+			const entries = (store: Storage): [string, string | null][] =>
+				Array.from({ length: store.length }, (_, i) => store.key(i))
+					.filter((key): key is string => key !== null)
+					.sort()
+					.map((key) => [key, store.getItem(key)]);
+			return {
+				local: entries(localStorage),
+				session: entries(sessionStorage).filter(
+					([key]) => !key.includes(":practice"),
+				),
+			};
+		});
+	const ordinary = await ordinaryBytes();
+	expect(ordinary.local).toHaveLength(2);
+	expect(
+		ordinary.session.some(([key]) => key.includes(STORAGE_KEYS.draft)),
+	).toBe(true);
+	await page.getByRole("button", { name: "Öva med fiktiva spelare" }).click();
+	await expect(
+		page.getByRole("button", { name: "Öva med fiktiva spelare" }),
+	).toBeVisible();
+	await expect(match.root).toBeHidden();
+	await page.getByRole("button", { name: "Öva med fiktiva spelare" }).click();
+	await expect(match.root).toBeVisible();
+	await expect(page.getByText("Övningsläge – fiktiva spelare")).toBeVisible();
+	const advance = page.getByRole("button", { name: "+30 sekunder" });
+	const end = page.getByRole("button", { name: "Till periodslut" });
+	await expect(advance).toBeDisabled();
+	await match.startClock();
+	await advance.click();
+	await expect(match.time).toHaveText("00:30");
+	const on = (await match.pitchPlayers.allTextContents())[0];
+	const off = (await match.benchPlayers.allTextContents())[0];
+	if (!on || !off) throw new Error("Missing fictional players");
+	await match.swapTemporarily(on, off, "Till nästa byte");
+	await expect(match.pitchPlayer(off)).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Lägg till spelare som kom sent" }),
+	).toHaveCount(0);
+	await expect(page.locator("#teamSwitcher")).toHaveCount(0);
+	await page.clock.fastForward(120000);
+	await page.reload();
+	await expect(match.time).toHaveText("00:30");
+	await expect(match.pitchPlayer(off)).toBeVisible();
+	await expect(advance).toBeEnabled();
+	expect(await ordinaryBytes()).toEqual(ordinary);
+	await match.pauseButton.click();
+	await expect(advance).toBeDisabled();
+	await match.continueButton.click();
+	await end.click();
+	await expect(match.time).toHaveText("20:00");
+	await expect(end).toBeDisabled();
+	await match.nextPeriodButton.click();
+	await end.click();
+	await match.nextPeriodButton.click();
+	await end.click();
+	await expect(page).toHaveURL(/\/practice\/report\//);
+	await expect(
+		page.getByRole("heading", { name: "Speltid", exact: true }),
+	).toBeVisible();
+	await expect(page.locator("#reportCoachChangeList")).toContainText(
+		"Period 1, 00:30: Tränaren gjorde ett manuellt byte utan schemalagd tid.",
+	);
+	await expect(
+		page.getByRole("button", { name: "Spara matchfil" }),
+	).toHaveCount(0);
+	await expect(
+		page.getByRole("button", { name: "Kopiera som text" }),
+	).toHaveCount(0);
+	await expect(page.locator("#reportDeviations textarea")).toHaveCount(0);
+	await page.getByRole("link", { name: "Statistik", exact: true }).click();
+	await expect(page.getByText("1 match över 1 månad.")).toBeVisible();
+	await expect(page.getByText("Startat och speltid")).toBeVisible();
+	await expect(
+		page
+			.getByRole("row")
+			.filter({
+				has: page.getByRole("rowheader", { name: "Spelare 1", exact: true }),
+			})
+			.first(),
+	).toContainText("60 min");
+	await page.getByRole("button", { name: "Avsluta övningsläge" }).click();
+	await expect(
+		page.getByRole("textbox", { name: "Namn, spelare 1" }),
+	).toHaveValue("Ordinarie demo");
+	expect(await ordinaryBytes()).toEqual(ordinary);
+	await page.goBack();
+	await expect(
+		page.getByRole("button", { name: "Öva med fiktiva spelare" }),
+	).toBeVisible();
+	await expect(page.getByText("Startat och speltid")).toHaveCount(0);
+	expect(await ordinaryBytes()).toEqual(ordinary);
+	expect(
+		await page.evaluate(() =>
+			Object.keys(sessionStorage).filter((key) => key.includes(":practice")),
+		),
+	).toEqual([]);
 });

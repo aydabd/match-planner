@@ -1,6 +1,16 @@
 import { LIMITS } from "../core/limits.js";
 import { isPreview } from "../sports/football/appStorage.js";
 import headerShot from "../sports/football/header-shot.webp";
+import { PRACTICE_PAGES } from "../sports/football/practiceScope.js";
+import {
+	exitPractice,
+	guardPracticePage,
+	practiceActive,
+	practiceDenied,
+	practiceRoute,
+	practiceUrl,
+	showPracticeInvitation,
+} from "./practice.js";
 import {
 	activeTeamId,
 	createTeam,
@@ -215,7 +225,15 @@ function registerServiceWorker(): void {
 export function initPage(
 	current: PageId,
 	statisticsPage?: StatisticsPageId,
-): void {
+): boolean {
+	if (import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceDenied) {
+		const notice = document.createElement("p");
+		notice.textContent =
+			"Övningssidan är inte tillgänglig på den här adressen.";
+		notice.setAttribute("role", "alert");
+		document.getElementById("app")?.replaceChildren(notice);
+		return false;
+	}
 	stampVersion();
 	stampCopyright();
 	if (isPreview()) {
@@ -234,6 +252,36 @@ export function initPage(
 			el.remove();
 	}
 	renderSportBanner();
+	if (import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceRoute) {
+		guardPracticePage();
+		const nav = document.getElementById("pageNav");
+		if (practiceActive()) {
+			const links = PRACTICE_PAGES.map((page) => {
+				const link = document.createElement("a");
+				link.className = "page-nav-link";
+				link.textContent = TEXT.nav[page];
+				link.href = practiceUrl(page);
+				if (page === current) link.setAttribute("aria-current", "page");
+				return link;
+			});
+			const exit = document.createElement("button");
+			exit.type = "button";
+			exit.className = "btn btn-secondary";
+			exit.textContent = "Avsluta övningsläge";
+			exit.addEventListener("click", exitPractice);
+			nav?.replaceChildren(...links, exit);
+			const notice = document.createElement("p");
+			notice.className = "hint";
+			notice.textContent = "Övningsläge – fiktiva spelare";
+			document.getElementById("app")?.prepend(notice);
+		} else {
+			nav?.replaceChildren();
+			showPracticeInvitation();
+		}
+		document.getElementById("teamSwitcher")?.remove();
+		document.getElementById("statisticsSubNav")?.remove();
+		return true;
+	}
 	renderLinks("pageNav", "page-nav-link", PAGES, current);
 	// The secondary strip exists only in the three statistics pages' HTML (#119).
 	if (statisticsPage) {
@@ -246,4 +294,5 @@ export function initPage(
 	}
 	renderTeamSwitcher();
 	registerServiceWorker();
+	return true;
 }

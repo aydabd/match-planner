@@ -79,6 +79,7 @@ import { loadCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { aheadOfSquad, proposalFor, rulesForMatch } from "./matchProposal.js";
 import type { MatchSetupChoices } from "./matchSetupStorage.js";
+import { practiceActive, practiceRoute } from "./practice.js";
 import {
 	clearSession,
 	type LimitedSession,
@@ -265,6 +266,11 @@ export function createMatchView(
 	completion: MatchCompletion,
 ): MatchView {
 	const els = getEls();
+	const practicing =
+		import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" &&
+		practiceRoute === "match" &&
+		practiceActive();
+	let practiceButtons: HTMLButtonElement[] = [];
 	let live: LiveMatch | null = null;
 	let caughtUpTimer: ReturnType<typeof setTimeout> | null = null;
 	let editing: PendingSwap | null = null;
@@ -1795,7 +1801,8 @@ export function createMatchView(
 	 * come out exactly as if the page had stayed open.
 	 */
 	function tick(): void {
-		if (live?.running !== true || live.clock.phase !== "playing") return;
+		if (practicing || live?.running !== true || live.clock.phase !== "playing")
+			return;
 		const passed = Math.floor((Date.now() - live.lastTickMs) / 1000);
 		if (passed < 0) {
 			// The device clock went backwards: start again from now and count
@@ -1846,7 +1853,9 @@ export function createMatchView(
 	/** Count `seconds` of play; returns how many were counted (a period end stops early). */
 	function countSeconds(seconds: number, options: { show: boolean }): number {
 		if (!live) return 0;
-		live.lastTickMs += seconds * 1000;
+		live.lastTickMs = practicing
+			? Date.now()
+			: live.lastTickMs + seconds * 1000;
 		let matchEnded = false;
 		let counted = 0;
 		while (counted < seconds && live.clock.phase === "playing") {
@@ -1998,6 +2007,16 @@ export function createMatchView(
 		els.reportBtn.hidden = clock.phase !== "finished";
 		els.nextPeriodBtn.disabled = clock.phase !== "periodBreak";
 		els.nextPeriodBtn.textContent = TEXT.match.startPeriod(clock.period + 1);
+		for (const button of practiceButtons)
+			button.disabled = !live.running || clock.phase !== "playing";
+		if (
+			active instanceof HTMLButtonElement &&
+			practiceButtons.includes(active) &&
+			active.disabled
+		) {
+			if (!els.nextPeriodBtn.disabled) els.nextPeriodBtn.focus();
+			else if (!els.startBtn.disabled) els.startBtn.focus();
+		}
 		if (
 			(active === els.startBtn && els.startBtn.disabled) ||
 			(active === els.pauseBtn && els.pauseBtn.disabled) ||
@@ -2027,7 +2046,7 @@ export function createMatchView(
 		}
 		live.running = true;
 		live.lastTickMs = Date.now();
-		live.timerHandle = setInterval(tick, 1000);
+		if (!practicing) live.timerHandle = setInterval(tick, 1000);
 		refreshClock();
 		if (kickingOff) render();
 		else persist();
@@ -2324,6 +2343,37 @@ export function createMatchView(
 
 	/** Wire every button; runs once, when the view is created. */
 	function wire(): void {
+		if (practicing) {
+			els.addLateBtn.remove();
+			els.testBtn.remove();
+			els.policyLink.remove();
+			els.backToSetupBtn.remove();
+			practiceButtons = ["+30 sekunder", "Till periodslut"].map(
+				(label, index) => {
+					const button = document.createElement("button");
+					button.type = "button";
+					button.className = "btn btn-secondary";
+					button.textContent = label;
+					button.disabled = true;
+					button.addEventListener("click", () => {
+						if (
+							!practiceActive() ||
+							!live?.running ||
+							live.clock.phase !== "playing"
+						)
+							return;
+						const remaining =
+							live.plan.periodSeconds - live.clock.periodElapsed;
+						countSeconds(index === 0 ? Math.min(30, remaining) : remaining, {
+							show: true,
+						});
+					});
+					els.clockCard.append(button);
+					return button;
+				},
+			);
+		}
+
 		els.kickoffHint.textContent = TEXT.match.startingLineupHint;
 		els.livePositionHint.textContent = TEXT.match.livePositionHint;
 		els.editNextBtn.textContent = TEXT.match.editNext;
@@ -2359,6 +2409,7 @@ export function createMatchView(
 		els.startBtn.addEventListener("click", startClock);
 		els.pauseBtn.addEventListener("click", pauseClock);
 		els.testBtn.addEventListener("click", () => {
+			if (practicing) return;
 			const focused = document.activeElement === els.testBtn;
 			els.matchMenu.open = false;
 			testByte();
@@ -2404,6 +2455,7 @@ export function createMatchView(
 		});
 
 		els.addLateBtn.addEventListener("click", () => {
+			if (practicing) return;
 			const focused = document.activeElement === els.addLateBtn;
 			els.matchMenu.open = false;
 			els.lateArrivalPanel.classList.toggle("show");
@@ -2612,9 +2664,11 @@ export function createMatchView(
 	function continueRunningClock(session: MatchSession): void {
 		if (!live || session.running !== true) return;
 		if (live.clock.phase !== "playing") return;
-		const away = Math.max(0, Math.floor((Date.now() - live.lastTickMs) / 1000));
+		const away = practicing
+			? 0
+			: Math.max(0, Math.floor((Date.now() - live.lastTickMs) / 1000));
 		live.running = true;
-		live.timerHandle = setInterval(tick, 1000);
+		if (!practicing) live.timerHandle = setInterval(tick, 1000);
 		if (away >= 1) {
 			const counted = countSeconds(away, { show: false });
 			if (counted > 0) showCaughtUp(counted);

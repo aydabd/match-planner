@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import { footballBuild } from "./scripts/football-build.js";
 import { CONTENT_SECURITY_POLICY } from "./src/core/csp.js";
+import {
+	PRACTICE_PAGES,
+	practiceMount,
+} from "./src/sports/football/practiceScope.js";
 
 const sport = footballBuild(process.env.MATCHPLANNER_SPORT);
 
@@ -70,10 +74,58 @@ function contentSecurityPolicy(): Plugin {
 	};
 }
 
+function footballPracticePages(): Plugin {
+	return {
+		name: "football-practice-pages",
+		enforce: "post",
+		generateBundle(_options, bundle) {
+			for (const page of PRACTICE_PAGES) {
+				const entry = bundle[`${page}/index.html`];
+				if (
+					entry?.type !== "asset" ||
+					typeof entry.source !== "string" ||
+					!entry.source.includes("<html ") ||
+					entry.source.includes("data-practice-page")
+				)
+					throw new Error("Missing built football practice page");
+				this.emitFile({
+					type: "asset",
+					fileName: `practice/${page}/index.html`,
+					source: entry.source
+						.replace("<html ", `<html data-practice-page="${page}" `)
+						.replace(
+							'href="../manifest.webmanifest"',
+							`href="${process.env.BASE_PATH}manifest.webmanifest"`,
+						)
+						.replace(
+							'href="../icon-192.svg"',
+							`href="${process.env.BASE_PATH}icon-192.svg"`,
+						)
+						.replace(
+							/href="\.\.\/"/g,
+							`href="${process.env.BASE_PATH}practice/match/"`,
+						)
+						.replace(
+							'href="../about/"',
+							`href="${process.env.BASE_PATH}practice/match/"`,
+						)
+						.replace(
+							'href="../data/"',
+							`href="${process.env.BASE_PATH}practice/match/"`,
+						),
+				});
+			}
+		},
+	};
+}
+
 export default defineConfig(({ mode }) => ({
 	plugins: [
 		...(previewBuild ? [] : [serviceWorker(version)]),
 		contentSecurityPolicy(),
+		...(previewBuild && practiceMount(process.env.BASE_PATH ?? "")
+			? [footballPracticePages()]
+			: []),
 	],
 	base: process.env.BASE_PATH ?? sport.defaultBasePath,
 	publicDir: sport.publicDir,

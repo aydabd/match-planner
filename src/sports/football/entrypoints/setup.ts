@@ -1,11 +1,13 @@
 import { deviceTeamRecords } from "../../../composition/deviceTeamRecords.js";
 import "../../../ui/style.css";
 import { initPage } from "../../../ui/page.js";
+import { showPracticeInvitation } from "../../../ui/practice.js";
 import { createReportList } from "../../../ui/report.js";
 import { createRosterView } from "../../../ui/roster.js";
 import { loadSession } from "../../../ui/sessionStorage.js";
 
 initPage("start");
+if (import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1") showPracticeInvitation();
 
 // The list of kept reports; opening one is a real navigation to its own
 // page (see src/sports/football/entrypoints/report.ts), not an in-page overlay.
