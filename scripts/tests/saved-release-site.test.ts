@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { renderVerifiedSportDirectory } from "../release-directory.ts";
 import {
 	type ReleaseRecord,
 	type ReleaseSport,
@@ -36,7 +37,9 @@ const commit = "a".repeat(40);
 function fixture(
 	t: TestContext,
 	prepare?: (sport: ReleaseSport, root: string) => void,
+	repo = repository,
 ) {
+	const slug = repo.fullName.split("/")[1];
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "mp-saved-release-")));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	const site = join(root, "site");
@@ -51,8 +54,7 @@ function fixture(
 			sport,
 			version,
 			commit,
-			basePath:
-				sport === "football" ? "/match-planner/" : `/match-planner/${sport}/`,
+			basePath: sport === "football" ? `/${slug}/` : `/${slug}/${sport}/`,
 		});
 		const record: ReleaseRecord = {
 			version,
@@ -88,7 +90,7 @@ function fixture(
 	writeFileSync(join(site, "directory", "index.html"), "directory");
 	const state: ReleaseState = {
 		schemaVersion: 2,
-		repository,
+		repository: repo,
 		pendingSport: null,
 		sports: {
 			football: football.record,
@@ -343,4 +345,161 @@ test("recovery requires a fully verified site before exact retry or already-conf
 	writeFileSync(join(f.site, "handball", "index.html"), "tampered sibling");
 	assert.throws(() => recover(pending));
 	assert.throws(() => recover(f.state));
+});
+
+// The dormant directory reads the exact verified saved site, never unverified
+// state or an existing opaque directory page.
+test("renders only verified sport links and record versions without mutating the saved site", (t) => {
+	const f = fixture(t);
+	const before = snapshot(f.site);
+	const html = renderVerifiedSportDirectory(
+		f.site,
+		marker(f.state),
+		repository,
+	);
+	assert.deepEqual(
+		[...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]),
+		[
+			"/match-planner/",
+			"/match-planner/basketball/",
+			"/match-planner/handball/",
+		],
+	);
+	assert.match(html, /<html lang="sv">/);
+	assert.match(html, /<h1>MatchPlanner<\/h1>/);
+	for (const name of ["Fotboll", "Basket", "Handboll"])
+		assert.ok(html.includes(name));
+	assert.equal([...html.matchAll(/Version 1\.2\.3/g)].length, 3);
+	assert.doesNotMatch(
+		html,
+		/<script|<iframe|<img|<form|<base|https?:|\/pulls\/|\/football\//i,
+	);
+	assert.equal(
+		renderVerifiedSportDirectory(f.site, marker(f.state), repository),
+		html,
+	);
+	assert.deepEqual(snapshot(f.site), before);
+	const newer = "9.8.7";
+	const state: ReleaseState = {
+		...f.state,
+		sports: {
+			...f.state.sports,
+			handball: {
+				...f.handball.record,
+				version: newer,
+				manifestDigest: createSportArtifactManifest(f.handball.directory, {
+					sport: "handball",
+					version: newer,
+					commit,
+					basePath: "/match-planner/handball/",
+				}).digest,
+			},
+		},
+	};
+	const revised = renderVerifiedSportDirectory(
+		f.site,
+		marker(state),
+		repository,
+	);
+	assert.equal([...revised.matchAll(/Version 1\.2\.3/g)].length, 2);
+	assert.equal([...revised.matchAll(/Version 9\.8\.7/g)].length, 1);
+	assert.deepEqual(snapshot(f.site), before);
+});
+
+test("lists only recorded and present sport mounts under the verified repository path", (t) => {
+	const cases: ReadonlyArray<ReadonlyArray<"basketball" | "handball">> = [
+		["basketball"],
+		["handball"],
+		["basketball", "handball"],
+	];
+	for (const missing of cases) {
+		const repo = { ...repository, fullName: "aydabd/coach-tools" };
+		const f = fixture(t, undefined, repo);
+		const state: ReleaseState = {
+			...f.state,
+			sports: {
+				football: f.football.record,
+				basketball: missing.includes("basketball") ? null : f.basketball.record,
+				handball: missing.includes("handball") ? null : f.handball.record,
+			},
+		};
+		for (const sport of missing)
+			rmSync(join(f.site, sport), { recursive: true });
+		const before = snapshot(f.site);
+		const html = renderVerifiedSportDirectory(f.site, marker(state), repo);
+		const expected = [
+			"/coach-tools/",
+			...(state.sports.basketball ? ["/coach-tools/basketball/"] : []),
+			...(state.sports.handball ? ["/coach-tools/handball/"] : []),
+		];
+		assert.deepEqual(
+			[...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]),
+			expected,
+		);
+		assert.deepEqual(snapshot(f.site), before);
+	}
+});
+
+test("refuses every pending state and malformed or unsafe marker without changing the saved site", (t) => {
+	const f = fixture(t);
+	const before = snapshot(f.site);
+	for (const sport of ["football", "basketball", "handball"] as const)
+		assert.throws(() =>
+			renderVerifiedSportDirectory(
+				f.site,
+				marker({ ...f.state, pendingSport: sport }),
+				repository,
+			),
+		);
+	const unsafeRepo = { ...repository, fullName: 'aydabd/"><script>' };
+	const unsafeRepoMarker = Buffer.from(
+		`${JSON.stringify({ ...f.state, repository: unsafeRepo })}\n`,
+	);
+	for (const raw of [
+		Buffer.alloc(0),
+		Buffer.from("{}"),
+		Buffer.from(`{"version":"0.28.0","commit":"${commit}","published":true}\n`),
+		unsafeRepoMarker,
+		Buffer.from(
+			`${JSON.stringify({ ...f.state, sports: { ...f.state.sports, basketball: { ...f.basketball.record, version: '1.2.3"><script>' } } })}\n`,
+		),
+	])
+		assert.throws(() => renderVerifiedSportDirectory(f.site, raw, repository));
+	assert.throws(() =>
+		renderVerifiedSportDirectory(f.site, unsafeRepoMarker, unsafeRepo),
+	);
+	assert.throws(() =>
+		renderVerifiedSportDirectory(f.site, marker(f.state), {
+			...repository,
+			id: 2,
+		}),
+	);
+	assert.deepEqual(snapshot(f.site), before);
+});
+
+test("directory generation fails closed on tampered, missing, or unrecorded mounts", (t) => {
+	const f = fixture(t);
+	const render = (state: ReleaseState = f.state) =>
+		renderVerifiedSportDirectory(f.site, marker(state), repository);
+	writeFileSync(join(f.site, "index.html"), "tampered");
+	const tampered = snapshot(f.site);
+	assert.throws(() => render());
+	assert.deepEqual(snapshot(f.site), tampered);
+	cpSync(join(f.football.directory, "index.html"), join(f.site, "index.html"));
+	for (const sport of ["basketball", "handball"] as const) {
+		const absent: ReleaseState = {
+			...f.state,
+			sports: { ...f.state.sports, [sport]: null },
+		};
+		const before = snapshot(f.site);
+		assert.throws(() => render(absent));
+		assert.deepEqual(snapshot(f.site), before);
+		rmSync(join(f.site, sport), { recursive: true });
+		const missing = snapshot(f.site);
+		assert.throws(() => render());
+		assert.deepEqual(snapshot(f.site), missing);
+		cpSync(f[sport].directory, join(f.site, sport), { recursive: true });
+	}
+	mkdirSync(join(f.site, "football"));
+	assert.throws(() => render());
 });
