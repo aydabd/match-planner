@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { validateReleasePublication } from "../release-publication.ts";
+import {
+	validatePreTagReleasePublication,
+	validateReleasePublication,
+} from "../release-publication.ts";
 
 const repository = { id: 1389752766, full_name: "aydabd/match-planner" };
 const commit = "2a3676a1a0b3a2e694ee2c659212f6f4dd72577b";
@@ -581,4 +584,109 @@ test("rejects sparse or incomplete job and artifact lists", () => {
 	artifacts.artifacts.artifacts.length++;
 	artifacts.artifacts.total_count++;
 	assert.throws(() => validate(artifacts));
+});
+
+const absent = {
+	status: 404,
+	repositoryFullName: repository.full_name,
+	ref: tagRef,
+};
+function preTag(
+	f: Fixture,
+	observation: unknown = absent,
+	contents: Uint8Array = blob,
+) {
+	return validatePreTagReleasePublication(
+		f.expected,
+		f.run,
+		f.jobs,
+		f.artifacts,
+		observation,
+		contents,
+	);
+}
+
+test("pre-tag validates an approved first-attempt build only with exact authoritative tag absence", () => {
+	assert.deepEqual(preTag(fixture()), result);
+});
+test("the existing tagged path cannot accept the pre-tag absence observation", () => {
+	const f = fixture();
+	assert.throws(() =>
+		validateReleasePublication(
+			f.expected,
+			f.run,
+			f.jobs,
+			f.artifacts,
+			absent,
+			undefined,
+			blob,
+		),
+	);
+});
+test("pre-tag rejects present, ambiguous, wrong-repository and wrong-ref observations", () => {
+	for (const observation of [
+		null,
+		{},
+		false,
+		404,
+		fixture().ref,
+		{ ...absent, status: 200 },
+		{ ...absent, status: 403 },
+		{ ...absent, status: 500 },
+		{ ...absent, status: "404" },
+		{ ...absent, repositoryFullName: "other/repo" },
+		{ ...absent, ref: `${tagRef}-other` },
+		{ ...absent, object: fixture().ref.object },
+	]) {
+		assert.throws(() => preTag(fixture(), observation));
+	}
+	assert.throws(() =>
+		validatePreTagReleasePublication(
+			fixture().expected,
+			fixture().run,
+			fixture().jobs,
+			fixture().artifacts,
+			undefined,
+			blob,
+		),
+	);
+});
+test("pre-tag does not accept a generic rerun, completed run or mismatched retained artifact", () => {
+	for (const mutate of [
+		(f: Fixture) => {
+			f.expected.runAttempt = f.run.run_attempt = 2;
+		},
+		(f: Fixture) => {
+			f.run.status = "completed";
+			Object.assign(f.run, { conclusion: "failure" });
+		},
+		(f: Fixture) => {
+			f.run.repository.id++;
+		},
+		(f: Fixture) => {
+			f.builder.conclusion = "failure";
+		},
+		(f: Fixture) => {
+			f.artifact.id++;
+		},
+		(f: Fixture) => {
+			f.artifact.digest = `sha256:${"f".repeat(64)}`;
+		},
+		(f: Fixture) => {
+			f.artifact.workflow_run.head_sha = "f".repeat(40);
+		},
+		(f: Fixture) => {
+			f.artifact.expired = true;
+		},
+		(f: Fixture) => {
+			f.artifact.expires_at = "2026-12-26T10:00:00Z";
+		},
+	]) {
+		const f = fixture();
+		mutate(f);
+		assert.throws(() => preTag(f));
+	}
+	assert.throws(() =>
+		preTag(fixture(), absent, Buffer.from('{"version":"0.30.0"}')),
+	);
 });
