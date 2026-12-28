@@ -301,3 +301,63 @@ describe("standard basketball action journal", () => {
 		expect(parse(raw)).toEqual({ status: "invalid" });
 	});
 });
+
+it("replays resynchronization gaps without reinterpreting a legacy journal", () => {
+	const old = JSON.stringify({
+		version: 1,
+		roster,
+		lineup,
+		actions: [{ type: "start-period" }, observe(0, "running", "unknown")],
+	});
+	const parsed = parse(old);
+	expect(parsed.status).toBe("valid");
+	if (parsed.status !== "valid")
+		throw new Error("expected valid legacy journal");
+	expect(encode(parsed)).toBe(old);
+	const current = [1, 2, 6];
+	const synced = apply(parsed, {
+		type: "resynchronize",
+		period: 1,
+		elapsedTicks: 10,
+		clock: "stopped",
+		lineup: current,
+	});
+	current[0] = 7;
+	const raw = encode(synced);
+	expect(parse(raw)).toMatchObject({
+		status: "valid",
+		session: synced.session,
+		journal: synced.journal,
+	});
+	expect(synced.session.recoveryGaps[0]).toMatchObject({
+		offsetTicks: 10,
+		lineup: [1, 2, 6],
+	});
+	expect(synced.session.measuredTicks).toBe(0);
+	expect(synced.session.substitutions).toEqual([]);
+	const command = {
+		type: "resynchronize",
+		period: 1,
+		elapsedTicks: 10,
+		clock: "stopped",
+		lineup: [1, 2, 6],
+	};
+	for (const invalid of [
+		{ ...command, period: 2 },
+		{ ...command, clock: "unknown" },
+		{ ...command, elapsedTicks: -1 },
+		{ ...command, extra: true },
+		{ ...command, lineup: [1, "2"] },
+	]) {
+		expect(
+			parse(
+				JSON.stringify({
+					version: 1,
+					roster,
+					lineup,
+					actions: [{ type: "start-period" }, invalid],
+				}),
+			),
+		).toEqual({ status: "invalid" });
+	}
+});

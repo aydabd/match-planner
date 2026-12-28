@@ -92,6 +92,30 @@ function readAction(
 						clock: value.clock,
 					});
 				break;
+			case "resynchronize":
+				if (
+					exactKeys(value, [
+						"type",
+						"period",
+						"elapsedTicks",
+						"clock",
+						"lineup",
+					]) &&
+					integer(value.period) &&
+					integer(value.elapsedTicks) &&
+					(value.clock === "running" || value.clock === "stopped") &&
+					Array.isArray(value.lineup) &&
+					value.lineup.length <= rosterSize &&
+					numericIds(value.lineup)
+				)
+					return Object.freeze({
+						type: value.type,
+						period: value.period,
+						elapsedTicks: value.elapsedTicks,
+						clock: value.clock,
+						lineup: Object.freeze([...value.lineup]),
+					});
+				break;
 			case "record-lineup":
 				if (
 					exactKeys(value, ["type", "lineup", "at", "opportunity"]) &&
