@@ -52,6 +52,7 @@ import {
 	type SchematicPlan,
 	schematicSpots,
 	suggestSchematicDraft,
+	swapSchematicSpots,
 } from "./schematicPlan.js";
 
 declare const __BASKETBALL_PREVIEW_MOUNT__: string;
@@ -1209,6 +1210,21 @@ function mount() {
 				!confirmed || !view.canEdit || (!onCourt && outgoing === undefined);
 			button.addEventListener("click", () => {
 				if (onCourt) {
+					if (outgoing !== undefined && outgoing !== id) {
+						const exchanged = swapSchematicSpots(plan, outgoing, id);
+						if (exchanged !== plan) {
+							plan = exchanged;
+							outgoing = undefined;
+							setText(
+								planStatus,
+								"Placeringarna byttes. Eventuella obekräftade ändringar rensades.",
+							);
+							paintPlan();
+							paintLineup(id);
+							recovery.capture();
+							return;
+						}
+					}
 					outgoing = outgoing === id ? undefined : id;
 					paintLineup(id);
 				} else if (outgoing !== undefined) {
@@ -1278,13 +1294,17 @@ function mount() {
 		planMarkers.replaceChildren(...assigned);
 		unassignedPlayers.replaceChildren(...unassigned);
 		bench.replaceChildren(...benchButtons.map(([, button]) => button));
+		const canSwap =
+			plan.enabled &&
+			plan.placements.length > 1 &&
+			plan.placements.some(({ player }) => player === outgoing);
 		setText(
 			selection,
 			!view.canEdit
 				? "Laguppställningen är låst."
 				: outgoing === undefined
 					? "Välj en spelare på plan."
-					: `${label(outgoing)} vald. Välj en avbytare.`,
+					: `${label(outgoing)} vald. ${canSwap ? "Välj en placerad spelare för att byta plats eller en avbytare." : "Välj en avbytare."}`,
 		);
 		if (focusId !== undefined)
 			[...courtButtons, ...benchButtons]
@@ -1452,7 +1472,7 @@ function mount() {
 				plan = reconciled;
 				setText(
 					planStatus,
-					"Laguppställningen ändrades. Bekräftade placeringar för kvarvarande spelare behölls; övriga ändringar rensades.",
+					"Placeringarna uppdaterades. Eventuella obekräftade ändringar rensades.",
 				);
 			}
 			paintPlan();
