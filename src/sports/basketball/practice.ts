@@ -7,20 +7,37 @@ import {
 	createBasketballSession,
 } from "./matchSession.js";
 import { basketballProfile, EASY_BASKET_ORANGE_U11 } from "./policy.js";
+import type { previewLeadSeconds } from "./rotationSuggestion.js";
 
-export function createPracticeClock() {
+export function createPracticeClock(leadSeconds: typeof previewLeadSeconds) {
+	function secondsUntilRotationCheckpoint(state: BasketballSession) {
+		if (state.phase !== "active-period" || !state.clockRunning)
+			return undefined;
+		const profile = basketballProfile(state.profileId);
+		if (state.period === profile.periods) return undefined;
+		const seconds =
+			state.period * profile.periodSeconds - state.elapsedSeconds - leadSeconds;
+		return seconds > 0 ? seconds : undefined;
+	}
 	let time = 0;
 	return {
 		now: () => time,
-		advance(session: BasketballSession, step: 30 | "boundary") {
+		secondsUntilRotationCheckpoint,
+		advance(session: BasketballSession, step: 30 | "boundary" | "rotation") {
 			if (session.phase !== "active-period" || !session.clockRunning)
 				return false;
 			const remaining =
 				session.period * basketballProfile(session.profileId).periodSeconds -
 				session.elapsedSeconds;
 			if (remaining <= 0) return false;
-			time +=
-				Math.min(remaining, step === "boundary" ? remaining : step) * 1000;
+			const seconds =
+				step === "rotation"
+					? secondsUntilRotationCheckpoint(session)
+					: step === "boundary"
+						? remaining
+						: step;
+			if (seconds === undefined) return false;
+			time += Math.min(remaining, seconds) * 1000;
 			return true;
 		},
 	};

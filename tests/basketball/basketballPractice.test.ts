@@ -8,9 +8,10 @@ import {
 	createPracticeHistory,
 	loadPracticeExamples,
 } from "../../src/sports/basketball/practice.js";
+import { previewLeadSeconds } from "../../src/sports/basketball/rotationSuggestion.js";
 
 it("advances only an observed running period and leaves decisions explicit", () => {
-	const clock = createPracticeClock();
+	const clock = createPracticeClock(previewLeadSeconds);
 	const controller = createBasketballController(
 		[1, 2, 3, 4, 5, 6, 7, 8],
 		[1, 2, 3, 4],
@@ -18,13 +19,22 @@ it("advances only an observed running period and leaves decisions explicit", () 
 		EASY_BASKET_ORANGE_U11.id,
 	);
 	expect(clock.advance(controller.read(), "boundary")).toBe(false);
+	expect(clock.advance(controller.read(), "rotation")).toBe(false);
 	controller.dispatch({ type: "start-period" });
 	expect(clock.advance(controller.read(), 30)).toBe(true);
 	expect(controller.read().elapsedSeconds).toBe(30);
 	controller.dispatch({ type: "stop-clock" });
 	expect(clock.advance(controller.read(), "boundary")).toBe(false);
+	expect(clock.advance(controller.read(), "rotation")).toBe(false);
 	expect(controller.read().elapsedSeconds).toBe(30);
 	controller.dispatch({ type: "resume-clock" });
+	expect(clock.advance(controller.read(), "rotation")).toBe(true);
+	expect(controller.read()).toMatchObject({
+		elapsedSeconds: 180,
+		lineup: [1, 2, 3, 4],
+		substitutions: [],
+	});
+	expect(clock.advance(controller.read(), "rotation")).toBe(false);
 	expect(clock.advance(controller.read(), "boundary")).toBe(true);
 	expect(controller.read()).toMatchObject({
 		elapsedSeconds: 240,
@@ -33,6 +43,14 @@ it("advances only an observed running period and leaves decisions explicit", () 
 	expect(clock.advance(controller.read(), 30)).toBe(false);
 	controller.dispatch({ type: "end-period" });
 	expect(controller.read().phase).toBe("period-pause");
+	expect(clock.advance(controller.read(), "rotation")).toBe(false);
+	for (let period = 2; period < EASY_BASKET_ORANGE_U11.periods; period++) {
+		controller.dispatch({ type: "start-period" });
+		expect(clock.advance(controller.read(), "boundary")).toBe(true);
+		controller.dispatch({ type: "end-period" });
+	}
+	controller.dispatch({ type: "start-period" });
+	expect(clock.advance(controller.read(), "rotation")).toBe(false);
 });
 
 it("loads isolated sample records via validated actual match history and preserves coverage", async () => {
@@ -94,7 +112,7 @@ it("memory lease releases and refuses invalid or oversized writes", async () => 
 });
 
 it("produces the same observations as an ordinary clock and keeps actual manual decisions", () => {
-	const virtual = createPracticeClock();
+	const virtual = createPracticeClock(previewLeadSeconds);
 	let time = 0;
 	const roster = [1, 2, 3, 4, 5, 6, 7, 8],
 		lineup = [1, 2, 3, 4];
@@ -116,8 +134,11 @@ it("produces the same observations as an ordinary clock and keeps actual manual 
 	time += 30000;
 	for (const controller of [fast, real])
 		controller.dispatch({ type: "set-lineup", lineup: [1, 2, 3, 5] });
+	virtual.advance(fast.read(), "rotation");
+	time += 150000;
+	expect(fast.read()).toEqual(real.read());
 	virtual.advance(fast.read(), "boundary");
-	time += 210000;
+	time += 60000;
 	for (const controller of [fast, real])
 		controller.dispatch({ type: "end-period" });
 	expect(fast.read()).toEqual(real.read());

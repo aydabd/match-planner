@@ -39,6 +39,7 @@ import {
 import { appendRosterName, playerLabel, rosterLabels } from "./rosterLabels.js";
 import {
 	confirmRotation,
+	previewLeadSeconds,
 	projectRotation,
 	type RotationProposal,
 	suggestRotation,
@@ -440,7 +441,11 @@ function mountBasketballHistory(
 		examples.type = "button";
 		examples.textContent = "Ladda fiktiva exempelmatcher";
 		examples.hidden = true;
-		button("open").before(examples);
+		const exampleDescription = document.createElement("p");
+		exampleDescription.textContent =
+			"Exempel med periodpausbyten, avvikelse och ofullständig mätdata i en separat arkivprofil.";
+		exampleDescription.hidden = true;
+		button("open").before(exampleDescription, examples);
 		examples.addEventListener("click", async () => {
 			if (!practice.active || examples.disabled) return;
 			examples.disabled = true;
@@ -459,6 +464,7 @@ function mountBasketballHistory(
 			refresh,
 			enablePractice: () => {
 				examples.hidden = false;
+				exampleDescription.hidden = false;
 				button("open").textContent = "Öppna fiktiv historik";
 			},
 		};
@@ -475,7 +481,7 @@ function mount() {
 			window.location.pathname === `${__BASKETBALL_PREVIEW_MOUNT__}index.html`)
 			? {
 					active: false,
-					clock: createPracticeClock(),
+					clock: createPracticeClock(previewLeadSeconds),
 					history: createPracticeHistory(),
 				}
 			: null;
@@ -1546,7 +1552,11 @@ function mount() {
 		practiceNotice = document.createElement("section");
 		practiceNotice.setAttribute("aria-label", "Fiktiv övning");
 		practiceNotice.hidden = true;
-		practiceNotice.append(marker, exit);
+		const scenario = document.createElement("p");
+		const guidance = document.createElement("p");
+		guidance.textContent =
+			"Bekräfta truppen och starta. Visa bytesförslag för nästa byteskontroll. Prova byten under en period och i periodpaus. Matchrapport visar speltid och avvikelser.";
+		practiceNotice.append(marker, scenario, guidance, exit);
 		pages.start.panel.prepend(practiceNotice);
 		const buttons = document.createElement("div");
 
@@ -1557,7 +1567,10 @@ function mount() {
 		const boundary = document.createElement("button");
 		boundary.type = "button";
 		boundary.textContent = "Till periodslut";
-		buttons.append(advance, boundary);
+		const checkpoint = document.createElement("button");
+		checkpoint.type = "button";
+		checkpoint.textContent = "Till nästa byteskontroll";
+		buttons.append(advance, checkpoint, boundary);
 		start.parentElement?.after(buttons);
 		const updatePractice = () => {
 			if (!practice.active) return;
@@ -1569,6 +1582,12 @@ function mount() {
 					state.period * basketballProfile(state.profileId).periodSeconds;
 			const focus = document.activeElement;
 			advance.disabled = boundary.disabled = disabled;
+			checkpoint.disabled =
+				disabled ||
+				!rotationEnabled ||
+				practice.clock.secondsUntilRotationCheckpoint(state) === undefined;
+			if (focus === checkpoint && checkpoint.disabled && !boundary.disabled)
+				boundary.focus();
 			if (
 				disabled &&
 				(focus === advance || focus === boundary) &&
@@ -1589,7 +1608,38 @@ function mount() {
 				paintClock(true);
 			updatePractice();
 		});
-		// Switch only on a fresh page, before any regular match or storage operation.
+		checkpoint.addEventListener("click", () => {
+			if (
+				practice.active &&
+				rotationEnabled &&
+				practice.clock.advance(controller.read(), "rotation")
+			)
+				paintClock(true);
+			updatePractice();
+		});
+		rotationToggle.addEventListener("click", updatePractice);
+		let ordinaryStorageTouched = false;
+		const practiceProfile = () =>
+			!confirmed &&
+			!ordinaryStorageTouched &&
+			labelMode.value === "numbered" &&
+			draftNames.length === 0 &&
+			newName.value === "" &&
+			!count.disabled &&
+			count.validity.valid
+				? proposedProfile()
+				: undefined;
+		const updateInvitation = () => {
+			enter.disabled = !practiceProfile();
+			if (!practice.active) return;
+			const profile = proposedProfile();
+			setText(
+				scenario,
+				profile && count.validity.valid
+					? `Övningsscenario: ${basketballProfileView(profile).title} · ${count.valueAsNumber} spelare`
+					: "Välj en stödd profil och ett giltigt antal spelare.",
+			);
+		};
 		document.addEventListener(
 			"click",
 			(event) => {
@@ -1598,39 +1648,39 @@ function mount() {
 					!practice.active &&
 					target instanceof Element &&
 					target.closest(
-						"#roster button, #recovery-actions button, #history-open, #history-delete-all",
+						"#recovery-actions button, #history-open, #history-delete-all",
 					)
-				)
-					enter.disabled = true;
+				) {
+					ordinaryStorageTouched = true;
+					updateInvitation();
+				}
 			},
 			true,
 		);
-		form.addEventListener("submit", () => {
-			if (!practice.active) enter.disabled = true;
-		});
+		form.addEventListener("input", updateInvitation);
+		form.addEventListener("change", updateInvitation);
+		form.addEventListener("click", updateInvitation);
+		form.addEventListener("submit", updateInvitation);
+		updateInvitation();
 		enter.addEventListener("click", () => {
-			if (enter.disabled || confirmed) return;
+			const profile = practiceProfile();
+			if (!profile || practice.active) return;
 			practice.active = true;
-			profileChoice.value = EASY_BASKET_ORANGE_U11.id;
-			count.value = String(EASY_BASKET_ORANGE_U11.onCourt * 2);
 			enter.hidden = true;
 			marker.hidden = false;
 			if (practiceNotice) practiceNotice.hidden = false;
 			exit.hidden = false;
 			buttons.hidden = false;
-			labelMode.value = "numbered";
 			labelMode.disabled = true;
-			draftNames = [];
-			newName.value = "";
-			paintNameInputs();
 			recoveryStatus.hidden = true;
 			recoveryActions.hidden = true;
 			recoveryActions.closest("section")?.setAttribute("hidden", "");
 			history.enablePractice?.();
-			controller = newController(count.valueAsNumber, EASY_BASKET_ORANGE_U11);
+			controller = newController(count.valueAsNumber, profile);
 			paintSetup();
 			paintLineup();
 			updatePractice();
+			updateInvitation();
 			element("setup-title").focus();
 		});
 		for (const button of clockButtons)

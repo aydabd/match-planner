@@ -48,7 +48,7 @@ test(
 				expect(
 					readFileSync(`dist-basketball/assets/${name}`, "utf8"),
 				).not.toMatch(
-					/Starta fiktiv övning|Ladda fiktiva exempelmatcher|Till periodslut|Fiktiva exempelmatcher|Avsluta övning/,
+					/Starta fiktiv övning|Ladda fiktiva exempelmatcher|Till periodslut|Till nästa byteskontroll|Fiktiva exempelmatcher|Avsluta övning/,
 				);
 			}
 			expect(readFileSync("dist-basketball/index.html", "utf8")).not.toContain(
@@ -117,8 +117,20 @@ test(
 			.click();
 		const advance = page.getByRole("button", { name: "Spola fram 30 s" });
 		const boundary = page.getByRole("button", { name: "Till periodslut" });
+		const checkpoint = page.getByRole("button", {
+			name: "Till nästa byteskontroll",
+		});
 		await expect(advance).toBeDisabled();
+		await expect(checkpoint).toBeDisabled();
+		const advice = page.locator("#rotation-status");
+		const apply = page.getByRole("button", {
+			name: "Bekräfta föreslagna byten",
+		});
 		await page.locator("#start").click();
+		await expect(checkpoint).toBeDisabled();
+		await page.getByRole("button", { name: "Visa bytesförslag" }).click();
+		await expect(checkpoint).toBeEnabled();
+		await expect(apply).toBeHidden();
 		await advance.click();
 		await expect(page.getByTestId("elapsed")).toHaveText("00:30");
 		await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
@@ -127,14 +139,34 @@ test(
 		await expect(page.locator("#last-event")).toContainText("Avvikelse");
 		await page.locator("#stop").click();
 		await expect(boundary).toBeDisabled();
+		await expect(checkpoint).toBeDisabled();
 		await page.locator("#resume").click();
+		await checkpoint.click();
+		await expect(checkpoint).toBeDisabled();
+		await expect(page.getByTestId("elapsed")).toHaveText("03:00");
+		await expect(page.getByTestId("remaining")).toHaveText("01:00");
+		await expect(advice).toContainText("Preliminärt förslag inför periodpaus");
+		await expect(
+			page.getByRole("list", { name: "In", exact: true }),
+		).toBeVisible();
+		await expect(apply).toBeHidden();
+		await expect(
+			page.getByRole("button", { name: "Spelare 5 på plan" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Spelare 1 på bänk" }),
+		).toBeVisible();
 		await boundary.focus();
 		await page.keyboard.press("Enter");
 		await expect(page.getByTestId("elapsed")).toHaveText("04:00");
 		await expect(page.locator("#end")).toBeFocused();
 		await expect(boundary).toBeDisabled();
+		await expect(advice).toContainText("Bekräfta periodpaus för bytesförslag");
+		await expect(apply).toBeHidden();
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 		await page.locator("#end").click();
+		await expect(checkpoint).toBeDisabled();
+		await expect(apply).toBeVisible();
 		await page.getByRole("button", { name: "Spelare 2 på plan" }).click();
 		await page.getByRole("button", { name: "Spelare 6 på bänk" }).click();
 		await expect(page.locator("#last-event")).toContainText("04:00");
@@ -149,6 +181,7 @@ test(
 		await page.locator("#end").click();
 		for (let period = 3; period <= 8; period++) {
 			await page.locator("#start").click();
+			if (period === 8) await expect(checkpoint).toBeDisabled();
 			await boundary.click();
 			await page.locator("#end").click();
 		}
@@ -157,9 +190,20 @@ test(
 		await expect(page.locator("#report-matched")).toHaveText("1");
 		await expect(page.locator("#report-deviation")).toHaveText("1");
 		await expect(
+			page.getByRole("row", { name: "Spelare 1 00:30 31:30" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("row", { name: "Spelare 5 31:30 00:30" }),
+		).toBeVisible();
+		await expect(
 			page.getByText("Fiktiv övning · inga data sparas på enheten"),
 		).toBeVisible();
 		await page.getByRole("tab", { name: "Data", exact: true }).click();
+		await expect(
+			page.getByText(
+				"Exempel med periodpausbyten, avvikelse och ofullständig mätdata i en separat arkivprofil.",
+			),
+		).toBeVisible();
 		await page
 			.getByRole("button", { name: "Ladda fiktiva exempelmatcher" })
 			.focus();
@@ -186,6 +230,15 @@ test(
 		await expect(
 			page.getByText("Avvikelser: 2", { exact: true }),
 		).toBeVisible();
+		await page.getByLabel("Från (valfritt)").fill("2026-09-04");
+		await page.getByLabel("Till (valfritt)").fill("2026-09-04");
+		await expect(page.getByText("1 av 1 matcher med mätdata")).toBeVisible();
+		await expect(
+			page.getByText("Speltillfällen: 6 av 8 uttagningar (inte unika spelare)"),
+		).toBeVisible();
+		await expect(
+			page.getByText("Största skillnad i speltid inom en match: 1920 sekunder"),
+		).toBeVisible();
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 		expect(await stored(page)).toEqual(baseline);
 		await page.clock.setFixedTime(new Date(savedWallMs + 2000));
@@ -200,6 +253,71 @@ test(
 			page.getByText("Fiktiv övning · inga data sparas på enheten"),
 		).toBeHidden();
 		expect(await stored(page)).toEqual(baseline);
+	},
+);
+
+test(
+	"practice preserves the chosen numerical roster and profile without refreshing",
+	requirements,
+	async ({ page }) => {
+		test.skip(!process.env.BASKETBALL_PREVIEW_BASE_PATH, "Exact preview only");
+		await page.goto("./");
+		const practice = page.getByRole("button", { name: "Starta fiktiv övning" });
+		const count = page.getByLabel("Antal spelare");
+		const profile = page.getByLabel("Matchprofil");
+		const mode = page.getByLabel("Spelarnamn");
+		await page.getByRole("button", { name: "Öka antal spelare" }).click();
+		await expect(count).toHaveValue("9");
+		await expect(practice).toBeEnabled();
+		await page.getByRole("button", { name: "Minska antal spelare" }).click();
+		await expect(count).toHaveValue("8");
+		await expect(practice).toBeEnabled();
+		await count.fill("2");
+		await expect(practice).toBeDisabled();
+		await mode.selectOption("named");
+		await mode.selectOption("numbered");
+		await expect(count).toHaveValue("2");
+		await expect(practice).toBeDisabled();
+		await count.fill("11");
+		await profile.selectOption("basketball.easy-basket-blue-u8-u9.v1");
+		await expect(practice).toBeEnabled();
+
+		await mode.selectOption("named");
+		await expect(practice).toBeDisabled();
+		await page.getByLabel("Nytt namn").fill("Fiktiv");
+		await page.getByRole("button", { name: "Lägg till" }).click();
+		await mode.selectOption("numbered");
+		await expect(practice).toBeDisabled();
+		await mode.selectOption("named");
+		await expect(page.getByLabel("Namn för spelare 1")).toHaveValue("Fiktiv");
+		await page.getByRole("button", { name: "Ta bort spelare 1" }).click();
+		await mode.selectOption("numbered");
+		await expect(practice).toBeEnabled();
+
+		await practice.click();
+		await expect(count).toHaveValue("11");
+		await expect(profile).toHaveValue("basketball.easy-basket-blue-u8-u9.v1");
+		await expect(mode).toBeDisabled();
+		await expect(
+			page.getByText("Övningsscenario: Easy Basket Blå U8–U9 · 11 spelare"),
+		).toBeVisible();
+		await expect(
+			page.getByText(
+				"Bekräfta truppen och starta. Visa bytesförslag för nästa byteskontroll. Prova byten under en period och i periodpaus. Matchrapport visar speltid och avvikelser.",
+			),
+		).toBeVisible();
+		await page
+			.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+			.click();
+		await expect(
+			page.getByRole("button", { name: "Spelare 3 på plan" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Spelare 4 på bänk" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Spelare 11 på bänk" }),
+		).toBeVisible();
 	},
 );
 
