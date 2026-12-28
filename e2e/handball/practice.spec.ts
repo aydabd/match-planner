@@ -55,7 +55,44 @@ test("fictional practice records official time and history without changing ordi
 	const baseline = await stored(page);
 	expect(baseline.local).toHaveLength(2);
 	expect(baseline.session).toHaveLength(2);
+	const invitation = page.getByRole("button", { name: "Starta fiktiv övning" });
+	const count = page.getByLabel("Antal spelare");
+	await click(page, "En spelare färre");
+	await expect(invitation).toBeEnabled();
+	await click(page, "En spelare till");
+	await expect(invitation).toBeEnabled();
+	await count.fill("0");
+	await expect(invitation).toBeDisabled();
+	const mode = page.getByLabel("Spelarnamn");
+	await mode.selectOption("named");
+	await mode.selectOption("numbered");
+	await expect(invitation).toBeDisabled();
+	await count.fill("8");
+	await expect(invitation).toBeEnabled();
+	await mode.selectOption("named");
+	await page.getByLabel("Spelarens namn").fill("Fiktiv spelare");
+	await click(page, "Lägg till");
+	await mode.selectOption("numbered");
+	await expect(invitation).toBeDisabled();
+	await mode.selectOption("named");
+	await click(page, "Ta bort spelare 1");
+	await mode.selectOption("numbered");
+	await expect(invitation).toBeEnabled();
+	const profile = page.getByLabel("Matchprofil", { exact: true });
+	await profile.selectOption({ label: "U12" });
 	await click(page, "Starta fiktiv övning");
+	await expect(count).toHaveValue("8");
+	await expect(profile.locator("option:checked")).toHaveText("U12");
+	await expect(
+		page.getByText("Övningsscenario: U12 · 8 spelare"),
+	).toBeVisible();
+	await expect(
+		page.getByText("Du styr alla steg själv", { exact: false }),
+	).toBeVisible();
+	await profile.selectOption({ label: "U11" });
+	await expect(
+		page.getByText("Övningsscenario: U11 · 8 spelare"),
+	).toBeVisible();
 	await expect(page.getByLabel("Spelarnamn")).toBeDisabled();
 	await expect(
 		page.getByText("Fiktiv övning · inga data sparas på enheten"),
@@ -66,7 +103,12 @@ test("fictional practice records official time and history without changing ordi
 	await expect(
 		page.getByRole("button", { name: "Spola fram 30 s" }),
 	).toBeDisabled();
+	const checkpoint = page.getByRole("button", {
+		name: "Till nästa byteskontroll",
+	});
+	await expect(checkpoint).toBeDisabled();
 	await page.locator("#start").click();
+	await expect(checkpoint).toBeDisabled();
 	await click(page, "Spola fram 30 s");
 	await expect(page.locator("#official-time")).toHaveValue("00:30");
 	await page
@@ -77,13 +119,42 @@ test("fictional practice records official time and history without changing ordi
 	await page.getByLabel("Observerat undantag av domare").selectOption("false");
 	await click(page, "Spelare 7 på plan");
 	await click(page, "Spelare 8 på bänk");
+	await click(page, "Aktivera bytespåminnelser");
+	await expect(checkpoint).toBeDisabled();
+	await page.getByLabel("Kontrollintervall (minuter)").selectOption("2");
+	await expect(page.locator("#review-status")).toContainText("02:00");
+	await expect(checkpoint).toBeEnabled();
+	await checkpoint.click();
+	await expect(checkpoint).toBeDisabled();
+	await expect(page.locator("#official-time")).toHaveValue("02:30");
+	await expect(page.locator("#review-status")).toHaveText(
+		"Dags att överväga byte.",
+	);
+	const proposal = page.getByRole("button", {
+		name: "Registrera föreslaget byte",
+	});
+	await expect(proposal).toBeEnabled();
+	await expect(proposal).toBeFocused();
+	await expect(
+		page.getByRole("button", { name: "Spelare 7 på bänk", exact: true }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Spelare 8 på plan", exact: true }),
+	).toBeVisible();
+	await click(page, "Hoppa över förslaget");
+	await expect(checkpoint).toBeEnabled();
 	await click(page, "Stoppa klockan");
+	await expect(checkpoint).toBeDisabled();
 	await expect(
 		page.getByRole("button", { name: "Spola fram 30 s" }),
 	).toBeDisabled();
 	await click(page, "Återuppta klockan");
+	await expect(checkpoint).toBeEnabled();
 	await click(page, "Till halvleksslut");
+	await expect(checkpoint).toBeDisabled();
 	await expect(page.locator("#official-time")).toHaveValue("20:00");
+	await expect(page.getByTestId("elapsed")).toHaveText("20:00");
+	await expect(page.getByTestId("remaining")).toHaveText("00:00");
 	await click(page, "Avsluta halvlek");
 	await expect(
 		page.getByRole("button", { name: "Spola fram 30 s" }),
@@ -93,8 +164,31 @@ test("fictional practice records official time and history without changing ordi
 	await click(page, "Avsluta halvlek");
 	await tab(page, "Matchrapport");
 	await expect(page.locator("#report-phase")).toContainText("Avslutad");
+	await expect(page.locator("#nominal-time")).toHaveText("40:00");
+	await expect(page.getByTestId("measured")).toHaveText("40:00");
+	await expect(page.locator("#quality")).toHaveText("Mätta intervall");
+	for (const [player, played, rest] of [
+		[7, "00:30", "39:30"],
+		[8, "39:30", "00:30"],
+	] as const) {
+		await expect(
+			page
+				.getByRole("row")
+				.filter({
+					has: page.getByRole("rowheader", {
+						name: `Spelare ${player}`,
+						exact: true,
+					}),
+				})
+				.getByRole("cell"),
+		).toHaveText([played, rest, "00:00"]);
+	}
+	await expect(page.locator("#substitution-count")).toHaveText("1");
 	await expect(page.locator("#deviation-count")).toHaveText("1");
 	await tab(page, "Data");
+	await expect(
+		page.getByText("2 helt observerade och 1 ofullständig", { exact: false }),
+	).toBeVisible();
 	await click(page, "Ladda fiktiva exempelmatcher");
 	await expect(page.locator("#history-status")).toBeFocused();
 	await tab(page, "Statistik");
@@ -117,6 +211,17 @@ test("fictional practice records official time and history without changing ordi
 	await expect(
 		page.getByText("Avvikelser: 2 · Ej bedömda byten: 0", { exact: true }),
 	).toBeVisible();
+	await page.getByLabel("Från (valfritt)").fill("2026-09-04");
+	await page.getByLabel("Till (valfritt)").fill("2026-09-04");
+	for (const fact of [
+		"1 matcher helt observerade",
+		"0 matcher med delvis observerad speltid",
+		"Registrerad matchtid: 40:00",
+		"Speltillfällen: 8 av 8 uttagningar (inte unika spelare)",
+		"Speltid: 280:00 · Vila: 40:00",
+		"Avvikelser: 1 · Ej bedömda byten: 0",
+	])
+		await expect(page.getByText(fact, { exact: true })).toBeVisible();
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	expect(await stored(page)).toEqual(baseline);
 	await click(page, "Avsluta övning");

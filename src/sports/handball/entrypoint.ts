@@ -661,7 +661,11 @@ function mountHandballHistory(
 		examples.type = "button";
 		examples.textContent = "Ladda fiktiva exempelmatcher";
 		examples.hidden = true;
-		button("open").before(examples);
+		const coverageNote = document.createElement("p");
+		coverageNote.textContent =
+			"3 fiktiva matcher: 2 helt observerade och 1 ofullständig.";
+		coverageNote.hidden = true;
+		button("open").before(coverageNote, examples);
 		examples.addEventListener("click", async () => {
 			if (!practice.active || examples.disabled) return;
 			examples.disabled = true;
@@ -679,6 +683,7 @@ function mountHandballHistory(
 			refresh,
 			enablePractice: () => {
 				examples.hidden = false;
+				coverageNote.hidden = false;
 				button("open").textContent = "Öppna fiktiv historik";
 			},
 		};
@@ -1406,6 +1411,7 @@ function mount() {
 					: message;
 		if (announcement.textContent !== announced)
 			announcement.textContent = announced;
+		if (__HANDBALL_PREVIEW_MOUNT__) paintPractice();
 	}
 	let outgoing: number | undefined;
 	function showError(message = "", invalidOfficialTime = false) {
@@ -1423,7 +1429,6 @@ function mount() {
 		view: ReturnType<typeof handballView>,
 		profile: HandballProfile,
 	) {
-		if (__HANDBALL_PREVIEW_MOUNT__) paintPractice();
 		start.textContent = view.startLabel;
 		start.disabled = !view.canStart;
 		start.hidden = view.primaryClockAction !== "start";
@@ -2186,6 +2191,10 @@ function mount() {
 		element("start-title").after(enter);
 		const marker = document.createElement("p");
 		marker.textContent = "Fiktiv övning · inga data sparas på enheten";
+		const scenario = document.createElement("p");
+		const steps = document.createElement("p");
+		steps.textContent =
+			"Du styr alla steg själv: skapa lag, starta, spola fram, byt spelare och avsluta. Aktivera bytespåminnelser och välj intervall för nästa kontroll. Matchrapporten visar observerad speltid, vilotid och avvikelser.";
 		const exit = document.createElement("button");
 		exit.type = "button";
 		exit.textContent = "Avsluta övning";
@@ -2193,33 +2202,72 @@ function mount() {
 		practiceNotice = document.createElement("section");
 		practiceNotice.setAttribute("aria-label", "Fiktiv övning");
 		practiceNotice.hidden = true;
-		practiceNotice.append(marker, exit);
+		practiceNotice.append(marker, scenario, steps, exit);
 		element("start-panel").prepend(practiceNotice);
 		const buttons = document.createElement("div");
 		buttons.hidden = true;
 		const advance = document.createElement("button");
 		advance.type = "button";
 		advance.textContent = "Spola fram 30 s";
+		const checkpoint = document.createElement("button");
+		checkpoint.type = "button";
+		checkpoint.textContent = "Till nästa byteskontroll";
 		const boundary = document.createElement("button");
 		boundary.type = "button";
 		boundary.textContent = "Till halvleksslut";
-		buttons.append(advance, boundary);
+		buttons.append(advance, checkpoint, boundary);
 		element("official-controls").after(buttons);
+		let ordinaryAccessed = false;
+		const validCount = () =>
+			Number.isInteger(count.valueAsNumber) &&
+			count.valueAsNumber >= Number(count.min) &&
+			count.valueAsNumber <= Number(count.max);
+		const nextReviewTime = () => {
+			if (!reviewEnabled || !reviewTimeMatches()) return undefined;
+			const limit = practiceTime(state, "boundary");
+			if (limit === undefined) return undefined;
+			const decision = reviewReminder(state, reviewSchedule);
+			if (decision.status !== "waiting" && decision.status !== "soon")
+				return undefined;
+			const elapsed = state.elapsedSeconds + decision.remainingSeconds;
+			return elapsed > state.elapsedSeconds && elapsed < limit
+				? elapsed
+				: undefined;
+		};
 		paintPractice = () => {
-			if (!practice.active) return;
+			if (!practice.active) {
+				enter.disabled =
+					ordinaryAccessed ||
+					confirmed ||
+					named() ||
+					draft.length > 0 ||
+					newName.value !== "" ||
+					!validCount() ||
+					!profileChoice.checkValidity();
+				return;
+			}
+			const { ageClass } = getHandballProfile(
+				profileChoice.value,
+			).applicability;
+			scenario.textContent = `Övningsscenario: ${ageClass} · ${validCount() ? count.valueAsNumber : "—"} spelare`;
 			advance.disabled = boundary.disabled =
 				practiceTime(state, 30) === undefined;
+			checkpoint.disabled = nextReviewTime() === undefined;
 		};
-		const skip = (step: 30 | "boundary") => {
-			if (!practice.active) return;
-			const elapsed = practiceTime(state, step);
-			if (elapsed === undefined) return;
+		const skip = (elapsed: number | undefined) => {
+			if (!practice.active || elapsed === undefined) return;
 			official.value = duration(elapsed);
 			clockAction("advance-clock");
 			if (advance.disabled) controls.end.focus();
 		};
-		advance.addEventListener("click", () => skip(30));
-		boundary.addEventListener("click", () => skip("boundary"));
+		advance.addEventListener("click", () => skip(practiceTime(state, 30)));
+		checkpoint.addEventListener("click", () => {
+			skip(nextReviewTime());
+			if (checkpoint.disabled && !reviewApply.disabled) reviewApply.focus();
+		});
+		boundary.addEventListener("click", () =>
+			skip(practiceTime(state, "boundary")),
+		);
 		document.addEventListener(
 			"click",
 			(event) => {
@@ -2227,31 +2275,29 @@ function mount() {
 					!practice.active &&
 					event.target instanceof Element &&
 					event.target.closest(
-						"#roster button, #recovery-controls button, #history-open, #history-delete-all",
+						"#recovery-controls button, #history-open, #history-delete-all",
 					)
-				)
-					enter.disabled = true;
+				) {
+					ordinaryAccessed = true;
+					paintPractice();
+				}
 			},
 			true,
 		);
 		element<HTMLFormElement>("roster").addEventListener("submit", () => {
-			if (!practice.active) enter.disabled = true;
+			if (!practice.active) {
+				ordinaryAccessed = true;
+				paintPractice();
+			}
 		});
 		enter.addEventListener("click", () => {
+			paintPractice();
 			if (enter.disabled || confirmed || lease || opening) return;
 			practice.active = true;
 			enter.hidden = true;
 			if (practiceNotice) practiceNotice.hidden = false;
 			buttons.hidden = false;
-			profileChoice.value = HF_SYD_U11_2026_27.id;
-			setRosterBounds(HF_SYD_U11_2026_27);
-			count.value = String(HF_SYD_U11_2026_27.onCourt + 1);
-			rosterMode.value = "numbered";
 			rosterMode.disabled = true;
-			names = [];
-			draft = [];
-			newName.value = "";
-			renderNameFields();
 			element("recovery-controls").hidden = true;
 			history.enablePractice?.();
 			render();
