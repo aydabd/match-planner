@@ -491,9 +491,13 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 	await expectReflow(page);
 });
 
-test("coach confirms a scoped profile before kickoff and observes its own match time", async ({
-	page,
-}) => {
+test("coach confirms a scoped profile before kickoff and observes its own match time", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "https://github.com/aydabd/match-planner/issues/305 (AC 1)",
+	},
+}, async ({ page }) => {
 	const profile = page.getByLabel("Matchprofil", { exact: true });
 	const start = page.locator("#start");
 	await expect(profile.locator("option")).toHaveText([
@@ -2108,9 +2112,14 @@ test("visible outgoing and incoming choices preserve coach control and actual su
 	);
 });
 
-test("About shows only committed match rules and evidence without changing recorded facts", async ({
-	page,
-}) => {
+test("About shows only committed match rules and evidence without changing recorded facts", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/403 (applicable rules and recorded facts)",
+	},
+}, async ({ page }) => {
 	const about = page.getByRole("tabpanel", { name: "Om" });
 	await show(page, "Om");
 	await expect(about).toBeVisible();
