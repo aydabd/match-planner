@@ -2,10 +2,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { type BrowserContext, expect } from "@playwright/test";
 
-export async function canonicalBasketballFixture(context: BrowserContext) {
+export async function canonicalBasketballFixture(
+	context: BrowserContext,
+	selectedPreview?: string,
+) {
 	const origin = "https://aydabd.github.io";
 	const production = "/match-planner/basketball/";
-	const preview = `/match-planner/pulls/42/commits/sha-${"a".repeat(40)}/basketball/`;
+	const preview =
+		selectedPreview ??
+		`/match-planner/pulls/42/commits/sha-${"a".repeat(40)}/basketball/`;
 	const otherPreview = `/match-planner/pulls/42/commits/sha-${"b".repeat(40)}/basketball/`;
 	const headerAsset = readFileSync("dist-basketball/index.html", "utf8").match(
 		/<img class="basketball-header-shot" src="\.\/(assets\/header-shot-[A-Za-z0-9_-]+\.webp)"/,

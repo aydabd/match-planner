@@ -23,6 +23,11 @@ import {
 } from "./policy.js";
 import { BASKETBALL_COACH_EVIDENCE } from "./policySources.js";
 import {
+	createPracticeClock,
+	createPracticeHistory,
+	loadPracticeExamples,
+} from "./practice.js";
+import {
 	createBasketballRecoveryFlow,
 	type RecoveryStatus,
 } from "./recoveryFlow.js";
@@ -34,11 +39,11 @@ import {
 import { appendRosterName, playerLabel, rosterLabels } from "./rosterLabels.js";
 import {
 	confirmRotation,
+	previewLeadSeconds,
 	projectRotation,
 	type RotationProposal,
 	suggestRotation,
 } from "./rotationSuggestion.js";
-
 import {
 	applySchematicDraft,
 	disabledSchematicPlan,
@@ -49,19 +54,27 @@ import {
 	suggestSchematicDraft,
 } from "./schematicPlan.js";
 
+declare const __BASKETBALL_PREVIEW_MOUNT__: string;
+
 function mountBasketballHistory(
 	config: Omit<BrowserRecoveryConfig, "maxCharacters">,
 	current: () => {
 		session: BasketballSession;
 		identity: BasketballSnapshotIdentity;
 	} | null,
+	practice: {
+		active: boolean;
+		history: ReturnType<typeof createPracticeHistory>;
+	} | null,
 ) {
 	const flow = createBasketballHistoryFlow({
 		open: () =>
-			openBrowserHistory(
-				{ ...config, maxCharacters: MAX_BASKETBALL_HISTORY_CHARACTERS },
-				window,
-			),
+			practice?.active
+				? practice.history.open()
+				: openBrowserHistory(
+						{ ...config, maxCharacters: MAX_BASKETBALL_HISTORY_CHARACTERS },
+						window,
+					),
 		uuid: () =>
 			typeof crypto.randomUUID === "function" ? crypto.randomUUID() : null,
 	});
@@ -423,10 +436,56 @@ function mountBasketballHistory(
 	for (const control of [from, to])
 		control.addEventListener("input", paintStatistics);
 	refresh();
-	return { refresh };
+	if (__BASKETBALL_PREVIEW_MOUNT__ && practice) {
+		const examples = document.createElement("button");
+		examples.type = "button";
+		examples.textContent = "Ladda fiktiva exempelmatcher";
+		examples.hidden = true;
+		const exampleDescription = document.createElement("p");
+		exampleDescription.textContent =
+			"Exempel med periodpausbyten, avvikelse och ofullständig mätdata i en separat arkivprofil.";
+		exampleDescription.hidden = true;
+		button("open").before(exampleDescription, examples);
+		examples.addEventListener("click", async () => {
+			if (!practice.active || examples.disabled) return;
+			examples.disabled = true;
+			await flow.open();
+			const scope = loadPracticeExamples(flow);
+			if (scope) {
+				({ teamId, seasonId, profileId } = scope);
+				notice = "Fiktiva exempelmatcher har laddats.";
+			} else {
+				notice = "Exemplen kunde inte laddas. Ladda om sidan för nytt försök.";
+			}
+			refresh();
+			status.focus();
+		});
+		return {
+			refresh,
+			enablePractice: () => {
+				examples.hidden = false;
+				exampleDescription.hidden = false;
+				button("open").textContent = "Öppna fiktiv historik";
+			},
+		};
+	}
+	return { refresh, enablePractice: undefined };
 }
 
 function mount() {
+	const practice =
+		__BASKETBALL_PREVIEW_MOUNT__ &&
+		(window.location.origin === "https://aydabd.github.io" ||
+			window.location.origin === "http://localhost:4174") &&
+		(window.location.pathname === __BASKETBALL_PREVIEW_MOUNT__ ||
+			window.location.pathname === `${__BASKETBALL_PREVIEW_MOUNT__}index.html`)
+			? {
+					active: false,
+					clock: createPracticeClock(previewLeadSeconds),
+					history: createPracticeHistory(),
+				}
+			: null;
+
 	function element<T extends HTMLElement>(id: string): T {
 		const node = document.querySelector<T>(`#${id}`);
 		if (!node) throw new Error(`Missing basketball element: ${id}`);
@@ -455,6 +514,7 @@ function mount() {
 		about: page("about"),
 	};
 	const tabs = Object.values(pages);
+	let practiceNotice: HTMLElement | undefined;
 	const recoveryStatus = element("recovery-status");
 	const recoveryActions = element("recovery-actions");
 	function showTab(selectedPage: ReturnType<typeof page>) {
@@ -464,6 +524,7 @@ function mount() {
 			tab.tabIndex = selected ? 0 : -1;
 			tab.setAttribute("aria-selected", String(selected));
 		}
+		if (practiceNotice) selectedPage.panel.prepend(practiceNotice);
 		if (selectedPage === pages.start) recoveryActions.before(recoveryStatus);
 		else pages.start.panel.before(recoveryStatus);
 		if (selectedPage === pages.data || selectedPage === pages.statistics)
@@ -567,7 +628,7 @@ function mount() {
 		return createBasketballController(
 			roster,
 			roster.slice(0, profile.onCourt),
-			() => performance.now(),
+			practice?.active ? practice.clock.now : () => performance.now(),
 			profile.id,
 		);
 	}
@@ -627,18 +688,22 @@ function mount() {
 		sport: "basketball" as const,
 		development: { origin: "http://localhost:4174", mount: "/" },
 	};
-	const history = mountBasketballHistory(storageConfig, () =>
-		confirmed ? { session: controller.read(), identity } : null,
+	const history = mountBasketballHistory(
+		storageConfig,
+		() => (confirmed ? { session: controller.read(), identity } : null),
+		practice,
 	);
 	const recovery = createBasketballRecoveryFlow({
 		open: () =>
-			openBrowserRecovery(
-				{
-					...storageConfig,
-					maxCharacters: MAX_BASKETBALL_SNAPSHOT_LENGTH,
-				},
-				window,
-			),
+			practice?.active
+				? Promise.resolve({ kind: "denied" })
+				: openBrowserRecovery(
+						{
+							...storageConfig,
+							maxCharacters: MAX_BASKETBALL_SNAPSHOT_LENGTH,
+						},
+						window,
+					),
 		snapshot: () =>
 			confirmed
 				? encodeBasketballSnapshot({
@@ -1470,6 +1535,158 @@ function mount() {
 	resume.addEventListener("click", () => dispatch({ type: "resume-clock" }));
 	end.addEventListener("click", () => dispatch({ type: "end-period" }));
 	reportAction.addEventListener("click", () => showTab(pages.report));
+	if (__BASKETBALL_PREVIEW_MOUNT__ && practice) {
+		const enter = document.createElement("button");
+		enter.type = "button";
+		enter.textContent = "Starta fiktiv övning";
+		element("setup-title").after(enter);
+		const marker = document.createElement("p");
+		marker.textContent = "Fiktiv övning · inga data sparas på enheten";
+		marker.className = "notice";
+		marker.hidden = true;
+		const exit = document.createElement("button");
+		exit.type = "button";
+		exit.textContent = "Avsluta övning";
+		exit.hidden = true;
+		exit.addEventListener("click", () => window.location.reload());
+		practiceNotice = document.createElement("section");
+		practiceNotice.setAttribute("aria-label", "Fiktiv övning");
+		practiceNotice.hidden = true;
+		const scenario = document.createElement("p");
+		const guidance = document.createElement("p");
+		guidance.textContent =
+			"Bekräfta truppen och starta. Visa bytesförslag för nästa byteskontroll. Prova byten under en period och i periodpaus. Matchrapport visar speltid och avvikelser.";
+		practiceNotice.append(marker, scenario, guidance, exit);
+		pages.start.panel.prepend(practiceNotice);
+		const buttons = document.createElement("div");
+
+		buttons.hidden = true;
+		const advance = document.createElement("button");
+		advance.type = "button";
+		advance.textContent = "Spola fram 30 s";
+		const boundary = document.createElement("button");
+		boundary.type = "button";
+		boundary.textContent = "Till periodslut";
+		const checkpoint = document.createElement("button");
+		checkpoint.type = "button";
+		checkpoint.textContent = "Till nästa byteskontroll";
+		buttons.append(advance, checkpoint, boundary);
+		start.parentElement?.after(buttons);
+		const updatePractice = () => {
+			if (!practice.active) return;
+			const state = controller.read();
+			const disabled =
+				!confirmed ||
+				!state.clockRunning ||
+				state.elapsedSeconds >=
+					state.period * basketballProfile(state.profileId).periodSeconds;
+			const focus = document.activeElement;
+			advance.disabled = boundary.disabled = disabled;
+			checkpoint.disabled =
+				disabled ||
+				!rotationEnabled ||
+				practice.clock.secondsUntilRotationCheckpoint(state) === undefined;
+			if (focus === checkpoint && checkpoint.disabled && !boundary.disabled)
+				boundary.focus();
+			if (
+				disabled &&
+				(focus === advance || focus === boundary) &&
+				!end.disabled
+			)
+				end.focus();
+		};
+		advance.addEventListener("click", () => {
+			if (practice.active && practice.clock.advance(controller.read(), 30))
+				paintClock(true);
+			updatePractice();
+		});
+		boundary.addEventListener("click", () => {
+			if (
+				practice.active &&
+				practice.clock.advance(controller.read(), "boundary")
+			)
+				paintClock(true);
+			updatePractice();
+		});
+		checkpoint.addEventListener("click", () => {
+			if (
+				practice.active &&
+				rotationEnabled &&
+				practice.clock.advance(controller.read(), "rotation")
+			)
+				paintClock(true);
+			updatePractice();
+		});
+		rotationToggle.addEventListener("click", updatePractice);
+		let ordinaryStorageTouched = false;
+		const practiceProfile = () =>
+			!confirmed &&
+			!ordinaryStorageTouched &&
+			labelMode.value === "numbered" &&
+			draftNames.length === 0 &&
+			newName.value === "" &&
+			!count.disabled &&
+			count.validity.valid
+				? proposedProfile()
+				: undefined;
+		const updateInvitation = () => {
+			enter.disabled = !practiceProfile();
+			if (!practice.active) return;
+			const profile = proposedProfile();
+			setText(
+				scenario,
+				profile && count.validity.valid
+					? `Övningsscenario: ${basketballProfileView(profile).title} · ${count.valueAsNumber} spelare`
+					: "Välj en stödd profil och ett giltigt antal spelare.",
+			);
+		};
+		document.addEventListener(
+			"click",
+			(event) => {
+				const target = event.target;
+				if (
+					!practice.active &&
+					target instanceof Element &&
+					target.closest(
+						"#recovery-actions button, #history-open, #history-delete-all",
+					)
+				) {
+					ordinaryStorageTouched = true;
+					updateInvitation();
+				}
+			},
+			true,
+		);
+		form.addEventListener("input", updateInvitation);
+		form.addEventListener("change", updateInvitation);
+		form.addEventListener("click", updateInvitation);
+		form.addEventListener("submit", updateInvitation);
+		updateInvitation();
+		enter.addEventListener("click", () => {
+			const profile = practiceProfile();
+			if (!profile || practice.active) return;
+			practice.active = true;
+			enter.hidden = true;
+			marker.hidden = false;
+			if (practiceNotice) practiceNotice.hidden = false;
+			exit.hidden = false;
+			buttons.hidden = false;
+			labelMode.disabled = true;
+			recoveryStatus.hidden = true;
+			recoveryActions.hidden = true;
+			recoveryActions.closest("section")?.setAttribute("hidden", "");
+			history.enablePractice?.();
+			controller = newController(count.valueAsNumber, profile);
+			paintSetup();
+			paintLineup();
+			updatePractice();
+			updateInvitation();
+			element("setup-title").focus();
+		});
+		for (const button of clockButtons)
+			button.addEventListener("click", updatePractice);
+	}
+
 	paintNameInputs();
 	paintSetup();
 	paintLineup();
