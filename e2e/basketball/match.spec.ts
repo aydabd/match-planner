@@ -860,17 +860,23 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await expect(position(1)).toBeHidden();
 	await expect(assigned.getByRole("button")).toHaveCount(0);
 	await expect(unassigned.getByRole("button")).toHaveCount(4);
-	// The optional editor never separates primary lineup controls.
 	expect(
-		await page
-			.locator("#bench")
-			.evaluate((bench) =>
+		await toggle.evaluate((button) => {
+			const court = document.querySelector("#court-enclosure");
+			const bench = document.querySelector("#bench");
+			return (
+				court !== null &&
+				bench !== null &&
 				Boolean(
-					bench.compareDocumentPosition(
-						document.querySelector("#plan-toggle") as HTMLElement,
-					) & Node.DOCUMENT_POSITION_FOLLOWING,
-				),
-			),
+					button.compareDocumentPosition(court) &
+						Node.DOCUMENT_POSITION_FOLLOWING,
+				) &&
+				Boolean(
+					court.compareDocumentPosition(bench) &
+						Node.DOCUMENT_POSITION_FOLLOWING,
+				)
+			);
+		}),
 	).toBe(true);
 	await toggle.focus();
 	await page.keyboard.press("Space");
@@ -1067,21 +1073,47 @@ test("optional coach placement plan is independent of lineup and match time", as
 	}
 	await page.locator("#start").click();
 	await page.clock.fastForward(10000);
-	await position(2).selectOption("middle-middle");
-	await onCourt(1, "Höger yta").focus();
-	await page.keyboard.press("Space");
+	await onCourt(1, "Höger yta").click();
+	await page.getByRole("button", { name: "Avbryt val", exact: true }).click();
 	await expect(onCourt(1, "Höger yta")).toBeFocused();
-	await expect(onCourt(1, "Höger yta")).toHaveAttribute("aria-pressed", "true");
-	await expect(onCourt(1, "Höger yta")).toHaveCSS(
+	await expect(onCourt(1, "Höger yta")).toHaveAttribute(
+		"aria-pressed",
+		"false",
+	);
+	await onCourt(1, "Höger yta").click();
+	await onCourt(2, "Vänster hörn").click();
+	await expect(onCourt(1, "Vänster hörn")).toBeVisible();
+	await expect(onCourt(2, "Höger yta")).toBeFocused();
+	await expect(onCourt(2, "Höger yta")).toHaveAttribute(
+		"aria-pressed",
+		"false",
+	);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+	await show(page, "Matchrapport");
+	await expect(
+		page
+			.getByRole("list", { name: "Registrerade byten", exact: true })
+			.getByRole("listitem"),
+	).toHaveCount(0);
+	await show(page, "Match");
+	await position(2).selectOption("middle-middle");
+	await onCourt(1, "Vänster hörn").focus();
+	await page.keyboard.press("Space");
+	await expect(onCourt(1, "Vänster hörn")).toBeFocused();
+	await expect(onCourt(1, "Vänster hörn")).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await expect(onCourt(1, "Vänster hörn")).toHaveCSS(
 		"background-color",
 		"rgba(0, 0, 0, 0)",
 	);
-	await expect(onCourt(1, "Höger yta").locator(".player-badge")).toHaveCSS(
+	await expect(onCourt(1, "Vänster hörn").locator(".player-badge")).toHaveCSS(
 		"text-decoration-style",
 		"double",
 	);
 	expect(
-		await onCourt(1, "Höger yta").evaluate((element) =>
+		await onCourt(1, "Vänster hörn").evaluate((element) =>
 			element.matches(":focus-visible"),
 		),
 	).toBe(true);
@@ -1093,19 +1125,20 @@ test("optional coach placement plan is independent of lineup and match time", as
 	}
 	await expect(incoming).toBeFocused();
 	await page.keyboard.press("Enter");
-	await expect(
-		unassigned.getByRole("button", { name: "Spelare 5 på plan" }),
-	).toBeFocused();
-	await expect(
-		assigned.getByRole("button", { name: "Spelare 1 Höger yta på plan" }),
-	).toHaveCount(0);
-	await expect(
-		assigned.getByRole("button", { name: "Spelare 2 Vänster hörn på plan" }),
-	).toHaveAttribute("data-spot", "upper-left");
+	await expect(onCourt(5, "Vänster hörn")).toBeFocused();
+	await expect(onCourt(1, "Vänster hörn")).toHaveCount(0);
+	await expect(onCourt(2, "Höger yta")).toHaveAttribute(
+		"data-spot",
+		"lower-right",
+	);
 	await expect(position(1)).toHaveCount(0);
-	await expect(position(5)).toHaveValue("");
-	await expect(position(2)).toHaveValue("upper-left");
-	await expect(confirmed).toContainText("Spelare 5: Ej placerad");
+	await expect(position(5)).toHaveValue("upper-left");
+	await expect(position(2)).toHaveValue("lower-right");
+	await expect(confirmed).toContainText("Spelare 5: Vänster hörn");
+	await expect(page.locator("#last-event")).toHaveAttribute(
+		"data-assessment",
+		"deviation",
+	);
 	await page.clock.fastForward(10000);
 	await expect(page.getByTestId("elapsed")).toHaveText("00:20");
 	await show(page, "Matchrapport");
@@ -1116,9 +1149,11 @@ test("optional coach placement plan is independent of lineup and match time", as
 		page.getByRole("row", { name: "Spelare 5 00:10 00:10" }),
 	).toBeVisible();
 	await show(page, "Match");
-	await page.getByRole("button", { name: "Spelare 5 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 1 på bänk" }).click();
-	await expect(position(1)).toHaveValue("");
+	await onCourt(5, "Vänster hörn").click();
+	await page
+		.getByRole("button", { name: "Spelare 1 på bänk", exact: true })
+		.click();
+	await expect(position(1)).toHaveValue("upper-left");
 	await toggle.click();
 	await expect(confirmed).toBeHidden();
 	await expect(assigned.getByRole("button")).toHaveCount(0);
@@ -1129,16 +1164,25 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await apply.click();
 	await page.clock.fastForward(220000);
 	await page.getByRole("button", { name: "Avsluta period" }).click();
-	await expect(confirmed).toContainText("Spelare 2: Vänster hörn");
+	await onCourt(2, "Vänster hörn").click();
+	await page
+		.getByRole("button", { name: "Spelare 6 på bänk", exact: true })
+		.click();
+	await expect(onCourt(6, "Vänster hörn")).toBeFocused();
+	await expect(page.locator("#last-event")).toHaveAttribute(
+		"data-assessment",
+		"rule-matched",
+	);
+	await expect(page.getByTestId("elapsed")).toHaveText("04:00");
 	for (let period = 2; period <= 8; period++) {
 		await page.locator("#start").click();
 		await page.clock.fastForward(240000);
 		await page.getByRole("button", { name: "Avsluta period" }).click();
 	}
 	await expect(toggle).toBeDisabled();
-	await expect(position(2)).toBeDisabled();
+	await expect(position(6)).toBeDisabled();
 	await expect(apply).toBeDisabled();
-	await expect(confirmed).toContainText("Spelare 2: Vänster hörn");
+	await expect(confirmed).toContainText("Spelare 6: Vänster hörn");
 });
 
 test("named roster confirmation preserves numeric identity and local labels", async ({
@@ -1281,9 +1325,6 @@ test("named roster confirmation preserves numeric identity and local labels", as
 		.selectOption("lower-right");
 	await page.getByRole("button", { name: "Bekräfta placeringar" }).click();
 	const assigned = page.locator("#plan-markers");
-	const unassigned = page.getByRole("region", {
-		name: "På plan utan placering",
-	});
 	const confirmed = page.getByRole("list", { name: "Bekräftade placeringar" });
 	await expect(
 		assigned
@@ -1310,7 +1351,10 @@ test("named roster confirmation preserves numeric identity and local labels", as
 		.getByRole("button", { name: "Spelare 5: Demo A på bänk" })
 		.click();
 	await expect(
-		unassigned.getByRole("button", { name: "Spelare 5: Demo A på plan" }),
+		assigned.getByRole("button", {
+			name: "Spelare 5: Demo A Vänster hörn på plan",
+			exact: true,
+		}),
 	).toBeFocused();
 	await expect(
 		assigned.getByRole("button", {
@@ -1334,8 +1378,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 		page.getByRole("row", { name: "Demo A (1) 00:10 00:00" }),
 	).toBeVisible();
 	await show(page, "Match");
-	await page.getByLabel("Placering för Demo A (5)").selectOption("upper-left");
-	await page.getByRole("button", { name: "Bekräfta placeringar" }).click();
+
 	await expect(
 		page.getByRole("list", { name: "Bekräftade placeringar" }),
 	).toContainText("Demo A (5): Vänster hörn");
