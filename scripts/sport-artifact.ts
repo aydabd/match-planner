@@ -95,7 +95,7 @@ type SavedInventory =
 	| { kind: "legacy"; basketball: boolean; handball: boolean }
 	| { kind: "child" };
 
-function reservedRoot(name: string): boolean {
+export function reservedRoot(name: string): boolean {
 	return (
 		name === "football" ||
 		name === "basketball" ||
