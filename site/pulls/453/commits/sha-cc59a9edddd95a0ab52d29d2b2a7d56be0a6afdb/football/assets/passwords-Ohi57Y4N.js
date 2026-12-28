@@ -1,0 +1,1 @@
+import{z as e}from"./page-BT8PAs5x.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
