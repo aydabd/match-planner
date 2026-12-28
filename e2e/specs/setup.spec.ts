@@ -165,10 +165,13 @@ test.describe("Setting up a match", () => {
 		await expect(setup.regionOverrideNote).toBeHidden();
 	});
 
-	test("starting the match shows the format and swap interval", async ({
-		setup,
-		match,
-	}) => {
+	test("starting the match shows the format and swap interval", {
+		tag: ["@smoke", "@business"],
+		annotation: {
+			type: "requirement",
+			description: "https://github.com/aydabd/match-planner/issues/305 (AC 1)",
+		},
+	}, async ({ setup, match }) => {
 		await setup.setMinutesBetweenSwaps(8);
 		await setup.addPlayers(SQUAD);
 

@@ -1,6 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import {
+	encodeBasketballSnapshot,
+	parseBasketballSnapshot,
+} from "../../src/sports/basketball/recoverySnapshot.js";
 import { canonicalBasketballFixture } from "./canonicalFixture.js";
 
 const requirements = {
@@ -71,22 +75,46 @@ test(
 		await page.reload();
 		await seedRecovery(page);
 		await expect(practice).toBeDisabled();
-		const baseline = await stored(page);
+		const seeded = await stored(page);
 		const prefix = "matchplanner:";
 		for (const purpose of ["history", "recovery"]) {
 			const key = `${prefix}${purpose}:v1:${origin}:/match-planner:basketball`;
 			expect(
-				baseline.local.find(([name]) => name === `${key}:production`)?.[1],
+				seeded.local.find(([name]) => name === `${key}:production`)?.[1],
 			).toBeTruthy();
 			const [, pr, commit] =
 				preview.match(/pulls\/(\d+)\/commits\/sha-([a-f0-9]{40})/) ?? [];
 			expect(
-				baseline.session.find(
+				seeded.session.find(
 					([name]) => name === `${key}:preview:${pr}:${commit}`,
 				)?.[1],
 			).toBeTruthy();
 		}
+		const recovery = seeded.session.find(([key]) =>
+			key.startsWith(
+				`${prefix}recovery:v1:${origin}:/match-planner:basketball:preview:`,
+			),
+		);
+		if (!recovery) throw new Error("Missing seeded preview recovery");
+		const parsed = parseBasketballSnapshot(recovery[1]);
+		if (parsed.kind !== "valid")
+			throw new Error("Invalid seeded preview recovery");
+		const savedWallMs = parsed.snapshot.checkpoint.savedWallMs + 1000;
+		await page.clock.setFixedTime(new Date(savedWallMs));
+		const recaptured = {
+			local: seeded.local,
+			session: seeded.session.map(([key, raw]) => [
+				key,
+				key === recovery[0]
+					? encodeBasketballSnapshot({
+							...parsed.snapshot,
+							checkpoint: { ...parsed.snapshot.checkpoint, savedWallMs },
+						})
+					: raw,
+			]),
+		};
 		await page.reload();
+		expect(await stored(page)).toEqual(recaptured);
 		await page.getByRole("button", { name: "Spara match lokalt" }).click();
 		await expect(page.locator("#recovery-status")).toContainText(
 			"En sparad match finns",
@@ -95,6 +123,9 @@ test(
 		await show(page, "Start");
 		await expect(practice).toBeDisabled();
 		await page.reload();
+		const baseline = await stored(page);
+		expect(baseline).toEqual(recaptured);
+		await page.clock.setFixedTime(new Date(savedWallMs + 1000));
 		await practice.focus();
 		await page.keyboard.press("Enter");
 		await expect(
@@ -176,10 +207,12 @@ test(
 		).toBeVisible();
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 		expect(await stored(page)).toEqual(baseline);
+		await page.clock.setFixedTime(new Date(savedWallMs + 2000));
 		await page.getByRole("button", { name: "Avsluta övning" }).click();
 		await expect(practice).toBeVisible();
 		expect(await stored(page)).toEqual(baseline);
 		await practice.click();
+		await page.clock.setFixedTime(new Date(savedWallMs + 3000));
 		await page.reload();
 		await expect(practice).toBeVisible();
 		await expect(

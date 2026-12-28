@@ -1,10 +1,13 @@
 import { expect, test } from "../fixtures.js";
 import { KICKOFF } from "../support/squads.js";
 
-test("manually edits the starting lineup and keeps it at kickoff", async ({
-	startedMatch: match,
-	page,
-}) => {
+test("manually edits the starting lineup and keeps it at kickoff", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "https://github.com/aydabd/match-planner/issues/186 (AC 1–2)",
+	},
+}, async ({ startedMatch: match, page }) => {
 	const before = await match.pitchPlayers.allTextContents();
 	const [first, second] = before;
 	if (!first || !second) throw new Error("expected two starters");
