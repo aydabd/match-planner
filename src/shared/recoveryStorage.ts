@@ -1,5 +1,7 @@
 import {
 	type RecoveryLocation,
+	type RecoveryScope,
+	resolveHistoryScope,
 	resolveRecoveryScope,
 } from "./recoveryScope.js";
 
@@ -55,15 +57,28 @@ export type RecoveryLease = {
 export type RecoveryOpenResult =
 	RecoveryLease | { kind: "denied" } | { kind: "contended" } | Unavailable;
 
-/** Open one scoped lease; the caller explicitly opts in before calling.
- * The lock excludes cooperating users of this adapter, not arbitrary scripts
- * sharing the origin. The caller validates the opaque record before writing.
- */
 export async function openRecovery(
 	location: RecoveryLocation,
 	deps: RecoveryDependencies,
 ): Promise<RecoveryOpenResult> {
-	const scope = resolveRecoveryScope(location);
+	return openScopedRecord(resolveRecoveryScope(location), deps);
+}
+
+export async function openHistory(
+	location: RecoveryLocation,
+	deps: RecoveryDependencies,
+): Promise<RecoveryOpenResult> {
+	return openScopedRecord(resolveHistoryScope(location), deps);
+}
+
+/** Open one scoped lease; the caller explicitly opts in before calling.
+ * The lock excludes cooperating users of this adapter, not arbitrary scripts
+ * sharing the origin. The caller validates the opaque record before writing.
+ */
+async function openScopedRecord(
+	scope: RecoveryScope,
+	deps: RecoveryDependencies,
+): Promise<RecoveryOpenResult> {
 	if (scope.kind === "denied") return scope;
 	const { maxCharacters } = deps;
 	if (!Number.isSafeInteger(maxCharacters) || maxCharacters <= 0) {

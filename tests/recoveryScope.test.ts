@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	type RecoveryLocation,
+	resolveHistoryScope,
 	resolveRecoveryScope,
 } from "../src/shared/recoveryScope.js";
 
@@ -18,15 +19,17 @@ const config: RecoveryLocation = {
 	pathname: production,
 };
 
-const resolve = (overrides: Partial<RecoveryLocation> = {}) =>
-	resolveRecoveryScope({ ...config, ...overrides });
-
-describe("explicit deployment recovery scope", () => {
+describe.each([
+	{ purpose: "recovery", resolveScope: resolveRecoveryScope },
+	{ purpose: "history", resolveScope: resolveHistoryScope },
+])("explicit deployment $purpose scope", ({ purpose, resolveScope }) => {
+	const resolve = (overrides: Partial<RecoveryLocation> = {}) =>
+		resolveScope({ ...config, ...overrides });
 	it("selects persistent storage only on the exact production mount", () => {
 		const expected = {
 			kind: "production",
 			backend: "persistent",
-			key: `matchplanner:recovery:v1:${origin}:${mount}:${sport}:production`,
+			key: `matchplanner:${purpose}:v1:${origin}:${mount}:${sport}:production`,
 		};
 		expect(resolve()).toEqual(expected);
 		expect(resolve({ pathname: `${production}index.html` })).toEqual(expected);
@@ -36,7 +39,7 @@ describe("explicit deployment recovery scope", () => {
 		const expected = {
 			kind: "preview",
 			backend: "session",
-			key: `matchplanner:recovery:v1:${origin}:${mount}:${sport}:preview:12:${sha}`,
+			key: `matchplanner:${purpose}:v1:${origin}:${mount}:${sport}:preview:12:${sha}`,
 		};
 		expect(resolve({ pathname: preview })).toEqual(expected);
 		expect(resolve({ pathname: `${preview}index.html` })).toEqual(expected);
@@ -163,7 +166,7 @@ describe("explicit deployment recovery scope", () => {
 		const expected = {
 			kind: "development",
 			backend: "session",
-			key: `matchplanner:recovery:v1:${development.origin}:/:basketball:development`,
+			key: `matchplanner:${purpose}:v1:${development.origin}:/:basketball:development`,
 		};
 		expect(resolve({ ...dev, pathname: "/" })).toEqual(expected);
 		expect(resolve({ ...dev, pathname: "/index.html" })).toEqual(expected);
@@ -226,9 +229,9 @@ describe("explicit deployment recovery scope", () => {
 			"pathname",
 		] as const) {
 			const invalid = { ...config, [field]: { toString: () => config[field] } };
-			expect(
-				resolveRecoveryScope(invalid as unknown as RecoveryLocation),
-			).toEqual({ kind: "denied" });
+			expect(resolveScope(invalid as unknown as RecoveryLocation)).toEqual({
+				kind: "denied",
+			});
 		}
 	});
 	it("denies malformed declared development mounts", () => {

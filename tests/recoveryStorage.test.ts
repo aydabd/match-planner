@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RecoveryLocation } from "../src/shared/recoveryScope.js";
 import {
+	openHistory,
 	openRecovery,
 	type RecoveryDependencies,
 	type RecoveryLockManager,
@@ -64,19 +65,22 @@ function fixture() {
 	return { persistent, session, locks, deps };
 }
 
-async function ready(
-	deps: RecoveryDependencies,
-	location: RecoveryLocation = config,
-) {
-	const opened = await openRecovery(location, deps);
-	if (opened.kind !== "ready") throw new Error(opened.kind);
-	return opened;
-}
+describe.each([
+	{ purpose: "recovery", open: openRecovery },
+	{ purpose: "history", open: openHistory },
+])("scoped $purpose storage lease", ({ open }) => {
+	async function ready(
+		deps: RecoveryDependencies,
+		location: RecoveryLocation = config,
+	) {
+		const opened = await open(location, deps);
+		if (opened.kind !== "ready") throw new Error(opened.kind);
+		return opened;
+	}
 
-describe("scoped recovery storage lease", () => {
 	it("denies unknown scope without touching storage or locks", async () => {
 		const { deps } = fixture();
-		expect(await openRecovery({ ...config, pathname: "/" }, deps)).toEqual({
+		expect(await open({ ...config, pathname: "/" }, deps)).toEqual({
 			kind: "denied",
 		});
 		expect(deps.persistent).not.toHaveBeenCalled();
@@ -136,7 +140,7 @@ describe("scoped recovery storage lease", () => {
 	it("does not queue or access storage when the exclusive lock is held", async () => {
 		const { deps, persistent } = fixture();
 		const lease = await ready(deps);
-		expect(await openRecovery(config, deps)).toEqual({ kind: "contended" });
+		expect(await open(config, deps)).toEqual({ kind: "contended" });
 		expect(deps.persistent).toHaveBeenCalledOnce();
 		expect(persistent.getItem).not.toHaveBeenCalled();
 		expect(persistent.setItem).not.toHaveBeenCalled();
@@ -147,7 +151,7 @@ describe("scoped recovery storage lease", () => {
 		"rejects invalid raw size bound %s before touching dependencies",
 		async (maxCharacters) => {
 			const { deps } = fixture();
-			expect(await openRecovery(config, { ...deps, maxCharacters })).toEqual({
+			expect(await open(config, { ...deps, maxCharacters })).toEqual({
 				kind: "unavailable",
 			});
 			expect(deps.locks).not.toHaveBeenCalled();
@@ -164,7 +168,7 @@ describe("scoped recovery storage lease", () => {
 				throw new Error("blocked");
 			},
 		]) {
-			expect(await openRecovery(config, { ...deps, locks })).toEqual({
+			expect(await open(config, { ...deps, locks })).toEqual({
 				kind: "unavailable",
 			});
 		}
@@ -181,7 +185,7 @@ describe("scoped recovery storage lease", () => {
 			() => Promise.reject(new Error("blocked")),
 		]) {
 			expect(
-				await openRecovery(config, { ...deps, locks: () => ({ request }) }),
+				await open(config, { ...deps, locks: () => ({ request }) }),
 			).toEqual({ kind: "unavailable" });
 		}
 		expect(deps.persistent).not.toHaveBeenCalled();
@@ -218,7 +222,7 @@ describe("scoped recovery storage lease", () => {
 				throw new Error("blocked");
 			},
 		]) {
-			expect(await openRecovery(preview, { ...deps, session })).toEqual({
+			expect(await open(preview, { ...deps, session })).toEqual({
 				kind: "unavailable",
 			});
 			expect(locks.held.size).toBe(0);
@@ -287,3 +291,29 @@ describe("scoped recovery storage lease", () => {
 		await lease.release();
 	});
 });
+
+it.each([config, preview])(
+	"keeps history and recovery records and leases independent at $pathname",
+	async (location) => {
+		const { deps, locks } = fixture();
+		const recovery = await openRecovery(location, deps);
+		const history = await openHistory(location, deps);
+		if (recovery.kind !== "ready" || history.kind !== "ready") {
+			throw new Error("Independent scopes must both be ready");
+		}
+		try {
+			expect(locks.held).toEqual(new Set([recovery.key, history.key]));
+			expect(recovery.key).not.toBe(history.key);
+			expect(recovery.write("recover")).toEqual({ kind: "written" });
+			expect(history.read()).toEqual({ kind: "empty" });
+			expect(history.write("history")).toEqual({ kind: "written" });
+			expect(await openHistory(location, deps)).toEqual({ kind: "contended" });
+			expect(history.remove()).toEqual({ kind: "deleted" });
+			expect(recovery.read()).toEqual({ kind: "record", raw: "recover" });
+			expect(await history.release()).toEqual({ kind: "released" });
+			expect(locks.held).toEqual(new Set([recovery.key]));
+		} finally {
+			await Promise.all([history.release(), recovery.release()]);
+		}
+	},
+);
