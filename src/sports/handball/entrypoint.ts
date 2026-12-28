@@ -50,6 +50,11 @@ import {
 	HANDBALL_POLICY_SOURCES,
 } from "./policySources.js";
 import {
+	createPracticeHistory,
+	loadPracticeExamples,
+	practiceTime,
+} from "./practice.js";
+import {
 	appendHandballJournal,
 	beginHandballJournal,
 	type HandballJournal,
@@ -239,8 +244,15 @@ function attackingPlanControls(
 	};
 }
 
+declare const __HANDBALL_PREVIEW_MOUNT__: string;
+type Practice = {
+	active: boolean;
+	history: ReturnType<typeof createPracticeHistory>;
+};
+
 function mountHandballHistory(
 	config: Omit<BrowserRecoveryConfig, "maxCharacters">,
+	practice: Practice | null,
 	current: () => {
 		session: HandballSession;
 		identity: HandballMatchIdentity;
@@ -248,10 +260,12 @@ function mountHandballHistory(
 ) {
 	const flow = createHandballHistoryFlow({
 		open: () =>
-			openBrowserHistory(
-				{ ...config, maxCharacters: MAX_HANDBALL_HISTORY_CHARACTERS },
-				window,
-			),
+			__HANDBALL_PREVIEW_MOUNT__ && practice?.active
+				? practice.history.open()
+				: openBrowserHistory(
+						{ ...config, maxCharacters: MAX_HANDBALL_HISTORY_CHARACTERS },
+						window,
+					),
 		uuid: () =>
 			typeof crypto.randomUUID === "function" ? crypto.randomUUID() : null,
 	});
@@ -642,10 +656,48 @@ function mountHandballHistory(
 	for (const control of [from, to])
 		control.addEventListener("input", paintStatistics);
 	refresh();
-	return { refresh };
+	if (__HANDBALL_PREVIEW_MOUNT__ && practice) {
+		const examples = document.createElement("button");
+		examples.type = "button";
+		examples.textContent = "Ladda fiktiva exempelmatcher";
+		examples.hidden = true;
+		button("open").before(examples);
+		examples.addEventListener("click", async () => {
+			if (!practice.active || examples.disabled) return;
+			examples.disabled = true;
+			await flow.open();
+			const scope = loadPracticeExamples(flow, () => crypto.randomUUID());
+			if (scope) {
+				({ teamId, seasonId, profileId } = scope);
+				notice = "Fiktiva exempelmatcher har laddats.";
+			} else
+				notice = "Exemplen kunde inte laddas. Ladda om sidan för nytt försök.";
+			refresh();
+			status.focus();
+		});
+		return {
+			refresh,
+			enablePractice: () => {
+				examples.hidden = false;
+				button("open").textContent = "Öppna fiktiv historik";
+			},
+		};
+	}
+	return { refresh, enablePractice: undefined };
 }
 
 function mount() {
+	const practice: Practice | null =
+		__HANDBALL_PREVIEW_MOUNT__ &&
+		(window.location.origin === "https://aydabd.github.io" ||
+			window.location.origin === "http://localhost:4175") &&
+		(window.location.pathname === __HANDBALL_PREVIEW_MOUNT__ ||
+			window.location.pathname === `${__HANDBALL_PREVIEW_MOUNT__}index.html`)
+			? { active: false, history: createPracticeHistory() }
+			: null;
+	let practiceNotice: HTMLElement | undefined;
+	let paintPractice = () => {};
+
 	function element<T extends HTMLElement>(id: string): T {
 		const node = document.querySelector<T>(`#${id}`);
 		if (!node) throw new Error(`Missing handball element: ${id}`);
@@ -670,6 +722,8 @@ function mount() {
 			tab.tabIndex = selected ? 0 : -1;
 			element(`${name}-panel`).hidden = !selected;
 		}
+		if (__HANDBALL_PREVIEW_MOUNT__ && practiceNotice)
+			element(`${view}-panel`).prepend(practiceNotice);
 		if (view !== "match") estimateSyncedAt = undefined;
 		renderEstimate();
 		if (view === "about") renderAboutProfile();
@@ -764,6 +818,7 @@ function mount() {
 		);
 	}
 	function proposedNames() {
+		if (__HANDBALL_PREVIEW_MOUNT__ && practice?.active) return [];
 		return rosterNames(rosterMode.value, rosterSize(), draft);
 	}
 	function namesPending() {
@@ -905,7 +960,7 @@ function mount() {
 		sport: "handball" as const,
 		development: { origin: "http://localhost:4175", mount: "/" },
 	};
-	const history = mountHandballHistory(storageConfig, () =>
+	const history = mountHandballHistory(storageConfig, practice, () =>
 		confirmed ? { session: state, identity } : null,
 	);
 	let lease: RecoveryLease | undefined;
@@ -992,7 +1047,8 @@ function mount() {
 		recoveryButtons();
 	}
 	element("recovery-open").addEventListener("click", async () => {
-		if (opening || lease) return;
+		if ((__HANDBALL_PREVIEW_MOUNT__ && practice?.active) || opening || lease)
+			return;
 		opening = true;
 		const token = ++generation;
 		recoveryButtons();
@@ -1367,6 +1423,7 @@ function mount() {
 		view: ReturnType<typeof handballView>,
 		profile: HandballProfile,
 	) {
+		if (__HANDBALL_PREVIEW_MOUNT__) paintPractice();
 		start.textContent = view.startLabel;
 		start.disabled = !view.canStart;
 		start.hidden = view.primaryClockAction !== "start";
@@ -2121,6 +2178,86 @@ function mount() {
 				: Number(keeper.value),
 		),
 	);
+
+	if (__HANDBALL_PREVIEW_MOUNT__ && practice) {
+		const enter = document.createElement("button");
+		enter.type = "button";
+		enter.textContent = "Starta fiktiv övning";
+		element("start-title").after(enter);
+		const marker = document.createElement("p");
+		marker.textContent = "Fiktiv övning · inga data sparas på enheten";
+		const exit = document.createElement("button");
+		exit.type = "button";
+		exit.textContent = "Avsluta övning";
+		exit.addEventListener("click", () => window.location.reload());
+		practiceNotice = document.createElement("section");
+		practiceNotice.setAttribute("aria-label", "Fiktiv övning");
+		practiceNotice.hidden = true;
+		practiceNotice.append(marker, exit);
+		element("start-panel").prepend(practiceNotice);
+		const buttons = document.createElement("div");
+		buttons.hidden = true;
+		const advance = document.createElement("button");
+		advance.type = "button";
+		advance.textContent = "Spola fram 30 s";
+		const boundary = document.createElement("button");
+		boundary.type = "button";
+		boundary.textContent = "Till halvleksslut";
+		buttons.append(advance, boundary);
+		element("official-controls").after(buttons);
+		paintPractice = () => {
+			if (!practice.active) return;
+			advance.disabled = boundary.disabled =
+				practiceTime(state, 30) === undefined;
+		};
+		const skip = (step: 30 | "boundary") => {
+			if (!practice.active) return;
+			const elapsed = practiceTime(state, step);
+			if (elapsed === undefined) return;
+			official.value = duration(elapsed);
+			clockAction("advance-clock");
+			if (advance.disabled) controls.end.focus();
+		};
+		advance.addEventListener("click", () => skip(30));
+		boundary.addEventListener("click", () => skip("boundary"));
+		document.addEventListener(
+			"click",
+			(event) => {
+				if (
+					!practice.active &&
+					event.target instanceof Element &&
+					event.target.closest(
+						"#roster button, #recovery-controls button, #history-open, #history-delete-all",
+					)
+				)
+					enter.disabled = true;
+			},
+			true,
+		);
+		element<HTMLFormElement>("roster").addEventListener("submit", () => {
+			if (!practice.active) enter.disabled = true;
+		});
+		enter.addEventListener("click", () => {
+			if (enter.disabled || confirmed || lease || opening) return;
+			practice.active = true;
+			enter.hidden = true;
+			if (practiceNotice) practiceNotice.hidden = false;
+			buttons.hidden = false;
+			profileChoice.value = HF_SYD_U11_2026_27.id;
+			setRosterBounds(HF_SYD_U11_2026_27);
+			count.value = String(HF_SYD_U11_2026_27.onCourt + 1);
+			rosterMode.value = "numbered";
+			rosterMode.disabled = true;
+			names = [];
+			draft = [];
+			newName.value = "";
+			renderNameFields();
+			element("recovery-controls").hidden = true;
+			history.enablePractice?.();
+			render();
+			element("start-title").focus();
+		});
+	}
 	render();
 }
 mount();

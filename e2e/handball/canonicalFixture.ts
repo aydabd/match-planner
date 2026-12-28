@@ -2,10 +2,14 @@ import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { BrowserContext } from "@playwright/test";
 
-export async function canonicalHandballFixture(context: BrowserContext) {
+export async function canonicalHandballFixture(
+	context: BrowserContext,
+	exactPreview?: string,
+) {
 	const origin = "https://aydabd.github.io";
 	const production = "/match-planner/handball/";
 	const previewA =
+		exactPreview ??
 		"/match-planner/pulls/2147483647/commits/sha-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/handball/";
 	const previewB =
 		"/match-planner/pulls/2147483647/commits/sha-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/handball/";
