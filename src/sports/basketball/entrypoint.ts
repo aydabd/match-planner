@@ -18,6 +18,7 @@ import {
 	type RecoveryStatus,
 } from "./recoveryFlow.js";
 import {
+	type BasketballSnapshotIdentity,
 	encodeBasketballSnapshot,
 	MAX_BASKETBALL_SNAPSHOT_LENGTH,
 } from "./recoverySnapshot.js";
@@ -193,6 +194,7 @@ function mount() {
 	let lastElapsed = "";
 	let confirmedLabels: ReadonlyMap<number, string> = new Map();
 	let confirmed = false;
+	let identity: BasketballSnapshotIdentity = { schemaVersion: 1 };
 	let draftNames: readonly string[] = [];
 
 	const recoveryEnable = element<HTMLButtonElement>("recovery-enable");
@@ -244,7 +246,7 @@ function mount() {
 		snapshot: () =>
 			confirmed
 				? encodeBasketballSnapshot({
-						schemaVersion: 1,
+						...identity,
 						confirmed: true,
 						checkpoint: controller.checkpoint(Date.now()),
 						plan,
@@ -255,6 +257,10 @@ function mount() {
 		wall: () => Date.now(),
 		restore: ({ controller: restored, snapshot }) => {
 			controller = restored;
+			identity =
+				snapshot.schemaVersion === 2
+					? { schemaVersion: 2, matchId: snapshot.matchId }
+					: { schemaVersion: 1 };
 			confirmed = true;
 			confirmedLabels = new Map();
 			draftNames = [];
@@ -1027,6 +1033,11 @@ function mount() {
 			return;
 		}
 		controller = newController(size, profile);
+		identity = {
+			schemaVersion: 2,
+			matchId:
+				typeof crypto.randomUUID === "function" ? crypto.randomUUID() : null,
+		};
 		confirmed = true;
 		element("match-unconfirmed").hidden = true;
 		element("report-unconfirmed").hidden = true;

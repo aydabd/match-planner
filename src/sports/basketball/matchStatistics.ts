@@ -1,3 +1,4 @@
+import { isBasketballIdentity } from "./matchIdentity.js";
 import { basketballMatchReport } from "./matchReport.js";
 import type { BasketballSession } from "./matchSession.js";
 import { type BasketballProfileId, basketballProfile } from "./policy.js";
@@ -31,15 +32,8 @@ type BasketballMatchFacts = MatchIdentity &
 	);
 
 function validateId(id: unknown): asserts id is string {
-	if (
-		typeof id !== "string" ||
-		id.length !== 36 ||
-		!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
-			id,
-		)
-	) {
+	if (!isBasketballIdentity(id))
 		throw new Error("Invalid basketball record identity");
-	}
 }
 
 function validateDate(date: unknown): asserts date is string {
