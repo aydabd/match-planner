@@ -10,10 +10,15 @@
 <body>
   <main>
     <header>
-      <p class="eyebrow">MatchPlanner · Handboll</p>
-      <h1 id="profile-title">Handboll</h1>
-      <p id="profile-scope"></p>
-      <p id="format"></p>
+      <div class="header-heading">
+        <div class="header-title">
+          <p class="eyebrow">MatchPlanner</p>
+          <h1>Handboll</h1>
+        </div>
+        <div class="header-shot" aria-hidden="true">
+          <img src="./header-shot.webp" alt="" width="192" height="192" />
+        </div>
+      </div>
     </header>
     <div class="page-nav" aria-label="Sidor" role="tablist">
       <button id="start-tab" type="button" role="tab" aria-selected="true" aria-controls="start-panel">Start</button>
@@ -29,6 +34,7 @@
             <label for="match-profile">Matchprofil</label>
             <select id="match-profile" required aria-describedby="draft-format"></select>
             <p id="draft-format" class="hint"></p>
+            <p class="hint">Aktiv matchprofil: <span id="profile-title"></span> · <span id="profile-scope"></span> · <span id="format"></span></p>
           </section>
           <section aria-labelledby="roster-title">
             <div class="step-head">
@@ -86,7 +92,7 @@
       <h2 id="clock-title">Matchklocka</h2>
       <div class="clock-grid">
         <div class="clock-primary"><span>Uppskattad matchtid</span><strong id="coach-elapsed" role="timer" aria-label="Uppskattad matchtid">—</strong><span id="coach-clock-note" role="status" hidden></span></div>
-        <div><span>Senast registrerat</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
+        <div><span>Registrerad officiell tid</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
         <div><span>Halvlek</span><strong id="half">—</strong></div>
         <div><span>Registrerad tid kvar</span><strong id="remaining" data-testid="remaining">—</strong></div>
       </div>
