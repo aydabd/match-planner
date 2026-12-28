@@ -36,7 +36,9 @@ function validateId(id: unknown): asserts id is string {
 		throw new Error("Invalid basketball record identity");
 }
 
-function validateDate(date: unknown): asserts date is string {
+export function validateBasketballMatchDate(
+	date: unknown,
+): asserts date is string {
 	if (
 		typeof date !== "string" ||
 		date.length !== 10 ||
@@ -57,7 +59,7 @@ export function basketballMatchFacts(
 	validateId(identity.teamId);
 	validateId(identity.seasonId);
 	validateId(identity.matchId);
-	validateDate(identity.playedOn);
+	validateBasketballMatchDate(identity.playedOn);
 	if (coverage !== "observed" && coverage !== "incomplete")
 		throw new Error("Invalid basketball measurement coverage");
 	const profile = basketballProfile(session.profileId);
@@ -243,7 +245,7 @@ function readHistoryRecord(
 	)
 		return invalidHistory();
 	validateId(value.matchId);
-	validateDate(value.playedOn);
+	validateBasketballMatchDate(value.playedOn);
 	const base = {
 		schemaVersion: 1 as const,
 		teamId: scope.teamId,
