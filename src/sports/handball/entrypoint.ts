@@ -285,6 +285,7 @@ function mountHandballHistory(
 		session: HandballSession;
 		identity: HandballMatchIdentity;
 	} | null,
+	openData: () => void,
 ) {
 	const flow = createHandballHistoryFlow({
 		open: () =>
@@ -685,33 +686,71 @@ function mountHandballHistory(
 		control.addEventListener("input", paintStatistics);
 	refresh();
 	if (__HANDBALL_PREVIEW_MOUNT__ && practice) {
-		const examples = document.createElement("button");
-		examples.type = "button";
-		examples.textContent = "Ladda fiktiva exempelmatcher";
+		function exampleButton() {
+			const control = document.createElement("button");
+			control.type = "button";
+			control.textContent = "Ladda fiktiva exempelmatcher";
+			return control;
+		}
+		const examples = exampleButton();
 		examples.hidden = true;
 		const coverageNote = document.createElement("p");
-		coverageNote.textContent =
-			"3 fiktiva matcher: 2 helt observerade och 1 ofullständig.";
+		coverageNote.textContent = `${title(HF_SYD_U11_2026_27.id)}: 3 fiktiva matcher: 2 helt observerade och 1 ofullständig.`;
 		coverageNote.hidden = true;
 		button("open").before(coverageNote, examples);
-		examples.addEventListener("click", async () => {
-			if (!practice.active || examples.disabled) return;
-			examples.disabled = true;
+		const statsExamples = exampleButton();
+		const statsNote = document.createElement("p");
+		statsNote.textContent = coverageNote.textContent;
+		const statsActions = document.createElement("div");
+		statsActions.hidden = true;
+		const data = document.createElement("button");
+		data.type = "button";
+		data.textContent = "Öppna Data";
+		data.addEventListener("click", openData);
+		const statsStatus = document.createElement("p");
+		statsStatus.setAttribute("role", "status");
+		statsStatus.tabIndex = -1;
+		statsStatus.hidden = true;
+		const statContext = element("stat-context");
+		statContext.tabIndex = -1;
+		const controls = document.createElement("div");
+		controls.className = "actions";
+		controls.append(statsExamples, data);
+		statsActions.append(statsNote, controls, statsStatus);
+		statContext.after(statsActions);
+		async function loadExamples(target: HTMLButtonElement) {
+			if (!practice?.active || examples.disabled) return;
+			examples.disabled = statsExamples.disabled = true;
 			await flow.open();
 			const scope = loadPracticeExamples(flow, () => crypto.randomUUID());
 			if (scope) {
 				({ teamId, seasonId, profileId } = scope);
+				from.value = to.value = "";
+				statsExamples.hidden = statsNote.hidden = true;
 				notice = "Fiktiva exempelmatcher har laddats.";
 			} else
 				notice = "Exemplen kunde inte laddas. Ladda om sidan för nytt försök.";
 			refresh();
-			status.focus();
-		});
+			if (target === statsExamples) {
+				if (scope) statContext.focus();
+				else {
+					statsStatus.hidden = false;
+					statsStatus.textContent = notice;
+					statsStatus.focus();
+				}
+			} else status.focus();
+		}
+		examples.addEventListener("click", () => void loadExamples(examples));
+		statsExamples.addEventListener(
+			"click",
+			() => void loadExamples(statsExamples),
+		);
 		return {
 			refresh,
 			enablePractice: () => {
 				examples.hidden = false;
 				coverageNote.hidden = false;
+				statsActions.hidden = false;
 				button("open").textContent = "Öppna fiktiv historik";
 			},
 		};
@@ -993,8 +1032,11 @@ function mount() {
 		sport: "handball" as const,
 		development: { origin: "http://localhost:4175", mount: "/" },
 	};
-	const history = mountHandballHistory(storageConfig, practice, () =>
-		confirmed ? { session: state, identity } : null,
+	const history = mountHandballHistory(
+		storageConfig,
+		practice,
+		() => (confirmed ? { session: state, identity } : null),
+		() => selectView("data", "heading"),
 	);
 	let lease: RecoveryLease | undefined;
 	let saving = false;
