@@ -1,5 +1,6 @@
 import { LIMITS } from "../core/limits.js";
 import { isPreview } from "../sports/football/appStorage.js";
+import headerShot from "../sports/football/header-shot.webp";
 import {
 	activeTeamId,
 	createTeam,
@@ -57,6 +58,34 @@ function stampCopyright(): void {
 	for (const el of document.querySelectorAll("[data-copyright]")) {
 		el.textContent = __COPYRIGHT__;
 	}
+}
+
+/** One sport banner for every existing page, before the primary navigation. */
+function renderSportBanner(): void {
+	const nav = document.getElementById("pageNav");
+	const brand = nav?.parentElement?.querySelector(".brand");
+	if (!nav || !brand) throw new Error("Missing football page header");
+
+	const banner = document.createElement("div");
+	banner.className = "football-intro-banner";
+	const copy = document.createElement("div");
+	copy.className = "football-intro-copy";
+	const title = document.createElement("span");
+	title.className = "football-intro-title";
+	title.textContent = TEXT.sportTitle;
+	copy.append(brand, title);
+
+	const picture = document.createElement("div");
+	picture.className = "football-intro-picture";
+	picture.setAttribute("aria-hidden", "true");
+	const image = document.createElement("img");
+	image.src = headerShot;
+	image.width = 192;
+	image.height = 192;
+	image.alt = "";
+	picture.append(image);
+	banner.append(copy, picture);
+	nav.before(banner);
 }
 
 /** Renders `pages` as links into the nav element `id`, marking `current`. */
@@ -204,6 +233,7 @@ export function initPage(
 		for (const el of document.querySelectorAll("[data-preview-only]"))
 			el.remove();
 	}
+	renderSportBanner();
 	renderLinks("pageNav", "page-nav-link", PAGES, current);
 	// The secondary strip exists only in the three statistics pages' HTML (#119).
 	if (statisticsPage) {

@@ -169,12 +169,16 @@ h3 {
 	align-items: center;
 	gap: 6px;
 	margin-left: auto;
+	max-width: 100%;
+	flex-wrap: wrap;
 	font-size: 0.8125rem;
 }
 .team-switcher-new-form {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
+	flex-wrap: wrap;
+	max-width: 100%;
 }
 /* .team-switcher-new-form sets display:inline-flex, which would otherwise
  * override the hidden attribute. */
@@ -182,15 +186,11 @@ h3 {
 	display: none;
 }
 /* Shared cross-page nav (src/ui/page.ts), rendered into #pageNav. */
-/* Always its own full-width row below whatever else is in the header
- * (brand, and on some pages a page-specific action) - cramming it into
- * the same row left it wrapping mid-word against a squeezed sibling
- * button. */
+/* Its own full-width row directly after the sport banner. */
 .page-nav {
-	order: 3;
 	flex: 1 1 100%;
 	display: flex;
-	justify-content: flex-end;
+	justify-content: flex-start;
 	flex-wrap: wrap;
 	gap: 4px 12px;
 }
@@ -238,6 +238,60 @@ h3 {
 }
 
 /* ---------- intro ---------- */
+.football-intro-banner {
+	display: grid;
+	flex: 1 1 100%;
+	min-width: 0;
+	grid-template-columns: minmax(0, 1fr) clamp(5rem, 27vw, 8rem);
+	align-items: center;
+	background: linear-gradient(100deg, #123524, #0a2419);
+	color: #ffffff;
+	border-radius: var(--radius);
+	overflow: hidden;
+}
+.football-intro-copy {
+	padding: 14px 0 14px 16px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.football-intro-title {
+	display: block;
+	font-size: 2rem;
+	font-weight: 800;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+}
+.football-intro-picture {
+	position: relative;
+	aspect-ratio: 1;
+	overflow: hidden;
+}
+.football-intro-picture img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transform: scale(1.025);
+}
+.football-intro-picture::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, #0a2419, transparent 16%);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.football-intro-picture img {
+		animation: football-intro-zoom 3.2s ease-out both;
+	}
+}
+@keyframes football-intro-zoom {
+	from {
+		transform: scale(1);
+	}
+	to {
+		transform: scale(1.025);
+	}
+}
 .intro h1 {
 	font-size: 2rem;
 	font-weight: 800;
@@ -449,12 +503,14 @@ input[type="date"] {
 }
 .team-switcher select {
 	width: auto;
+	max-width: 100%;
 	min-height: 0;
 	padding: 2px 6px;
 	font-size: 0.8125rem;
 }
 .team-switcher-new-form input {
 	width: 10em;
+	max-width: 100%;
 	min-height: 0;
 	padding: 2px 6px;
 	font-size: 0.8125rem;
@@ -581,14 +637,6 @@ button,
 	text-align: center;
 	transition: filter 0.15s ease;
 }
-button:not(:disabled):hover,
-.btn:not(:disabled):hover {
-	filter: brightness(0.94);
-}
-button:not(:disabled):active,
-.btn:not(:disabled):active {
-	filter: brightness(0.88);
-}
 button:disabled {
 	cursor: not-allowed;
 }
@@ -597,6 +645,22 @@ button:disabled {
  * its own row below (see there). */
 .topbar > .btn {
 	margin-left: auto;
+}
+
+.alert-row button {
+	background: var(--grass);
+	color: var(--on-grass);
+	font-size: 0.8125rem;
+	min-height: 36px;
+	padding: 6px 10px;
+}
+button:not(:disabled):hover,
+.btn:not(:disabled):hover {
+	filter: brightness(0.94);
+}
+button:not(:disabled):active,
+.btn:not(:disabled):active {
+	filter: brightness(0.88);
 }
 
 /* Layered focus ring: outline sandwiched by a halo so it reads on the pitch,
@@ -882,14 +946,6 @@ button:disabled {
 	gap: 8px;
 	padding: 4px 0;
 }
-.alert-row button {
-	background: var(--grass);
-	color: var(--on-grass);
-	font-size: 0.8125rem;
-	min-height: 36px;
-	padding: 6px 10px;
-}
-
 /* ---------- next swap ---------- */
 .next-summary {
 	display: grid;
@@ -1152,18 +1208,6 @@ button:disabled {
 .chip.selected {
 	border: 3px double #ffffff;
 }
-/* Keep the jersey bright; bench controls may still lift on hover. */
-.chip:not(:disabled):hover {
-	filter: none;
-}
-.bench-chip:not(:disabled):hover {
-	filter: none;
-	box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
-}
-.chip:not(:disabled):focus-visible,
-.bench-chip:not(:disabled):focus-visible {
-	box-shadow: 0 0 0 6px var(--focus-halo);
-}
 .keeper-unassigned {
 	background: #0f2a1c;
 	color: #ffffff;
@@ -1263,6 +1307,19 @@ button:disabled {
 .fade-out .bench-chip {
 	opacity: 0;
 	transform: translateY(6px);
+}
+
+/* Keep the jersey bright; bench controls may still lift on hover. */
+.chip:not(:disabled):hover {
+	filter: none;
+}
+.bench-chip:not(:disabled):hover {
+	filter: none;
+	box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.chip:not(:disabled):focus-visible,
+.bench-chip:not(:disabled):focus-visible {
+	box-shadow: 0 0 0 6px var(--focus-halo);
 }
 
 /* ---------- playtime ---------- */

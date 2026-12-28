@@ -13,8 +13,10 @@ const pages = new Set(
 	PRECACHE_PATHS.map((path) => new URL(path, scope).pathname),
 );
 const assets = new URL("assets/", scope).pathname;
-// Vite emits content-hashed JS/CSS below this build-owned path.
-const assetName = /^(?:[\w-]+\/)*[\w-]+-[\w-]+\.(?:js|css)$/;
+// Vite emits content-hashed JS/CSS and the single editorial photo.
+// Limit WebP caching to the top-level, eight-character hashed photo name.
+const assetName =
+	/^(?:(?:[\w-]+\/)*[\w-]+-[\w-]+\.(?:js|css)|header-shot-[\w-]{8}\.webp)$/;
 const icons = new Set(
 	["icon-192.svg", "icon-512.svg"].map((path) => new URL(path, scope).pathname),
 );
