@@ -22,11 +22,14 @@ type Command =
 			seasonId: string;
 	  }
 	| { kind: "create-profile" | "delete-profile"; scope: Scope }
-	| { kind: "append"; scope: Scope; record: unknown };
+	| { kind: "append"; scope: Scope; record: unknown }
+	| { kind: "delete-match"; scope: Scope; matchId: string };
 
 const MAX_NODES = 64;
 const MAX_RECORDS = 1000;
-const MAX_CHARACTERS = 1024 * 1024;
+export const MAX_BASKETBALL_HISTORY_CHARACTERS = 1024 * 1024;
+
+export class BasketballHistoryConflict extends Error {}
 
 function invalid(): never {
 	throw new Error("Invalid basketball history envelope");
@@ -69,7 +72,8 @@ function contextId(value: unknown, ids: Set<string>): string {
 }
 
 function read(raw: unknown): Envelope {
-	if (typeof raw !== "string" || raw.length > MAX_CHARACTERS) return invalid();
+	if (typeof raw !== "string" || raw.length > MAX_BASKETBALL_HISTORY_CHARACTERS)
+		return invalid();
 	let value: unknown;
 	try {
 		value = JSON.parse(raw);
@@ -111,7 +115,9 @@ function read(raw: unknown): Envelope {
 					seasonId,
 					profileId,
 				})) {
-					unique(matchIds, match.matchId);
+					if (matchIds.has(match.matchId))
+						throw new BasketballHistoryConflict("Conflicting basketball match");
+					matchIds.add(match.matchId);
 					if (matchIds.size > MAX_RECORDS) invalid();
 				}
 				return { profileId, history };
@@ -240,6 +246,21 @@ export function updateBasketballHistoryEnvelope(
 			);
 			break;
 		}
+		case "delete-match": {
+			const { scope, matchId } = command;
+			const profile = requireItem(
+				seasonAt(envelope, scope).profiles.find(
+					(candidate) => candidate.profileId === scope.profileId,
+				),
+			);
+			const records = parseBasketballHistory(profile.history, scope);
+			requireItem(records.find((record) => record.matchId === matchId));
+			profile.history = encodeBasketballHistory(
+				records.filter((record) => record.matchId !== matchId),
+				scope,
+			);
+			break;
+		}
 		case "append": {
 			const { scope } = command;
 			const profile = requireItem(
@@ -258,7 +279,7 @@ export function updateBasketballHistoryEnvelope(
 			);
 			if (prior) {
 				if (JSON.stringify(prior) !== JSON.stringify(candidate))
-					throw new Error("Conflicting basketball match");
+					throw new BasketballHistoryConflict("Conflicting basketball match");
 				return JSON.stringify(envelope);
 			}
 			profile.history = encodeBasketballHistory([...matches, candidate], scope);

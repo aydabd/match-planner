@@ -290,3 +290,30 @@ it("does not coerce command identities or overflow display ordinals", () => {
 		update(full, { kind: "create-season", teamId, seasonId: id(16) }),
 	).toThrow();
 });
+
+it("deletes only an explicitly chosen match within its scope", () => {
+	const raw = append(append(populated()), { ...record, matchId: id(6) });
+	const result = update(raw, {
+		kind: "delete-match",
+		scope,
+		matchId: record.matchId,
+	});
+	const parsed = parseBasketballHistoryEnvelope(result);
+	expect(
+		parseBasketballHistory(
+			parsed.teams[0]?.seasons[0]?.profiles[0]?.history,
+			scope,
+		),
+	).toEqual([{ ...record, matchId: id(6) }]);
+	expect(parsed.teams[1]).toEqual(parseBasketballHistoryEnvelope(raw).teams[1]);
+	expect(() =>
+		update(result, { kind: "delete-match", scope, matchId: record.matchId }),
+	).toThrow();
+	expect(() =>
+		update(raw, {
+			kind: "delete-match",
+			scope: second,
+			matchId: record.matchId,
+		}),
+	).toThrow();
+});
