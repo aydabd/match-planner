@@ -263,7 +263,7 @@ test(
 		test.skip(!process.env.BASKETBALL_PREVIEW_BASE_PATH, "Exact preview only");
 		await page.goto("./");
 		const practice = page.getByRole("button", { name: "Starta fiktiv övning" });
-		const count = page.getByLabel("Antal spelare");
+		const count = page.getByLabel("Antal spelare", { exact: true });
 		const profile = page.getByLabel("Matchprofil");
 		const mode = page.getByLabel("Spelarnamn");
 		await page.getByRole("button", { name: "Öka antal spelare" }).click();
