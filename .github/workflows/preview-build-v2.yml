@@ -160,6 +160,7 @@ jobs:
         run: |
           ./node_modules/.bin/playwright install --with-deps chromium
           npm run test:e2e:basketball -- --project=phone
+          npm run test:e2e:basketball -- --project=tablet e2e/basketball/practice.spec.ts
       - name: Create the basketball preview bundle
         run: |
           set -euo pipefail
