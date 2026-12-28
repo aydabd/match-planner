@@ -112,6 +112,54 @@ test(
 		await expect(
 			page.getByText("Fiktiv övning · inga data sparas på enheten"),
 		).toBeVisible();
+		const statisticsPanel = page.getByRole("tabpanel", {
+			name: "Statistik",
+			exact: true,
+		});
+		const dataPanel = page.getByRole("tabpanel", { name: "Data", exact: true });
+		const loadExamples = page.getByRole("button", {
+			name: "Ladda fiktiva exempelmatcher",
+			exact: true,
+		});
+		await show(page, "Statistik");
+		await expect(statisticsPanel.locator("#history-summary")).toBeEmpty();
+		await expect(loadExamples).toBeEnabled();
+		await expect(
+			statisticsPanel.getByText(
+				"Fiktiva exempel i separat arkivprofil (Easy Basket Orange U11): periodpausbyten, avvikelse och ofullständig mätdata.",
+				{ exact: true },
+			),
+		).toBeVisible();
+		await show(page, "Data");
+		await page
+			.getByRole("button", { name: "Öppna fiktiv historik", exact: true })
+			.click();
+		await page.getByRole("button", { name: "Skapa lag", exact: true }).click();
+		await expect(
+			dataPanel.getByRole("option", { name: "Lag 1", exact: true }),
+		).toBeAttached();
+		await show(page, "Statistik");
+		await loadExamples.focus();
+		await page.keyboard.press("Enter");
+		await expect(statisticsPanel.locator("#history-status")).toBeFocused();
+		await expect(statisticsPanel.locator("#history-stat-context")).toHaveText(
+			"Lag 2 · Säsong 1 · Easy Basket Orange U11",
+		);
+		await expect(
+			statisticsPanel.getByText("2 av 3 matcher med mätdata", { exact: true }),
+		).toBeVisible();
+		await expect(
+			statisticsPanel.getByText("1 matcher med ofullständig observation", {
+				exact: true,
+			}),
+		).toBeVisible();
+		await expect(loadExamples).toBeDisabled();
+		await show(page, "Data");
+		await expect(loadExamples).toBeDisabled();
+		await expect(
+			dataPanel.getByRole("option", { name: "Lag 1", exact: true }),
+		).toBeAttached();
+		await show(page, "Start");
 		await page
 			.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 			.click();
@@ -198,23 +246,9 @@ test(
 		await expect(
 			page.getByText("Fiktiv övning · inga data sparas på enheten"),
 		).toBeVisible();
-		await page.getByRole("tab", { name: "Data", exact: true }).click();
-		await expect(
-			page.getByText(
-				"Exempel med periodpausbyten, avvikelse och ofullständig mätdata i en separat arkivprofil.",
-			),
-		).toBeVisible();
-		await page
-			.getByRole("button", { name: "Ladda fiktiva exempelmatcher" })
-			.focus();
-		await page.keyboard.press("Enter");
-		await expect(page.locator("#history-status")).toBeFocused();
+		await show(page, "Data");
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-		await page.getByRole("tab", { name: "Statistik", exact: true }).click();
-		await expect(page.getByText("2 av 3 matcher med mätdata")).toBeVisible();
-		await expect(
-			page.getByText("1 matcher med ofullständig observation"),
-		).toBeVisible();
+		await show(page, "Statistik");
 		await page.getByLabel("Från (valfritt)").fill("2026-09-03");
 		await expect(page.getByText("Inga uppmätta värden.")).toBeVisible();
 		await page.getByLabel("Från (valfritt)").fill("");
