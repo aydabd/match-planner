@@ -5,7 +5,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 const START = new Date("2026-09-05T09:00:00");
 async function show(
 	page: Page,
-	name: "Start" | "Match" | "Matchrapport" | "Om",
+	name: "Start" | "Match" | "Matchrapport" | "Statistik" | "Data" | "Om",
 ) {
 	await page.getByRole("tab", { name, exact: true }).click();
 }
@@ -169,6 +169,8 @@ test("coach chooses roster and records an early substitution without restarting 
 		"Start",
 		"Match",
 		"Matchrapport",
+		"Statistik",
+		"Data",
 		"Om",
 	]);
 	await expect(
@@ -1537,7 +1539,16 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	await expect(startTab).toHaveAttribute("aria-selected", "true");
 	await expect(page.getByRole("tabpanel", { name: "Start" })).toBeVisible();
 	const aboutTab = page.getByRole("tab", { name: "Om", exact: true });
-	for (const tab of [startTab, matchTab, reportTab, aboutTab]) {
+	const statsTab = page.getByRole("tab", { name: "Statistik", exact: true });
+	const dataTab = page.getByRole("tab", { name: "Data", exact: true });
+	for (const tab of [
+		startTab,
+		matchTab,
+		reportTab,
+		statsTab,
+		dataTab,
+		aboutTab,
+	]) {
 		const box = await tab.boundingBox();
 		expect(box?.width).toBeGreaterThanOrEqual(44);
 		expect(box?.height).toBeGreaterThanOrEqual(44);
@@ -1584,6 +1595,10 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	await expect(aboutTab).toBeFocused();
 	await expect(page.getByRole("tabpanel", { name: "Om" })).toBeVisible();
 	await page.keyboard.press("ArrowLeft");
+	await expect(dataTab).toBeFocused();
+	await page.keyboard.press("ArrowLeft");
+	await expect(statsTab).toBeFocused();
+	await page.keyboard.press("ArrowLeft");
 	await expect(reportTab).toBeFocused();
 	await page.keyboard.press("Tab");
 	await expect(page.locator("summary")).toBeFocused();
@@ -1601,7 +1616,14 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	).toBeVisible();
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
 	await page.clock.resume();
-	for (const name of ["Start", "Match", "Matchrapport", "Om"] as const) {
+	for (const name of [
+		"Start",
+		"Match",
+		"Matchrapport",
+		"Statistik",
+		"Data",
+		"Om",
+	] as const) {
 		await show(page, name);
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	}
