@@ -1,0 +1,1 @@
+import{C as e,D as t,H as n,N as r,c,h as a,j as o,w as s,x as i}from"./page-32KJNixh.js";function l(){return t({formatId:n.id})}function u(){let t=i(e(a.draft,c()));if(t)try{return o(JSON.parse(t),{allowEmptySquad:!0})}catch{}return l()}function d(t){s(e(a.draft,c()),r(t))}export{u as n,d as r,l as t};
