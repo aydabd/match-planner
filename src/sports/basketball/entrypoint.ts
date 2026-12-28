@@ -554,14 +554,14 @@ function mount() {
 		let notice = "";
 		if (view.profilePending) {
 			notice = proposedProfile()
-				? "Bekräfta matchprofilen med Skapa lag före matchstart."
+				? "Bekräfta matchprofilen på Start före matchstart."
 				: "Välj en stödd matchprofil.";
 		} else if (
 			labelMode.value === "numbered" &&
 			view.rosterPending &&
 			!count.validity.valid
 		) {
-			notice = "Bekräfta antalet spelare med Skapa lag före matchstart.";
+			notice = "Välj ett giltigt antal spelare på Start.";
 		} else if (
 			labelMode.value === "named" &&
 			(!nextLabels || newName.value.trim() !== "")
@@ -573,11 +573,12 @@ function mount() {
 		) {
 			notice = `Lägg till minst ${count.min} spelare.`;
 		} else if (view.rosterPending) {
-			notice = "Bekräfta antalet spelare med Skapa lag före matchstart.";
+			notice = "Bekräfta antalet spelare på Start före matchstart.";
 		} else if (pendingLabels) {
-			notice = "Bekräfta spelarnamnen med Skapa lag före matchstart.";
+			notice = "Bekräfta spelarnamnen på Start före matchstart.";
 		}
-		if (!notice && !confirmed) notice = "Bekräfta laget före matchstart.";
+		if (!notice && !confirmed)
+			notice = "Bekräfta truppen på Start före matchstart.";
 		setText(rosterNotice, notice);
 		setText(element("match-notice"), confirmed ? notice : "");
 		if (force || view.elapsed !== lastElapsed) {

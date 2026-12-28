@@ -370,7 +370,12 @@ test.describe("Drive: data from Drive and storage is never run or trusted (#147)
 		await expect(phone.page.locator("#teamSwitcherSelect option")).toHaveText([
 			hostile,
 		]);
-		await expect(phone.page.locator("header img, .topbar img")).toHaveCount(0);
+		const headerImages = phone.page.locator("header img");
+		await expect(headerImages).toHaveCount(1);
+		await expect(
+			phone.page.locator(".football-intro-picture img"),
+		).toHaveAttribute("alt", "");
+		await expect(phone.page.locator("#teamSwitcher img")).toHaveCount(0);
 		expect(
 			await phone.page.evaluate(
 				() => (window as unknown as { __pwned?: number }).__pwned,

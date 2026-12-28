@@ -71,10 +71,28 @@ test.describe("Shared nav", () => {
 		"about/",
 		"data/",
 	])
-		test(`/${url} shows the drawn brand mark`, async ({ page }) => {
+		test(`/${url} shows the sport banner before navigation`, async ({
+			page,
+		}) => {
 			await page.goto(url);
-			await expect(page.locator(".topbar .brand svg.brand-mark")).toHaveCount(
-				1,
+			const banner = page.locator(".football-intro-banner");
+			const nav = page.locator("#pageNav");
+			await expect(banner.locator(".brand svg.brand-mark")).toHaveCount(1);
+			await expect(banner.locator(".football-intro-title")).toHaveText(
+				"Fotboll",
+			);
+			await expect(banner.locator("img")).toHaveAttribute("alt", "");
+			expect(await banner.evaluate((el) => el.nextElementSibling?.id)).toBe(
+				"pageNav",
+			);
+			const [bannerBox, navBox] = await Promise.all([
+				banner.boundingBox(),
+				nav.boundingBox(),
+			]);
+			if (!bannerBox || !navBox)
+				throw new Error("Missing header or navigation");
+			expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(
+				navBox.y + 0.5,
 			);
 		});
 
@@ -101,7 +119,7 @@ test.describe("Football editorial banner", () => {
 	}) => {
 		await setup.open();
 		const banner = page.locator(".football-intro-banner");
-		const heading = banner.getByRole("heading", { name: "Ny match" });
+		const heading = banner.locator(".football-intro-title");
 		const picture = banner.locator(".football-intro-picture");
 		const image = picture.locator("img");
 		await expect(image).toHaveAttribute("alt", "");
@@ -120,12 +138,15 @@ test.describe("Football editorial banner", () => {
 			{ width: 1440, height: 900 },
 		]) {
 			await page.setViewportSize(viewport);
-			const [titleBox, pictureBox, bannerBox] = await Promise.all([
-				heading.boundingBox(),
-				picture.boundingBox(),
-				banner.boundingBox(),
-			]);
-			if (!titleBox || !pictureBox || !bannerBox)
+			const [titleBox, pictureBox, bannerBox, navBox, contentBox] =
+				await Promise.all([
+					heading.boundingBox(),
+					picture.boundingBox(),
+					banner.boundingBox(),
+					page.locator("#pageNav").boundingBox(),
+					setup.root.locator(".intro").boundingBox(),
+				]);
+			if (!titleBox || !pictureBox || !bannerBox || !navBox || !contentBox)
 				throw new Error("Editorial banner is not visible");
 			expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(
 				pictureBox.x + 0.5,
@@ -138,6 +159,13 @@ test.describe("Football editorial banner", () => {
 			expect(bannerBox.x + bannerBox.width).toBeLessThanOrEqual(
 				viewport.width + 0.5,
 			);
+			expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(
+				navBox.y + 0.5,
+			);
+			expect(navBox.y + navBox.height).toBeLessThanOrEqual(contentBox.y + 0.5);
+			await expect(
+				setup.root.getByRole("heading", { name: "Ny match" }),
+			).toBeVisible();
 			await expect(page.locator("#pageNav")).toBeVisible();
 			await expect(page.locator("#teamSwitcher")).toBeVisible();
 			await expect(setup.root.locator(".intro .lede")).toBeVisible();

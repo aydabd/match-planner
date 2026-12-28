@@ -10,7 +10,9 @@ async function show(
 	await page.getByRole("tab", { name, exact: true }).click();
 }
 async function confirmDefault(page: Page) {
-	await page.getByRole("button", { name: "Skapa lag" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 }
 test.beforeEach(async ({ page }) => {
 	await page.clock.install({ time: new Date(START.getTime() - 60000) });
@@ -18,11 +20,187 @@ test.beforeEach(async ({ page }) => {
 	await page.goto("./");
 });
 
+test("editorial header uses a local still and a single finite intro without stealing focus", async ({
+	page,
+}, testInfo) => {
+	// This visual check needs the browser's real animation timeline.
+	await page.clock.resume();
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.reload();
+	const header = page.locator(".basketball-header-heading");
+	const title = header.getByRole("heading", { level: 1 });
+	const visual = header.locator(".basketball-header-visual");
+	const photo = visual.locator("img");
+	const startTab = page.getByRole("tab", { name: "Start", exact: true });
+	await startTab.focus();
+	const timing = await photo.evaluate((image: HTMLImageElement) => {
+		const style = getComputedStyle(image);
+		return {
+			name: style.animationName,
+			duration: style.animationDuration,
+			iterations: style.animationIterationCount,
+			activeTimings: image.getAnimations().map((animation) => ({
+				duration: animation.effect?.getTiming().duration,
+				iterations: animation.effect?.getTiming().iterations,
+			})),
+		};
+	});
+	expect(timing.name).toBe("basketball-header-intro");
+	expect(timing.duration).toBe("3.2s");
+	expect(timing.iterations).toBe("1");
+	expect(timing.activeTimings.length).toBeLessThanOrEqual(1);
+	for (const animation of timing.activeTimings) {
+		expect(animation).toEqual({ duration: 3200, iterations: 1 });
+	}
+	const final = await photo.evaluate(async (image) => {
+		await Promise.all(
+			image.getAnimations().map((animation) => animation.finished),
+		);
+		return {
+			still: image
+				.getAnimations()
+				.every((item) => item.playState === "finished"),
+			transform: getComputedStyle(image).transform,
+		};
+	});
+	expect(final.still).toBe(true);
+	await expect(startTab).toBeFocused();
+	await expect(photo).toHaveAttribute("alt", "");
+	await expect(visual).toHaveAttribute("aria-hidden", "true");
+	await expect(
+		page.locator("header button, header input, header [role=button]"),
+	).toHaveCount(0);
+	await expect
+		.poll(() =>
+			photo.evaluate(
+				(image: HTMLImageElement) =>
+					image.complete &&
+					image.naturalWidth > 0 &&
+					image.naturalWidth === image.naturalHeight &&
+					new URL(image.currentSrc).origin === location.origin,
+			),
+		)
+		.toBe(true);
+	await expect(title).toHaveText("Basket");
+	await expect(
+		page.locator(
+			"header #profile-title, header #format, header #profile-scope",
+		),
+	).toHaveCount(0);
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
+		"Easy Basket Orange U11",
+	);
+	await expect(page.locator("#panel-start #format")).toBeVisible();
+	await expect(page.locator("#panel-start #profile-scope")).toBeVisible();
+
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.reload();
+	expect(await photo.evaluate((image) => image.getAnimations().length)).toBe(0);
+	expect(
+		await photo.evaluate((image) => getComputedStyle(image).transform),
+	).toBe(final.transform);
+
+	const initial = page.viewportSize();
+	if (!initial) throw new Error("Expected a browser viewport");
+	const widths =
+		testInfo.project.name === "phone"
+			? [initial, { width: 320, height: 640 }]
+			: [initial, { width: 820, height: 1180 }, { width: 1440, height: 900 }];
+	for (const viewport of widths) {
+		await page.setViewportSize(viewport);
+		await page.evaluate(() => window.scrollTo(0, 0));
+		const layout = await page.evaluate(() => {
+			const banner = document.querySelector("main > header");
+			const tabs = document.querySelector("main > [role=tablist]");
+			const panel = document.getElementById("panel-start");
+			if (!banner || !tabs || !panel)
+				throw new Error("Missing banner, tabs or Start panel");
+			return {
+				adjacent:
+					banner.nextElementSibling === tabs &&
+					tabs.nextElementSibling === panel,
+				ordered:
+					banner.getBoundingClientRect().bottom <=
+						tabs.getBoundingClientRect().top &&
+					tabs.getBoundingClientRect().bottom <=
+						panel.getBoundingClientRect().top,
+			};
+		});
+		expect(layout).toEqual({ adjacent: true, ordered: true });
+		const bounds = await header.evaluate((element) => {
+			const heading = element.querySelector("h1");
+			const image = element.querySelector(".basketball-header-visual");
+			if (!heading || !image)
+				throw new Error("Missing editorial heading or picture");
+			const band = element.getBoundingClientRect();
+			const text = heading.getBoundingClientRect();
+			const picture = image.getBoundingClientRect();
+			return {
+				viewport: window.innerWidth,
+				document: document.documentElement.scrollWidth,
+				bandLeft: band.left,
+				bandRight: band.right,
+				textRight: text.right,
+				pictureLeft: picture.left,
+				pictureRight: picture.right,
+				pictureWidth: picture.width,
+				pictureHeight: picture.height,
+			};
+		});
+		expect(bounds.viewport).toBe(viewport.width);
+		expect(bounds.document).toBeLessThanOrEqual(viewport.width);
+		expect(bounds.bandLeft).toBeGreaterThanOrEqual(0);
+		expect(bounds.bandRight).toBeLessThanOrEqual(viewport.width);
+		expect(bounds.textRight).toBeLessThanOrEqual(bounds.pictureLeft);
+		expect(bounds.pictureRight).toBeLessThanOrEqual(bounds.bandRight);
+		expect(bounds.pictureHeight).toBeCloseTo(bounds.pictureWidth, 0);
+		expect(bounds.pictureWidth).toBeGreaterThanOrEqual(80);
+		await expect(startTab).toBeVisible();
+		await expect(title).toHaveText("Basket");
+		await expect(page.locator("#panel-start #profile-title")).toBeVisible();
+	}
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
 test("coach chooses roster and records an early substitution without restarting the clock", async ({
 	page,
 }) => {
+	await expect(page.getByRole("tab")).toHaveText([
+		"Start",
+		"Match",
+		"Matchrapport",
+		"Om",
+	]);
+	await expect(
+		page.getByRole("heading", { name: "Matchinställningar" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: "Dagens trupp" }),
+	).toBeVisible();
+	const setupOrder = await page.evaluate(() => {
+		const selectors = [
+			"header",
+			"[role=tablist]",
+			"#panel-start",
+			"#settings-title",
+			"#roster-title",
+			"#roster button[type=submit]",
+		];
+		const nodes = selectors.map((selector) => document.querySelector(selector));
+		return nodes.slice(0, -1).every((node, index) => {
+			const next = nodes[index + 1];
+			return Boolean(
+				node &&
+					next &&
+					node.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING,
+			);
+		});
+	});
+	expect(setupOrder).toBe(true);
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
-	await page.getByRole("button", { name: "Skapa lag" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
 	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
 	await expect(
@@ -66,7 +244,9 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	const count = page.getByLabel("Antal spelare", { exact: true });
 	const kickoff = page.locator("#start");
 	const profile = page.getByLabel("Matchprofil");
-	const create = page.getByRole("button", { name: "Skapa lag" });
+	const create = page.getByRole("button", {
+		name: "Bekräfta trupp och fortsätt",
+	});
 	await expect(profile).toHaveValue("basketball.easy-basket-orange-u11.v1");
 	await expect(profile.locator("option")).toHaveText([
 		"Easy Basket Blå U8–U9",
@@ -76,11 +256,16 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	]);
 	await profile.selectOption({ label: "Easy Basket Lila U12" });
 	await expect(kickoff).toBeDisabled();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+	await expect(page.locator("#roster-notice")).toHaveText(
+		"Bekräfta matchprofilen på Start före matchstart.",
+	);
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Orange U11",
 	);
 	await create.click();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Lila U12",
 	);
 	await expect(page.getByTestId("period")).toHaveText("0 / 8");
@@ -91,6 +276,7 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	const chosenPlayer = page.getByRole("button", { name: "Spelare 5 på plan" });
 	await expect(chosenPlayer).toBeVisible();
 	await show(page, "Start");
+	await expect(page.locator("#panel-start #profile-title")).toBeVisible();
 	await profile.evaluate((element: HTMLSelectElement) => {
 		element.value = "";
 		element.dispatchEvent(new Event("change"));
@@ -106,7 +292,8 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 		"Välj en stödd matchprofil",
 	);
 	await create.click();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Lila U12",
 	);
 	await show(page, "Match");
@@ -130,7 +317,8 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 		"Välj en stödd matchprofil",
 	);
 	await create.click();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Lila U12",
 	);
 	await expect(page.getByTestId("period")).toHaveText("0 / 8");
@@ -148,11 +336,14 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	await count.fill("6");
 	await expect(kickoff).toBeDisabled();
 	await expect(page.locator("#roster-notice")).toContainText(
-		"Bekräfta antalet spelare",
+		"Bekräfta antalet spelare på Start före matchstart.",
 	);
 	for (const value of ["3", "21"]) {
 		await count.fill(value);
 		await expect(kickoff).toBeDisabled();
+		await expect(page.locator("#roster-notice")).toHaveText(
+			"Välj ett giltigt antal spelare på Start.",
+		);
 		await page
 			.locator("#roster")
 			.evaluate((form) =>
@@ -178,12 +369,24 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	await show(page, "Start");
 	await count.fill("4");
 	await expect(kickoff).toBeDisabled();
-	await page.getByRole("button", { name: "Skapa lag" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	await expect(
 		page.getByRole("button", { name: "Spelare 5 på bänk" }),
 	).toHaveCount(0);
 	await expect(kickoff).toBeEnabled();
 	await expect(page.locator("#roster-notice")).toHaveText("");
+	await show(page, "Start");
+	for (const id of ["profile-proposal", "roster-notice"]) {
+		const live = page.locator(`#${id}`);
+		await expect(live).toHaveText("");
+		await expect(page.getByRole("status").and(live)).toHaveCount(1);
+		expect(
+			await live.evaluate((node) => getComputedStyle(node).display),
+		).not.toBe("none");
+	}
+	await show(page, "Match");
 	await kickoff.click();
 	await expect(count).toBeDisabled();
 	await show(page, "Start");
@@ -264,11 +467,16 @@ test("coach explicitly selects the national Blue profile and completes six perio
 	await expect(page.getByTestId("period")).toHaveText("0 / 8");
 	await expect(kickoff).toBeDisabled();
 	await count.fill("6");
-	await page.getByRole("button", { name: "Skapa lag" }).click();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
+	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Blå U8–U9",
 	);
-	await expect(page.locator("#format")).toHaveText("3 mot 3 · 6 × 4 minuter");
+	await expect(page.locator("#panel-start #format")).toHaveText(
+		"3 mot 3 · 6 × 4 minuter",
+	);
 	await expect(page.getByTestId("period")).toHaveText("0 / 6");
 	await expect(page.locator("#on-court").getByRole("button")).toHaveCount(3);
 	await expect(page.locator("#bench").getByRole("button")).toHaveCount(3);
@@ -386,7 +594,9 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	const bench = page.getByRole("region", { name: "På bänk" });
 	const markings = page.locator("#court-markings");
 	const profile = page.getByLabel("Matchprofil");
-	const create = page.getByRole("button", { name: "Skapa lag" });
+	const create = page.getByRole("button", {
+		name: "Bekräfta trupp och fortsätt",
+	});
 	const expectCourtRatio = async (ratio: number) => {
 		const box = await markings.boundingBox();
 		expect(box).not.toBeNull();
@@ -680,7 +890,9 @@ test("optional coach placement plan is independent of lineup and match time", as
 	} else {
 		await page.getByLabel("Antal spelare", { exact: true }).fill("9");
 	}
-	await page.getByRole("button", { name: "Skapa lag" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	if (testInfo.project.name === "phone") {
 		await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
 		await page.getByRole("button", { name: "Spelare 20 på bänk" }).click();
@@ -930,7 +1142,9 @@ test("named roster confirmation preserves numeric identity and local labels", as
 }, testInfo) => {
 	const mode = page.getByLabel("Spelarnamn");
 	const count = page.getByLabel("Antal spelare", { exact: true });
-	const create = page.getByRole("button", { name: "Skapa lag" });
+	const create = page.getByRole("button", {
+		name: "Bekräfta trupp och fortsätt",
+	});
 	const start = page.locator("#start");
 	const name = (id: number) =>
 		page.getByLabel(`Namn för spelare ${id}`, { exact: true });
@@ -989,6 +1203,9 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	await show(page, "Start");
 	await name(2).fill("Demo B edited");
 	await expect(start).toBeDisabled();
+	await expect(page.locator("#roster-notice")).toHaveText(
+		"Bekräfta spelarnamnen på Start före matchstart.",
+	);
 	await show(page, "Match");
 	await expect(
 		court.getByRole("button", { name: "Spelare 2: Demo B på plan" }),
@@ -1159,7 +1376,9 @@ test("hoop-relative plan keeps all spots readable with duplicate names and playe
 		await page.getByLabel("Nytt namn").fill(duplicate);
 		await page.getByRole("button", { name: "Lägg till" }).click();
 	}
-	await page.getByRole("button", { name: "Skapa lag" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	await page
 		.getByRole("button", { name: `Spelare 4: ${duplicate} på plan` })
 		.click();
@@ -1329,12 +1548,17 @@ test("tabs keep the match state and provide a keyboard path through the report",
 		),
 	).toBe(true);
 	await startTab.focus();
+	await page.keyboard.press("ArrowLeft");
+	await expect(aboutTab).toBeFocused();
+	await expect(page.getByRole("tabpanel", { name: "Om" })).toBeVisible();
+	await page.keyboard.press("ArrowRight");
+	await expect(startTab).toBeFocused();
 	await page.keyboard.press("ArrowRight");
 	await expect(matchTab).toBeFocused();
 	await expect(
 		page
 			.getByRole("tabpanel", { name: "Match" })
-			.getByText("Skapa lag på Start först."),
+			.getByText("Bekräfta truppen på Start först."),
 	).toBeVisible();
 	await expect(page.locator("#start")).toBeHidden();
 	await page.keyboard.press("Home");
@@ -1524,7 +1748,7 @@ test("report distinguishes unconfirmed, unmeasured and partial participation", a
 	const report = page.getByRole("tabpanel", { name: "Matchrapport" });
 	const table = report.getByRole("table");
 	await show(page, "Matchrapport");
-	await expect(report).toContainText("Skapa lag på Start först.");
+	await expect(report).toContainText("Bekräfta truppen på Start först.");
 	await expect(report.locator("#report-status")).toBeHidden();
 	await show(page, "Start");
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");

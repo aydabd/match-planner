@@ -278,7 +278,9 @@ test("canonical production persists after closing the page and preview commits c
 			? "text/javascript"
 			: asset.endsWith(".css")
 				? "text/css"
-				: undefined;
+				: /^header-shot-[A-Za-z0-9_-]{8}\.webp$/.test(asset)
+					? "image/webp"
+					: undefined;
 		if (!contentType)
 			throw new Error(`Unexpected type of handball build asset: ${asset}`);
 		files.set(`assets/${asset}`, {
@@ -310,6 +312,19 @@ test("canonical production persists after closing the page and preview commits c
 		await route.fulfill({ status: 200, ...file });
 	});
 	await page.goto(origin + production);
+	await expect
+		.poll(() =>
+			page
+				.locator(".header-shot img")
+				.evaluate(
+					(image: HTMLImageElement) =>
+						image.complete &&
+						image.naturalWidth === 192 &&
+						image.naturalHeight === 192,
+				),
+		)
+		.toBe(true);
+
 	await page.locator("#count").fill("8");
 	await page.locator("#confirm-roster").click();
 	await page.locator("#start-tab").click();

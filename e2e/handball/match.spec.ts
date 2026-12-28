@@ -52,6 +52,179 @@ test.beforeEach(async ({ page }) => {
 	expect(new URL(page.url()).pathname).toBe(previewMount);
 });
 
+test("editorial header fits every screen and settles after a single intro", async ({
+	page,
+	browser,
+}) => {
+	const expectHeaderLayout = async (target: Page) => {
+		const band = target.locator(".header-heading");
+		const heading = band.getByRole("heading", {
+			name: "Handboll",
+			level: 1,
+			exact: true,
+		});
+		const photo = band.locator(".header-shot");
+		await expect(heading).toBeVisible();
+		await expect(photo).toBeVisible();
+		await expect(target.locator("header")).toHaveText("MatchPlanner Handboll");
+		const layout = await band.evaluate((node) => {
+			const bounds = node.getBoundingClientRect();
+			const title = node
+				.querySelector(".header-title")
+				?.getBoundingClientRect();
+			const visual = node
+				.querySelector(".header-shot")
+				?.getBoundingClientRect();
+			const header = node.closest("header");
+			const tabs = document.querySelector(".page-nav");
+			const active = document.querySelector("#start-panel");
+			const settings = document
+				.querySelector("#settings-title")
+				?.getBoundingClientRect();
+			const roster = document
+				.querySelector("#roster-title")
+				?.getBoundingClientRect();
+			const confirm = document
+				.querySelector("#confirm-roster")
+				?.getBoundingClientRect();
+			const recovery = document
+				.querySelector("#recovery-controls")
+				?.getBoundingClientRect();
+			if (
+				!title ||
+				!visual ||
+				!header ||
+				!tabs ||
+				!active ||
+				!settings ||
+				!roster ||
+				!confirm ||
+				!recovery
+			)
+				throw new Error("Missing header or Start workflow content");
+			return {
+				headingFits: title.left >= bounds.left && title.right <= visual.left,
+				photoFits:
+					Math.abs(visual.right - bounds.right) <= 1 &&
+					Math.abs(visual.width - visual.height) <= 1 &&
+					visual.top >= bounds.top &&
+					visual.bottom <= bounds.bottom,
+				pageOrder:
+					header.nextElementSibling === tabs &&
+					tabs.nextElementSibling === active &&
+					header.getBoundingClientRect().bottom <=
+						tabs.getBoundingClientRect().top &&
+					tabs.getBoundingClientRect().bottom <=
+						active.getBoundingClientRect().top,
+				startOrder:
+					settings.bottom <= roster.top &&
+					roster.bottom <= confirm.top &&
+					confirm.bottom <= recovery.top,
+			};
+		});
+		expect(layout).toEqual({
+			headingFits: true,
+			photoFits: true,
+			pageOrder: true,
+			startOrder: true,
+		});
+		await expect(target.getByRole("tab")).toHaveText([
+			"Start",
+			"Match",
+			"Matchrapport",
+		]);
+		await expectReflow(target);
+	};
+
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.reload();
+	const picture = page.locator(".header-shot img");
+	await expect(picture).toHaveAttribute("alt", "");
+	await expect
+		.poll(() =>
+			picture.evaluate(
+				(node: HTMLImageElement) =>
+					node.complete &&
+					node.naturalWidth === 192 &&
+					node.naturalHeight === 192,
+			),
+		)
+		.toBe(true);
+	await expect(page.locator("header input, header button")).toHaveCount(0);
+	const motion = await picture.evaluate((node) => {
+		const style = getComputedStyle(node);
+		return {
+			name: style.animationName,
+			duration: style.animationDuration,
+			iterations: style.animationIterationCount,
+			active: node.getAnimations().map((animation) => {
+				const timing = animation.effect?.getTiming();
+				return { duration: timing?.duration, iterations: timing?.iterations };
+			}),
+		};
+	});
+	expect(motion.name).toBe("header-shot-intro");
+	expect(motion.duration).toBe("3.2s");
+	expect(motion.iterations).toBe("1");
+	expect(motion.active.length).toBeLessThanOrEqual(1);
+	for (const animation of motion.active)
+		expect(animation).toEqual({ duration: 3200, iterations: 1 });
+
+	const start = page.getByRole("tab", { name: "Start", exact: true });
+	await start.focus();
+	await expectHeaderLayout(page);
+	for (const viewport of [
+		{ width: 320, height: 760 },
+		{ width: 390, height: 844 },
+		{ width: 768, height: 1024 },
+	]) {
+		await page.setViewportSize(viewport);
+		await expectHeaderLayout(page);
+	}
+	await picture.evaluate(async (node) => {
+		await Promise.all(
+			node.getAnimations().map((animation) => animation.finished),
+		);
+	});
+	await expect
+		.poll(() => picture.evaluate((node) => node.getAnimations().length))
+		.toBe(0);
+	await expect(start).toBeFocused();
+	const finalTransform = await picture.evaluate(
+		(node) => getComputedStyle(node).transform,
+	);
+	expect(finalTransform).toBe("matrix(1.025, 0, 0, 1.025, 0, 0)");
+
+	const context = await browser.newContext({
+		viewport: { width: 1440, height: 900 },
+		reducedMotion: "reduce",
+	});
+	try {
+		const desktop = await context.newPage();
+		await desktop.goto(page.url());
+		await expectHeaderLayout(desktop);
+		const still = desktop.locator(".header-shot img");
+		await expect
+			.poll(() =>
+				still.evaluate(
+					(node: HTMLImageElement) =>
+						node.complete && node.naturalWidth === 192,
+				),
+			)
+			.toBe(true);
+		expect(await still.evaluate((node) => node.getAnimations().length)).toBe(0);
+		await expect(still).toHaveCSS("animation-name", "none");
+		expect(
+			await still.evaluate((node) => getComputedStyle(node).transform),
+		).toBe(finalTransform);
+		await expect(
+			(await new AxeBuilder({ page: desktop }).analyze()).violations,
+		).toEqual([]);
+	} finally {
+		await context.close();
+	}
+});
+
 test("tabs isolate focused views and preserve a confirmed match and roster", async ({
 	page,
 }) => {
@@ -62,6 +235,9 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 		exact: true,
 	});
 	await expect(startTab).toHaveAttribute("aria-selected", "true");
+	await expect(
+		page.getByRole("status").and(page.locator("#setup-message")),
+	).toBeEmpty();
 	await expect(startTab).toHaveCSS("background-color", "rgb(35, 70, 109)");
 	await expect(page.getByRole("tabpanel")).toHaveCount(1);
 	await expect(page.getByRole("heading", { name: "Matchklocka" })).toHaveCount(
@@ -74,6 +250,12 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	await page.keyboard.press("ArrowRight");
 	await expect(matchTab).toBeFocused();
 	await expect(matchTab).toHaveAttribute("aria-selected", "true");
+	const lineupTime = page.getByRole("status").and(page.locator("#lineup-time"));
+	const selection = page.getByRole("status").and(page.locator("#selection"));
+	const lastEvent = page.getByRole("status").and(page.locator("#last-event"));
+	await expect(lineupTime).toBeEmpty();
+	await expect(selection).toBeEmpty();
+	await expect(lastEvent).toBeEmpty();
 	await expect(page.locator("#start")).toBeDisabled();
 	await page.keyboard.press("End");
 	await expect(reportTab).toBeFocused();
@@ -92,6 +274,12 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	await time(page, "00:30");
 	await click(page, "Registrera tid");
 	await click(page, "Spelare 2 på plan");
+	await expect(lineupTime).toHaveText("Tid för lagändring: 00:30");
+	await expect(lineupTime).toBeVisible();
+	await expect(selection).toHaveText(
+		"Ut: Spelare 2. Välj spelaren som går in.",
+	);
+	await expect(selection).toBeVisible();
 	await reportTab.click();
 	await expect(page.getByTestId("measured")).toHaveText("00:30");
 	await expect(
@@ -108,6 +296,9 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	).toHaveAttribute("aria-pressed", "true");
 	await expect(page.getByLabel("Målvakt", { exact: true })).toHaveValue("1");
 	await click(page, "Spelare 8 på bänk");
+	await expect(selection).toBeEmpty();
+	await expect(lastEvent).toContainText("Ut: Spelare 2");
+	await expect(lastEvent).toBeVisible();
 	await expect(
 		page.getByRole("button", { name: "Spelare 8 på plan" }),
 	).toBeVisible();
@@ -129,7 +320,13 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 }) => {
 	const start = page.locator("#start");
 	await expect(start).toBeDisabled();
+	const setupStatus = page
+		.getByRole("status")
+		.and(page.locator("#setup-message"));
+	await expect(setupStatus).toBeEmpty();
 	await page.getByLabel("Antal spelare").fill("17");
+	await expect(setupStatus).toContainText("Välj");
+	await expect(setupStatus).toBeVisible();
 	await click(page, "Skapa lag");
 	await expect(start).toBeDisabled();
 	await page.locator("#roster").evaluate((form) => {
@@ -145,9 +342,45 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 	await expect(start).toBeDisabled();
 	await setupLineup(page);
 	await expect(start).toBeEnabled();
+	const rosterStatus = page
+		.getByRole("status")
+		.and(page.locator("#roster-notice"));
+	await expect(rosterStatus).toBeEmpty();
+	await expect(page.locator(".clock-primary")).toContainText(
+		"Uppskattad matchtid",
+	);
+	await expect(page.locator("#elapsed").locator("..")).toContainText(
+		"Registrerad officiell tid",
+	);
+	const layout = await page.evaluate(() => {
+		const bounds = (selector: string) => {
+			const node = document.querySelector(selector);
+			if (!node) throw new Error(`Missing match control: ${selector}`);
+			return node.getBoundingClientRect();
+		};
+		const clock = bounds(".clock-panel");
+		const lineup = bounds(".lineup-panel");
+		return {
+			clockFirst: matchMedia("(min-width: 64rem)").matches
+				? clock.right <= lineup.left
+				: clock.bottom <= lineup.top,
+			courtBeforeBench: bounds("#court-surface").bottom <= bounds("#bench").top,
+			benchBeforeActions:
+				bounds("#bench").bottom <= bounds(".bench-actions").top,
+		};
+	});
+	expect(layout).toEqual({
+		clockFirst: true,
+		courtBeforeBench: true,
+		benchBeforeActions: true,
+	});
 	await show(page, "Start");
 	await page.getByLabel("Antal spelare").fill("9");
 	await show(page, "Match");
+	await expect(rosterStatus).toContainText(
+		"Bekräfta matchprofil och antal spelare",
+	);
+	await expect(rosterStatus).toBeVisible();
 	await expect(start).toBeDisabled();
 	await show(page, "Start");
 	await page.getByLabel("Antal spelare").fill("8");
@@ -265,17 +498,45 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 		"U14",
 	]);
 	await expect(profile).toHaveValue("handball.hf-syd-u11-2026-27.v1");
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-		"HF Syd U11",
+	const banner = page.locator(".header-heading");
+	const sportHeading = banner.getByRole("heading", {
+		name: "Handboll",
+		level: 1,
+		exact: true,
+	});
+	const settings = page.locator(
+		"#start-panel section[aria-labelledby='settings-title']",
 	);
-	await expect(
-		page.getByText("Seriespel · Fullstor plan · 2026-27", { exact: true }),
-	).toBeVisible();
+	const activeProfile = settings.locator("#profile-title");
+	const activeScope = settings.locator("#profile-scope");
+	const activeFormat = settings.locator("#format");
+	const assertGenericHeader = async () => {
+		await expect(sportHeading).toBeVisible();
+		await expect(page.locator("header")).toHaveText("MatchPlanner Handboll");
+		await expect(
+			page.locator(
+				"header #profile-title, header #profile-scope, header #format",
+			),
+		).toHaveCount(0);
+	};
+	await assertGenericHeader();
+	await expect(activeProfile).toBeVisible();
+	await expect(activeProfile).toHaveText("HF Syd U11");
+	await expect(activeScope).toHaveText("Seriespel · Fullstor plan · 2026-27");
+	await expect(activeFormat).toHaveText("7 mot 7 · 2 × 20 minuter");
 	await setupLineup(page);
 	await expect(start).toBeEnabled();
 	await show(page, "Start");
 	await profile.selectOption("handball.hf-syd-u12-2026-27.v1");
+	await assertGenericHeader();
+	await expect(activeProfile).toHaveText("HF Syd U11");
+	await expect(activeFormat).toHaveText("7 mot 7 · 2 × 20 minuter");
+	await expect(settings.locator("#draft-format")).toHaveText(
+		"7 mot 7 · 2 × 25 minuter",
+	);
 	await show(page, "Match");
+	await assertGenericHeader();
+	await expect(activeProfile).toBeHidden();
 	await expect(start).toBeDisabled();
 	const disabledKeeper = page.getByRole("button", {
 		name: "Spelare 1 MV på plan",
@@ -306,9 +567,15 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 		),
 	).toBeVisible();
 	await click(page, "Skapa lag");
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-		"HF Syd U12",
-	);
+	await show(page, "Start");
+	await assertGenericHeader();
+	await expect(activeProfile).toBeVisible();
+	await expect(activeProfile).toHaveText("HF Syd U12");
+	await expect(activeScope).toHaveText("Seriespel · Fullstor plan · 2026-27");
+	await expect(activeFormat).toHaveText("7 mot 7 · 2 × 25 minuter");
+	await show(page, "Match");
+	await assertGenericHeader();
+	await expect(activeProfile).toBeHidden();
 	await expect(page.getByTestId("remaining")).toHaveText("25:00");
 	await expect(page.locator("#count")).toHaveValue("8");
 	await expect(
@@ -340,6 +607,8 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 			.getByText("Matchen är avslutad", { exact: true }),
 	).toBeVisible();
 	await show(page, "Matchrapport");
+	await assertGenericHeader();
+	await expect(activeProfile).toBeHidden();
 	await expect(page.getByTestId("measured")).toHaveText("50:00");
 	await show(page, "Match");
 	await expect(page.locator("#match-profile")).toBeDisabled();
@@ -910,11 +1179,17 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await openDisclosure(page, "attack-options");
 	await page.getByRole("button", { name: "Aktivera anfallsplan" }).focus();
 	await page.keyboard.press("Enter");
+	const attackStatus = page
+		.getByRole("status")
+		.and(page.locator("#attack-message"));
+	await expect(attackStatus).toBeEmpty();
 	await expect(player.locator('option[value="1"]')).toHaveCount(0);
 	await player.selectOption("2");
 	await role.selectOption("V6");
 	await page.getByRole("button", { name: "Tilldela roll" }).focus();
 	await page.keyboard.press("Enter");
+	await expect(attackStatus).toHaveText("Anfallsrollen tilldelad.");
+	await expect(attackStatus).toBeVisible();
 	await expect(roles).toContainText("Vänsterkant (V6): Spelare 2");
 	await expect(page.locator("#court-players .empty-role")).toHaveCount(5);
 	await expect(

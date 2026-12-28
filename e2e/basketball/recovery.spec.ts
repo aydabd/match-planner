@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
@@ -30,7 +31,9 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
 	await expect(page.locator("#recovery-status")).toContainText("bekräftat lag");
 	expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
-	await page.getByRole("button", { name: "Skapa lag" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	await page.locator("#start").click();
 	await page.clock.fastForward(15000);
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
@@ -55,7 +58,9 @@ test("running recovery asks for continuity and does not invent time from an unve
 		"Local nested mount is deliberately denied",
 	);
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
-	await page.getByRole("button", { name: "Skapa lag" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	await page.locator("#start").click();
 	await page.clock.fastForward(12000);
 	await page.reload();
@@ -138,6 +143,13 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	const production = "/match-planner/basketball/";
 	const preview = `/match-planner/pulls/42/commits/sha-${"a".repeat(40)}/basketball/`;
 	const otherPreview = `/match-planner/pulls/42/commits/sha-${"b".repeat(40)}/basketball/`;
+	const headerAsset = readFileSync("dist-basketball/index.html", "utf8").match(
+		/<img class="basketball-header-shot" src="\.\/(assets\/header-shot-[A-Za-z0-9_-]+\.webp)"/,
+	)?.[1];
+	if (!headerAsset) throw new Error("Missing built basketball header asset");
+	expect(readFileSync(resolve("dist-basketball", headerAsset))).toEqual(
+		readFileSync("src/sports/basketball/header-shot.webp"),
+	);
 	// Serve exact already-built assets on the canonical origin. Every other request is aborted.
 	await context.route("**/*", async (route) => {
 		const url = new URL(route.request().url());
@@ -156,6 +168,13 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 			});
 			return;
 		}
+		if (asset === headerAsset) {
+			await route.fulfill({
+				path: resolve("dist-basketball", headerAsset),
+				contentType: "image/webp",
+			});
+			return;
+		}
 		if (!/^assets\/index-[A-Za-z0-9_-]+\.(js|css)$/.test(asset)) {
 			await route.abort();
 			return;
@@ -167,7 +186,9 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	});
 	await page.goto(`${origin}${production}`);
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
-	await page.getByRole("button", { name: "Skapa lag" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	await page.locator("#start").click();
 	await page.clock.fastForward(8000);
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
@@ -202,7 +223,9 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		"Ingen sparad match",
 	);
 	await second.getByRole("button", { name: "Spara match lokalt" }).click();
-	await second.getByRole("button", { name: "Skapa lag" }).click();
+	await second
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	expect(await second.evaluate(() => Object.entries(localStorage))).toEqual(
 		prodValue,
 	);
