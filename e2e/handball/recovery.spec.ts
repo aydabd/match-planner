@@ -20,7 +20,7 @@ test("explicit numeric recovery resumes official observations without inventing 
 	tag: ["@critical", "@business"],
 	annotation: {
 		type: "requirement",
-		description: "#417 recovery identity acceptance",
+		description: "#379 #417 recovery identity acceptance",
 	},
 }, async ({ page }) => {
 	await page.goto("./");
@@ -36,6 +36,13 @@ test("explicit numeric recovery resumes official observations without inventing 
 			.getByRole("button", { name: `Spelare ${id} på bänk`, exact: true })
 			.click();
 	await page.locator("#keeper").selectOption("1");
+	await page.locator("#attack-toggle").click();
+	await page
+		.getByRole("button", { name: "Spelare 2 V6 på plan", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Spelare 3 M6 på plan", exact: true })
+		.click();
 	await page.locator("#start").click();
 	await page.locator("#official-time").fill("00:30");
 	await page.locator("#observe").click();
@@ -59,6 +66,10 @@ test("explicit numeric recovery resumes official observations without inventing 
 	if (!entry) throw new Error("Missing active recovery snapshot");
 	const [key, raw] = entry;
 	const matchId = confirmedMatchId(raw);
+	expect(confirmedSnapshot(raw).attackPlan.placements).toMatchObject({
+		V6: 3,
+		M6: 2,
+	});
 	await page.reload();
 	await page.locator("#recovery-open").click();
 	await expect(page.locator("#recovery-status")).toContainText(
@@ -67,6 +78,8 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await page.locator("#recovery-resume").click();
 	await expect(page.locator("#recovery-sync")).toBeVisible();
 	await expect(page.locator("#elapsed")).toHaveText("00:30");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 3");
+	await expect(page.locator("#court-role-M6")).toContainText("Spelare 2");
 	expect(
 		confirmedMatchId(
 			await page.evaluate((key) => sessionStorage.getItem(key), key),
@@ -83,6 +96,8 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await page.locator("#recovery-sync-apply").click();
 	await expect(page.locator("#recovery-sync")).toBeHidden();
 	await expect(page.locator("#elapsed")).toHaveText("01:00");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 3");
+	await expect(page.locator("#court-role-M6")).toContainText("Spelare 2");
 	expect(
 		confirmedMatchId(
 			await page.evaluate((key) => sessionStorage.getItem(key), key),

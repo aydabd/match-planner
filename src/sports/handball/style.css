@@ -735,6 +735,8 @@ input[aria-invalid="true"] {
 	color: #5b3b20;
 	border: 1px dashed #694324;
 	background: #fff8e9;
+}
+#court-players span.empty-role {
 	pointer-events: none;
 }
 /* This strip is outside the actual court and does not encode positions. */
