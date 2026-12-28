@@ -113,6 +113,7 @@ jobs:
         run: |
           ./node_modules/.bin/playwright install --with-deps chromium
           npm run test:e2e:football -- e2e/specs/preview.spec.ts --project=phone
+          npm run test:e2e:football -- e2e/specs/preview.spec.ts --project=tablet --grep @business
       - name: Create the football preview bundle
         run: |
           set -euo pipefail
