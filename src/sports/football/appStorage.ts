@@ -6,7 +6,7 @@ import {
 	practicePreviewOrigin,
 	practiceStorageKey,
 	validPracticeToken,
-} from "./practiceScope.js";
+} from "./practiceScope.ts";
 
 const base = import.meta.env?.BASE_URL ?? "";
 const practiceEnabled =

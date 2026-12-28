@@ -1,4 +1,4 @@
-import { resolveRecoveryScope } from "../../shared/recoveryScope.js";
+import { resolveRecoveryScope } from "../../shared/recoveryScope.ts";
 
 const ORIGIN = "https://aydabd.github.io";
 export const PRACTICE_PAGES = ["match", "report", "statistics"] as const;
