@@ -72,7 +72,7 @@ export function finalizeHandballMatch(
 
 export type HandballMatchRecord = ReturnType<typeof finalizeHandballMatch>;
 
-function measuredSummary(records: readonly HandballMatchRecord[]) {
+export function measuredSummary(records: readonly HandballMatchRecord[]) {
 	if (records.length === 0) return null;
 	return {
 		matches: records.length,

@@ -423,10 +423,7 @@ input[aria-invalid="true"] {
 	top: 0;
 	z-index: 4;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(
-			0,
-			1fr
-		);
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 0.25rem;
 	padding: 0.35rem;
 	margin-bottom: 0.5rem;
@@ -891,4 +888,28 @@ input[aria-invalid="true"] {
 #about-profile-sources {
 	display: grid;
 	gap: 0.4rem;
+}
+
+@media (min-width: 40rem) {
+	.page-nav {
+		grid-template-columns: repeat(6, minmax(0, 1fr));
+	}
+}
+.history-grid:not([hidden]) {
+	display: grid;
+	gap: 0.5rem;
+	margin-block: 0.75rem;
+}
+:is(#statistics-panel, #data-panel) .history-grid input,
+:is(#statistics-panel, #data-panel) .history-grid select {
+	min-width: 0;
+	max-width: 100%;
+	width: 100%;
+}
+#history-records li {
+	margin-block: 0.5rem;
+}
+#data-panel #history-records button {
+	display: block;
+	margin-top: 0.25rem;
 }

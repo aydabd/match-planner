@@ -132,6 +132,8 @@ test("editorial header fits every screen and settles after a single intro", asyn
 			"Start",
 			"Match",
 			"Matchrapport",
+			"Statistik",
+			"Data",
 			"Om",
 		]);
 		await expectReflow(target);
@@ -262,6 +264,14 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	const aboutTab = page.getByRole("tab", { name: "Om", exact: true });
 	await expect(aboutTab).toBeFocused();
 	await expect(aboutTab).toHaveAttribute("aria-selected", "true");
+	await page.keyboard.press("ArrowLeft");
+	await expect(
+		page.getByRole("tab", { name: "Data", exact: true }),
+	).toBeFocused();
+	await page.keyboard.press("ArrowLeft");
+	await expect(
+		page.getByRole("tab", { name: "Statistik", exact: true }),
+	).toBeFocused();
 	await page.keyboard.press("ArrowLeft");
 	await expect(reportTab).toBeFocused();
 	await expect(reportTab).toHaveAttribute("aria-selected", "true");
