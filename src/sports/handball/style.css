@@ -423,7 +423,10 @@ input[aria-invalid="true"] {
 	top: 0;
 	z-index: 4;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(
+			0,
+			1fr
+		);
 	gap: 0.25rem;
 	padding: 0.35rem;
 	margin-bottom: 0.5rem;
@@ -876,4 +879,16 @@ input[aria-invalid="true"] {
 	height: 24px;
 	min-height: 24px;
 	flex-shrink: 0;
+}
+
+#about-panel a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+	color: var(--accent);
+	overflow-wrap: anywhere;
+}
+#about-profile-sources {
+	display: grid;
+	gap: 0.4rem;
 }

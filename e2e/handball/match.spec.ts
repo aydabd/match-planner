@@ -3,7 +3,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
-const show = (page: Page, name: "Start" | "Match" | "Matchrapport") =>
+const show = (page: Page, name: "Start" | "Match" | "Matchrapport" | "Om") =>
 	page.getByRole("tab", { name, exact: true }).click();
 async function openDisclosure(
 	page: Page,
@@ -132,6 +132,7 @@ test("editorial header fits every screen and settles after a single intro", asyn
 			"Start",
 			"Match",
 			"Matchrapport",
+			"Om",
 		]);
 		await expectReflow(target);
 	};
@@ -258,6 +259,10 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	await expect(lastEvent).toBeEmpty();
 	await expect(page.locator("#start")).toBeDisabled();
 	await page.keyboard.press("End");
+	const aboutTab = page.getByRole("tab", { name: "Om", exact: true });
+	await expect(aboutTab).toBeFocused();
+	await expect(aboutTab).toHaveAttribute("aria-selected", "true");
+	await page.keyboard.press("ArrowLeft");
 	await expect(reportTab).toBeFocused();
 	await expect(reportTab).toHaveAttribute("aria-selected", "true");
 	await page.keyboard.press("Tab");
@@ -486,9 +491,13 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 	await expectReflow(page);
 });
 
-test("coach confirms a scoped profile before kickoff and observes its own match time", async ({
-	page,
-}) => {
+test("coach confirms a scoped profile before kickoff and observes its own match time", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "https://github.com/aydabd/match-planner/issues/305 (AC 1)",
+	},
+}, async ({ page }) => {
 	const profile = page.getByLabel("Matchprofil", { exact: true });
 	const start = page.locator("#start");
 	await expect(profile.locator("option")).toHaveText([
@@ -2101,4 +2110,79 @@ test("visible outgoing and incoming choices preserve coach control and actual su
 	await expect(page.locator("#events li").last()).toContainText(
 		"01:10 · 2 ut, 8 in",
 	);
+});
+
+test("About shows only committed match rules and evidence without changing recorded facts", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/403 (applicable rules and recorded facts)",
+	},
+}, async ({ page }) => {
+	const about = page.getByRole("tabpanel", { name: "Om" });
+	await show(page, "Om");
+	await expect(about).toBeVisible();
+	await expect(about.locator("#about-profile-status")).toHaveText(
+		"Bekräfta matchprofil och trupp under Start.",
+	);
+	await expect(about.locator("#about-profile-rules")).toBeHidden();
+	await show(page, "Start");
+	await setupLineup(page);
+	await show(page, "Om");
+	await expect(about.locator("#about-profile-status")).toContainText(
+		"HF Syd U11",
+	);
+	await expect(about.locator("#about-rules")).toContainText("2 × 20 minuter");
+	await expect(about.locator("#about-participation")).toContainText(
+		"lika mycket speltid",
+	);
+	await show(page, "Start");
+	await page
+		.getByLabel("Matchprofil")
+		.selectOption("handball.hf-syd-u12-2026-27.v1");
+	await show(page, "Om");
+	await expect(about.locator("#about-profile-status")).toContainText(
+		"HF Syd U11",
+	);
+	await setupLineup(page);
+	await show(page, "Om");
+	await expect(about.locator("#about-profile-status")).toContainText(
+		"HF Syd U12",
+	);
+	await expect(about.locator("#about-rules")).toContainText("2 × 25 minuter");
+	await expect(about.locator("#about-participation")).toContainText(
+		"flera olika positioner",
+	);
+	const links = about.getByRole("link");
+	await expect(links).toHaveCount(8);
+	for (const link of await links.all()) {
+		await expect(link).toHaveAttribute("href", /^https:\/\//);
+		await expect(link).toHaveAttribute("target", "_blank");
+		await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+	}
+	for (const viewport of [
+		{ width: 320, height: 760 },
+		{ width: 768, height: 1024 },
+		{ width: 1440, height: 900 },
+	]) {
+		await page.setViewportSize(viewport);
+		await expectReflow(page);
+	}
+	await expect((await new AxeBuilder({ page }).analyze()).violations).toEqual(
+		[],
+	);
+	await show(page, "Match");
+	await page.locator("#start").click();
+	await time(page, "00:30");
+	await click(page, "Registrera tid");
+	await show(page, "Matchrapport");
+	const eventsBefore = await page.locator("#events").innerText();
+	await show(page, "Om");
+	await show(page, "Match");
+	await expect(page.getByTestId("elapsed")).toHaveText("00:30");
+	await expect(page.getByLabel("Målvakt", { exact: true })).toHaveValue("1");
+	await show(page, "Matchrapport");
+	await expect(page.getByTestId("measured")).toHaveText("00:30");
+	expect(await page.locator("#events").innerText()).toBe(eventsBefore);
 });

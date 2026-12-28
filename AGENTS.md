@@ -77,6 +77,19 @@ or `task.yml` for everything else, from a one-line fix to a multi-PR slice of wo
 - **When you open the PR**, link back with `Closes #N` and leave no unchecked plan item open in the
   issue before it merges.
 
+## Behavior-based verification
+
+- Follow [the test and evidence contract in #344](https://github.com/aydabd/match-planner/issues/344)
+  and the coach journey requirements in [#305](https://github.com/aydabd/match-planner/issues/305).
+  Keep each acceptance criterion linked to its executable test (or explicit verification gap)
+  and exact PR/run evidence; do not copy the requirement into documentation or maintain a second
+  scenario catalogue.
+- Use native Playwright tags and a `requirement` annotation referencing the owning issue and
+  acceptance criterion. Keep titles behavior-based and use `test.step` for meaningful coach
+  actions when it adds clarity. Keep test TypeScript fully type-safe; omit redundant comments and
+  checks. Tags are for selection and demos, never a substitute for complete
+  applicable required CI. New tests follow this contract; improve existing tests incrementally.
+
 ## Independent review before opening a PR
 
 - Start from the issue's verified facts, scope, acceptance criteria and ordered plan. Use

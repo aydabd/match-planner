@@ -12,17 +12,21 @@ test("projects all four series profiles and their exact sections under distinct 
 	assert.deepEqual(report.errors, []);
 	assert.deepEqual(
 		new Set(report.unassessedDocumentIds),
-		new Set(Object.values(HANDBALL_POLICY_SOURCES).map(({ id }) => id)),
+		new Set(
+			inventory.documents
+				.filter(({ kind }) => kind === "document")
+				.map(({ id }) => id),
+		),
 	);
 	const background = HANDBALL_POLICY_SOURCES.attackingBackground;
-	assert.equal(report.unassessedAssertions.length, 1);
+	assert.equal(report.unassessedAssertions.length, 3);
 	assert.deepEqual(
 		report.unassessedAssertions[0],
 		inventory.assertions.find(({ documentId }) => documentId === background.id),
 	);
 	assert.equal(report.unassessedAssertions[0]?.kind, "background");
 	assert.equal(report.unassessedAssertions[0]?.section, background.section);
-	assert.equal(inventory.assertions.length, 37);
+	assert.equal(inventory.assertions.length, 42);
 	for (const profile of HANDBALL_PROFILES) {
 		const claims = inventory.assertions.filter(
 			({ subjectId }) => subjectId === profile.id,
@@ -89,4 +93,27 @@ test("preserves age-specific guidance and does not expand rule evidence into app
 		);
 		assert.match(playingRules?.limitation ?? "", /[Ii]njury exception/);
 	}
+});
+
+test("coach guidance sources distinguish applicable recommendations from international research and historical background", () => {
+	const inventory = handballPolicyInventory();
+	const claims = inventory.assertions.filter(
+		({ subjectId }) => subjectId === "handball.coach-guidance",
+	);
+	assert.deepEqual(
+		claims.map(({ documentId, kind }) => [documentId, kind]),
+		[
+			["handball.shf.youth-policy", "recommendation"],
+			["handball.shf.mini-background", "background"],
+			["handball.dk.coach-guidance", "recommendation"],
+			["handball.no.child-guidance", "recommendation"],
+			["handball.bentzen.retention.2021", "background"],
+		],
+	);
+	for (const claim of claims) {
+		assert.ok(inventory.documents.find(({ id }) => id === claim.documentId));
+		assert.ok(claim.checkedAt);
+		assert.ok(claim.limitation);
+	}
+	assert.deepEqual(validatePolicyInventory(inventory).errors, []);
 });
