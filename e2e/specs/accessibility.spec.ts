@@ -163,6 +163,67 @@ test("matchday controls follow the visible order and long names remain readable"
 	expect(await accessibilityViolations(page)).toEqual([]);
 });
 
+test("match controls remain usable with user text spacing at a narrow desktop-equivalent viewport", async ({
+	startedMatch: match,
+	report,
+	page,
+}) => {
+	// 640 CSS px corresponds to a 1280px-wide desktop at 200% zoom.
+	// This intentionally tests reflow and user text spacing, not actual browser zoom.
+	await page.setViewportSize({ width: 640, height: 480 });
+	const applyTextSpacing = async () => {
+		await page.addStyleTag({
+			content: `
+				* {
+					line-height: 1.5 !important;
+					letter-spacing: 0.12em !important;
+					word-spacing: 0.16em !important;
+				}
+				p { margin-bottom: 2em !important; }
+			`,
+		});
+		expect(
+			await page.locator("body").evaluate((body) => {
+				const style = getComputedStyle(body);
+				const font = Number.parseFloat(style.fontSize);
+				return [
+					Number.parseFloat(style.lineHeight) / font,
+					Number.parseFloat(style.letterSpacing) / font,
+					Number.parseFloat(style.wordSpacing) / font,
+				].map((value) => Math.round(value * 100) / 100);
+			}),
+		).toEqual([1.5, 0.12, 0.16]);
+	};
+	const expectReflow = async () => {
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= innerWidth,
+			),
+		).toBe(true);
+	};
+
+	await applyTextSpacing();
+	await expectReflow();
+	await match.startClock();
+	await match.play(1 / 60);
+	await expect(match.time).toHaveText("00:01");
+	await match.pauseButton.click();
+	await expect(match.continueButton).toBeVisible();
+	await expectReflow();
+	await match.continueButton.click();
+	await match.swapTemporarily("Alva", "Greta", "1 min");
+	await expect(match.pitchPlayer("Greta")).toBeVisible();
+	await expect(match.time).toHaveText("00:01");
+	await expectReflow();
+	await match.endMatch();
+	await expect(report.root).toBeVisible();
+	await applyTextSpacing();
+	await expectReflow();
+	await expect(report.playtimeRows.first()).toBeVisible();
+	await expect(report.backButton).toBeVisible();
+	expect(await accessibilityViolations(page)).toEqual([]);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
 	test.describe(`Accessibility in ${colorScheme} mode`, () => {
 		test.use({ colorScheme });
@@ -234,6 +295,50 @@ for (const colorScheme of ["light", "dark"] as const) {
 			await expect(history.count).toHaveText("1 match över 1 månad.");
 			expect(await accessibilityViolations(page)).toEqual([]);
 		});
+
+		test("the Data import preview has no WCAG A/AA violations", async ({
+			setup,
+			data,
+			page,
+		}) => {
+			await setup.open();
+			await data.open();
+			await data.chooseFiles([
+				{
+					name: "match.json",
+					contents: matchFileToJson(makeMatchFile({ seed: 3 })),
+				},
+			]);
+			await expect(data.importApplyButton).toBeEnabled();
+			await expect(data.secureExportButton).toBeVisible();
+			expect(await accessibilityViolations(page)).toEqual([]);
+		});
+
+		for (const section of ["season report", "player notes"] as const)
+			test(`the ${section} has no WCAG A/AA violations`, async ({
+				setup,
+				data,
+				history,
+				page,
+			}) => {
+				await setup.open();
+				await data.open();
+				await data.importFiles([
+					{
+						name: "match.json",
+						contents: matchFileToJson(makeMatchFile({ seed: 3 })),
+					},
+				]);
+				if (section === "season report") {
+					await history.gotoSeasonReport();
+					await expect(history.seasonReportCard).toBeVisible();
+				} else {
+					await history.gotoNotes();
+					await history.choosePlayerForNotes("Alva");
+					await expect(history.playerNotesCard).toBeVisible();
+				}
+				expect(await accessibilityViolations(page)).toEqual([]);
+			});
 
 		test("the policy page has no WCAG A/AA violations", async ({
 			setup,
