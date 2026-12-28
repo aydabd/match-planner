@@ -271,6 +271,7 @@ export function createMatchView(
 		practiceRoute === "match" &&
 		practiceActive();
 	let practiceButtons: HTMLButtonElement[] = [];
+	let practiceCheckpointButton: HTMLButtonElement | null = null;
 	let live: LiveMatch | null = null;
 	let caughtUpTimer: ReturnType<typeof setTimeout> | null = null;
 	let editing: PendingSwap | null = null;
@@ -1951,6 +1952,17 @@ export function createMatchView(
 		finishMatch();
 	}
 
+	function nextPracticeCheckpoint(): number | null {
+		if (!live?.running || live.clock.phase !== "playing") return null;
+		const rotation = swapStatus(live);
+		const period = periodStatus(live.clock, live.plan);
+		return !rotation.due &&
+			rotation.remainingSeconds > 0 &&
+			rotation.remainingSeconds < period.remainingSeconds
+			? rotation.remainingSeconds
+			: null;
+	}
+
 	/** Timer, period and buttons, all from the match state in one place. */
 	function refreshClock(): void {
 		if (!live) return;
@@ -2010,12 +2022,22 @@ export function createMatchView(
 		for (const button of practiceButtons)
 			button.disabled = !live.running || clock.phase !== "playing";
 		if (
+			import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" &&
+			practiceCheckpointButton
+		)
+			practiceCheckpointButton.disabled = nextPracticeCheckpoint() === null;
+		if (
 			active instanceof HTMLButtonElement &&
 			practiceButtons.includes(active) &&
 			active.disabled
 		) {
 			if (!els.nextPeriodBtn.disabled) els.nextPeriodBtn.focus();
 			else if (!els.startBtn.disabled) els.startBtn.focus();
+			else if (
+				import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" &&
+				showBulkSwap
+			)
+				els.newTeamBtn.focus();
 		}
 		if (
 			(active === els.startBtn && els.startBtn.disabled) ||
@@ -2348,30 +2370,46 @@ export function createMatchView(
 			els.testBtn.remove();
 			els.policyLink.remove();
 			els.backToSetupBtn.remove();
-			practiceButtons = ["+30 sekunder", "Till periodslut"].map(
-				(label, index) => {
-					const button = document.createElement("button");
-					button.type = "button";
-					button.className = "btn btn-secondary";
-					button.textContent = label;
-					button.disabled = true;
-					button.addEventListener("click", () => {
-						if (
-							!practiceActive() ||
-							!live?.running ||
-							live.clock.phase !== "playing"
-						)
-							return;
-						const remaining =
-							live.plan.periodSeconds - live.clock.periodElapsed;
-						countSeconds(index === 0 ? Math.min(30, remaining) : remaining, {
-							show: true,
-						});
-					});
-					els.clockCard.append(button);
-					return button;
-				},
+			function createPracticeButton(
+				label: string,
+				seconds: (current: LiveMatch) => number | null,
+			): HTMLButtonElement {
+				const button = document.createElement("button");
+				button.type = "button";
+				button.className = "btn btn-secondary";
+				button.textContent = label;
+				button.disabled = true;
+				button.addEventListener("click", () => {
+					if (
+						!practiceActive() ||
+						!live?.running ||
+						live.clock.phase !== "playing"
+					)
+						return;
+					const amount = seconds(live);
+					if (amount !== null) countSeconds(amount, { show: true });
+				});
+				return button;
+			}
+			practiceCheckpointButton = createPracticeButton(
+				"Till nästa byteskontroll",
+				nextPracticeCheckpoint,
 			);
+			practiceButtons = [
+				createPracticeButton("+30 sekunder", (current) =>
+					Math.min(
+						30,
+						periodStatus(current.clock, current.plan).remainingSeconds,
+					),
+				),
+				practiceCheckpointButton,
+				createPracticeButton(
+					"Till periodslut",
+					(current) =>
+						periodStatus(current.clock, current.plan).remainingSeconds,
+				),
+			];
+			els.clockCard.append(...practiceButtons);
 		}
 
 		els.kickoffHint.textContent = TEXT.match.startingLineupHint;

@@ -100,6 +100,11 @@ it("emits the existing built practice views only in a canonical preview", async 
 			);
 			expect(route.source).not.toMatch(/(?:src|href)="\.\.\//);
 		}
+		const previewScripts = preview
+			.flatMap((file) => (file.type === "chunk" ? [file.code] : []))
+			.join("\n");
+		expect(previewScripts).toContain("Övningsscenario:");
+		expect(previewScripts).toContain("Till nästa byteskontroll");
 		const production = await buildFiles("/match-planner/", "0");
 		expect(
 			production.some((file) => file.fileName.startsWith("practice/")),
@@ -108,7 +113,7 @@ it("emits the existing built practice views only in a canonical preview", async 
 			.flatMap((file) => (file.type === "chunk" ? [file.code] : []))
 			.join("\n");
 		expect(scripts).not.toMatch(
-			/Öva med fiktiva spelare|Övningsläge|Till periodslut|practice-token|practice\/match\//,
+			/Öva med fiktiva spelare|Övningsläge|Övningsscenario:|Till periodslut|Till nästa byteskontroll|practice-token|practice\/match\//,
 		);
 	} finally {
 		vi.unstubAllEnvs();

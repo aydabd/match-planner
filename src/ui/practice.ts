@@ -17,6 +17,14 @@ export {
 } from "../sports/football/appStorage.js";
 
 const base = import.meta.env.BASE_URL;
+const practicePlayerCount = 9;
+
+export function practiceScenarioNotice(): HTMLParagraphElement {
+	const scenario = document.createElement("p");
+	scenario.className = "hint";
+	scenario.textContent = `Övningsscenario: ${practicePlayerCount} fiktiva spelare · ${DEFAULT_FORMAT.label}. Starta matchen, gå till nästa byteskontroll och testa ett byte. Gå sedan till periodslut. Se speltid och byten i matchrapporten. Du styr själv och kan testa fritt.`;
+	return scenario;
+}
 
 export function showPracticeInvitation(): void {
 	if (!practiceInvitationAvailable()) return;
@@ -38,7 +46,9 @@ export function showPracticeInvitation(): void {
 			notice.textContent =
 				"Övningsläget behöver tillgång till sessionens lagring.";
 	});
-	document.getElementById("app")?.prepend(notice, button);
+	document
+		.getElementById("app")
+		?.prepend(notice, practiceScenarioNotice(), button);
 }
 export function exitPractice(): void {
 	if (!practiceActive()) return;
@@ -54,7 +64,7 @@ export function practiceUrl(page: PracticePage): string {
 export function practiceRoster() {
 	return newRoster({
 		formatId: DEFAULT_FORMAT.id,
-		players: Array.from({ length: 9 }, (_, index) => ({
+		players: Array.from({ length: practicePlayerCount }, (_, index) => ({
 			id: `demo-${index + 1}`,
 			name: `Spelare ${index + 1}`,
 			goalkeeper: index === 0,

@@ -2,6 +2,7 @@ import {
 	type DrivePayload,
 	payloadFileName,
 } from "../../src/core/drivePayload.js";
+import { formatTime } from "../../src/core/match.js";
 import {
 	encryptJson,
 	securePackageToJson,
@@ -126,7 +127,7 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 		description:
 			"https://github.com/aydabd/match-planner/issues/305 (preview simulation)",
 	},
-}, async ({ page, setup, match }) => {
+}, async ({ page, setup, match, history }) => {
 	await setup.open();
 	await setup.addPlayers(["Ordinarie demo"]);
 	const teamId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -139,15 +140,13 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 			teamId,
 		),
 	);
-	const roster = rosterToJson(
-		newRoster({
-			formatId: DEFAULT_FORMAT.id,
-			players: [{ id: "prod-demo-1", name: "Fiktiv produktion" }],
-		}),
-	);
+	const roster = newRoster({
+		formatId: DEFAULT_FORMAT.id,
+		players: [{ id: "prod-demo-1", name: "Fiktiv produktion" }],
+	});
 	const releaseEntries: [string, string][] = [
 		[STORAGE_KEYS.teams, teams],
-		[teamScoped(STORAGE_KEYS.draft, teamId), roster],
+		[teamScoped(STORAGE_KEYS.draft, teamId), rosterToJson(roster)],
 	];
 	await page.evaluate((entries) => {
 		for (const [key, value] of entries) localStorage.setItem(key, value);
@@ -171,16 +170,27 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 	expect(
 		ordinary.session.some(([key]) => key.includes(STORAGE_KEYS.draft)),
 	).toBe(true);
+	const scenario = page.getByText(/^Övningsscenario:/);
+	await expect(scenario).toContainText(
+		`9 fiktiva spelare · ${DEFAULT_FORMAT.label}`,
+	);
+	await expect(scenario).toContainText("Du styr själv och kan testa fritt.");
 	await page.getByRole("button", { name: "Öva med fiktiva spelare" }).click();
 	await expect(
 		page.getByRole("button", { name: "Öva med fiktiva spelare" }),
 	).toBeVisible();
 	await expect(match.root).toBeHidden();
+	await expect(scenario).toBeVisible();
 	await page.getByRole("button", { name: "Öva med fiktiva spelare" }).click();
 	await expect(match.root).toBeVisible();
+	await expect(scenario).toBeVisible();
 	await expect(page.getByText("Övningsläge – fiktiva spelare")).toBeVisible();
 	const advance = page.getByRole("button", { name: "+30 sekunder" });
 	const end = page.getByRole("button", { name: "Till periodslut" });
+	const checkpoint = page.getByRole("button", {
+		name: "Till nästa byteskontroll",
+	});
+	await expect(checkpoint).toBeDisabled();
 	await expect(advance).toBeDisabled();
 	await match.startClock();
 	await advance.click();
@@ -202,21 +212,86 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 	expect(await ordinaryBytes()).toEqual(ordinary);
 	await match.pauseButton.click();
 	await expect(advance).toBeDisabled();
+	await expect(checkpoint).toBeDisabled();
 	await match.continueButton.click();
+	const lineupBeforeCheckpoint = await match.pitchPlayers.allTextContents();
+	await checkpoint.click();
+	await expect(match.time).toHaveText(
+		formatTime(DEFAULT_FORMAT.defaultRotationSeconds),
+	);
+	await expect(match.swapStatus).toHaveText(
+		"Dags att byta, en i taget eller alla på en gång",
+	);
+	await expect(match.swapInNewTeamButton).toBeVisible();
+	await expect(match.swapRows.first()).toBeVisible();
+	await expect(match.pitchPlayers).toHaveText(lineupBeforeCheckpoint);
+	await expect(checkpoint).toBeDisabled();
 	await end.click();
 	await expect(match.time).toHaveText("20:00");
 	await expect(end).toBeDisabled();
+	await expect(checkpoint).toBeDisabled();
 	await match.nextPeriodButton.click();
+	const secondPeriodFirstLineup = await match.pitchPlayers.allTextContents();
+	await checkpoint.click();
+	await expect(match.time).toHaveText("30:00");
+	await expect(match.swapInNewTeamButton).toBeVisible();
+	await match.swapInNewTeamButton.click();
+	await expect(match.swapInNewTeamButton).toBeHidden();
+	await expect(checkpoint).toBeDisabled();
+	const secondPeriodSecondLineup = await match.pitchPlayers.allTextContents();
 	await end.click();
 	await match.nextPeriodButton.click();
+	const thirdPeriodLineup = await match.pitchPlayers.allTextContents();
 	await end.click();
 	await expect(page).toHaveURL(/\/practice\/report\//);
 	await expect(
 		page.getByRole("heading", { name: "Speltid", exact: true }),
 	).toBeVisible();
+	const expected = [
+		{ name: on, firstPeriod: 30 },
+		{ name: off, firstPeriod: roster.periodSeconds - 30 },
+	].map(({ name, firstPeriod }) => {
+		const secondPeriod =
+			(secondPeriodFirstLineup.includes(name) ? roster.rotationSeconds : 0) +
+			(secondPeriodSecondLineup.includes(name)
+				? roster.periodSeconds - roster.rotationSeconds
+				: 0);
+		const thirdPeriod = thirdPeriodLineup.includes(name)
+			? roster.periodSeconds
+			: 0;
+		return {
+			name,
+			periods: [firstPeriod, secondPeriod, thirdPeriod],
+			total: firstPeriod + secondPeriod + thirdPeriod,
+		};
+	});
+	for (const player of expected) {
+		const cells = page
+			.locator("#reportPlaytime")
+			.getByRole("row")
+			.filter({
+				has: page.getByRole("rowheader", { name: player.name, exact: true }),
+			})
+			.getByRole("cell");
+		await expect(cells.first()).toHaveText(formatTime(player.total));
+		for (const [index, seconds] of player.periods.entries()) {
+			await expect(cells.nth(index + 1)).toHaveText(formatTime(seconds));
+		}
+		await expect(cells.last()).toContainText(
+			formatTime(roster.periods * roster.periodSeconds - player.total),
+		);
+	}
 	await expect(page.locator("#reportCoachChangeList")).toContainText(
 		"Period 1, 00:30: Tränaren gjorde ett manuellt byte utan schemalagd tid.",
 	);
+	const scheduledSwap = page
+		.locator("#reportSwaps tbody tr")
+		.first()
+		.getByRole("cell");
+	await expect(scheduledSwap.nth(0)).toHaveText("2");
+	await expect(scheduledSwap.nth(1)).toHaveText("30:00");
+	await expect(scheduledSwap.nth(2)).toHaveText("30:00");
+	await expect(scheduledSwap.nth(3)).toHaveText("i tid");
 	await expect(
 		page.getByRole("button", { name: "Spara matchfil" }),
 	).toHaveCount(0);
@@ -227,6 +302,18 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 	await page.getByRole("link", { name: "Statistik", exact: true }).click();
 	await expect(page.getByText("1 match över 1 månad.")).toBeVisible();
 	await expect(page.getByText("Startat och speltid")).toBeVisible();
+	for (const player of expected) {
+		const cells = history
+			.row("Startat och speltid", player.name)
+			.getByRole("cell");
+		await expect(cells.first()).toHaveText("1");
+		await expect(cells.nth(3)).toHaveText(
+			`${Math.round(player.total / 60)} min`,
+		);
+		await expect(cells.nth(4)).toHaveText(
+			`${Math.round(player.total / 60)} min`,
+		);
+	}
 	await expect(
 		page
 			.getByRole("row")

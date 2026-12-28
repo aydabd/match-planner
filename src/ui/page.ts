@@ -8,6 +8,7 @@ import {
 	practiceActive,
 	practiceDenied,
 	practiceRoute,
+	practiceScenarioNotice,
 	practiceUrl,
 	showPracticeInvitation,
 } from "./practice.js";
@@ -273,7 +274,9 @@ export function initPage(
 			const notice = document.createElement("p");
 			notice.className = "hint";
 			notice.textContent = "Övningsläge – fiktiva spelare";
-			document.getElementById("app")?.prepend(notice);
+			const app = document.getElementById("app");
+			app?.prepend(notice);
+			if (current === "match") app?.prepend(practiceScenarioNotice());
 		} else {
 			nav?.replaceChildren();
 			showPracticeInvitation();
