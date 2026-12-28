@@ -1,5 +1,6 @@
 import type { RecoveryLocation } from "./recoveryScope.js";
 import {
+	openHistory,
 	openRecovery,
 	type RecoveryDependencies,
 	type RecoveryLockManager,
@@ -23,13 +24,30 @@ export interface BrowserRecoveryContext {
 	readonly navigator: { readonly locks?: RecoveryLockManager };
 }
 
-/** Call only after explicit recovery opt-in. Browser storage getters stay lazy. */
+/** Call only after explicit recovery opt-in. */
 export function openBrowserRecovery(
 	config: BrowserRecoveryConfig,
 	browser: BrowserRecoveryContext,
 ): Promise<RecoveryOpenResult> {
+	return openBrowserRecord(config, browser, openRecovery);
+}
+
+/** Call only after explicit history opt-in. */
+export function openBrowserHistory(
+	config: BrowserRecoveryConfig,
+	browser: BrowserRecoveryContext,
+): Promise<RecoveryOpenResult> {
+	return openBrowserRecord(config, browser, openHistory);
+}
+
+// Browser storage getters stay lazy.
+function openBrowserRecord(
+	config: BrowserRecoveryConfig,
+	browser: BrowserRecoveryContext,
+	open: typeof openRecovery,
+): Promise<RecoveryOpenResult> {
 	const { maxCharacters, ...location } = config;
-	return openRecovery(
+	return open(
 		{
 			...location,
 			origin: browser.location.origin,

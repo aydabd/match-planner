@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
 	type BrowserRecoveryConfig,
 	type BrowserRecoveryContext,
+	openBrowserHistory,
 	openBrowserRecovery,
 } from "../src/shared/browserRecovery.js";
 import type { RecoveryLockManager } from "../src/shared/recoveryStorage.js";
@@ -53,7 +54,10 @@ function browser(url: string, contended = false) {
 	return { context, local, temporary, locks, request, persistent, session };
 }
 
-describe("browser recovery bridge", () => {
+describe.each([
+	{ purpose: "recovery", open: openBrowserRecovery },
+	{ purpose: "history", open: openBrowserHistory },
+])("browser $purpose bridge", ({ purpose, open }) => {
 	it("accepts a native Window without a cast", () => {
 		expectTypeOf<Window>().toExtend<BrowserRecoveryContext>();
 	});
@@ -62,7 +66,7 @@ describe("browser recovery bridge", () => {
 		"denies actual location %s before touching browser storage or locks",
 		async (url) => {
 			const { context, local, temporary, locks } = browser(url);
-			expect(await openBrowserRecovery(config, context)).toEqual({
+			expect(await open(config, context)).toEqual({
 				kind: "denied",
 			});
 			expect(local).not.toHaveBeenCalled();
@@ -75,10 +79,13 @@ describe("browser recovery bridge", () => {
 		const { context, local, temporary, locks, request, persistent } = browser(
 			origin + productionPath,
 		);
-		const result = await openBrowserRecovery(config, context);
+		const result = await open(config, context);
 		expect(result.kind).toBe("ready");
 		if (result.kind !== "ready") throw new Error(result.kind);
 		try {
+			expect(result.key).toBe(
+				`matchplanner:${purpose}:v1:${origin}:/planner:example:production`,
+			);
 			expect(locks).toHaveBeenCalledOnce();
 			expect(local).toHaveBeenCalledOnce();
 			expect(temporary).not.toHaveBeenCalled();
@@ -102,7 +109,7 @@ describe("browser recovery bridge", () => {
 		"uses session storage only at %s",
 		async (url) => {
 			const { context, local, temporary, session } = browser(url);
-			const result = await openBrowserRecovery(config, context);
+			const result = await open(config, context);
 			expect(result.kind).toBe("ready");
 			if (result.kind !== "ready") throw new Error(result.kind);
 			try {
@@ -124,7 +131,7 @@ describe("browser recovery bridge", () => {
 			origin + productionPath,
 			true,
 		);
-		expect(await openBrowserRecovery(config, context)).toEqual({
+		expect(await open(config, context)).toEqual({
 			kind: "contended",
 		});
 		expect(request).toHaveBeenCalledOnce();
