@@ -9,6 +9,9 @@ include = [
   '^https://youthguidelines\.nba\.com/$',
   '^https://www\.play\.aus\.basketball/news/4514405/your-next-learning-step-recommended-learning-pathways-for-every-coach$',
   '^https://hrcak\.srce\.hr/file/371682$',
+  '^https://www\.danskhaandbold\.dk/traening-forskning/rigtig-sjov-handbold$',
+  '^https://www\.handball\.no/regioner/region-ost/utvikling/handballtrening/barnehandball/barnehandballens-retningslinjer/$',
+  '^https://nva\.sikt\.no/registration/0198cc499a45-76e8521f-86e3-489e-9228-867c4321663d$',
 ]
 exclude_all_private = true
 max_redirects = 0

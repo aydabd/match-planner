@@ -1,5 +1,6 @@
 import { HANDBALL_PROFILES } from "../src/sports/handball/policy.ts";
 import {
+	HANDBALL_COACH_EVIDENCE,
 	HANDBALL_POLICY_SOURCES,
 	handballSourceDocuments,
 } from "../src/sports/handball/policySources.ts";
@@ -7,7 +8,10 @@ import type { PolicyAssertion, PolicyInventory } from "./policy-inventory.ts";
 
 /** Project existing section citations, not current match compliance. */
 export function handballPolicyInventory(): PolicyInventory {
-	const documents = handballSourceDocuments();
+	const documents = [
+		...handballSourceDocuments(),
+		...HANDBALL_COACH_EVIDENCE.map(({ document }) => document),
+	];
 	const background = HANDBALL_POLICY_SOURCES.attackingBackground;
 	const assertions: PolicyAssertion[] = [
 		{
@@ -68,6 +72,26 @@ export function handballPolicyInventory(): PolicyInventory {
 			section: playingRules.section,
 			limitation:
 				"Referee-authorized injury exceptions to exit order are not modeled.",
+		});
+	}
+	for (const {
+		document,
+		kind,
+		section,
+		summary,
+		limitation,
+	} of HANDBALL_COACH_EVIDENCE) {
+		assertions.push({
+			subjectId: "handball.coach-guidance",
+			documentId: document.id,
+			kind,
+			scope: summary,
+			scopeStatus: "documented",
+			evidenceStatus: kind === "background" ? "background" : "section",
+			checkedAt: document.checkedAt,
+			quotations: [],
+			section,
+			limitation,
 		});
 	}
 	return { documents, assertions };
