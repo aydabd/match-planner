@@ -102,7 +102,7 @@ it("rejects malformed, oversized, unsupported and noncanonical JSON explicitly",
 	).toEqual({ kind: "invalid" });
 	expect(
 		parseBasketballSnapshot(
-			encoded.replace('"schemaVersion":1', '"schemaVersion":2'),
+			encoded.replace('"schemaVersion":1', '"schemaVersion":3'),
 		),
 	).toEqual({ kind: "unsupported" });
 	expect(
@@ -231,4 +231,31 @@ it("retains the maximum bounded substitution history but rejects one additional 
 			},
 		}),
 	).toThrow();
+});
+
+it("preserves explicit v2 match identity and null for legacy matches", () => {
+	const id = "10000000-0000-4000-8000-000000000001";
+	for (const matchId of [id, null]) {
+		const value = { ...fixture(), schemaVersion: 2, matchId };
+		expect(parseBasketballSnapshot(encodeBasketballSnapshot(value))).toEqual({
+			kind: "valid",
+			snapshot: value,
+		});
+	}
+	for (const matchId of [
+		undefined,
+		"",
+		id.toUpperCase().replace("00000001", "0000000A"),
+		"10000000-0000-1000-8000-000000000001",
+		7,
+	]) {
+		const value = { ...fixture(), schemaVersion: 2, matchId };
+		expect(parseBasketballSnapshot(JSON.stringify(value))).toEqual({
+			kind: "invalid",
+		});
+		expect(() => encodeBasketballSnapshot(value)).toThrow();
+	}
+	expect(
+		parseBasketballSnapshot(JSON.stringify({ ...fixture(), matchId: id })),
+	).toEqual({ kind: "invalid" });
 });

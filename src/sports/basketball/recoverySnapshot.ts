@@ -2,6 +2,7 @@ import {
 	type BasketballCheckpoint,
 	readBasketballCheckpoint,
 } from "./clockRecovery.js";
+import { isBasketballIdentity } from "./matchIdentity.js";
 import {
 	applySchematicDraft,
 	disabledSchematicPlan,
@@ -12,13 +13,18 @@ import {
 // One MiB of ASCII JSON (measured in UTF-16 code units before parsing).
 export const MAX_BASKETBALL_SNAPSHOT_LENGTH = 1024 * 1024;
 
-interface BasketballSnapshot {
-	readonly schemaVersion: 1;
+interface SnapshotFacts {
 	readonly confirmed: true;
 	readonly checkpoint: BasketballCheckpoint;
 	readonly plan: SchematicPlan;
 	readonly rotationEnabled: boolean;
 }
+
+export type BasketballSnapshotIdentity =
+	| { readonly schemaVersion: 1 }
+	| { readonly schemaVersion: 2; readonly matchId: string | null };
+
+type BasketballSnapshot = SnapshotFacts & BasketballSnapshotIdentity;
 
 type SnapshotResult =
 	| { readonly kind: "valid"; readonly snapshot: BasketballSnapshot }
@@ -72,13 +78,14 @@ function readPlan(
 
 function readSnapshot(value: unknown): SnapshotResult {
 	if (!record(value)) return { kind: "invalid" };
-	if (value.schemaVersion !== 1) {
+	if (value.schemaVersion !== 1 && value.schemaVersion !== 2) {
 		return typeof value.schemaVersion === "number" &&
 			Number.isSafeInteger(value.schemaVersion) &&
-			value.schemaVersion > 1
+			value.schemaVersion > 2
 			? { kind: "unsupported" }
 			: { kind: "invalid" };
 	}
+	const version = value.schemaVersion;
 	if (
 		!fields(value, [
 			"schemaVersion",
@@ -86,12 +93,15 @@ function readSnapshot(value: unknown): SnapshotResult {
 			"checkpoint",
 			"plan",
 			"rotationEnabled",
+			...(version === 2 ? ["matchId"] : []),
 		]) ||
 		value.confirmed !== true ||
 		typeof value.rotationEnabled !== "boolean"
 	) {
 		return { kind: "invalid" };
 	}
+	const matchId = value.matchId;
+
 	const checkpoint = readBasketballCheckpoint(value.checkpoint);
 	if (
 		!checkpoint ||
@@ -100,16 +110,17 @@ function readSnapshot(value: unknown): SnapshotResult {
 		return { kind: "invalid" };
 	const plan = readPlan(value.plan, checkpoint.state.lineup);
 	if (!plan) return { kind: "invalid" };
-	return {
-		kind: "valid",
-		snapshot: {
-			schemaVersion: 1,
-			confirmed: true,
-			checkpoint,
-			plan,
-			rotationEnabled: value.rotationEnabled,
-		},
+	const facts = {
+		confirmed: true as const,
+		checkpoint,
+		plan,
+		rotationEnabled: value.rotationEnabled,
 	};
+	if (version === 1)
+		return { kind: "valid", snapshot: { schemaVersion: 1, ...facts } };
+	if (matchId !== null && !isBasketballIdentity(matchId))
+		return { kind: "invalid" };
+	return { kind: "valid", snapshot: { schemaVersion: 2, ...facts, matchId } };
 }
 
 /** Serialize only validated, confirmed numeric state. No labels or pending edits. */

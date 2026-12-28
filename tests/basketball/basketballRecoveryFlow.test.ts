@@ -207,7 +207,7 @@ it("pagehide during in-flight opening must release a late lease without reading 
 it("unsupported saved record remains until explicit deletion", async () => {
 	const raw = fixture()
 		.encode()
-		.replace('"schemaVersion":1', '"schemaVersion":2');
+		.replace('"schemaVersion":1', '"schemaVersion":3');
 	const { flow, update, lease } = fixture(raw);
 	await flow.resume();
 	expect(update).toHaveBeenLastCalledWith(
