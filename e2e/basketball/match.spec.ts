@@ -5,7 +5,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 const START = new Date("2026-09-05T09:00:00");
 async function show(
 	page: Page,
-	name: "Start" | "Match" | "Matchrapport" | "Om",
+	name: "Start" | "Match" | "Matchrapport" | "Statistik" | "Data" | "Om",
 ) {
 	await page.getByRole("tab", { name, exact: true }).click();
 }
@@ -169,6 +169,8 @@ test("coach chooses roster and records an early substitution without restarting 
 		"Start",
 		"Match",
 		"Matchrapport",
+		"Statistik",
+		"Data",
 		"Om",
 	]);
 	await expect(
@@ -243,7 +245,7 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 }) => {
 	const count = page.getByLabel("Antal spelare", { exact: true });
 	const kickoff = page.locator("#start");
-	const profile = page.getByLabel("Matchprofil");
+	const profile = page.getByLabel("Matchprofil", { exact: true });
 	const create = page.getByRole("button", {
 		name: "Bekräfta trupp och fortsätt",
 	});
@@ -450,7 +452,7 @@ test("all eight periods need an explicit end and a new start", async ({
 test("coach explicitly selects the national Blue profile and completes six periods", async ({
 	page,
 }) => {
-	const profile = page.getByLabel("Matchprofil");
+	const profile = page.getByLabel("Matchprofil", { exact: true });
 	const count = page.getByLabel("Antal spelare", { exact: true });
 	const kickoff = page.locator("#start");
 	await profile.selectOption({ label: "Easy Basket Blå U10" });
@@ -593,7 +595,7 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	const court = page.getByRole("region", { name: "På plan", exact: true });
 	const bench = page.getByRole("region", { name: "På bänk" });
 	const markings = page.locator("#court-markings");
-	const profile = page.getByLabel("Matchprofil");
+	const profile = page.getByLabel("Matchprofil", { exact: true });
 	const create = page.getByRole("button", {
 		name: "Bekräfta trupp och fortsätt",
 	});
@@ -884,7 +886,7 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await show(page, "Start");
 	if (testInfo.project.name === "phone") {
 		await page
-			.getByLabel("Matchprofil")
+			.getByLabel("Matchprofil", { exact: true })
 			.selectOption({ label: "Easy Basket Lila U12" });
 		await page.getByLabel("Antal spelare", { exact: true }).fill("20");
 	} else {
@@ -936,7 +938,9 @@ test("optional coach placement plan is independent of lineup and match time", as
 		for (const tab of ["Start", "Match"] as const) {
 			await show(page, tab);
 			const controlToCheck =
-				tab === "Start" ? page.getByLabel("Matchprofil") : position(1);
+				tab === "Start"
+					? page.getByLabel("Matchprofil", { exact: true })
+					: position(1);
 			await expect(controlToCheck).toBeVisible();
 			await expect(controlToCheck).toBeEnabled();
 			expect(
@@ -1537,7 +1541,16 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	await expect(startTab).toHaveAttribute("aria-selected", "true");
 	await expect(page.getByRole("tabpanel", { name: "Start" })).toBeVisible();
 	const aboutTab = page.getByRole("tab", { name: "Om", exact: true });
-	for (const tab of [startTab, matchTab, reportTab, aboutTab]) {
+	const statsTab = page.getByRole("tab", { name: "Statistik", exact: true });
+	const dataTab = page.getByRole("tab", { name: "Data", exact: true });
+	for (const tab of [
+		startTab,
+		matchTab,
+		reportTab,
+		statsTab,
+		dataTab,
+		aboutTab,
+	]) {
 		const box = await tab.boundingBox();
 		expect(box?.width).toBeGreaterThanOrEqual(44);
 		expect(box?.height).toBeGreaterThanOrEqual(44);
@@ -1584,6 +1597,10 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	await expect(aboutTab).toBeFocused();
 	await expect(page.getByRole("tabpanel", { name: "Om" })).toBeVisible();
 	await page.keyboard.press("ArrowLeft");
+	await expect(dataTab).toBeFocused();
+	await page.keyboard.press("ArrowLeft");
+	await expect(statsTab).toBeFocused();
+	await page.keyboard.press("ArrowLeft");
 	await expect(reportTab).toBeFocused();
 	await page.keyboard.press("Tab");
 	await expect(page.locator("summary")).toBeFocused();
@@ -1601,7 +1618,14 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	).toBeVisible();
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
 	await page.clock.resume();
-	for (const name of ["Start", "Match", "Matchrapport", "Om"] as const) {
+	for (const name of [
+		"Start",
+		"Match",
+		"Matchrapport",
+		"Statistik",
+		"Data",
+		"Om",
+	] as const) {
 		await show(page, name);
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	}
@@ -2160,7 +2184,7 @@ test("About shows only committed profile rules and separate development evidence
 	page,
 }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
-	const profile = page.getByLabel("Matchprofil");
+	const profile = page.getByLabel("Matchprofil", { exact: true });
 	await profile.selectOption("basketball.easy-basket-purple-u12.v1");
 	await show(page, "Om");
 	const panel = page.getByRole("tabpanel", { name: "Om" });
