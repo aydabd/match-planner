@@ -133,10 +133,10 @@ export function handballStatistics(
 
 // Transport limits, not match rules or retention policy. The per-record limit
 // leaves enough room to sum every numeric field across a full history safely.
-const MAX_HISTORY_RECORDS = 1000;
-const MAX_HISTORY_CHARACTERS = 1024 * 1024;
+export const MAX_HANDBALL_HISTORY_RECORDS = 1000;
+export const MAX_HANDBALL_HISTORY_CHARACTERS = 1024 * 1024;
 const MAX_HISTORY_COUNT = Math.floor(
-	Number.MAX_SAFE_INTEGER / MAX_HISTORY_RECORDS,
+	Number.MAX_SAFE_INTEGER / MAX_HANDBALL_HISTORY_RECORDS,
 );
 
 function invalidHistory(): never {
@@ -196,10 +196,11 @@ function feasibleParticipation(
 	return lower <= upper;
 }
 
-function readHistoryRecord(
+export function readHandballHistoryRecord(
 	value: unknown,
 	scope: HandballStatisticsScope,
 ): HandballMatchRecord {
+	checkScope(scope);
 	const fields = [
 		"schemaVersion",
 		"matchId",
@@ -380,12 +381,12 @@ function readHistory(
 	scope: HandballStatisticsScope,
 ): readonly HandballMatchRecord[] {
 	checkScope(scope);
-	if (!Array.isArray(records) || records.length > MAX_HISTORY_RECORDS)
+	if (!Array.isArray(records) || records.length > MAX_HANDBALL_HISTORY_RECORDS)
 		return invalidHistory();
 	const ids = new Set<string>();
 	const result: HandballMatchRecord[] = [];
 	for (const item of records) {
-		const record = readHistoryRecord(item, scope);
+		const record = readHandballHistoryRecord(item, scope);
 		if (ids.has(record.matchId)) return invalidHistory();
 		ids.add(record.matchId);
 		result.push(record);
@@ -411,7 +412,7 @@ export function parseHandballHistory(
 	raw: unknown,
 	scope: HandballStatisticsScope,
 ): readonly HandballMatchRecord[] {
-	if (typeof raw !== "string" || raw.length > MAX_HISTORY_CHARACTERS)
+	if (typeof raw !== "string" || raw.length > MAX_HANDBALL_HISTORY_CHARACTERS)
 		return invalidHistory();
 	let value: unknown;
 	try {
