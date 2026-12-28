@@ -637,14 +637,6 @@ button,
 	text-align: center;
 	transition: filter 0.15s ease;
 }
-button:not(:disabled):hover,
-.btn:not(:disabled):hover {
-	filter: brightness(0.94);
-}
-button:not(:disabled):active,
-.btn:not(:disabled):active {
-	filter: brightness(0.88);
-}
 button:disabled {
 	cursor: not-allowed;
 }
@@ -653,6 +645,22 @@ button:disabled {
  * its own row below (see there). */
 .topbar > .btn {
 	margin-left: auto;
+}
+
+.alert-row button {
+	background: var(--grass);
+	color: var(--on-grass);
+	font-size: 0.8125rem;
+	min-height: 36px;
+	padding: 6px 10px;
+}
+button:not(:disabled):hover,
+.btn:not(:disabled):hover {
+	filter: brightness(0.94);
+}
+button:not(:disabled):active,
+.btn:not(:disabled):active {
+	filter: brightness(0.88);
 }
 
 /* Layered focus ring: outline sandwiched by a halo so it reads on the pitch,
@@ -938,14 +946,6 @@ button:disabled {
 	gap: 8px;
 	padding: 4px 0;
 }
-.alert-row button {
-	background: var(--grass);
-	color: var(--on-grass);
-	font-size: 0.8125rem;
-	min-height: 36px;
-	padding: 6px 10px;
-}
-
 /* ---------- next swap ---------- */
 .next-summary {
 	display: grid;
@@ -1208,18 +1208,6 @@ button:disabled {
 .chip.selected {
 	border: 3px double #ffffff;
 }
-/* Keep the jersey bright; bench controls may still lift on hover. */
-.chip:not(:disabled):hover {
-	filter: none;
-}
-.bench-chip:not(:disabled):hover {
-	filter: none;
-	box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
-}
-.chip:not(:disabled):focus-visible,
-.bench-chip:not(:disabled):focus-visible {
-	box-shadow: 0 0 0 6px var(--focus-halo);
-}
 .keeper-unassigned {
 	background: #0f2a1c;
 	color: #ffffff;
@@ -1319,6 +1307,19 @@ button:disabled {
 .fade-out .bench-chip {
 	opacity: 0;
 	transform: translateY(6px);
+}
+
+/* Keep the jersey bright; bench controls may still lift on hover. */
+.chip:not(:disabled):hover {
+	filter: none;
+}
+.bench-chip:not(:disabled):hover {
+	filter: none;
+	box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.chip:not(:disabled):focus-visible,
+.bench-chip:not(:disabled):focus-visible {
+	box-shadow: 0 0 0 6px var(--focus-halo);
 }
 
 /* ---------- playtime ---------- */
