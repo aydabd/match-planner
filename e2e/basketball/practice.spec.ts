@@ -262,14 +262,21 @@ test(
 	async ({ page }) => {
 		test.skip(!process.env.BASKETBALL_PREVIEW_BASE_PATH, "Exact preview only");
 		await page.goto("./");
-		const practice = page.getByRole("button", { name: "Starta fiktiv övning" });
+		const practice = page.getByRole("button", {
+			name: "Starta fiktiv övning",
+			exact: true,
+		});
 		const count = page.getByLabel("Antal spelare", { exact: true });
-		const profile = page.getByLabel("Matchprofil");
-		const mode = page.getByLabel("Spelarnamn");
-		await page.getByRole("button", { name: "Öka antal spelare" }).click();
+		const profile = page.getByLabel("Matchprofil", { exact: true });
+		const mode = page.getByLabel("Spelarnamn", { exact: true });
+		await page
+			.getByRole("button", { name: "Öka antal spelare", exact: true })
+			.click();
 		await expect(count).toHaveValue("9");
 		await expect(practice).toBeEnabled();
-		await page.getByRole("button", { name: "Minska antal spelare" }).click();
+		await page
+			.getByRole("button", { name: "Minska antal spelare", exact: true })
+			.click();
 		await expect(count).toHaveValue("8");
 		await expect(practice).toBeEnabled();
 		await count.fill("2");
@@ -284,13 +291,17 @@ test(
 
 		await mode.selectOption("named");
 		await expect(practice).toBeDisabled();
-		await page.getByLabel("Nytt namn").fill("Fiktiv");
-		await page.getByRole("button", { name: "Lägg till" }).click();
+		await page.getByLabel("Nytt namn", { exact: true }).fill("Fiktiv");
+		await page.getByRole("button", { name: "Lägg till", exact: true }).click();
 		await mode.selectOption("numbered");
 		await expect(practice).toBeDisabled();
 		await mode.selectOption("named");
-		await expect(page.getByLabel("Namn för spelare 1")).toHaveValue("Fiktiv");
-		await page.getByRole("button", { name: "Ta bort spelare 1" }).click();
+		await expect(
+			page.getByLabel("Namn för spelare 1", { exact: true }),
+		).toHaveValue("Fiktiv");
+		await page
+			.getByRole("button", { name: "Ta bort spelare 1", exact: true })
+			.click();
 		await mode.selectOption("numbered");
 		await expect(practice).toBeEnabled();
 
@@ -299,24 +310,27 @@ test(
 		await expect(profile).toHaveValue("basketball.easy-basket-blue-u8-u9.v1");
 		await expect(mode).toBeDisabled();
 		await expect(
-			page.getByText("Övningsscenario: Easy Basket Blå U8–U9 · 11 spelare"),
+			page.getByText("Övningsscenario: Easy Basket Blå U8–U9 · 11 spelare", {
+				exact: true,
+			}),
 		).toBeVisible();
 		await expect(
 			page.getByText(
 				"Bekräfta truppen och starta. Visa bytesförslag för nästa byteskontroll. Prova byten under en period och i periodpaus. Matchrapport visar speltid och avvikelser.",
+				{ exact: true },
 			),
 		).toBeVisible();
 		await page
-			.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+			.getByRole("button", { name: "Bekräfta trupp och fortsätt", exact: true })
 			.click();
 		await expect(
-			page.getByRole("button", { name: "Spelare 3 på plan" }),
+			page.getByRole("button", { name: "Spelare 3 på plan", exact: true }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("button", { name: "Spelare 4 på bänk" }),
+			page.getByRole("button", { name: "Spelare 4 på bänk", exact: true }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("button", { name: "Spelare 11 på bänk" }),
+			page.getByRole("button", { name: "Spelare 11 på bänk", exact: true }),
 		).toBeVisible();
 	},
 );
