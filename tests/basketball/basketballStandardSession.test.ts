@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	applyStandardBasketballAction as apply,
 	createStandardBasketballSession as create,
+	MAX_STANDARD_BASKETBALL_TRANSITIONS,
 	type StandardBasketballSession,
 } from "../../src/sports/basketball/standardSession.js";
 
@@ -214,4 +215,277 @@ it("rejects malformed action discriminants and a running clock at the official e
 			type: "end-period",
 		}).phase,
 	).toBe("interval");
+});
+
+describe("bounded explicit standard basketball corrections", () => {
+	const correct = (
+		state: StandardBasketballSession,
+		elapsedTicks: number,
+		clock: "running" | "stopped" | "unknown",
+	) => apply(state, { type: "correct-clock", elapsedTicks, clock });
+	const finish = (state: StandardBasketballSession) =>
+		apply(state, { type: "finish-incomplete" });
+
+	it("keeps historical recorded credits separate from forward and backward official clock offsets", () => {
+		let s = observe(start(), 0, "running", "unknown");
+		s = observe(s, 100, "stopped", "confirmed-lineup");
+		const before = s;
+		s = correct(s, 120, "stopped");
+		expect(s).toMatchObject({
+			periodElapsedTicks: 120,
+			measuredTicks: 100,
+			unmeasuredTicks: 0,
+			participationQuality: "partial",
+			clockCorrections: [
+				{
+					period: 1,
+					previousElapsedTicks: 100,
+					previousClock: "stopped",
+					previousClockObserved: true,
+					elapsedTicks: 120,
+					clock: "stopped",
+				},
+			],
+		});
+		s = correct(s, 80, "running");
+		expect(s).toMatchObject({
+			periodElapsedTicks: 80,
+			measuredTicks: 100,
+			unmeasuredTicks: 0,
+		});
+		expect(s.players).toBe(before.players);
+		expect(s.clockCorrections[1]).toMatchObject({
+			previousElapsedTicks: 120,
+			elapsedTicks: 80,
+			clock: "running",
+		});
+		expect(Object.isFrozen(s.clockCorrections)).toBe(true);
+		expect(Object.isFrozen(s.clockCorrections[1])).toBe(true);
+		s = observe(s, 90, "stopped", "confirmed-lineup");
+		expect(s).toMatchObject({
+			measuredTicks: 110,
+			unmeasuredTicks: 0,
+			periodElapsedTicks: 90,
+			participationQuality: "partial",
+		});
+		expect(s.players.reduce((sum, p) => sum + p.playedTicks, 0)).toBe(5 * 110);
+		expect(before).toMatchObject({
+			periodElapsedTicks: 100,
+			participationQuality: "measured",
+			clockCorrections: [],
+		});
+	});
+
+	it("records status-only correction and keeps exact duplicates as no-ops", () => {
+		const s = observe(start(), 10, "unknown", "unknown");
+		expect(correct(s, 10, "unknown")).toBe(s);
+		const stopped = correct(s, 10, "stopped");
+		expect(stopped).toMatchObject({
+			clock: "stopped",
+			participationQuality: "partial",
+			measuredTicks: 0,
+			unmeasuredTicks: 10,
+		});
+		expect(stopped.clockCorrections).toHaveLength(1);
+		expect(correct(stopped, 10, "stopped")).toBe(stopped);
+		expect(observe(stopped, 10, "stopped", "unknown")).toBe(stopped);
+		expect(stopped.transitionCount).toBe(3);
+	});
+
+	it("handles a backwards correction after an unknown-time lineup without inventing a current prior timestamp", () => {
+		let s = observe(start(), 100, "stopped", "unknown");
+		s = event(s, [1, 2, 3, 4, 6], null, "unknown");
+		s = correct(s, 80, "stopped");
+		expect(s.clockCorrections[0]).toMatchObject({
+			previousElapsedTicks: 100,
+			previousClockObserved: false,
+			elapsedTicks: 80,
+			clock: "stopped",
+		});
+		expect(s).toMatchObject({
+			clockObserved: true,
+			measuredTicks: 0,
+			unmeasuredTicks: 100,
+			participationQuality: "partial",
+		});
+		expect(s.substitutions[0]?.at).toBeNull();
+	});
+
+	it("reopens only the latest ended period before the next start, requiring a fresh overtime decision", () => {
+		let s = create(roster, lineup);
+		for (let i = 1; i <= 4; i++) {
+			s = observe(start(s), 6000, "stopped", "unknown");
+			s = apply(s, { type: "end-period" });
+		}
+		expect(s.phase).toBe("awaiting-end");
+		s = apply(s, { type: "confirm-overtime" });
+		s = correct(s, 5998, "stopped");
+		expect(s).toMatchObject({
+			phase: "active",
+			period: 4,
+			periodElapsedTicks: 5998,
+			participationQuality: "partial",
+		});
+		expect(() => start(s)).toThrow();
+		expect(() => apply(s, { type: "confirm-overtime" })).toThrow();
+		s = observe(s, 6000, "stopped", "unknown");
+		s = apply(s, { type: "end-period" });
+		expect(s.phase).toBe("awaiting-end");
+		s = apply(s, { type: "confirm-overtime" });
+		expect(start(s)).toMatchObject({ period: 5, periodElapsedTicks: 0 });
+	});
+
+	it("rejects correction without an observed anchor or out of scope, and supports a stopped endpoint correction", () => {
+		const ready = create(roster, lineup);
+		const active = start(ready);
+		expect(() => correct(ready, 1, "stopped")).toThrow();
+		expect(() => correct(active, 1, "stopped")).toThrow();
+		const observed = observe(active, 5990, "stopped", "unknown");
+		const before = JSON.stringify(observed);
+		for (const bad of [-1, 6001, 1.5, Number.NaN])
+			expect(() => correct(observed, bad, "stopped")).toThrow();
+		expect(() => correct(observed, 6000, "running")).toThrow();
+		expect(() => correct(observed, 5900, "bad" as never)).toThrow();
+		expect(JSON.stringify(observed)).toBe(before);
+		const end = correct(observed, 6000, "stopped");
+		expect(end).toMatchObject({
+			periodElapsedTicks: 6000,
+			measuredTicks: 0,
+			unmeasuredTicks: 5990,
+		});
+		const interval = apply(end, { type: "end-period" });
+		expect(() => correct(interval, 6000, "unknown")).toThrow();
+		expect(correct(interval, 6000, "stopped")).toBe(interval);
+		expect(correct(interval, 5990, "stopped")).toMatchObject({
+			phase: "active",
+			period: 1,
+		});
+		expect(() => correct(finish(observed), 100, "stopped")).toThrow();
+	});
+
+	it("can explicitly finish incomplete without filling remaining official time or inferring outcome", () => {
+		const ready = create(roster, lineup);
+		expect(() => finish(ready)).toThrow();
+		const active = start(ready);
+		const empty = finish(active);
+		expect(empty).toMatchObject({
+			phase: "incomplete",
+			periodElapsedTicks: 0,
+			clock: "unknown",
+			clockObserved: false,
+			measuredTicks: 0,
+			unmeasuredTicks: 0,
+			participationQuality: "partial",
+		});
+		expect(() => start(empty)).toThrow();
+		expect(() => finish(empty)).toThrow();
+		expect(() => observe(empty, 1, "stopped", "unknown")).toThrow();
+		expect(() => event(empty, [1, 2], null, "unknown")).toThrow();
+		const live = observe(
+			observe(active, 0, "running", "unknown"),
+			100,
+			"running",
+			"confirmed-lineup",
+		);
+		const done = finish(live);
+		expect(done).toMatchObject({
+			phase: "incomplete",
+			clock: "running",
+			periodElapsedTicks: 100,
+			measuredTicks: 100,
+			unmeasuredTicks: 0,
+			participationQuality: "partial",
+		});
+		expect(done.players).toBe(live.players);
+		const interval = apply(observe(active, 6000, "stopped", "unknown"), {
+			type: "end-period",
+		});
+		expect(finish(interval)).toMatchObject({
+			phase: "incomplete",
+			unmeasuredTicks: 6000,
+		});
+		let last = ready;
+		for (let i = 1; i <= 4; i++)
+			last = apply(observe(start(last), 6000, "stopped", "unknown"), {
+				type: "end-period",
+			});
+		expect(finish(last)).toMatchObject({
+			phase: "incomplete",
+			period: 4,
+			unmeasuredTicks: 24000,
+		});
+		expect(() => finish(apply(last, { type: "confirm-end" }))).toThrow();
+	});
+
+	it("marks unknown positive intervals and unknown-time substitutions partial", () => {
+		const active = observe(start(), 0, "running", "unknown");
+		expect(active.participationQuality).toBe("measured");
+		expect(observe(active, 5, "running", "unknown").participationQuality).toBe(
+			"partial",
+		);
+		expect(
+			event(active, [1, 2, 3, 4, 6], null, "unknown").participationQuality,
+		).toBe("partial");
+	});
+});
+
+it("bounds all accepted transitions, preserves actual event retention, and reserves a terminal action", () => {
+	let s = observe(start(), 0, "running", "unknown");
+	for (
+		let i = s.transitionCount;
+		i < MAX_STANDARD_BASKETBALL_TRANSITIONS - 1;
+		i++
+	) {
+		s = event(s, [...lineup.slice(0, 4), i % 2 === 0 ? 6 : 5], 0, "unknown");
+	}
+	expect(s.transitionCount).toBe(MAX_STANDARD_BASKETBALL_TRANSITIONS - 1);
+	expect(s.substitutions.length).toBe(s.transitionCount - 2);
+	const before = JSON.stringify(s);
+	expect(event(s, [...s.lineup], 0, "unknown")).toBe(s);
+	expect(observe(s, 0, "running", "unknown")).toBe(s);
+	expect(() =>
+		event(
+			s,
+			[...lineup.slice(0, 4), s.lineup.includes(5) ? 6 : 5],
+			0,
+			"unknown",
+		),
+	).toThrow();
+	expect(() => observe(s, 1, "stopped", "confirmed-lineup")).toThrow();
+	expect(() =>
+		apply(s, { type: "correct-clock", elapsedTicks: 1, clock: "stopped" }),
+	).toThrow();
+	expect(JSON.stringify(s)).toBe(before);
+	const done = apply(s, { type: "finish-incomplete" });
+	expect(done).toMatchObject({
+		phase: "incomplete",
+		transitionCount: MAX_STANDARD_BASKETBALL_TRANSITIONS,
+	});
+	expect(done.substitutions).toBe(s.substitutions);
+});
+
+it("bounds repeated overtime through the same technical budget and permits final confirmation", () => {
+	let s = create(roster, lineup);
+	for (let i = 1; i <= 4; i++)
+		s = apply(observe(start(s), 6000, "stopped", "unknown"), {
+			type: "end-period",
+		});
+	// Each explicit further overtime consumes four transitions.
+	while (s.transitionCount + 4 < MAX_STANDARD_BASKETBALL_TRANSITIONS) {
+		s = apply(s, { type: "confirm-overtime" });
+		s = apply(observe(start(s), 3000, "stopped", "unknown"), {
+			type: "end-period",
+		});
+	}
+	expect(s.phase).toBe("awaiting-end");
+	expect(s.period).toBeGreaterThan(32);
+	expect(s.unmeasuredTicks).toBe(24000 + (s.period - 4) * 3000);
+	s = apply(s, { type: "correct-clock", elapsedTicks: 2999, clock: "stopped" });
+	s = apply(observe(s, 3000, "stopped", "unknown"), { type: "end-period" });
+	expect(s.transitionCount).toBe(MAX_STANDARD_BASKETBALL_TRANSITIONS - 1);
+	expect(() => apply(s, { type: "confirm-overtime" })).toThrow();
+	expect(apply(s, { type: "confirm-end" })).toMatchObject({
+		phase: "complete",
+		transitionCount: MAX_STANDARD_BASKETBALL_TRANSITIONS,
+	});
 });
