@@ -489,3 +489,139 @@ it("bounds repeated overtime through the same technical budget and permits final
 		transitionCount: MAX_STANDARD_BASKETBALL_TRANSITIONS,
 	});
 });
+
+describe("standard basketball resynchronization", () => {
+	it("retains a same-value gap even without an observed clock change", () => {
+		const state = observe(start(), 0, "running", "unknown");
+		const next = apply(state, {
+			type: "resynchronize",
+			period: 1,
+			elapsedTicks: 0,
+			clock: "running",
+			lineup,
+		});
+		expect(next.participationQuality).toBe("partial");
+		expect(next.transitionCount).toBe(state.transitionCount + 1);
+		expect(next.recoveryGaps).toEqual([
+			{
+				period: 1,
+				previousElapsedTicks: 0,
+				previousClock: "running",
+				previousClockObserved: true,
+				previousLineup: lineup,
+				elapsedTicks: 0,
+				clock: "running",
+				lineup,
+				offsetTicks: 0,
+			},
+		]);
+		expect(next.players).toBe(state.players);
+		expect(next.substitutions).toBe(state.substitutions);
+		expect(next.clockCorrections).toBe(state.clockCorrections);
+	});
+
+	it("records forward and backward gaps without crediting inferred time or fabricated substitutions", () => {
+		const state = observe(
+			observe(start(), 0, "running", "unknown"),
+			100,
+			"stopped",
+			"confirmed-lineup",
+		);
+		const current = [1, 2, 6];
+		const forward = apply(state, {
+			type: "resynchronize",
+			period: 1,
+			elapsedTicks: 200,
+			clock: "stopped",
+			lineup: current,
+		});
+		current[0] = 7;
+		expect(forward.lineup).toEqual([1, 2, 6]);
+		expect(forward.recoveryGaps[0]).toMatchObject({
+			offsetTicks: 100,
+			previousLineup: lineup,
+			lineup: [1, 2, 6],
+		});
+		expect(Object.isFrozen(forward.recoveryGaps)).toBe(true);
+		expect(Object.isFrozen(forward.recoveryGaps[0])).toBe(true);
+		expect(Object.isFrozen(forward.recoveryGaps[0]?.lineup)).toBe(true);
+		const backward = apply(forward, {
+			type: "resynchronize",
+			period: 1,
+			elapsedTicks: 150,
+			clock: "running",
+			lineup: [1, 2, 6],
+		});
+		expect(backward.recoveryGaps[1]).toMatchObject({
+			offsetTicks: -50,
+			previousElapsedTicks: 200,
+		});
+		expect(backward.measuredTicks).toBe(100);
+		expect(backward.unmeasuredTicks).toBe(0);
+		expect(backward.players).toBe(state.players);
+		expect(backward.substitutions).toBe(state.substitutions);
+		expect(backward.clockCorrections).toBe(state.clockCorrections);
+		const later = observe(backward, 160, "stopped", "confirmed-lineup");
+		expect(later.players.map((p) => p.playedTicks)).toEqual([
+			110, 110, 100, 100, 100, 10, 0,
+		]);
+		expect(later.participationQuality).toBe("partial");
+	});
+
+	it("rejects unseen periods, malformed clock and lineup, and non-active sessions", () => {
+		const state = start();
+		const command = {
+			type: "resynchronize",
+			period: 1,
+			elapsedTicks: 0,
+			clock: "stopped",
+			lineup,
+		} as const;
+		for (const change of [
+			{ period: 2 },
+			{ elapsedTicks: -1 },
+			{ elapsedTicks: 1.5 },
+			{ elapsedTicks: 6001 },
+			{ elapsedTicks: 6000, clock: "running" },
+			{ clock: "unknown" },
+			{ lineup: [1, 1] },
+			{ lineup: [99] },
+			{ lineup: roster },
+		])
+			expect(() =>
+				apply(state, { ...command, ...change } as typeof command),
+			).toThrow();
+		expect(() => apply(create(roster, lineup), command)).toThrow();
+		expect(() =>
+			apply(apply(state, { type: "finish-incomplete" }), command),
+		).toThrow();
+		const end = apply(apply(state, { ...command, elapsedTicks: 6000 }), {
+			type: "end-period",
+		});
+		expect(() => apply(end, command)).toThrow();
+		expect(end.recoveryGaps[0]).toMatchObject({
+			previousClockObserved: false,
+			previousClock: "unknown",
+		});
+	});
+
+	it("reserves the terminal slot even for repeated same-value gaps", () => {
+		const command = {
+			type: "resynchronize",
+			period: 1,
+			elapsedTicks: 0,
+			clock: "stopped",
+			lineup,
+		} as const;
+		let state = start();
+		while (state.transitionCount < MAX_STANDARD_BASKETBALL_TRANSITIONS - 1)
+			state = apply(state, command);
+		expect(state.recoveryGaps).toHaveLength(
+			MAX_STANDARD_BASKETBALL_TRANSITIONS - 2,
+		);
+		expect(() => apply(state, command)).toThrow("observation limit");
+		expect(apply(state, { type: "finish-incomplete" }).phase).toBe(
+			"incomplete",
+		);
+	});
+});
