@@ -45,7 +45,7 @@
           </label>
         </div>
         <p class="hint" id="importFolderHint"></p>
-        <ul class="history-messages" id="importSummary" role="status"></ul>
+        <ul class="history-messages" id="importSummary" aria-live="polite" aria-atomic="true"></ul>
         <ul class="history-messages" id="importSkipped"></ul>
         <div class="field" id="importPasswordField" hidden>
           <label class="field-label" for="importPasswordInput">Lösenord för de krypterade filerna</label>
@@ -64,7 +64,7 @@
         <div class="row-buttons">
           <button type="button" id="importApplyBtn" class="btn btn-primary" disabled>Läs in</button>
         </div>
-        <ul class="history-messages" id="importMessages" role="status"></ul>
+        <ul class="history-messages" id="importMessages" aria-live="polite" aria-atomic="true"></ul>
         <p class="hint" id="importDriveHint" hidden></p>
         <p class="hint" id="historyCount"></p>
       </section>
