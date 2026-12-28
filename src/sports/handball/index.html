@@ -24,6 +24,8 @@
       <button id="start-tab" type="button" role="tab" aria-selected="true" aria-controls="start-panel">Start</button>
       <button id="match-tab" type="button" role="tab" aria-selected="false" aria-controls="match-panel" tabindex="-1">Match</button>
       <button id="report-tab" type="button" role="tab" aria-selected="false" aria-controls="report-panel" tabindex="-1">Matchrapport</button>
+      <button id="statistics-tab" type="button" role="tab" aria-selected="false" aria-controls="statistics-panel" tabindex="-1">Statistik</button>
+      <button id="data-tab" type="button" role="tab" aria-selected="false" aria-controls="data-panel" tabindex="-1">Data</button>
       <button id="about-tab" type="button" role="tab" aria-selected="false" aria-controls="about-panel" tabindex="-1">Om</button>
     </div>
     <div id="start-panel" role="tabpanel" aria-labelledby="start-tab">
@@ -287,6 +289,63 @@
       </details>
     </section>
     </div>
+    <section id="statistics-panel" role="tabpanel" aria-labelledby="statistics-tab" hidden>
+      <h2 class="view-title" id="statistics-title" tabindex="-1">Statistik</h2>
+      <p id="history-stat-context">Öppna historik och välj lag, säsong och profil under Data.</p>
+      <div id="history-stat-controls" class="history-grid" hidden>
+        <label for="history-from">Från (valfritt)</label>
+        <input id="history-from" type="date" />
+        <label for="history-to">Till (valfritt)</label>
+        <input id="history-to" type="date" />
+      </div>
+      <div id="history-summary" aria-live="polite"></div>
+    </section>
+    <section id="data-panel" role="tabpanel" aria-labelledby="data-tab" hidden>
+      <h2 class="view-title" id="data-title" tabindex="-1">Data</h2>
+      <p>Frivillig lokal historik på enheten. Inga spelarnamn sparas här. Historiken är inte krypterad. Förhandsvisningar: använd endast fiktiva spelare.</p>
+      <p id="history-status" role="status" tabindex="-1">Historiken är stängd.</p>
+      <div class="actions">
+        <button type="button" id="history-open">Öppna lokal historik</button>
+        <button type="button" id="history-close" hidden>Stäng lokal historik</button>
+        <button type="button" id="history-delete-all" hidden>Radera all historik</button>
+      </div>
+      <div id="history-controls" hidden>
+        <section class="report-panel history-grid" aria-labelledby="history-context-title">
+          <h3 id="history-context-title">Lag och säsong</h3>
+          <label for="history-team">Lag</label>
+          <select id="history-team"></select>
+          <button type="button" id="history-create-team">Skapa arkivlag</button>
+          <button type="button" id="history-delete-team">Radera valt lag</button>
+          <label for="history-season">Säsong</label>
+          <select id="history-season"></select>
+          <button type="button" id="history-create-season">Skapa säsong</button>
+          <button type="button" id="history-delete-season">Radera vald säsong</button>
+          <label for="history-profile">Arkivprofil</label>
+          <select id="history-profile"></select>
+          <label for="history-new-profile">Ny arkivprofil</label>
+          <select id="history-new-profile"></select>
+          <button type="button" id="history-create-profile">Lägg till profil</button>
+          <button type="button" id="history-delete-profile">Radera vald profil</button>
+        </section>
+        <section class="report-panel history-grid" aria-labelledby="history-save-title">
+          <h3 id="history-save-title">Spara avslutad match</h3>
+          <p id="history-match-status"></p>
+          <label for="history-date">Matchdatum</label>
+          <input id="history-date" type="date" required />
+          <label for="history-coverage">Mätdata</label>
+          <select id="history-coverage">
+            <option value="">Välj mätdata</option>
+            <option value="observed">Hela matchen observerad</option>
+            <option value="incomplete">Ofullständig observation</option>
+          </select>
+          <button type="button" id="history-save">Spara avslutad match</button>
+        </section>
+        <section class="report-panel" aria-labelledby="history-records-title">
+          <h3 id="history-records-title">Sparade matcher</h3>
+          <ul id="history-records"></ul>
+        </section>
+      </div>
+    </section>
     <div id="about-panel" role="tabpanel" aria-labelledby="about-tab" hidden>
       <h2 class="view-title" id="about-title" tabindex="-1">Om matchplaneraren</h2>
       <section aria-labelledby="about-profile-title">
