@@ -1952,6 +1952,130 @@ test("the compact match clock exposes one relevant action, clear cues and cumula
 	}
 });
 
+test("period change remains keyboard accessible with user text spacing in a narrow layout", async ({
+	page,
+}) => {
+	// 640 × 450 CSS px approximates a 1280 × 900 viewport at 200% zoom,
+	// but does not exercise browser zoom itself.
+	await page.setViewportSize({ width: 640, height: 450 });
+	await page.evaluate(() => {
+		// Modify the loaded same-origin stylesheet through CSSOM, rather than
+		// bypassing the app's strict inline-style CSP.
+		const sheet = document.querySelector<HTMLLinkElement>(
+			'link[rel="stylesheet"]',
+		)?.sheet;
+		if (!sheet) throw new Error("Missing application stylesheet");
+		sheet.insertRule(
+			"* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }",
+			sheet.cssRules.length,
+		);
+		sheet.insertRule(
+			"p { margin-bottom: 2em !important; }",
+			sheet.cssRules.length,
+		);
+	});
+	expect(
+		await page
+			.locator("#panel-start .profile-summary p")
+			.first()
+			.evaluate((p) => {
+				const style = getComputedStyle(p);
+				const font = Number.parseFloat(style.fontSize);
+				return [
+					Number.parseFloat(style.lineHeight) / font,
+					Number.parseFloat(style.letterSpacing) / font,
+					Number.parseFloat(style.wordSpacing) / font,
+					Number.parseFloat(style.marginBottom) / font,
+				].map((value) => Math.round(value * 100) / 100);
+			}),
+	).toEqual([1.5, 0.12, 0.16, 2]);
+	const expectReflow = async () => {
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= innerWidth,
+			),
+		).toBe(true);
+	};
+	const expectVisibleFocus = async (control: Locator) => {
+		await expect(control).toBeFocused();
+		// Inspect the focused control without scrolling it ourselves. A center
+		// covered by the sticky navigation or outside the viewport is not usable.
+		await expect
+			.poll(() =>
+				control.evaluate((element) => {
+					const bounds = element.getBoundingClientRect();
+					const hit = document.elementFromPoint(
+						bounds.left + bounds.width / 2,
+						bounds.top + bounds.height / 2,
+					);
+					return element.matches(":focus-visible") && element.contains(hit);
+				}),
+			)
+			.toBe(true);
+	};
+	const tabTo = async (control: Locator) => {
+		for (let step = 0; step < 20; step++) {
+			if (await control.evaluate((node) => node === document.activeElement))
+				break;
+			await page.keyboard.press("Tab");
+		}
+		await expectVisibleFocus(control);
+	};
+	await expectReflow();
+	await confirmDefault(page);
+	const action = page.locator("#clock-card .actions button:visible");
+	await tabTo(action);
+	await page.keyboard.press("Enter");
+	await expect(action).toHaveText("Stoppa klockan");
+	await expectVisibleFocus(action);
+	await page.clock.fastForward(240000);
+	await expect(action).toHaveText("Avsluta period");
+	await expectVisibleFocus(action);
+	await page.keyboard.press("Enter");
+	await expect(action).toHaveText("Starta period 2");
+	await expectVisibleFocus(action);
+	await expectReflow();
+
+	const outgoing = page.getByRole("button", { name: "Spelare 1 på plan" });
+	const incoming = page.getByRole("button", { name: "Spelare 5 på bänk" });
+	await tabTo(outgoing);
+	await page.keyboard.press("Space");
+	await expect(outgoing).toHaveAttribute("aria-pressed", "true");
+	await expectVisibleFocus(outgoing);
+	await tabTo(incoming);
+	await page.keyboard.press("Enter");
+	await expectVisibleFocus(
+		page.getByRole("button", { name: "Spelare 5 på plan" }),
+	);
+	await expect(page.getByTestId("elapsed")).toHaveText("04:00");
+	await expectReflow();
+
+	await page.getByRole("tab", { name: "Match", exact: true }).focus();
+	await page.keyboard.press("ArrowRight");
+	await expectVisibleFocus(
+		page.getByRole("tab", { name: "Matchrapport", exact: true }),
+	);
+	await expect(
+		page.getByRole("tabpanel", { name: "Matchrapport" }),
+	).toBeVisible();
+	await expect(page.locator("#report-matched")).toHaveText("1");
+	await expect(
+		page.getByRole("row", { name: "Spelare 1 04:00 00:00" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("row", { name: "Spelare 5 00:00 04:00" }),
+	).toBeVisible();
+	await expectReflow();
+	await page.clock.resume();
+	expect(
+		(
+			await new AxeBuilder({ page })
+				.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+				.analyze()
+		).violations,
+	).toEqual([]);
+});
+
 test("rotation lists retain full named identities and selection cancellation has no match event", async ({
 	page,
 }) => {
