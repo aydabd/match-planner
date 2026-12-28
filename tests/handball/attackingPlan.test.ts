@@ -4,6 +4,7 @@ import {
 	clearRole,
 	createPlan,
 	eligiblePlayers,
+	exchangePlayers,
 	isAttackRole,
 	reconcilePlan,
 	suggestRoles,
@@ -75,4 +76,72 @@ it("swaps two assigned outfield players without affecting the lineup", () => {
 	expect(() => swapRoles(draft, lineup, 1, "M6")).toThrow();
 	expect(() => swapRoles(draft, lineup, 2, "V6")).toThrow();
 	expect(() => swapRoles(createPlan(false), lineup, 2, "M6")).toThrow();
+});
+
+it("retains a role on an explicitly recorded one-for-one outfield substitution", () => {
+	const before = { lineup: [1, 2, 3, 4, 5, 6, 7], goalkeeper: 1 } as const;
+	const plan = suggestRoles(createPlan(true), before);
+	const after = { lineup: [1, 8, 3, 4, 5, 6, 7], goalkeeper: 1 } as const;
+	expect(reconcilePlan(plan, after, before).placements).toEqual({
+		...plan.placements,
+		V6: 8,
+	});
+	expect(plan.placements.V6).toBe(2);
+	expect(reconcilePlan(plan, after).placements.V6).toBeUndefined();
+	expect(
+		reconcilePlan(plan, { ...after, goalkeeper: "unknown" }, before).placements
+			.V6,
+	).toBeUndefined();
+	expect(
+		reconcilePlan(
+			plan,
+			{ lineup: [8, 2, 3, 4, 5, 6, 7], goalkeeper: 8 },
+			before,
+		).placements,
+	).toEqual(plan.placements);
+	expect(
+		reconcilePlan(
+			plan,
+			{ lineup: [1, 8, 9, 4, 5, 6, 7], goalkeeper: 1 },
+			before,
+		).placements.V6,
+	).toBeUndefined();
+	expect(reconcilePlan(createPlan(false), after, before).placements).toEqual(
+		{},
+	);
+	expect(
+		reconcilePlan(assignRole(createPlan(true), before, 3, "M6"), after, before)
+			.placements,
+	).toEqual({ M6: 3 });
+});
+
+it("exchanges two eligible players' planned roles, including an unassigned player", () => {
+	const lineup = { lineup: [1, 2, 3, 4], goalkeeper: 1 } as const;
+	const draft = assignRole(
+		assignRole(createPlan(true), lineup, 2, "V6"),
+		lineup,
+		3,
+		"M6",
+	);
+	expect(exchangePlayers(draft, lineup, 2, 3).placements).toEqual({
+		V6: 3,
+		M6: 2,
+	});
+	expect(exchangePlayers(draft, lineup, 2, 4).placements).toEqual({
+		V6: 4,
+		M6: 3,
+	});
+	expect(exchangePlayers(draft, lineup, 4, 2).placements).toEqual({
+		V6: 4,
+		M6: 3,
+	});
+	const empty = createPlan(true);
+	expect(exchangePlayers(empty, lineup, 2, 3)).toBe(empty);
+	expect(exchangePlayers(draft, lineup, 2, 1)).toBe(draft);
+	expect(exchangePlayers(draft, lineup, 2, 8)).toBe(draft);
+	expect(exchangePlayers(draft, lineup, 2, 2)).toBe(draft);
+	expect(exchangePlayers(createPlan(false), lineup, 2, 3)).toEqual(
+		createPlan(false),
+	);
+	expect(draft.placements).toEqual({ V6: 2, M6: 3 });
 });

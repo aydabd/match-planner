@@ -178,10 +178,17 @@
           </div>
         </div>
       </section>
-      <p class="hint">Välj från bänken, eller tryck på en spelare på plan för att byta.</p>
+      <p class="hint">Lägg till från bänken. Välj en spelare på plan för att byta position eller spelare.</p>
       <p id="lineup-time" class="notice" role="status"></p>
       <h3 id="on-court-title">På plan</h3>
       <p class="keeper-status" id="keeper-status" role="status"></p>
+      <div class="actions">
+        <button id="attack-toggle" type="button" aria-expanded="false" aria-controls="attack-plan">Aktivera anfallsplan</button>
+        <button id="attack-suggest" type="button" hidden>Föreslå positioner</button>
+        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
+      </div>
+      <p id="selection" role="status"></p>
+      <p id="attack-message" role="status"></p>
       <div id="on-court">
       <figure class="court">
         <p id="attack-direction">Eget lag · Anfallsriktning mot andra målet <span aria-hidden="true" class="direction-arrow"></span></p>
@@ -218,10 +225,8 @@
       </div>
       </div>
       <h3>På bänk</h3>
-      <p id="selection" role="status"></p>
       <div class="players" id="bench"></div>
       <div class="actions bench-actions">
-        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
         <button id="remove" type="button">Ta bort vald spelare</button>
       </div>
       <div class="field"><label for="keeper">Målvakt</label><select id="keeper"></select></div>
@@ -242,18 +247,15 @@
         </div>
       </details>
       <p id="last-event" class="notice" role="status"></p>
-      <details class="secondary-controls" id="attack-options">
-        <summary>Frivillig anfallsplan</summary>
-      <button id="attack-toggle" type="button" aria-expanded="false" aria-controls="attack-plan">Aktivera anfallsplan</button>
       <div id="attack-plan" hidden>
+      <details class="secondary-controls" id="attack-options">
+        <summary>Fler positionsval</summary>
         <p class="hint">Avaktivering rensar rollerna. Låt unga spelare prova olika roller. <span id="attack-source-mount"></span>.</p>
-        <button id="attack-suggest" type="button">Föreslå positioner</button>
         <div class="field"><label for="attack-player">Spelare för anfallsroll</label><select id="attack-player"></select></div>
         <div class="field"><label for="attack-role">Anfallsroll</label><select id="attack-role"></select></div>
         <div class="actions"><button id="attack-apply" type="button">Tilldela roll</button><button id="attack-swap" type="button">Byt positioner</button><button id="attack-clear" type="button">Rensa spelarens roll</button></div>
-        <p id="attack-message" role="status"></p>
-      </div>
       </details>
+      </div>
     </section>
     </div>
     <div id="report-panel" role="tabpanel" aria-labelledby="report-tab" hidden>

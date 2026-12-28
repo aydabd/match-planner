@@ -36,7 +36,7 @@ test("fictional practice records official time and history without changing ordi
 	tag: ["@business", "@critical"],
 	annotation: {
 		type: "requirement",
-		description: "#305 #417 preview simulation and local history",
+		description: "#305 #379 #417 preview simulation and local history",
 	},
 }, async ({ page, context }) => {
 	test.skip(!mount, "Practice is compiled only into exact preview builds.");
@@ -100,6 +100,8 @@ test("fictional practice records official time and history without changing ordi
 	await click(page, "Skapa lag");
 	for (let id = 1; id <= 7; id++) await click(page, `Spelare ${id} på bänk`);
 	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
+	await click(page, "Aktivera anfallsplan");
+	await expect(page.locator("#court-players button")).toHaveCount(7);
 	await expect(
 		page.getByRole("button", { name: "Spola fram 30 s" }),
 	).toBeDisabled();
@@ -111,14 +113,20 @@ test("fictional practice records official time and history without changing ordi
 	await expect(checkpoint).toBeDisabled();
 	await click(page, "Spola fram 30 s");
 	await expect(page.locator("#official-time")).toHaveValue("00:30");
+	await click(page, "Spelare 2 V6 på plan");
+	await click(page, "Spelare 3 M6 på plan");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 3");
+	await expect(page.locator("#court-role-M6")).toContainText("Spelare 2");
+	await expect(page.locator("#official-time")).toHaveValue("00:30");
 	await page
 		.getByText("Frivilliga observationer för nästa byte", { exact: true })
 		.click();
 	await page.getByLabel("Bollinnehav").selectOption("opponent");
 	await page.getByLabel("Utträdesordning").selectOption("true");
 	await page.getByLabel("Observerat undantag av domare").selectOption("false");
-	await click(page, "Spelare 7 på plan");
+	await click(page, "Spelare 7 H9 på plan");
 	await click(page, "Spelare 8 på bänk");
+	await expect(page.locator("#court-role-H9")).toContainText("Spelare 8");
 	await click(page, "Aktivera bytespåminnelser");
 	await expect(checkpoint).toBeDisabled();
 	await page.getByLabel("Kontrollintervall (minuter)").selectOption("2");
@@ -139,7 +147,7 @@ test("fictional practice records official time and history without changing ordi
 		page.getByRole("button", { name: "Spelare 7 på bänk", exact: true }),
 	).toBeVisible();
 	await expect(
-		page.getByRole("button", { name: "Spelare 8 på plan", exact: true }),
+		page.getByRole("button", { name: "Spelare 8 H9 på plan", exact: true }),
 	).toBeVisible();
 	await click(page, "Hoppa över förslaget");
 	await expect(checkpoint).toBeEnabled();

@@ -654,6 +654,11 @@ ul {
 	gap: 0.25rem;
 	min-width: 0;
 }
+main .history-grid input,
+main .history-grid select {
+	width: 100%;
+	box-sizing: border-box;
+}
 #roster-names input {
 	width: 100%;
 }
@@ -669,10 +674,7 @@ ul {
 
 .tabs {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(
-			0,
-			0.8fr
-		);
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 0.25rem;
 	position: sticky;
 	top: 0;
@@ -773,6 +775,7 @@ main > #recovery-status {
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	gap: 0.5rem;
 }
+
 #numbered-setup .count-controls input {
 	width: 100%;
 	text-align: center;
@@ -792,6 +795,11 @@ main > #recovery-status {
 #roster-names label {
 	grid-column: 1 / -1;
 }
+#history-records button {
+	display: block;
+	margin-block-start: 0.25rem;
+}
+
 #roster-names > div button,
 #numbered-setup .count-controls button {
 	min-width: 49px;
@@ -846,4 +854,21 @@ summary:focus-visible {
 #last-event[data-assessment="deviation"] {
 	background: #fff1d9;
 	color: #713509;
+}
+
+@media (min-width: 46rem) {
+	.tabs {
+		grid-template-columns: repeat(6, minmax(0, 1fr));
+	}
+}
+.history-grid:not([hidden]) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.5rem;
+}
+#history-records {
+	padding-inline-start: 1.25rem;
+}
+#history-records li {
+	margin-block: 0.5rem;
 }

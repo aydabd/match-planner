@@ -1,6 +1,14 @@
-import { openBrowserRecovery } from "../../shared/browserRecovery.js";
+import {
+	type BrowserRecoveryConfig,
+	openBrowserHistory,
+	openBrowserRecovery,
+} from "../../shared/browserRecovery.js";
 import { createBasketballController } from "./clockController.js";
+import { MAX_BASKETBALL_HISTORY_CHARACTERS } from "./historyEnvelope.js";
+import { createBasketballHistoryFlow } from "./historyFlow.js";
+import { isBasketballIdentity } from "./matchIdentity.js";
 import type { BasketballAction, BasketballSession } from "./matchSession.js";
+import { parseBasketballHistory } from "./matchStatistics.js";
 import {
 	basketballProfileView,
 	basketballView,
@@ -9,6 +17,7 @@ import {
 import {
 	BASKETBALL_PROFILES,
 	type BasketballProfile,
+	type BasketballProfileId,
 	basketballProfile,
 	EASY_BASKET_ORANGE_U11,
 } from "./policy.js";
@@ -40,6 +49,383 @@ import {
 	suggestSchematicDraft,
 } from "./schematicPlan.js";
 
+function mountBasketballHistory(
+	config: Omit<BrowserRecoveryConfig, "maxCharacters">,
+	current: () => {
+		session: BasketballSession;
+		identity: BasketballSnapshotIdentity;
+	} | null,
+) {
+	const flow = createBasketballHistoryFlow({
+		open: () =>
+			openBrowserHistory(
+				{ ...config, maxCharacters: MAX_BASKETBALL_HISTORY_CHARACTERS },
+				window,
+			),
+		uuid: () =>
+			typeof crypto.randomUUID === "function" ? crypto.randomUUID() : null,
+	});
+	function element<T extends HTMLElement>(id: string): T {
+		const node = document.querySelector<T>(`#history-${id}`);
+		if (!node) throw new Error(`Missing history control: ${id}`);
+		return node;
+	}
+	const button = (id: string) => element<HTMLButtonElement>(id);
+	const select = (id: string) => element<HTMLSelectElement>(id);
+	const team = select("team");
+	const season = select("season");
+	const profile = select("profile");
+	const newProfile = select("new-profile");
+	const coverage = select("coverage");
+	const date = element<HTMLInputElement>("date");
+	const from = element<HTMLInputElement>("from");
+	const to = element<HTMLInputElement>("to");
+	const status = element("status");
+	let teamId: string | undefined;
+	let seasonId: string | undefined;
+	let profileId: BasketballProfileId | undefined;
+	let notice = "";
+	let draftIdentity: BasketballSnapshotIdentity | undefined;
+	const title = (id: BasketballProfileId) =>
+		basketballProfileView(basketballProfile(id)).title;
+	function selected() {
+		const archive = flow.view().archive;
+		const activeTeam = archive?.teams.find((item) => item.teamId === teamId);
+		const activeSeason = activeTeam?.seasons.find(
+			(item) => item.seasonId === seasonId,
+		);
+		const activeProfile = activeSeason?.profiles.find(
+			(item) => item.profileId === profileId,
+		);
+		const scope =
+			activeTeam && activeSeason && activeProfile
+				? {
+						teamId: activeTeam.teamId,
+						seasonId: activeSeason.seasonId,
+						profileId: activeProfile.profileId,
+					}
+				: null;
+		return { archive, activeTeam, activeSeason, activeProfile, scope };
+	}
+	function options(
+		control: HTMLSelectElement,
+		items: readonly string[],
+		index: number,
+	) {
+		control.replaceChildren(
+			new Option("Välj", ""),
+			...items.map((label, offset) => new Option(label, String(offset))),
+		);
+		control.value = index < 0 ? "" : String(index);
+	}
+	function index(control: HTMLSelectElement) {
+		return control.value === "" ? -1 : Number(control.value);
+	}
+	function report(result: string) {
+		notice =
+			(
+				{
+					written: "Historiken sparades.",
+					unchanged: "Matchen finns redan med samma uppgifter.",
+					deleted: "Historiken raderades.",
+					conflict: "Matchen finns redan med andra uppgifter. Inget ändrades.",
+					invalid: "Uppgifterna kunde inte sparas. Inget ändrades.",
+					quota: "Sparutrymmet är fullt. Inget ändrades.",
+					oversized: "Historiken är för stor. Inget ändrades.",
+					released: "Historiken har stängts. Inget ändrades.",
+					unavailable: "Historiken är inte tillgänglig. Inget ändrades.",
+				} as Record<string, string>
+			)[result] ?? "Åtgärden kunde inte genomföras.";
+		refresh();
+	}
+	function contextLabel() {
+		const { activeTeam, activeSeason, scope } = selected();
+		return scope && activeTeam && activeSeason
+			? `Lag ${activeTeam.number} · Säsong ${activeSeason.number} · ${title(scope.profileId)}`
+			: "";
+	}
+	function paintStatistics() {
+		const { scope } = selected();
+		element("stat-context").textContent =
+			contextLabel() ||
+			"Öppna historik och välj lag, säsong och profil under Data.";
+		element("stat-controls").hidden = !scope;
+		const summary = element("summary");
+		summary.replaceChildren();
+		if (!scope) return;
+		const statistics = flow.statistics(scope, {
+			from: from.value,
+			to: to.value,
+		});
+		const line = (value: string) => {
+			const p = document.createElement("p");
+			p.textContent = value;
+			summary.append(p);
+		};
+		if (!statistics) {
+			line("Kontrollera datumintervallet.");
+			return;
+		}
+		line(
+			`${statistics.completedMatches} av ${statistics.completedMatches + statistics.incompleteMatches} matcher med mätdata`,
+		);
+		line(
+			`${statistics.incompleteMatches} matcher med ofullständig observation`,
+		);
+		const m = statistics.measured;
+		if (!m) {
+			line("Inga uppmätta värden.");
+			return;
+		}
+		line(
+			`Speltillfällen: ${m.playedOpportunities} av ${m.selectedOpportunities} uttagningar (inte unika spelare)`,
+		);
+		line(
+			`Största skillnad i speltid inom en match: ${m.maximumMatchSpreadSeconds} sekunder`,
+		);
+		line(`Byten i periodpaus: ${m.substitutions.matched}`);
+		line(`Avvikelser: ${m.substitutions.deviation}`);
+		line(`Ej bedömda byten: ${m.substitutions.unassessed}`);
+	}
+	function paintSave() {
+		const { scope } = selected();
+		const match = current();
+		if (draftIdentity !== match?.identity) {
+			draftIdentity = match?.identity;
+			date.value = "";
+			coverage.value = "";
+		}
+		const eligible = Boolean(
+			scope &&
+				match &&
+				match.session.phase === "complete" &&
+				match.session.profileId === scope.profileId &&
+				match.identity.schemaVersion === 2 &&
+				isBasketballIdentity(match.identity.matchId),
+		);
+		element("match-status").textContent = eligible
+			? "Avslutad match kan sparas i vald profil."
+			: "Välj en arkivprofil som motsvarar en avslutad match med giltig identitet.";
+		button("save").disabled =
+			!eligible ||
+			!date.value ||
+			!date.validity.valid ||
+			(coverage.value !== "observed" && coverage.value !== "incomplete");
+	}
+	function refresh() {
+		const { status: state } = flow.view();
+		const { archive, activeTeam, activeSeason, activeProfile, scope } =
+			selected();
+		const ready = state === "ready";
+		if (!activeTeam) teamId = seasonId = profileId = undefined;
+		else if (!activeSeason) seasonId = profileId = undefined;
+		else if (!activeProfile) profileId = undefined;
+		status.textContent =
+			notice ||
+			{
+				off: "Historiken är stängd.",
+				opening: "Kontrollerar lokal historik …",
+				ready: "Lokal historik är öppen.",
+				invalid: "Historiken är ogiltig. Inget skrivs över.",
+				oversized: "Historiken är för stor. Inget skrivs över.",
+				denied: "Historik är inte tillåten på denna adress.",
+				contended: "En annan flik använder historiken.",
+				unavailable: "Historiken är inte tillgänglig.",
+				released: "Historiken har stängts.",
+			}[state];
+		button("open").hidden =
+			ready ||
+			state === "opening" ||
+			state === "invalid" ||
+			state === "oversized";
+		button("close").hidden = state === "off";
+		button("delete-all").hidden =
+			!ready && state !== "invalid" && state !== "oversized";
+		element("controls").hidden = !ready;
+		const teams = archive?.teams ?? [];
+		const seasons = activeTeam?.seasons ?? [];
+		const profiles = activeSeason?.profiles ?? [];
+		options(
+			team,
+			teams.map((item) => `Lag ${item.number}`),
+			teams.findIndex((item) => item.teamId === teamId),
+		);
+		options(
+			season,
+			seasons.map((item) => `Säsong ${item.number}`),
+			seasons.findIndex((item) => item.seasonId === seasonId),
+		);
+		options(
+			profile,
+			profiles.map((item) => title(item.profileId)),
+			profiles.findIndex((item) => item.profileId === profileId),
+		);
+		const available = BASKETBALL_PROFILES.filter(
+			(item) => !profiles.some((p) => p.profileId === item.id),
+		);
+		options(
+			newProfile,
+			available.map((item) => title(item.id)),
+			-1,
+		);
+		season.disabled = !activeTeam;
+		profile.disabled = !activeSeason;
+		newProfile.disabled = !activeSeason;
+		button("create-season").disabled = !activeTeam;
+		button("delete-team").disabled = !activeTeam;
+		button("delete-season").disabled = !activeSeason;
+		button("create-profile").disabled = true;
+		button("delete-profile").disabled = !scope;
+		const records = element("records");
+		records.replaceChildren();
+		if (scope && activeProfile) {
+			for (const [position, match] of parseBasketballHistory(
+				activeProfile.history,
+				scope,
+			).entries()) {
+				const row = document.createElement("li");
+				row.textContent = `Match ${position + 1} · ${match.playedOn} · ${match.status === "complete" ? "Med mätdata" : "Ofullständig"}`;
+				const remove = document.createElement("button");
+				remove.type = "button";
+				remove.textContent = `Radera match ${position + 1}`;
+				remove.addEventListener("click", () => {
+					if (window.confirm(`Radera match ${position + 1} från historiken?`)) {
+						report(
+							flow.edit({
+								kind: "delete-match",
+								scope,
+								matchId: match.matchId,
+							}),
+						);
+						element("status").focus();
+					}
+				});
+				row.append(remove);
+				records.append(row);
+			}
+		}
+		paintSave();
+		paintStatistics();
+	}
+	function reset() {
+		teamId = seasonId = profileId = undefined;
+		date.value = coverage.value = from.value = to.value = "";
+	}
+	button("open").addEventListener("click", async () => {
+		notice = "";
+		const pending = flow.open();
+		refresh();
+		await pending;
+		refresh();
+		if (document.activeElement === document.body && !button("close").hidden)
+			button("close").focus();
+	});
+	function close() {
+		reset();
+		notice = "";
+		void flow.close();
+		refresh();
+	}
+	button("close").addEventListener("click", () => {
+		close();
+		button("open").focus();
+	});
+	window.addEventListener("pagehide", close);
+	team.addEventListener("change", () => {
+		teamId = selected().archive?.teams[index(team)]?.teamId;
+		seasonId = profileId = undefined;
+		notice = "";
+		refresh();
+	});
+	season.addEventListener("change", () => {
+		seasonId = selected().activeTeam?.seasons[index(season)]?.seasonId;
+		profileId = undefined;
+		notice = "";
+		refresh();
+	});
+	profile.addEventListener("change", () => {
+		profileId = selected().activeSeason?.profiles[index(profile)]?.profileId;
+		notice = "";
+		refresh();
+	});
+	newProfile.addEventListener("change", () => {
+		button("create-profile").disabled = index(newProfile) < 0;
+	});
+	button("create-team").addEventListener("click", () =>
+		report(flow.createTeam() ? "written" : "invalid"),
+	);
+	button("create-season").addEventListener("click", () =>
+		report(teamId && flow.createSeason(teamId) ? "written" : "invalid"),
+	);
+	button("create-profile").addEventListener("click", () => {
+		const { activeSeason } = selected();
+		const next = BASKETBALL_PROFILES.filter(
+			(item) => !activeSeason?.profiles.some((p) => p.profileId === item.id),
+		)[index(newProfile)];
+		if (teamId && seasonId && next)
+			report(
+				flow.edit({
+					kind: "create-profile",
+					scope: { teamId, seasonId, profileId: next.id },
+				}),
+			);
+	});
+	button("delete-team").addEventListener("click", () => {
+		if (teamId && window.confirm("Radera valt lag och all dess historik?")) {
+			report(flow.edit({ kind: "delete-team", teamId }));
+			team.focus();
+		}
+	});
+	button("delete-season").addEventListener("click", () => {
+		if (
+			teamId &&
+			seasonId &&
+			window.confirm("Radera vald säsong och all dess historik?")
+		) {
+			report(flow.edit({ kind: "delete-season", teamId, seasonId }));
+			season.focus();
+		}
+	});
+	button("delete-profile").addEventListener("click", () => {
+		const { scope } = selected();
+		if (scope && window.confirm("Radera vald profil och all dess historik?")) {
+			report(flow.edit({ kind: "delete-profile", scope }));
+			profile.focus();
+		}
+	});
+	button("delete-all").addEventListener("click", () => {
+		if (window.confirm("Radera all lokal historik permanent?")) {
+			const result = flow.deleteAll();
+			if (result === "deleted") reset();
+			report(result);
+		}
+	});
+	button("save").addEventListener("click", () => {
+		const match = current();
+		const { scope } = selected();
+		if (
+			match &&
+			scope &&
+			(coverage.value === "observed" || coverage.value === "incomplete")
+		)
+			report(
+				flow.save(
+					scope,
+					match.session,
+					match.identity,
+					date.value,
+					coverage.value,
+				),
+			);
+	});
+	for (const control of [date, coverage])
+		control.addEventListener("input", paintSave);
+	for (const control of [from, to])
+		control.addEventListener("input", paintStatistics);
+	refresh();
+	return { refresh };
+}
+
 function mount() {
 	function element<T extends HTMLElement>(id: string): T {
 		const node = document.querySelector<T>(`#${id}`);
@@ -64,6 +450,8 @@ function mount() {
 		start: page("start"),
 		match: page("match"),
 		report: page("report"),
+		statistics: page("statistics"),
+		data: page("data"),
 		about: page("about"),
 	};
 	const tabs = Object.values(pages);
@@ -78,6 +466,8 @@ function mount() {
 		}
 		if (selectedPage === pages.start) recoveryActions.before(recoveryStatus);
 		else pages.start.panel.before(recoveryStatus);
+		if (selectedPage === pages.data || selectedPage === pages.statistics)
+			history.refresh();
 		selectedPage.tab.focus({ preventScroll: true });
 		window.scrollTo(0, 0);
 	}
@@ -231,14 +621,20 @@ function mount() {
 		released: "Lokal sparning har avslutats. Senaste ändringar kan saknas.",
 		deleted: "Den sparade matchen har raderats. Lokal sparning är avstängd.",
 	};
+	const storageConfig = {
+		productionOrigin: "https://aydabd.github.io",
+		mount: "/match-planner",
+		sport: "basketball" as const,
+		development: { origin: "http://localhost:4174", mount: "/" },
+	};
+	const history = mountBasketballHistory(storageConfig, () =>
+		confirmed ? { session: controller.read(), identity } : null,
+	);
 	const recovery = createBasketballRecoveryFlow({
 		open: () =>
 			openBrowserRecovery(
 				{
-					productionOrigin: "https://aydabd.github.io",
-					mount: "/match-planner",
-					sport: "basketball",
-					development: { origin: "http://localhost:4174", mount: "/" },
+					...storageConfig,
 					maxCharacters: MAX_BASKETBALL_SNAPSHOT_LENGTH,
 				},
 				window,

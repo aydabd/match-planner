@@ -6,10 +6,12 @@ import {
 import type { RecoveryLease } from "../../shared/recoveryStorage.js";
 import {
 	ATTACK_ROLES,
+	type AttackRole,
 	assignRole,
 	clearRole,
 	createPlan,
 	eligiblePlayers,
+	exchangePlayers,
 	isAttackRole,
 	reconcilePlan,
 	suggestRoles,
@@ -126,9 +128,7 @@ function attackingPlanControls(
 				...eligible.map((id) => new Option(label(id), String(id))),
 			);
 			role.value = "";
-			message.textContent = plan.enabled
-				? "Laguppställningen ändrades. Välj spelare och roll på nytt."
-				: "";
+			message.textContent = plan.enabled ? "Laguppställningen ändrades." : "";
 		}
 		toggle.textContent = plan.enabled
 			? "Avaktivera och rensa anfallsplan"
@@ -140,9 +140,10 @@ function attackingPlanControls(
 		assign.disabled = !editable || player.value === "" || role.value === "";
 		clear.disabled = !editable || player.value === "";
 		const assigned = new Set(Object.values(plan.placements));
-		suggest.hidden = state.phase !== "ready";
+		suggest.hidden = !plan.enabled;
 		suggest.disabled =
 			!editable ||
+			!plan.enabled ||
 			typeof state.goalkeeper !== "number" ||
 			eligible.every((id) => assigned.has(id));
 		swap.disabled =
@@ -169,6 +170,9 @@ function attackingPlanControls(
 	toggle.addEventListener("click", () => {
 		if (!canEdit()) return;
 		plan = createPlan(!plan.enabled);
+		if (plan.enabled && typeof getState().goalkeeper === "number") {
+			plan = suggestRoles(plan, getState());
+		}
 		player.value = role.value = "";
 		message.textContent = "";
 		placementsChanged();
@@ -199,13 +203,7 @@ function attackingPlanControls(
 		placementsChanged();
 	});
 	suggest.addEventListener("click", () => {
-		if (
-			!canEdit() ||
-			!plan.enabled ||
-			getState().phase !== "ready" ||
-			suggest.disabled
-		)
-			return;
+		if (!canEdit() || !plan.enabled || suggest.disabled) return;
 		plan = suggestRoles(plan, getState());
 		message.textContent = "Föreslagna anfallsroller. Ändra dem vid behov.";
 		placementsChanged();
@@ -232,8 +230,38 @@ function attackingPlanControls(
 		layout() {
 			return courtDisplay(getState(), plan);
 		},
-		reconcile() {
-			plan = reconcilePlan(plan, getState());
+		reconcile(previous?: HandballSession) {
+			plan = reconcilePlan(plan, getState(), previous);
+		},
+		acceptStartingProposal() {
+			plan = suggestRoles(createPlan(true), getState());
+		},
+		exchange(first: number, second: number): boolean {
+			if (!canEdit()) return false;
+			const next = exchangePlayers(plan, getState(), first, second);
+			if (next === plan) return false;
+			plan = next;
+			message.textContent = "Anfallsrollerna byttes.";
+			return true;
+		},
+		canMove(playerId: number) {
+			return (
+				canEdit() &&
+				plan.enabled &&
+				eligiblePlayers(getState()).includes(playerId)
+			);
+		},
+		move(playerId: number, target: AttackRole) {
+			if (
+				!canEdit() ||
+				!plan.enabled ||
+				!eligiblePlayers(getState()).includes(playerId) ||
+				plan.placements[target] !== undefined
+			)
+				return false;
+			plan = assignRole(plan, getState(), playerId, target);
+			message.textContent = "Anfallsrollen tilldelad.";
+			return true;
 		},
 		reset() {
 			plan = createPlan(false);
@@ -1250,7 +1278,7 @@ function mount() {
 		element("start-proposal-draft").hidden = proposal === undefined;
 		if (proposal !== undefined) {
 			element("start-proposal-summary").textContent =
-				`Förslag (${proposal.draft.lineup.length}/${getHandballProfile(state.profileId).onCourt} spelare): ${proposal.draft.lineup.map(label).join(", ")} · Målvakt: ${label(proposal.draft.goalkeeper)}`;
+				`Förslag (${proposal.draft.lineup.length}/${getHandballProfile(state.profileId).onCourt} spelare): ${proposal.draft.lineup.map(label).join(", ")} · Målvakt: ${label(proposal.draft.goalkeeper)} · Föreslagna anfallspositioner ingår.`;
 			applyStartProposal.textContent = state.lineup.length
 				? "Ersätt uppställning"
 				: "Använd förslag";
@@ -1569,7 +1597,9 @@ function mount() {
 		const selected =
 			outgoing === undefined
 				? ""
-				: `Ut: ${label(outgoing)}. Välj spelaren som går in.`;
+				: attack.canMove(outgoing)
+					? `Vald: ${label(outgoing)}. Välj position på plan eller spelare på bänken.`
+					: `Ut: ${label(outgoing)}. Välj spelaren som går in.`;
 		if (selection.textContent !== selected) selection.textContent = selected;
 		keeper.replaceChildren(
 			new Option("Okänd", "unknown"),
@@ -1599,6 +1629,12 @@ function mount() {
 					state.lineup.length >= profile.onCourt);
 			button.addEventListener("click", () => {
 				if (onCourt) {
+					if (outgoing !== undefined && attack.exchange(outgoing, id)) {
+						outgoing = undefined;
+						render(id);
+						saveRecovery();
+						return;
+					}
 					outgoing = outgoing === id ? undefined : id;
 					render(id);
 				} else {
@@ -1649,10 +1685,30 @@ function mount() {
 				return place(button, position);
 			}),
 			...layout.emptyRoles.map((position) => {
-				const marker = document.createElement("span");
+				const selectedPlayer = outgoing;
+				const editable =
+					selectedPlayer !== undefined && attack.canMove(selectedPlayer);
+				const marker = document.createElement(editable ? "button" : "span");
 				marker.className = "empty-role";
 				marker.textContent = position;
-				marker.setAttribute("aria-hidden", "true");
+				if (marker instanceof HTMLButtonElement) {
+					marker.type = "button";
+					marker.setAttribute(
+						"aria-label",
+						`Ledig position: ${ATTACK_ROLES[position].label}`,
+					);
+					marker.addEventListener("click", () => {
+						if (
+							selectedPlayer === undefined ||
+							outgoing !== selectedPlayer ||
+							!attack.move(selectedPlayer, position)
+						)
+							return;
+						outgoing = undefined;
+						render(selectedPlayer);
+						saveRecovery();
+					});
+				} else marker.setAttribute("aria-hidden", "true");
 				return place(marker, position);
 			}),
 		);
@@ -1731,12 +1787,19 @@ function mount() {
 			);
 		return elapsed;
 	}
-	function apply(action: HandballAction, focusId?: number) {
+	function apply(
+		action: HandballAction,
+		focusId?: number,
+		startingProposal = false,
+	) {
+		const previous = state;
 		const previousElapsed = state.elapsedSeconds;
 		try {
 			state = applyHandballAction(state, action);
 			recordAction(action);
-			attack.reconcile();
+			if (startingProposal) attack.acceptStartingProposal();
+			else
+				attack.reconcile(action.type === "set-lineup" ? previous : undefined);
 		} catch {
 			showError(
 				"Händelsen kunde inte registreras. Kontrollera aktuell tid, laguppställning och klockstatus. Använd Korrigera klockan vid en avvikande tid.",
@@ -1876,6 +1939,7 @@ function mount() {
 		lineup: readonly number[],
 		requestedKeeper: HandballSession["goalkeeper"],
 		focusId?: number,
+		startingProposal = false,
 	) {
 		if (!currentView().canEdit) return;
 		const elapsedSeconds = observedTime();
@@ -1898,6 +1962,7 @@ function mount() {
 		apply(
 			{ type: "set-lineup", lineup, goalkeeper, elapsedSeconds, observation },
 			focusId,
+			startingProposal,
 		);
 	}
 	proposalKeeper.addEventListener("change", () =>
@@ -1932,7 +1997,7 @@ function mount() {
 			return;
 		const draft = proposal.draft;
 		proposal = undefined;
-		updateLineup(draft.lineup, draft.goalkeeper);
+		updateLineup(draft.lineup, draft.goalkeeper, undefined, true);
 		start.focus();
 	});
 	reviewToggle.addEventListener("click", () => {
