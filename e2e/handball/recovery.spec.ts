@@ -1,8 +1,6 @@
-import { readdir, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-
 import { readHandballSnapshot } from "../../src/sports/handball/recoverySnapshot.js";
+import { canonicalHandballFixture } from "./canonicalFixture.js";
 
 function confirmedSnapshot(raw: string | null) {
 	if (raw === null) throw new Error("Missing recovery snapshot");
@@ -22,7 +20,7 @@ test("explicit numeric recovery resumes official observations without inventing 
 	tag: ["@critical", "@business"],
 	annotation: {
 		type: "requirement",
-		description: "#417 recovery identity acceptance",
+		description: "#379 #417 recovery identity acceptance",
 	},
 }, async ({ page }) => {
 	await page.goto("./");
@@ -38,6 +36,13 @@ test("explicit numeric recovery resumes official observations without inventing 
 			.getByRole("button", { name: `Spelare ${id} på bänk`, exact: true })
 			.click();
 	await page.locator("#keeper").selectOption("1");
+	await page.locator("#attack-toggle").click();
+	await page
+		.getByRole("button", { name: "Spelare 2 V6 på plan", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Spelare 3 M6 på plan", exact: true })
+		.click();
 	await page.locator("#start").click();
 	await page.locator("#official-time").fill("00:30");
 	await page.locator("#observe").click();
@@ -61,6 +66,10 @@ test("explicit numeric recovery resumes official observations without inventing 
 	if (!entry) throw new Error("Missing active recovery snapshot");
 	const [key, raw] = entry;
 	const matchId = confirmedMatchId(raw);
+	expect(confirmedSnapshot(raw).attackPlan.placements).toMatchObject({
+		V6: 3,
+		M6: 2,
+	});
 	await page.reload();
 	await page.locator("#recovery-open").click();
 	await expect(page.locator("#recovery-status")).toContainText(
@@ -69,6 +78,8 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await page.locator("#recovery-resume").click();
 	await expect(page.locator("#recovery-sync")).toBeVisible();
 	await expect(page.locator("#elapsed")).toHaveText("00:30");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 3");
+	await expect(page.locator("#court-role-M6")).toContainText("Spelare 2");
 	expect(
 		confirmedMatchId(
 			await page.evaluate((key) => sessionStorage.getItem(key), key),
@@ -85,6 +96,8 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await page.locator("#recovery-sync-apply").click();
 	await expect(page.locator("#recovery-sync")).toBeHidden();
 	await expect(page.locator("#elapsed")).toHaveText("01:00");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 3");
+	await expect(page.locator("#court-role-M6")).toContainText("Spelare 2");
 	expect(
 		confirmedMatchId(
 			await page.evaluate((key) => sessionStorage.getItem(key), key),
@@ -364,58 +377,8 @@ test("canonical production persists after closing the page and preview commits c
 		description: "#417 recovery identity acceptance",
 	},
 }, async ({ page, context }) => {
-	const origin = "https://aydabd.github.io";
-	const production = "/match-planner/handball/";
-	const previewA =
-		"/match-planner/pulls/2147483647/commits/sha-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/handball/";
-	const previewB =
-		"/match-planner/pulls/2147483647/commits/sha-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/handball/";
-	// Route these synthetic URLs only to the actual verified local Vite build.
-	// Every other HTTP request is aborted; this test never contacts production.
-	const directory = resolve("dist-handball");
-	const files = new Map<string, { body: Buffer; contentType: string }>();
-	files.set("index.html", {
-		body: await readFile(resolve(directory, "index.html")),
-		contentType: "text/html; charset=utf-8",
-	});
-	for (const asset of await readdir(resolve(directory, "assets"))) {
-		const contentType = asset.endsWith(".js")
-			? "text/javascript"
-			: asset.endsWith(".css")
-				? "text/css"
-				: /^header-shot-[A-Za-z0-9_-]{8}\.webp$/.test(asset)
-					? "image/webp"
-					: undefined;
-		if (!contentType)
-			throw new Error(`Unexpected type of handball build asset: ${asset}`);
-		files.set(`assets/${asset}`, {
-			body: await readFile(resolve(directory, "assets", asset)),
-			contentType,
-		});
-	}
-	await context.route("**/*", async (route) => {
-		const request = route.request();
-		const url = new URL(request.url());
-		const mount = [production, previewA, previewB].find((value) =>
-			url.pathname.startsWith(value),
-		);
-		const relativePath = mount ? url.pathname.slice(mount.length) : undefined;
-		const file =
-			relativePath === undefined
-				? undefined
-				: files.get(relativePath === "" ? "index.html" : relativePath);
-		if (
-			request.method() !== "GET" ||
-			url.origin !== origin ||
-			url.search ||
-			url.hash ||
-			!file
-		) {
-			await route.abort();
-			return;
-		}
-		await route.fulfill({ status: 200, ...file });
-	});
+	const { origin, production, previewA, previewB } =
+		await canonicalHandballFixture(context);
 	await page.goto(origin + production);
 	await expect
 		.poll(() =>

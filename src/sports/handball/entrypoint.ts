@@ -1,17 +1,26 @@
-import { openBrowserRecovery } from "../../shared/browserRecovery.js";
+import {
+	type BrowserRecoveryConfig,
+	openBrowserHistory,
+	openBrowserRecovery,
+} from "../../shared/browserRecovery.js";
 import type { RecoveryLease } from "../../shared/recoveryStorage.js";
 import {
 	ATTACK_ROLES,
+	type AttackRole,
 	assignRole,
 	clearRole,
 	createPlan,
 	eligiblePlayers,
+	exchangePlayers,
 	isAttackRole,
 	reconcilePlan,
 	suggestRoles,
 	swapRoles,
 } from "./attackingPlan.js";
 import { courtCoordinate, courtDisplay } from "./courtLayout.js";
+import { MAX_HANDBALL_HISTORY_CHARACTERS } from "./handballStatistics.js";
+import { createHandballHistoryFlow } from "./historyFlow.js";
+import { summarizeHandballHistory } from "./historyView.js";
 import {
 	type HandballMatchIdentity,
 	isHandballIdentity,
@@ -42,6 +51,11 @@ import {
 	HANDBALL_COACH_EVIDENCE,
 	HANDBALL_POLICY_SOURCES,
 } from "./policySources.js";
+import {
+	createPracticeHistory,
+	loadPracticeExamples,
+	practiceTime,
+} from "./practice.js";
 import {
 	appendHandballJournal,
 	beginHandballJournal,
@@ -114,9 +128,7 @@ function attackingPlanControls(
 				...eligible.map((id) => new Option(label(id), String(id))),
 			);
 			role.value = "";
-			message.textContent = plan.enabled
-				? "Laguppställningen ändrades. Välj spelare och roll på nytt."
-				: "";
+			message.textContent = plan.enabled ? "Laguppställningen ändrades." : "";
 		}
 		toggle.textContent = plan.enabled
 			? "Avaktivera och rensa anfallsplan"
@@ -128,9 +140,10 @@ function attackingPlanControls(
 		assign.disabled = !editable || player.value === "" || role.value === "";
 		clear.disabled = !editable || player.value === "";
 		const assigned = new Set(Object.values(plan.placements));
-		suggest.hidden = state.phase !== "ready";
+		suggest.hidden = !plan.enabled;
 		suggest.disabled =
 			!editable ||
+			!plan.enabled ||
 			typeof state.goalkeeper !== "number" ||
 			eligible.every((id) => assigned.has(id));
 		swap.disabled =
@@ -157,6 +170,9 @@ function attackingPlanControls(
 	toggle.addEventListener("click", () => {
 		if (!canEdit()) return;
 		plan = createPlan(!plan.enabled);
+		if (plan.enabled && typeof getState().goalkeeper === "number") {
+			plan = suggestRoles(plan, getState());
+		}
 		player.value = role.value = "";
 		message.textContent = "";
 		placementsChanged();
@@ -187,13 +203,7 @@ function attackingPlanControls(
 		placementsChanged();
 	});
 	suggest.addEventListener("click", () => {
-		if (
-			!canEdit() ||
-			!plan.enabled ||
-			getState().phase !== "ready" ||
-			suggest.disabled
-		)
-			return;
+		if (!canEdit() || !plan.enabled || suggest.disabled) return;
 		plan = suggestRoles(plan, getState());
 		message.textContent = "Föreslagna anfallsroller. Ändra dem vid behov.";
 		placementsChanged();
@@ -220,8 +230,38 @@ function attackingPlanControls(
 		layout() {
 			return courtDisplay(getState(), plan);
 		},
-		reconcile() {
-			plan = reconcilePlan(plan, getState());
+		reconcile(previous?: HandballSession) {
+			plan = reconcilePlan(plan, getState(), previous);
+		},
+		acceptStartingProposal() {
+			plan = suggestRoles(createPlan(true), getState());
+		},
+		exchange(first: number, second: number): boolean {
+			if (!canEdit()) return false;
+			const next = exchangePlayers(plan, getState(), first, second);
+			if (next === plan) return false;
+			plan = next;
+			message.textContent = "Anfallsrollerna byttes.";
+			return true;
+		},
+		canMove(playerId: number) {
+			return (
+				canEdit() &&
+				plan.enabled &&
+				eligiblePlayers(getState()).includes(playerId)
+			);
+		},
+		move(playerId: number, target: AttackRole) {
+			if (
+				!canEdit() ||
+				!plan.enabled ||
+				!eligiblePlayers(getState()).includes(playerId) ||
+				plan.placements[target] !== undefined
+			)
+				return false;
+			plan = assignRole(plan, getState(), playerId, target);
+			message.textContent = "Anfallsrollen tilldelad.";
+			return true;
 		},
 		reset() {
 			plan = createPlan(false);
@@ -232,13 +272,478 @@ function attackingPlanControls(
 	};
 }
 
+declare const __HANDBALL_PREVIEW_MOUNT__: string;
+type Practice = {
+	active: boolean;
+	history: ReturnType<typeof createPracticeHistory>;
+};
+
+function mountHandballHistory(
+	config: Omit<BrowserRecoveryConfig, "maxCharacters">,
+	practice: Practice | null,
+	current: () => {
+		session: HandballSession;
+		identity: HandballMatchIdentity;
+	} | null,
+) {
+	const flow = createHandballHistoryFlow({
+		open: () =>
+			__HANDBALL_PREVIEW_MOUNT__ && practice?.active
+				? practice.history.open()
+				: openBrowserHistory(
+						{ ...config, maxCharacters: MAX_HANDBALL_HISTORY_CHARACTERS },
+						window,
+					),
+		uuid: () =>
+			typeof crypto.randomUUID === "function" ? crypto.randomUUID() : null,
+	});
+	function element<T extends HTMLElement>(id: string): T {
+		const node = document.querySelector<T>(`#history-${id}`);
+		if (!node) throw new Error(`Missing history control: ${id}`);
+		return node;
+	}
+	const button = (id: string) => element<HTMLButtonElement>(id);
+	const select = (id: string) => element<HTMLSelectElement>(id);
+	const team = select("team");
+	const season = select("season");
+	const profile = select("profile");
+	const newProfile = select("new-profile");
+	const coverage = select("coverage");
+	const date = element<HTMLInputElement>("date");
+	const from = element<HTMLInputElement>("from");
+	const to = element<HTMLInputElement>("to");
+	const status = element("status");
+	let teamId: string | undefined;
+	let seasonId: string | undefined;
+	let profileId: HandballProfileId | undefined;
+	let notice = "";
+	let draftIdentity: HandballMatchIdentity | undefined;
+	const title = (id: HandballProfileId) => {
+		const { district, ageClass, season } = getHandballProfile(id).applicability;
+		return `${district} ${ageClass} · ${season}`;
+	};
+	function selected() {
+		const archive = flow.view().archive;
+		const activeTeam = archive?.teams.find((item) => item.teamId === teamId);
+		const activeSeason = activeTeam?.seasons.find(
+			(item) => item.seasonId === seasonId,
+		);
+		const activeProfile = activeSeason?.profiles.find(
+			(item) => item.profileId === profileId,
+		);
+		const scope =
+			activeTeam && activeSeason && activeProfile
+				? {
+						teamId: activeTeam.teamId,
+						seasonId: activeSeason.seasonId,
+						profileId: activeProfile.profileId,
+					}
+				: null;
+		return { archive, activeTeam, activeSeason, activeProfile, scope };
+	}
+	function options(
+		control: HTMLSelectElement,
+		items: readonly string[],
+		index: number,
+	) {
+		control.replaceChildren(
+			new Option("Välj", ""),
+			...items.map((label, offset) => new Option(label, String(offset))),
+		);
+		control.value = index < 0 ? "" : String(index);
+	}
+	function index(control: HTMLSelectElement) {
+		return control.value === "" ? -1 : Number(control.value);
+	}
+	function report(result: string) {
+		notice =
+			(
+				{
+					written: "Historiken sparades.",
+					unchanged: "Matchen finns redan med samma uppgifter.",
+					deleted: "Historiken raderades.",
+					conflict: "Matchen finns redan med andra uppgifter. Inget ändrades.",
+					invalid: "Uppgifterna kunde inte sparas. Inget ändrades.",
+					quota: "Sparutrymmet är fullt. Inget ändrades.",
+					oversized: "Historiken är för stor. Inget ändrades.",
+					released: "Historiken har stängts. Inget ändrades.",
+					unavailable: "Historiken är inte tillgänglig. Inget ändrades.",
+				} as Record<string, string>
+			)[result] ?? "Åtgärden kunde inte genomföras.";
+		refresh();
+	}
+	function contextLabel() {
+		const { activeTeam, activeSeason, scope } = selected();
+		return scope && activeTeam && activeSeason
+			? `Lag ${activeTeam.number} · Säsong ${activeSeason.number} · ${title(scope.profileId)}`
+			: "";
+	}
+	function paintStatistics() {
+		const { scope } = selected();
+		element("stat-context").textContent =
+			contextLabel() ||
+			"Öppna historik och välj lag, säsong och profil under Data.";
+		element("stat-controls").hidden = !scope;
+		const summary = element("summary");
+		summary.replaceChildren();
+		if (!scope) return;
+		const records = flow.records(scope, {
+			from: from.value,
+			to: to.value,
+		});
+		const line = (value: string) => {
+			const p = document.createElement("p");
+			p.textContent = value;
+			summary.append(p);
+		};
+		if (!records) {
+			line("Kontrollera datumintervallet.");
+			return;
+		}
+		if (records.length === 0) {
+			line("Inga matcher i valt datumintervall.");
+			return;
+		}
+		const { observed, partial, unmeasured } = summarizeHandballHistory(records);
+		line(`${observed?.matches ?? 0} matcher helt observerade`);
+		line(`${partial?.matches ?? 0} matcher med delvis observerad speltid`);
+		line(`${unmeasured} matcher utan uppmätt speltid`);
+		const section = (label: string, value: NonNullable<typeof observed>) => {
+			const heading = document.createElement("h3");
+			heading.textContent = label;
+			summary.append(heading);
+			line(`Registrerad matchtid: ${duration(value.measuredSeconds)}`);
+			line(
+				`Speltillfällen: ${value.appearancesWithPlayingTime} av ${value.rosterAppearances} uttagningar (inte unika spelare)`,
+			);
+			line(
+				`Speltid: ${duration(value.playedSeconds)} · Vila: ${duration(value.restSeconds)}`,
+			);
+			line(
+				`Målvaktstid: ${duration(value.goalkeeperSeconds)} · Okänd målvaktstid: ${duration(value.unknownGoalkeeperSeconds)}`,
+			);
+			line(
+				`Byten enligt regel: ${value.matched} · Officiella undantag: ${value.exceptions}`,
+			);
+			line(
+				`Avvikelser: ${value.deviations} · Ej bedömda byten: ${value.unassessed}`,
+			);
+			if (
+				getHandballProfile(scope.profileId).educationTimeoutDueSeconds.length >
+				0
+			) {
+				line(
+					`Registrerade utbildningstimeouter: ${value.educationTimeouts} · Observerade avsteg: ${value.educationDepartures}`,
+				);
+			}
+		};
+		if (observed) section("Helt observerade matcher", observed);
+		if (partial)
+			section("Ofullständiga observationer – endast registrerad tid", partial);
+		if (!observed && !partial) line("Inga uppmätta värden.");
+	}
+	function paintSave() {
+		const { scope } = selected();
+		const match = current();
+		if (draftIdentity !== match?.identity) {
+			draftIdentity = match?.identity;
+			date.value = "";
+			coverage.value = "";
+		}
+		const observedAllowed =
+			match?.session.phase === "complete" &&
+			match.session.participationQuality === "measured";
+		const observedOption = coverage.querySelector<HTMLOptionElement>(
+			'option[value="observed"]',
+		);
+		if (observedOption) observedOption.disabled = !observedAllowed;
+		if (!observedAllowed && coverage.value === "observed") coverage.value = "";
+		const eligible = Boolean(
+			scope &&
+				match &&
+				(match.session.phase === "complete" ||
+					match.session.phase === "incomplete") &&
+				match.session.profileId === scope.profileId &&
+				match.identity.version === 2 &&
+				isHandballIdentity(match.identity.matchId),
+		);
+		element("match-status").textContent = eligible
+			? "Avslutad match kan sparas i vald profil."
+			: "Välj en arkivprofil som motsvarar en avslutad match med giltig identitet.";
+		button("save").disabled =
+			!eligible ||
+			!date.value ||
+			!date.validity.valid ||
+			(coverage.value !== "observed" && coverage.value !== "incomplete");
+	}
+	function refresh() {
+		const { status: state } = flow.view();
+		const { archive, activeTeam, activeSeason, activeProfile, scope } =
+			selected();
+		const ready = state === "ready";
+		if (!activeTeam) teamId = seasonId = profileId = undefined;
+		else if (!activeSeason) seasonId = profileId = undefined;
+		else if (!activeProfile) profileId = undefined;
+		status.textContent =
+			notice ||
+			{
+				off: "Historiken är stängd.",
+				opening: "Kontrollerar lokal historik …",
+				ready: "Lokal historik är öppen.",
+				invalid: "Historiken är ogiltig. Inget skrivs över.",
+				oversized: "Historiken är för stor. Inget skrivs över.",
+				denied: "Historik är inte tillåten på denna adress.",
+				contended: "En annan flik använder historiken.",
+				unavailable: "Historiken är inte tillgänglig.",
+				released: "Historiken har stängts.",
+			}[state];
+		button("open").hidden =
+			ready ||
+			state === "opening" ||
+			state === "invalid" ||
+			state === "oversized";
+		button("close").hidden = state === "off";
+		button("delete-all").hidden =
+			!ready && state !== "invalid" && state !== "oversized";
+		element("controls").hidden = !ready;
+		const teams = archive?.teams ?? [];
+		const seasons = activeTeam?.seasons ?? [];
+		const profiles = activeSeason?.profiles ?? [];
+		options(
+			team,
+			teams.map((item) => `Lag ${item.number}`),
+			teams.findIndex((item) => item.teamId === teamId),
+		);
+		options(
+			season,
+			seasons.map((item) => `Säsong ${item.number}`),
+			seasons.findIndex((item) => item.seasonId === seasonId),
+		);
+		options(
+			profile,
+			profiles.map((item) => title(item.profileId)),
+			profiles.findIndex((item) => item.profileId === profileId),
+		);
+		const available = HANDBALL_PROFILES.filter(
+			(item) => !profiles.some((p) => p.profileId === item.id),
+		);
+		options(
+			newProfile,
+			available.map((item) => title(item.id)),
+			-1,
+		);
+		season.disabled = !activeTeam;
+		profile.disabled = !activeSeason;
+		newProfile.disabled = !activeSeason;
+		button("create-season").disabled = !activeTeam;
+		button("delete-team").disabled = !activeTeam;
+		button("delete-season").disabled = !activeSeason;
+		button("create-profile").disabled = true;
+		button("delete-profile").disabled = !scope;
+		const records = element("records");
+		records.replaceChildren();
+		if (scope && activeProfile) {
+			for (const [position, match] of activeProfile.records.entries()) {
+				const row = document.createElement("li");
+				row.textContent = `Match ${position + 1} · ${match.playedOn} · ${match.coverage === "observed" ? "Med mätdata" : "Ofullständig"}`;
+				const remove = document.createElement("button");
+				remove.type = "button";
+				remove.textContent = `Radera match ${position + 1}`;
+				remove.addEventListener("click", () => {
+					if (window.confirm(`Radera match ${position + 1} från historiken?`)) {
+						report(
+							flow.edit({
+								kind: "delete-match",
+								scope,
+								matchId: match.facts.matchId,
+							}),
+						);
+						element("status").focus();
+					}
+				});
+				row.append(remove);
+				records.append(row);
+			}
+		}
+		paintSave();
+		paintStatistics();
+	}
+	function reset() {
+		teamId = seasonId = profileId = undefined;
+		date.value = coverage.value = from.value = to.value = "";
+	}
+	button("open").addEventListener("click", async () => {
+		notice = "";
+		const pending = flow.open();
+		refresh();
+		await pending;
+		refresh();
+		if (document.activeElement === document.body && !button("close").hidden)
+			button("close").focus();
+	});
+	function close() {
+		reset();
+		notice = "";
+		void flow.close();
+		refresh();
+	}
+	button("close").addEventListener("click", () => {
+		close();
+		button("open").focus();
+	});
+	window.addEventListener("pagehide", close);
+	team.addEventListener("change", () => {
+		teamId = selected().archive?.teams[index(team)]?.teamId;
+		seasonId = profileId = undefined;
+		notice = "";
+		refresh();
+	});
+	season.addEventListener("change", () => {
+		seasonId = selected().activeTeam?.seasons[index(season)]?.seasonId;
+		profileId = undefined;
+		notice = "";
+		refresh();
+	});
+	profile.addEventListener("change", () => {
+		profileId = selected().activeSeason?.profiles[index(profile)]?.profileId;
+		notice = "";
+		refresh();
+	});
+	newProfile.addEventListener("change", () => {
+		button("create-profile").disabled = index(newProfile) < 0;
+	});
+	button("create-team").addEventListener("click", () =>
+		report(flow.createTeam() ? "written" : "invalid"),
+	);
+	button("create-season").addEventListener("click", () =>
+		report(teamId && flow.createSeason(teamId) ? "written" : "invalid"),
+	);
+	button("create-profile").addEventListener("click", () => {
+		const { activeSeason } = selected();
+		const next = HANDBALL_PROFILES.filter(
+			(item) => !activeSeason?.profiles.some((p) => p.profileId === item.id),
+		)[index(newProfile)];
+		if (teamId && seasonId && next)
+			report(
+				flow.edit({
+					kind: "create-profile",
+					scope: { teamId, seasonId, profileId: next.id },
+				}),
+			);
+	});
+	button("delete-team").addEventListener("click", () => {
+		if (teamId && window.confirm("Radera valt lag och all dess historik?")) {
+			report(flow.edit({ kind: "delete-team", teamId }));
+			team.focus();
+		}
+	});
+	button("delete-season").addEventListener("click", () => {
+		if (
+			teamId &&
+			seasonId &&
+			window.confirm("Radera vald säsong och all dess historik?")
+		) {
+			report(flow.edit({ kind: "delete-season", teamId, seasonId }));
+			season.focus();
+		}
+	});
+	button("delete-profile").addEventListener("click", () => {
+		const { scope } = selected();
+		if (scope && window.confirm("Radera vald profil och all dess historik?")) {
+			report(flow.edit({ kind: "delete-profile", scope }));
+			profile.focus();
+		}
+	});
+	button("delete-all").addEventListener("click", () => {
+		if (window.confirm("Radera all lokal historik permanent?")) {
+			const result = flow.deleteAll();
+			if (result === "deleted") reset();
+			report(result);
+		}
+	});
+	button("save").addEventListener("click", () => {
+		const match = current();
+		const { scope } = selected();
+		if (
+			match &&
+			scope &&
+			(coverage.value === "observed" || coverage.value === "incomplete")
+		)
+			report(
+				flow.save(
+					scope,
+					match.session,
+					match.identity,
+					date.value,
+					coverage.value,
+				),
+			);
+	});
+	for (const control of [date, coverage])
+		control.addEventListener("input", paintSave);
+	for (const control of [from, to])
+		control.addEventListener("input", paintStatistics);
+	refresh();
+	if (__HANDBALL_PREVIEW_MOUNT__ && practice) {
+		const examples = document.createElement("button");
+		examples.type = "button";
+		examples.textContent = "Ladda fiktiva exempelmatcher";
+		examples.hidden = true;
+		const coverageNote = document.createElement("p");
+		coverageNote.textContent =
+			"3 fiktiva matcher: 2 helt observerade och 1 ofullständig.";
+		coverageNote.hidden = true;
+		button("open").before(coverageNote, examples);
+		examples.addEventListener("click", async () => {
+			if (!practice.active || examples.disabled) return;
+			examples.disabled = true;
+			await flow.open();
+			const scope = loadPracticeExamples(flow, () => crypto.randomUUID());
+			if (scope) {
+				({ teamId, seasonId, profileId } = scope);
+				notice = "Fiktiva exempelmatcher har laddats.";
+			} else
+				notice = "Exemplen kunde inte laddas. Ladda om sidan för nytt försök.";
+			refresh();
+			status.focus();
+		});
+		return {
+			refresh,
+			enablePractice: () => {
+				examples.hidden = false;
+				coverageNote.hidden = false;
+				button("open").textContent = "Öppna fiktiv historik";
+			},
+		};
+	}
+	return { refresh, enablePractice: undefined };
+}
+
 function mount() {
+	const practice: Practice | null =
+		__HANDBALL_PREVIEW_MOUNT__ &&
+		(window.location.origin === "https://aydabd.github.io" ||
+			window.location.origin === "http://localhost:4175") &&
+		(window.location.pathname === __HANDBALL_PREVIEW_MOUNT__ ||
+			window.location.pathname === `${__HANDBALL_PREVIEW_MOUNT__}index.html`)
+			? { active: false, history: createPracticeHistory() }
+			: null;
+	let practiceNotice: HTMLElement | undefined;
+	let paintPractice = () => {};
+
 	function element<T extends HTMLElement>(id: string): T {
 		const node = document.querySelector<T>(`#${id}`);
 		if (!node) throw new Error(`Missing handball element: ${id}`);
 		return node;
 	}
-	const tabs = ["start", "match", "report", "about"] as const;
+	const tabs = [
+		"start",
+		"match",
+		"report",
+		"statistics",
+		"data",
+		"about",
+	] as const;
 	function selectView(
 		view: (typeof tabs)[number],
 		focus: "tab" | "heading" = "tab",
@@ -250,9 +755,12 @@ function mount() {
 			tab.tabIndex = selected ? 0 : -1;
 			element(`${name}-panel`).hidden = !selected;
 		}
+		if (__HANDBALL_PREVIEW_MOUNT__ && practiceNotice)
+			element(`${view}-panel`).prepend(practiceNotice);
 		if (view !== "match") estimateSyncedAt = undefined;
 		renderEstimate();
 		if (view === "about") renderAboutProfile();
+		if (view === "statistics" || view === "data") history.refresh();
 		const heading = view === "report" ? "report-view-title" : `${view}-title`;
 		window.scrollTo(0, 0);
 		element(focus === "tab" ? `${view}-tab` : heading).focus({
@@ -343,6 +851,7 @@ function mount() {
 		);
 	}
 	function proposedNames() {
+		if (__HANDBALL_PREVIEW_MOUNT__ && practice?.active) return [];
 		return rosterNames(rosterMode.value, rosterSize(), draft);
 	}
 	function namesPending() {
@@ -478,6 +987,15 @@ function mount() {
 	}
 	let journal: HandballJournal | undefined;
 	let identity: HandballMatchIdentity = { version: 1 };
+	const storageConfig = {
+		productionOrigin: "https://aydabd.github.io",
+		mount: "/match-planner",
+		sport: "handball" as const,
+		development: { origin: "http://localhost:4175", mount: "/" },
+	};
+	const history = mountHandballHistory(storageConfig, practice, () =>
+		confirmed ? { session: state, identity } : null,
+	);
 	let lease: RecoveryLease | undefined;
 	let saving = false;
 	let opening = false;
@@ -562,16 +1080,14 @@ function mount() {
 		recoveryButtons();
 	}
 	element("recovery-open").addEventListener("click", async () => {
-		if (opening || lease) return;
+		if ((__HANDBALL_PREVIEW_MOUNT__ && practice?.active) || opening || lease)
+			return;
 		opening = true;
 		const token = ++generation;
 		recoveryButtons();
 		const opened = await openBrowserRecovery(
 			{
-				productionOrigin: "https://aydabd.github.io",
-				mount: "/match-planner",
-				sport: "handball",
-				development: { origin: "http://localhost:4175", mount: "/" },
+				...storageConfig,
 				maxCharacters: MAX_HANDBALL_SNAPSHOT_BYTES,
 			},
 			window,
@@ -762,7 +1278,7 @@ function mount() {
 		element("start-proposal-draft").hidden = proposal === undefined;
 		if (proposal !== undefined) {
 			element("start-proposal-summary").textContent =
-				`Förslag (${proposal.draft.lineup.length}/${getHandballProfile(state.profileId).onCourt} spelare): ${proposal.draft.lineup.map(label).join(", ")} · Målvakt: ${label(proposal.draft.goalkeeper)}`;
+				`Förslag (${proposal.draft.lineup.length}/${getHandballProfile(state.profileId).onCourt} spelare): ${proposal.draft.lineup.map(label).join(", ")} · Målvakt: ${label(proposal.draft.goalkeeper)} · Föreslagna anfallspositioner ingår.`;
 			applyStartProposal.textContent = state.lineup.length
 				? "Ersätt uppställning"
 				: "Använd förslag";
@@ -923,6 +1439,7 @@ function mount() {
 					: message;
 		if (announcement.textContent !== announced)
 			announcement.textContent = announced;
+		if (__HANDBALL_PREVIEW_MOUNT__) paintPractice();
 	}
 	let outgoing: number | undefined;
 	function showError(message = "", invalidOfficialTime = false) {
@@ -1080,7 +1597,9 @@ function mount() {
 		const selected =
 			outgoing === undefined
 				? ""
-				: `Ut: ${label(outgoing)}. Välj spelaren som går in.`;
+				: attack.canMove(outgoing)
+					? `Vald: ${label(outgoing)}. Välj position på plan eller spelare på bänken.`
+					: `Ut: ${label(outgoing)}. Välj spelaren som går in.`;
 		if (selection.textContent !== selected) selection.textContent = selected;
 		keeper.replaceChildren(
 			new Option("Okänd", "unknown"),
@@ -1110,6 +1629,12 @@ function mount() {
 					state.lineup.length >= profile.onCourt);
 			button.addEventListener("click", () => {
 				if (onCourt) {
+					if (outgoing !== undefined && attack.exchange(outgoing, id)) {
+						outgoing = undefined;
+						render(id);
+						saveRecovery();
+						return;
+					}
 					outgoing = outgoing === id ? undefined : id;
 					render(id);
 				} else {
@@ -1160,10 +1685,30 @@ function mount() {
 				return place(button, position);
 			}),
 			...layout.emptyRoles.map((position) => {
-				const marker = document.createElement("span");
+				const selectedPlayer = outgoing;
+				const editable =
+					selectedPlayer !== undefined && attack.canMove(selectedPlayer);
+				const marker = document.createElement(editable ? "button" : "span");
 				marker.className = "empty-role";
 				marker.textContent = position;
-				marker.setAttribute("aria-hidden", "true");
+				if (marker instanceof HTMLButtonElement) {
+					marker.type = "button";
+					marker.setAttribute(
+						"aria-label",
+						`Ledig position: ${ATTACK_ROLES[position].label}`,
+					);
+					marker.addEventListener("click", () => {
+						if (
+							selectedPlayer === undefined ||
+							outgoing !== selectedPlayer ||
+							!attack.move(selectedPlayer, position)
+						)
+							return;
+						outgoing = undefined;
+						render(selectedPlayer);
+						saveRecovery();
+					});
+				} else marker.setAttribute("aria-hidden", "true");
 				return place(marker, position);
 			}),
 		);
@@ -1242,12 +1787,19 @@ function mount() {
 			);
 		return elapsed;
 	}
-	function apply(action: HandballAction, focusId?: number) {
+	function apply(
+		action: HandballAction,
+		focusId?: number,
+		startingProposal = false,
+	) {
+		const previous = state;
 		const previousElapsed = state.elapsedSeconds;
 		try {
 			state = applyHandballAction(state, action);
 			recordAction(action);
-			attack.reconcile();
+			if (startingProposal) attack.acceptStartingProposal();
+			else
+				attack.reconcile(action.type === "set-lineup" ? previous : undefined);
 		} catch {
 			showError(
 				"Händelsen kunde inte registreras. Kontrollera aktuell tid, laguppställning och klockstatus. Använd Korrigera klockan vid en avvikande tid.",
@@ -1387,6 +1939,7 @@ function mount() {
 		lineup: readonly number[],
 		requestedKeeper: HandballSession["goalkeeper"],
 		focusId?: number,
+		startingProposal = false,
 	) {
 		if (!currentView().canEdit) return;
 		const elapsedSeconds = observedTime();
@@ -1409,6 +1962,7 @@ function mount() {
 		apply(
 			{ type: "set-lineup", lineup, goalkeeper, elapsedSeconds, observation },
 			focusId,
+			startingProposal,
 		);
 	}
 	proposalKeeper.addEventListener("change", () =>
@@ -1443,7 +1997,7 @@ function mount() {
 			return;
 		const draft = proposal.draft;
 		proposal = undefined;
-		updateLineup(draft.lineup, draft.goalkeeper);
+		updateLineup(draft.lineup, draft.goalkeeper, undefined, true);
 		start.focus();
 	});
 	reviewToggle.addEventListener("click", () => {
@@ -1694,6 +2248,127 @@ function mount() {
 				: Number(keeper.value),
 		),
 	);
+
+	if (__HANDBALL_PREVIEW_MOUNT__ && practice) {
+		const enter = document.createElement("button");
+		enter.type = "button";
+		enter.textContent = "Starta fiktiv övning";
+		element("start-title").after(enter);
+		const marker = document.createElement("p");
+		marker.textContent = "Fiktiv övning · inga data sparas på enheten";
+		const scenario = document.createElement("p");
+		const steps = document.createElement("p");
+		steps.textContent =
+			"Du styr alla steg själv: skapa lag, starta, spola fram, byt spelare och avsluta. Aktivera bytespåminnelser och välj intervall för nästa kontroll. Matchrapporten visar observerad speltid, vilotid och avvikelser.";
+		const exit = document.createElement("button");
+		exit.type = "button";
+		exit.textContent = "Avsluta övning";
+		exit.addEventListener("click", () => window.location.reload());
+		practiceNotice = document.createElement("section");
+		practiceNotice.setAttribute("aria-label", "Fiktiv övning");
+		practiceNotice.hidden = true;
+		practiceNotice.append(marker, scenario, steps, exit);
+		element("start-panel").prepend(practiceNotice);
+		const buttons = document.createElement("div");
+		buttons.hidden = true;
+		const advance = document.createElement("button");
+		advance.type = "button";
+		advance.textContent = "Spola fram 30 s";
+		const checkpoint = document.createElement("button");
+		checkpoint.type = "button";
+		checkpoint.textContent = "Till nästa byteskontroll";
+		const boundary = document.createElement("button");
+		boundary.type = "button";
+		boundary.textContent = "Till halvleksslut";
+		buttons.append(advance, checkpoint, boundary);
+		element("official-controls").after(buttons);
+		let ordinaryAccessed = false;
+		const validCount = () =>
+			Number.isInteger(count.valueAsNumber) &&
+			count.valueAsNumber >= Number(count.min) &&
+			count.valueAsNumber <= Number(count.max);
+		const nextReviewTime = () => {
+			if (!reviewEnabled || !reviewTimeMatches()) return undefined;
+			const limit = practiceTime(state, "boundary");
+			if (limit === undefined) return undefined;
+			const decision = reviewReminder(state, reviewSchedule);
+			if (decision.status !== "waiting" && decision.status !== "soon")
+				return undefined;
+			const elapsed = state.elapsedSeconds + decision.remainingSeconds;
+			return elapsed > state.elapsedSeconds && elapsed < limit
+				? elapsed
+				: undefined;
+		};
+		paintPractice = () => {
+			if (!practice.active) {
+				enter.disabled =
+					ordinaryAccessed ||
+					confirmed ||
+					named() ||
+					draft.length > 0 ||
+					newName.value !== "" ||
+					!validCount() ||
+					!profileChoice.checkValidity();
+				return;
+			}
+			const { ageClass } = getHandballProfile(
+				profileChoice.value,
+			).applicability;
+			scenario.textContent = `Övningsscenario: ${ageClass} · ${validCount() ? count.valueAsNumber : "—"} spelare`;
+			advance.disabled = boundary.disabled =
+				practiceTime(state, 30) === undefined;
+			checkpoint.disabled = nextReviewTime() === undefined;
+		};
+		const skip = (elapsed: number | undefined) => {
+			if (!practice.active || elapsed === undefined) return;
+			official.value = duration(elapsed);
+			clockAction("advance-clock");
+			if (advance.disabled) controls.end.focus();
+		};
+		advance.addEventListener("click", () => skip(practiceTime(state, 30)));
+		checkpoint.addEventListener("click", () => {
+			skip(nextReviewTime());
+			if (checkpoint.disabled && !reviewApply.disabled) reviewApply.focus();
+		});
+		boundary.addEventListener("click", () =>
+			skip(practiceTime(state, "boundary")),
+		);
+		document.addEventListener(
+			"click",
+			(event) => {
+				if (
+					!practice.active &&
+					event.target instanceof Element &&
+					event.target.closest(
+						"#recovery-controls button, #history-open, #history-delete-all",
+					)
+				) {
+					ordinaryAccessed = true;
+					paintPractice();
+				}
+			},
+			true,
+		);
+		element<HTMLFormElement>("roster").addEventListener("submit", () => {
+			if (!practice.active) {
+				ordinaryAccessed = true;
+				paintPractice();
+			}
+		});
+		enter.addEventListener("click", () => {
+			paintPractice();
+			if (enter.disabled || confirmed || lease || opening) return;
+			practice.active = true;
+			enter.hidden = true;
+			if (practiceNotice) practiceNotice.hidden = false;
+			buttons.hidden = false;
+			rosterMode.disabled = true;
+			element("recovery-controls").hidden = true;
+			history.enablePractice?.();
+			render();
+			element("start-title").focus();
+		});
+	}
 	render();
 }
 mount();
