@@ -1,0 +1,1 @@
+import{y as e}from"./page-CKO_F2lX.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
