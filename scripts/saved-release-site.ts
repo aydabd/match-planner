@@ -11,7 +11,7 @@ import {
 	type SportArtifactIdentity,
 } from "./sport-artifact.ts";
 
-function identity(
+export function savedReleaseSportIdentity(
 	sport: ReleaseSport,
 	selected: ReleaseRecord,
 	slug: string,
@@ -37,10 +37,15 @@ export function verifySavedReleaseSite(
 	if (!slug) throw new Error("Missing saved release repository slug");
 	const { football, basketball, handball } = state.sports;
 	const actual = createSavedReleaseArtifactManifests(siteRoot, {
-		football: identity("football", football, slug),
+		football: savedReleaseSportIdentity("football", football, slug),
 		basketball:
-			basketball === null ? null : identity("basketball", basketball, slug),
-		handball: handball === null ? null : identity("handball", handball, slug),
+			basketball === null
+				? null
+				: savedReleaseSportIdentity("basketball", basketball, slug),
+		handball:
+			handball === null
+				? null
+				: savedReleaseSportIdentity("handball", handball, slug),
 	});
 	if (
 		actual.football.digest !== football.manifestDigest ||
