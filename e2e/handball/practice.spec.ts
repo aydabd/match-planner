@@ -69,9 +69,12 @@ test("fictional practice records official time and history without changing ordi
 	await page.locator("#start").click();
 	await click(page, "Spola fram 30 s");
 	await expect(page.locator("#official-time")).toHaveValue("00:30");
-	await page.locator("#possession").selectOption("opponent");
-	await page.locator("#exit-order").selectOption("true");
-	await page.locator("#exception").selectOption("false");
+	await page
+		.getByText("Frivilliga observationer för nästa byte", { exact: true })
+		.click();
+	await page.getByLabel("Bollinnehav").selectOption("opponent");
+	await page.getByLabel("Utträdesordning").selectOption("true");
+	await page.getByLabel("Observerat undantag av domare").selectOption("false");
 	await click(page, "Spelare 7 på plan");
 	await click(page, "Spelare 8 på bänk");
 	await click(page, "Stoppa klockan");
