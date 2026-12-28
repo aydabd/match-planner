@@ -90,13 +90,17 @@ function validateVersionBlob(
 		throw new Error("Approved version mismatch");
 }
 
+function releaseTagName(version: string): string {
+	return `matchplanner-v${version}`;
+}
+
 function validateTag(
 	expected: ReleasePublicationExpectation,
 	tagRefValue: unknown,
 	tagValue: unknown,
 ) {
 	const ref = record(tagRefValue);
-	const tagName = `matchplanner-v${expected.version}`;
+	const tagName = releaseTagName(expected.version);
 	const object = record(ref.object);
 	if (ref.ref !== `refs/tags/${tagName}` || !exact(SHA, object.sha))
 		throw new Error("Release tag reference mismatch");
@@ -130,19 +134,11 @@ function unexpired(value: unknown, nowMs: number) {
 	);
 }
 
-/** Validate metadata only for the proposed Football bundle in the first,
- * still-running release workflow. The caller must use the exact same-run GET,
- * attempts/1/jobs and complete run artifact list; artifact records do not
- * identify producing jobs or attempts. Tag/blob identity is not authorization.
- * Before staging, download by returned ID, verify raw bytes with the dormant
- * bundle verifier, and recheck current run/artifact/tag identity. */
-export function validateReleasePublication(
+function validateReleaseArtifactMetadata(
 	expected: ReleasePublicationExpectation,
 	runValue: unknown,
 	jobsValue: unknown,
 	artifactsValue: unknown,
-	tagRefValue: unknown,
-	tagValue: unknown,
 	versionBlobContents: Uint8Array,
 ) {
 	const slug = expected.repositoryFullName.split("/")[1];
@@ -206,7 +202,6 @@ export function validateReleasePublication(
 		throw new Error("Missing or unsuccessful exact release builder");
 
 	validateVersionBlob(expected, versionBlobContents);
-	validateTag(expected, tagRefValue, tagValue);
 
 	const artifacts = completeList(artifactsValue, "artifacts");
 	const selected = artifacts.filter(
@@ -245,4 +240,65 @@ export function validateReleasePublication(
 		archiveSize: size_in_bytes,
 		archiveSha256: expected.artifactDigest,
 	};
+}
+
+/** Validate an approved Football bundle in the first, still-running release
+ * workflow. The caller must obtain the exact same-run GET, attempts/1/jobs and
+ * complete artifact list; artifact records do not identify their producing
+ * job or attempt. Tag/blob identity is not authorization. Before staging,
+ * download by returned ID, verify raw bytes and recheck run/artifact/tag. */
+export function validateReleasePublication(
+	expected: ReleasePublicationExpectation,
+	runValue: unknown,
+	jobsValue: unknown,
+	artifactsValue: unknown,
+	tagRefValue: unknown,
+	tagValue: unknown,
+	versionBlobContents: Uint8Array,
+) {
+	const artifact = validateReleaseArtifactMetadata(
+		expected,
+		runValue,
+		jobsValue,
+		artifactsValue,
+		versionBlobContents,
+	);
+	validateTag(expected, tagRefValue, tagValue);
+	return artifact;
+}
+
+/** Pre-tag staging only: absence must be an explicit, independently obtained
+ * HTTP 404 from the exact tag-ref lookup after verifying authenticated access
+ * to that repository, not an omitted value, failed request, or listing. The
+ * same first-attempt provenance checks apply.
+ * The caller must verify raw bytes and prior saved state, recheck provider
+ * identity and tag absence, then atomically save the pending snapshot before
+ * creating the tag. This result never authorizes tagging or deployment. */
+export function validatePreTagReleasePublication(
+	expected: ReleasePublicationExpectation,
+	runValue: unknown,
+	jobsValue: unknown,
+	artifactsValue: unknown,
+	tagAbsenceValue: unknown,
+	versionBlobContents: Uint8Array,
+) {
+	const artifact = validateReleaseArtifactMetadata(
+		expected,
+		runValue,
+		jobsValue,
+		artifactsValue,
+		versionBlobContents,
+	);
+	const absence = record(tagAbsenceValue);
+	if (
+		Reflect.ownKeys(absence).length !== 3 ||
+		!Object.hasOwn(absence, "status") ||
+		!Object.hasOwn(absence, "repositoryFullName") ||
+		!Object.hasOwn(absence, "ref") ||
+		absence.status !== 404 ||
+		absence.repositoryFullName !== expected.repositoryFullName ||
+		absence.ref !== `refs/tags/${releaseTagName(expected.version)}`
+	)
+		throw new Error("Expected explicit absence of the approved release tag");
+	return artifact;
 }

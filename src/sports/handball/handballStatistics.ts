@@ -139,3 +139,302 @@ export function handballStatistics(
 		},
 	};
 }
+
+// Transport limits, not match rules or retention policy. The per-record limit
+// leaves enough room to sum every numeric field across a full history safely.
+const MAX_HISTORY_RECORDS = 1000;
+const MAX_HISTORY_CHARACTERS = 1024 * 1024;
+const MAX_HISTORY_COUNT = Math.floor(
+	Number.MAX_SAFE_INTEGER / MAX_HISTORY_RECORDS,
+);
+
+function invalidHistory(): never {
+	throw new Error("Invalid handball match history");
+}
+
+function hasFields(
+	value: unknown,
+	fields: readonly string[],
+): value is Record<string, unknown> {
+	if (typeof value !== "object" || value === null || Array.isArray(value))
+		return false;
+	const keys = Reflect.ownKeys(value);
+	return (
+		keys.length === fields.length &&
+		fields.every((field) => {
+			const descriptor = Object.getOwnPropertyDescriptor(value, field);
+			return (
+				descriptor?.enumerable &&
+				Object.getOwnPropertyDescriptor(descriptor, "value") !== undefined
+			);
+		})
+	);
+}
+
+function count(value: unknown): value is number {
+	return (
+		typeof value === "number" &&
+		Number.isSafeInteger(value) &&
+		value >= 0 &&
+		value <= MAX_HISTORY_COUNT
+	);
+}
+
+// Validate possible integer player times, not the authenticity of observations.
+// All products are bounded by the validated roster and measured duration.
+function feasibleParticipation(
+	played: number,
+	roster: number,
+	spread: number,
+	elapsed: number,
+	total: number,
+) {
+	if (played === 0) return total === 0 && spread === 0;
+	if (played < roster)
+		return (
+			spread > 0 && total >= spread + played - 1 && total <= played * spread
+		);
+	const lower = Math.max(
+		1,
+		Math.ceil((total - (played - 1) * spread) / played),
+	);
+	const upper = Math.min(
+		elapsed - spread,
+		Math.floor((total - spread) / played),
+	);
+	return lower <= upper;
+}
+
+function readHistoryRecord(
+	value: unknown,
+	scope: HandballStatisticsScope,
+): HandballMatchRecord {
+	const fields = [
+		"schemaVersion",
+		"matchId",
+		"scope",
+		"phase",
+		"participationQuality",
+		"measuredSeconds",
+		"rosterCount",
+		"playersWithTime",
+		"playedSeconds",
+		"restSeconds",
+		"goalkeeperSeconds",
+		"unknownGoalkeeperSeconds",
+		"recoveryGaps",
+		"clockCorrections",
+		"substitutionAssessments",
+		"otherLineupChanges",
+		"goalkeeperChanges",
+		"educationTimeouts",
+		"educationDepartureEvents",
+	];
+	if (
+		!hasFields(value, fields) &&
+		!hasFields(value, [...fields, "spreadSeconds"])
+	)
+		return invalidHistory();
+	if (
+		value.schemaVersion !== 1 ||
+		!isOpaqueId(value.matchId) ||
+		!hasFields(value.scope, ["teamId", "seasonId", "profileId"]) ||
+		value.scope.teamId !== scope.teamId ||
+		value.scope.seasonId !== scope.seasonId ||
+		value.scope.profileId !== scope.profileId
+	)
+		return invalidHistory();
+	const {
+		phase,
+		participationQuality,
+		measuredSeconds,
+		rosterCount,
+		playersWithTime,
+		playedSeconds,
+		restSeconds,
+		goalkeeperSeconds,
+		unknownGoalkeeperSeconds,
+		recoveryGaps,
+		clockCorrections,
+		otherLineupChanges,
+		goalkeeperChanges,
+		educationTimeouts,
+		educationDepartureEvents,
+	} = value;
+	const spreadSeconds: unknown = Object.getOwnPropertyDescriptor(
+		value,
+		"spreadSeconds",
+	)?.value;
+	const assessments = value.substitutionAssessments;
+	const profile = getHandballProfile(scope.profileId);
+	if (
+		(phase !== "complete" && phase !== "incomplete") ||
+		(participationQuality !== "measured" &&
+			participationQuality !== "partial") ||
+		!count(measuredSeconds) ||
+		!count(rosterCount) ||
+		rosterCount < profile.minStartingPlayers ||
+		rosterCount > profile.maxRoster ||
+		measuredSeconds > Math.floor(MAX_HISTORY_COUNT / rosterCount) ||
+		!count(playersWithTime) ||
+		playersWithTime > rosterCount ||
+		!count(playedSeconds) ||
+		playedSeconds > measuredSeconds * profile.onCourt ||
+		!count(restSeconds) ||
+		playedSeconds + restSeconds !== measuredSeconds * rosterCount ||
+		!count(goalkeeperSeconds) ||
+		goalkeeperSeconds > playedSeconds ||
+		!count(unknownGoalkeeperSeconds) ||
+		goalkeeperSeconds + unknownGoalkeeperSeconds > measuredSeconds ||
+		!count(recoveryGaps) ||
+		!count(clockCorrections) ||
+		!count(otherLineupChanges) ||
+		!count(goalkeeperChanges) ||
+		!count(educationTimeouts) ||
+		!count(educationDepartureEvents) ||
+		!hasFields(assessments, [
+			"rule-matched",
+			"official-exception",
+			"deviation",
+			"unassessed",
+		]) ||
+		!count(assessments["rule-matched"]) ||
+		!count(assessments["official-exception"]) ||
+		!count(assessments.deviation) ||
+		!count(assessments.unassessed)
+	)
+		return invalidHistory();
+	const lineupChanges =
+		otherLineupChanges +
+		assessments["rule-matched"] +
+		assessments["official-exception"] +
+		assessments.deviation +
+		assessments.unassessed;
+	const nominalSeconds = profile.periodSeconds * profile.periods;
+	// Without a recorded change or recovery gap, the kickoff lineup and
+	// known goalkeeper remain constant, even across halves and corrections.
+	if (
+		measuredSeconds > 0 &&
+		lineupChanges === 0 &&
+		recoveryGaps === 0 &&
+		(playersWithTime < profile.minStartingPlayers ||
+			playedSeconds !== playersWithTime * measuredSeconds ||
+			goalkeeperSeconds !== measuredSeconds)
+	)
+		return invalidHistory();
+	if (
+		goalkeeperChanges > lineupChanges ||
+		educationDepartureEvents > lineupChanges ||
+		(educationDepartureEvents > 0 &&
+			educationTimeouts === 0 &&
+			recoveryGaps === 0) ||
+		(participationQuality === "measured" &&
+			(phase !== "complete" ||
+				measuredSeconds !== nominalSeconds ||
+				clockCorrections !== 0)) ||
+		((measuredSeconds > nominalSeconds ||
+			(phase === "complete" && participationQuality === "partial")) &&
+			recoveryGaps === 0 &&
+			clockCorrections === 0) ||
+		(measuredSeconds === 0
+			? spreadSeconds !== undefined || playersWithTime !== 0
+			: !count(spreadSeconds) ||
+				spreadSeconds > measuredSeconds ||
+				!feasibleParticipation(
+					playersWithTime,
+					rosterCount,
+					spreadSeconds,
+					measuredSeconds,
+					playedSeconds,
+				))
+	)
+		return invalidHistory();
+	// The zero-measurement record has no spread in JSON. Preserve the domain shape.
+	return Object.freeze({
+		schemaVersion: 1 as const,
+		matchId: value.matchId,
+		scope: Object.freeze({
+			teamId: scope.teamId,
+			seasonId: scope.seasonId,
+			profileId: scope.profileId,
+		}),
+		phase,
+		participationQuality,
+		measuredSeconds,
+		rosterCount,
+		playersWithTime,
+		playedSeconds,
+		restSeconds,
+		goalkeeperSeconds,
+		unknownGoalkeeperSeconds,
+		spreadSeconds:
+			typeof spreadSeconds === "number" ? spreadSeconds : undefined,
+		recoveryGaps,
+		clockCorrections,
+		substitutionAssessments: Object.freeze({
+			"rule-matched": assessments["rule-matched"],
+			"official-exception": assessments["official-exception"],
+			deviation: assessments.deviation,
+			unassessed: assessments.unassessed,
+		}),
+		otherLineupChanges,
+		goalkeeperChanges,
+		educationTimeouts,
+		educationDepartureEvents,
+	});
+}
+
+function readHistory(
+	records: unknown,
+	scope: HandballStatisticsScope,
+): readonly HandballMatchRecord[] {
+	checkScope(scope);
+	if (!Array.isArray(records) || records.length > MAX_HISTORY_RECORDS)
+		return invalidHistory();
+	const ids = new Set<string>();
+	const result: HandballMatchRecord[] = [];
+	for (const item of records) {
+		const record = readHistoryRecord(item, scope);
+		if (ids.has(record.matchId)) return invalidHistory();
+		ids.add(record.matchId);
+		result.push(record);
+	}
+	return Object.freeze(result);
+}
+
+/** Encode validated facts for one explicit scope; no storage or encryption. */
+export function encodeHandballHistory(
+	records: unknown,
+	scope: HandballStatisticsScope,
+): string {
+	// The fixed ASCII fields and bounded counts produce less than 1 MiB
+	// even at the record limit. No raw user strings enter the encoding.
+	return JSON.stringify({
+		schemaVersion: 1,
+		records: readHistory(records, scope),
+	});
+}
+
+/** Validate canonical transport before passing facts to the trusted aggregator. */
+export function parseHandballHistory(
+	raw: unknown,
+	scope: HandballStatisticsScope,
+): readonly HandballMatchRecord[] {
+	if (typeof raw !== "string" || raw.length > MAX_HISTORY_CHARACTERS)
+		return invalidHistory();
+	let value: unknown;
+	try {
+		value = JSON.parse(raw);
+	} catch {
+		return invalidHistory();
+	}
+	if (
+		!hasFields(value, ["schemaVersion", "records"]) ||
+		value.schemaVersion !== 1
+	)
+		return invalidHistory();
+	const records = readHistory(value.records, scope);
+	if (JSON.stringify({ schemaVersion: 1, records }) !== raw)
+		return invalidHistory();
+	return records;
+}

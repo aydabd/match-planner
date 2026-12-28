@@ -185,7 +185,19 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		});
 	});
 	await page.goto(`${origin}${production}`);
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	expect(await page.evaluate(() => localStorage.length)).toBe(0);
+	await page.getByRole("tab", { name: "Start", exact: true }).click();
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
+	await expect(page.locator("#recovery-status")).toContainText("sparad lokalt");
+	const initialId = await page.evaluate(
+		() => JSON.parse(Object.values(localStorage)[0]).matchId as string,
+	);
+	expect(initialId).toMatch(
+		/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+	);
 	await page
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();
@@ -198,6 +210,10 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	}));
 	expect(before.local).toHaveLength(1);
 	expect(before.session).toBe(0);
+	expect(JSON.parse(before.local[0]?.[1] ?? "null")).toMatchObject({
+		schemaVersion: 2,
+		matchId: initialId,
+	});
 	const second = await context.newPage();
 	await second.clock.install({ time: new Date(START.getTime() - 60000) });
 	await second.clock.pauseAt(new Date(START.getTime() + 10000));
@@ -217,6 +233,7 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		})
 		.click();
 	const prodValue = await second.evaluate(() => Object.entries(localStorage));
+	expect(JSON.parse(prodValue[0]?.[1] ?? "null").matchId).toBe(initialId);
 	await second.goto(`${origin}${preview}`);
 	await second.getByRole("button", { name: "Återuppta sparad match" }).click();
 	await expect(second.locator("#recovery-status")).toContainText(
@@ -230,6 +247,27 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		prodValue,
 	);
 	expect(await second.evaluate(() => sessionStorage.length)).toBe(1);
+	const previewSnapshot = await second.evaluate(
+		() => Object.values(sessionStorage)[0],
+	);
+	const previewId = JSON.parse(previewSnapshot).matchId;
+	expect(previewId).toMatch(
+		/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+	);
+	expect(previewId).not.toBe(initialId);
+	await second.getByRole("tab", { name: "Start", exact: true }).click();
+	const rosterCount = second.locator("#count");
+	await rosterCount.fill(String(Number(await rosterCount.inputValue()) + 1));
+	await second
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	const nextMatchId = await second.evaluate(
+		() => JSON.parse(Object.values(sessionStorage)[0]).matchId as string,
+	);
+	expect(nextMatchId).toMatch(
+		/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+	);
+	expect(nextMatchId).not.toBe(previewId);
 	await second.goto(`${origin}${otherPreview}`);
 	await second.getByRole("button", { name: "Återuppta sparad match" }).click();
 	await expect(second.locator("#recovery-status")).toContainText(
@@ -238,4 +276,48 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	expect(await second.evaluate(() => Object.entries(localStorage))).toEqual(
 		prodValue,
 	);
+	// A real numeric v1-shaped record remains restorable but gets no new identity.
+	await second.evaluate(
+		({ raw, origin }) => {
+			const snapshot = JSON.parse(raw);
+			snapshot.schemaVersion = 1;
+			delete snapshot.matchId;
+			sessionStorage.setItem(
+				`matchplanner:recovery:v1:${origin}:/match-planner:basketball:preview:42:${"b".repeat(40)}`,
+				JSON.stringify(snapshot),
+			);
+		},
+		{ raw: previewSnapshot, origin },
+	);
+	await second.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(second.getByTestId("elapsed")).toHaveText("00:00");
+	const readLegacy = () =>
+		second.evaluate(() =>
+			JSON.parse(
+				sessionStorage.getItem(
+					`matchplanner:recovery:v1:https://aydabd.github.io:/match-planner:basketball:preview:42:${"b".repeat(40)}`,
+				) ?? "null",
+			),
+		);
+	const legacyRestored = await readLegacy();
+	expect(legacyRestored).toMatchObject({ schemaVersion: 1 });
+	expect(legacyRestored).not.toHaveProperty("matchId");
+	await second.locator("#rotation-toggle").click();
+	const legacyUpdated = await readLegacy();
+	expect(legacyUpdated).toMatchObject({
+		schemaVersion: 1,
+		rotationEnabled: true,
+	});
+	expect(legacyUpdated).not.toHaveProperty("matchId");
+	await second.getByRole("tab", { name: "Start", exact: true }).click();
+	await rosterCount.fill(String(Number(await rosterCount.inputValue()) + 1));
+	await second
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	const newSnapshot = await readLegacy();
+	expect(newSnapshot.schemaVersion).toBe(2);
+	expect(newSnapshot.matchId).toMatch(
+		/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+	);
+	expect(newSnapshot.matchId).not.toBe(previewId);
 });

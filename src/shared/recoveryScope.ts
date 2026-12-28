@@ -69,12 +69,25 @@ function productionLocalHost(url: URL): boolean {
 	);
 }
 
+type StoragePurpose = "recovery" | "history";
+
+export function resolveRecoveryScope(input: RecoveryLocation): RecoveryScope {
+	return resolveScopedRecord(input, "recovery");
+}
+
+export function resolveHistoryScope(input: RecoveryLocation): RecoveryScope {
+	return resolveScopedRecord(input, "history");
+}
+
 /** Resolve one explicitly configured deployment without reading browser state.
  * Persistent means the local browser store; session means the tab's store.
  * A preview key avoids accidental collisions between deployments; it is not
  * a security boundary between same-origin pages.
  */
-export function resolveRecoveryScope(input: RecoveryLocation): RecoveryScope {
+function resolveScopedRecord(
+	input: RecoveryLocation,
+	purpose: StoragePurpose,
+): RecoveryScope {
 	const { mount, sport, origin, pathname } = input;
 	const productionOrigin = canonicalOrigin(input.productionOrigin);
 	if (
@@ -91,7 +104,7 @@ export function resolveRecoveryScope(input: RecoveryLocation): RecoveryScope {
 	if (origin === input.productionOrigin) {
 		const root = directory(mount);
 		const productionPath = `${root}${sport}/`;
-		const key = `matchplanner:recovery:v1:${origin}:${mount}:${sport}`;
+		const key = `matchplanner:${purpose}:v1:${origin}:${mount}:${sport}`;
 		if (
 			pathname === productionPath ||
 			pathname === `${productionPath}index.html`
@@ -147,6 +160,6 @@ export function resolveRecoveryScope(input: RecoveryLocation): RecoveryScope {
 	return {
 		kind: "development",
 		backend: "session",
-		key: `matchplanner:recovery:v1:${origin}:${dev.mount}:${sport}:development`,
+		key: `matchplanner:${purpose}:v1:${origin}:${dev.mount}:${sport}:development`,
 	};
 }
