@@ -27,6 +27,19 @@ interface ClockCorrection {
 	readonly clock: Clock;
 }
 
+interface RecoveryGap {
+	readonly period: number;
+	readonly previousElapsedTicks: number;
+	readonly previousClock: Clock;
+	readonly previousClockObserved: boolean;
+	readonly previousLineup: readonly number[];
+	readonly elapsedTicks: number;
+	readonly clock: Exclude<Clock, "unknown">;
+	readonly lineup: readonly number[];
+	/** Difference between observed clock values, not measured duration. */
+	readonly offsetTicks: number;
+}
+
 interface Participation {
 	readonly id: number;
 	readonly playedTicks: number;
@@ -53,6 +66,7 @@ export interface StandardBasketballSession {
 	readonly unmeasuredTicks: number;
 	readonly participationQuality: "measured" | "partial";
 	readonly clockCorrections: readonly ClockCorrection[];
+	readonly recoveryGaps: readonly RecoveryGap[];
 	readonly transitionCount: number;
 	readonly players: readonly Participation[];
 	readonly lineup: readonly number[];
@@ -81,6 +95,13 @@ export type StandardBasketballAction =
 			readonly type: "correct-clock";
 			readonly elapsedTicks: number;
 			readonly clock: Clock;
+	  }
+	| {
+			readonly type: "resynchronize";
+			readonly period: number;
+			readonly elapsedTicks: number;
+			readonly clock: Exclude<Clock, "unknown">;
+			readonly lineup: readonly number[];
 	  }
 	| { readonly type: "finish-incomplete" }
 	| { readonly type: "confirm-end" };
@@ -131,6 +152,7 @@ export function createStandardBasketballSession(
 		unmeasuredTicks: 0,
 		participationQuality: "measured",
 		clockCorrections: Object.freeze([]),
+		recoveryGaps: Object.freeze([]),
 		transitionCount: 0,
 		players: Object.freeze(
 			roster.map((id) => Object.freeze({ id, playedTicks: 0 })),
@@ -318,6 +340,43 @@ function reduceStandardBasketballAction(
 						previousClockObserved: state.clockObserved,
 						elapsedTicks,
 						clock,
+					}),
+				]),
+			};
+		}
+		case "resynchronize": {
+			const { period, elapsedTicks, clock, lineup } = action;
+			if (
+				state.phase !== "active" ||
+				period !== state.period ||
+				(clock !== "running" && clock !== "stopped") ||
+				!validClockObservation(period, elapsedTicks, clock)
+			)
+				throw new Error("Invalid standard basketball resynchronization");
+			validateLineup(
+				state.players.map(({ id }) => id),
+				lineup,
+			);
+			const observedLineup = Object.freeze([...lineup]);
+			return {
+				...state,
+				clock,
+				periodElapsedTicks: elapsedTicks,
+				clockObserved: true,
+				lineup: observedLineup,
+				participationQuality: "partial",
+				recoveryGaps: Object.freeze([
+					...state.recoveryGaps,
+					Object.freeze({
+						period,
+						previousElapsedTicks: state.periodElapsedTicks,
+						previousClock: state.clock,
+						previousClockObserved: state.clockObserved,
+						previousLineup: state.lineup,
+						elapsedTicks,
+						clock,
+						lineup: observedLineup,
+						offsetTicks: elapsedTicks - state.periodElapsedTicks,
 					}),
 				]),
 			};
