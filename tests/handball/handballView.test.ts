@@ -6,9 +6,14 @@ import {
 } from "../../src/sports/handball/matchSession.js";
 import {
 	coachClock,
+	handballAboutProfile,
 	handballView,
 	parseOfficialTime,
+	profileRuleSummary,
+	teamTimeoutNote,
 } from "../../src/sports/handball/matchView.js";
+
+import { HF_SYD_U11_2026_27 } from "../../src/sports/handball/policy.js";
 
 const u11 = "handball.hf-syd-u11-2026-27.v1";
 const ready = () =>
@@ -531,4 +536,63 @@ it("renders older exit-order only and suppresses educational prompts", () => {
 	expect(currentView(second).latestSubstitution?.assessment).toBe(
 		"Avvikelse: observerad utträdesordning",
 	);
+});
+
+describe("profile guidance", () => {
+	it("labels a confirmed child profile and does not invent team timeouts", () => {
+		const view = handballAboutProfile(ready(), true, u11);
+		expect(view.status).toContain("Bekräftad matchprofil: HF Syd U11");
+		expect(view.status).not.toContain("ej bekräftad");
+		expect(profileRuleSummary(view.profile)).toBe(
+			"Byten vid eget bollinnehav · Utbildningstimeout",
+		);
+		expect(teamTimeoutNote(HF_SYD_U11_2026_27)).toBe("");
+	});
+	it("presents the explicit proposed profile before confirmation", () => {
+		const view = handballAboutProfile(ready(), false, u11);
+		expect(view.status).toContain("Vald matchprofil (ej bekräftad)");
+		expect(view.rules.join(" ")).toContain("Utbildningstimeout omkring 10:00");
+		expect(view.recommendation).toContain("lika mycket speltid");
+	});
+	it("distinguishes U15 and U16 recommendations and senior rules without changing a confirmed profile", () => {
+		const state = ready();
+		const u15 = handballAboutProfile(
+			state,
+			true,
+			"handball.hf-syd-u15-2026-27.v1",
+		);
+		const u16 = handballAboutProfile(
+			state,
+			true,
+			"handball.hf-syd-u16-2026-27.v1",
+		);
+		expect(u15.status).toContain("Vald matchprofil (ej bekräftad): HF Syd U15");
+		expect(u15.status).toContain("Bekräftad matchprofil: HF Syd U11");
+		expect(u15.rules.join(" ")).toContain("Ingen utbildningstimeout");
+		expect(profileRuleSummary(u15.profile)).toBe(
+			"Byten enligt seniorregler · Lagtimeout",
+		);
+		expect(u15.rules.join(" ")).toContain(
+			"Lagtimeout: högst 2 per lag och match, 1 per halvlek",
+		);
+		expect(u15.rules.join(" ")).toContain("tomt mål");
+		expect(u15.rules.join(" ")).toContain("utträde före inträde");
+		expect(u15.recommendation).toContain("flera olika positioner");
+		expect(u16.recommendation).toContain("individuella utvecklingsmål");
+		expect(state.profileId).toBe(u11);
+	});
+	it("keeps live guidance bound to the confirmed profile", () => {
+		const state = applyHandballAction(ready(), {
+			type: "start-half",
+			elapsedSeconds: 0,
+		});
+		const view = handballAboutProfile(
+			state,
+			true,
+			"handball.hf-syd-u16-2026-27.v1",
+		);
+		expect(view.status).toContain("Bekräftad matchprofil: HF Syd U11");
+		expect(view.status).not.toContain("U16");
+		expect(view.rules.join(" ")).toContain("eget bollinnehav");
+	});
 });

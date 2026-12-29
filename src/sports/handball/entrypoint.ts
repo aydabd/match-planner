@@ -36,8 +36,12 @@ import {
 import {
 	coachClock,
 	duration,
+	handballAboutProfile,
 	handballView,
+	olderSubstitutionScope,
 	parseOfficialTime,
+	profileRuleSummary,
+	teamTimeoutNote,
 } from "./matchView.js";
 import {
 	getHandballProfile,
@@ -294,15 +298,6 @@ type Practice = {
 	active: boolean;
 	history: ReturnType<typeof createPracticeHistory>;
 };
-
-const olderSubstitutionScope =
-	"Bedömningen avser observerad utträdesordning under pågående klocka före slutsignal, inte hela regelverket. Vid stopp och slutsignal bedöms inte bytet.";
-
-function teamTimeoutNote(profile: HandballProfile) {
-	if (profile.teamTimeout === null) return "";
-	const { perMatch, perHalf, seconds } = profile.teamTimeout;
-	return `Lagtimeout: högst ${perMatch} per lag och match, ${perHalf} per halvlek, ${seconds / 60} minut vid eget bollinnehav. Lagtimeout mäts inte i appen.`;
-}
 
 function mountHandballHistory(
 	config: Omit<BrowserRecoveryConfig, "maxCharacters">,
@@ -988,44 +983,27 @@ function mount() {
 		link.textContent = `${label} (ny flik)`;
 		return link;
 	}
+	element("profile-guidance").addEventListener("click", () =>
+		selectView("about", "heading"),
+	);
 	function renderAboutProfile() {
-		const status = element("about-profile-status");
-		const rules = element("about-profile-rules");
-		rules.hidden = !confirmed;
-		if (!confirmed) {
-			status.textContent = "Bekräfta matchprofil och trupp under Start.";
-			return;
-		}
-		const profile = getHandballProfile(state.profileId);
-		const { district, ageClass, season } = profile.applicability;
+		const { profile, status, rules, recommendation } = handballAboutProfile(
+			state,
+			confirmed,
+			profileChoice.value,
+		);
+		const { ageClass, season } = profile.applicability;
 		const { hfSyd, tbbu, playingRules } = profile.sources;
-		status.textContent = `${district} ${ageClass} · Seriespel · Fullstor plan · ${season}`;
-		const due = profile.educationTimeoutDueSeconds[0];
+		element("about-profile-status").textContent = status;
+		element("about-profile-rules").hidden = false;
 		element("about-rules").replaceChildren(
-			...[
-				`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter · högst ${profile.maxRoster} spelare.`,
-				profile.substitutions === "exit-order"
-					? `Spelarbyten enligt seniorregler: utträde före inträde. ${olderSubstitutionScope}`
-					: "Byt vid eget bollinnehav, med undantag vid skada. Utträde före inträde; domaren avgör undantag.",
-				due === undefined
-					? teamTimeoutNote(profile)
-					: `Utbildningstimeout omkring ${duration(due)} per halvlek, vid nästa naturliga avbrott. Domaren ansvarar och spelarna stannar på planen.`,
-				profile.publicResults
-					? "Resultat får visas enligt förbundets bestämmelser; appen publicerar inga resultat."
-					: "Resultat och tabeller visas inte offentligt.",
-			].map((text) => {
+			...rules.map((text) => {
 				const item = document.createElement("li");
 				item.textContent = text;
 				return item;
 			}),
 		);
-		element("about-participation").textContent =
-			profile.participationRecommendation ===
-			"equal-opportunities-and-playing-time"
-				? "Ge alla lika mycket speltid och goda upplevelser."
-				: profile.participationRecommendation === "position-development"
-					? "Låt spelarna utvecklas i flera olika positioner."
-					: "Ge spelarna möjlighet till individuella utvecklingsmål och brett deltagande.";
+		element("about-participation").textContent = recommendation;
 		element("about-profile-sources").replaceChildren(
 			sourceLink(
 				hfSyd.url,
@@ -1587,6 +1565,7 @@ function mount() {
 			size <= profile.maxRoster;
 		element("draft-format").textContent =
 			`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`;
+		element("draft-guidance").textContent = profileRuleSummary(profile);
 		element("roster-count").textContent =
 			`${Number.isInteger(size) ? size : "—"} / ${profile.maxRoster}`;
 		element("numbered-roster").hidden = named();
@@ -1628,15 +1607,21 @@ function mount() {
 		const focused = document.activeElement;
 		const view = currentView();
 		const profile = getHandballProfile(state.profileId);
+		const displayProfile = confirmed
+			? profile
+			: getHandballProfile(profileChoice.value);
 		const { district, ageClass, season, court, competition } =
-			profile.applicability;
+			displayProfile.applicability;
+		element("profile-status-label").textContent = confirmed
+			? "Bekräftad matchprofil:"
+			: "Vald matchprofil (ej bekräftad):";
 		const courtLabels = { full: "Fullstor plan" } as const;
 		const competitionLabels = { "series-play": "Seriespel" } as const;
 		element("profile-title").textContent = `${district} ${ageClass}`;
 		element("profile-scope").textContent =
 			`${competitionLabels[competition]} · ${courtLabels[court]} · ${season}`;
 		element("format").textContent =
-			`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`;
+			`${displayProfile.onCourt} mot ${displayProfile.onCourt} · ${displayProfile.periods} × ${displayProfile.periodSeconds / 60} minuter`;
 		element("half").textContent = view.half;
 		element("elapsed").textContent = view.elapsed;
 		renderCoachClock();

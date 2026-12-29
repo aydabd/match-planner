@@ -35,9 +35,11 @@
           <section aria-labelledby="settings-title">
             <h3 id="settings-title" class="step-title"><span aria-hidden="true">1</span> Matchinställningar</h3>
             <label for="match-profile">Matchprofil</label>
-            <select id="match-profile" required aria-describedby="draft-format"></select>
+            <select id="match-profile" required aria-describedby="draft-format draft-guidance"></select>
             <p id="draft-format" class="hint"></p>
-            <p class="hint">Aktiv matchprofil: <span id="profile-title"></span> · <span id="profile-scope"></span> · <span id="format"></span></p>
+            <p id="draft-guidance" class="hint"></p>
+            <button type="button" id="profile-guidance">Regler och rekommendationer</button>
+            <p class="hint"><span id="profile-status-label"></span> <span id="profile-title"></span> · <span id="profile-scope"></span> · <span id="format"></span></p>
           </section>
           <section aria-labelledby="roster-title">
             <div class="step-head">
