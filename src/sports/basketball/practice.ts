@@ -9,6 +9,8 @@ import {
 import { basketballProfile, EASY_BASKET_ORANGE_U11 } from "./policy.js";
 import type { previewLeadSeconds } from "./rotationSuggestion.js";
 
+export const PRACTICE_EXAMPLE_PROFILE = EASY_BASKET_ORANGE_U11;
+
 export function createPracticeClock(leadSeconds: typeof previewLeadSeconds) {
 	function secondsUntilRotationCheckpoint(state: BasketballSession) {
 		if (state.phase !== "active-period" || !state.clockRunning)
@@ -94,7 +96,7 @@ export function loadPracticeExamples(
 	if (!teamId) return null;
 	const seasonId = flow.createSeason(teamId);
 	if (!seasonId) return null;
-	const profile = EASY_BASKET_ORANGE_U11;
+	const profile = PRACTICE_EXAMPLE_PROFILE;
 	const scope = { teamId, seasonId, profileId: profile.id };
 	if (flow.edit({ kind: "create-profile", scope }) !== "written") return null;
 	// Each fixture records actual session operations, not invented totals.
