@@ -6,7 +6,14 @@ import { selectOrangeU11 } from "./profileFixture.js";
 const START = new Date("2026-09-05T09:00:00");
 async function show(
 	page: Page,
-	name: "Start" | "Match" | "Matchrapport" | "Statistik" | "Data" | "Om",
+	name:
+		| "Start"
+		| "Match"
+		| "Matchrapport"
+		| "Statistik"
+		| "Data"
+		| "Regler och råd"
+		| "Om",
 ) {
 	await page.getByRole("tab", { name, exact: true }).click();
 }
@@ -179,6 +186,7 @@ test("coach chooses roster and records an early substitution without restarting 
 		"Matchrapport",
 		"Statistik",
 		"Data",
+		"Regler och råd",
 		"Om",
 	]);
 	await expect(
@@ -1611,6 +1619,10 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	await expect(startTab).toHaveAttribute("aria-selected", "true");
 	await expect(page.getByRole("tabpanel", { name: "Start" })).toBeVisible();
 	const aboutTab = page.getByRole("tab", { name: "Om", exact: true });
+	const rulesTab = page.getByRole("tab", {
+		name: "Regler och råd",
+		exact: true,
+	});
 	const statsTab = page.getByRole("tab", { name: "Statistik", exact: true });
 	const dataTab = page.getByRole("tab", { name: "Data", exact: true });
 	for (const tab of [
@@ -1619,6 +1631,7 @@ test("tabs keep the match state and provide a keyboard path through the report",
 		reportTab,
 		statsTab,
 		dataTab,
+		rulesTab,
 		aboutTab,
 	]) {
 		const box = await tab.boundingBox();
@@ -1667,6 +1680,8 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	await expect(aboutTab).toBeFocused();
 	await expect(page.getByRole("tabpanel", { name: "Om" })).toBeVisible();
 	await page.keyboard.press("ArrowLeft");
+	await expect(rulesTab).toBeFocused();
+	await page.keyboard.press("ArrowLeft");
 	await expect(dataTab).toBeFocused();
 	await page.keyboard.press("ArrowLeft");
 	await expect(statsTab).toBeFocused();
@@ -1694,6 +1709,7 @@ test("tabs keep the match state and provide a keyboard path through the report",
 		"Matchrapport",
 		"Statistik",
 		"Data",
+		"Regler och råd",
 		"Om",
 	] as const) {
 		await show(page, name);
@@ -2250,28 +2266,32 @@ test("rotation lists retain full named identities and selection cancellation has
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-test("About shows selected profile rules before confirmation and separate development evidence", async ({
+test("Rules show selected profile rules before confirmation and separate development evidence", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	const profile = page.getByLabel("Matchprofil", { exact: true });
 	await profile.selectOption("basketball.easy-basket-purple-u12.v1");
-	await show(page, "Om");
-	const panel = page.getByRole("tabpanel", { name: "Om" });
+	await show(page, "Regler och råd");
+	const panel = page.getByRole("tabpanel", { name: "Regler och råd" });
 	await expect(page.locator("#recovery-status")).toContainText(
 		"Lokal sparning är avstängd",
 	);
 	await expect(page.locator("#recovery-enable")).toBeHidden();
-	const rules = panel.locator("#about-rules");
-	await expect(panel.locator("#about-profile")).toContainText("Lila U12");
-	await expect(panel.locator("#about-mechanics")).toContainText(
+	const rules = panel.locator("#rules-profile-content ul");
+	await expect(panel.locator("#rules-profile-content")).toContainText(
+		"Lila U12",
+	);
+	await expect(panel.locator("#rules-profile-content")).toContainText(
 		"Rullande klocka · Byten i periodpaus · Lagtimeouter: 0 · Inga offentliga resultat",
 	);
 	await expect(rules.getByRole("link")).toHaveCount(3);
 	await show(page, "Start");
 	await confirmRoster(page);
-	await show(page, "Om");
-	await expect(panel.locator("#about-profile")).toContainText("Lila U12");
+	await show(page, "Regler och råd");
+	await expect(panel.locator("#rules-profile-content")).toContainText(
+		"Lila U12",
+	);
 	await expect(rules.getByRole("link")).toHaveCount(3);
 	await expect(rules.getByText("Skåne – lokal information")).toHaveCount(0);
 	await expect(
@@ -2280,7 +2300,7 @@ test("About shows selected profile rules before confirmation and separate develo
 	await expect(
 		panel.getByText("Internationella erfarenheter och forskning"),
 	).toBeVisible();
-	await expect(panel.locator("#about-international")).toContainText("USA");
+	await expect(panel.locator("#rules-international")).toContainText("USA");
 	for (const link of await panel.getByRole("link").all()) {
 		expect(await link.getAttribute("href")).toMatch(/^https:\/\//);
 		await expect(link).toHaveAttribute("target", "_blank");
@@ -2291,7 +2311,7 @@ test("About shows selected profile rules before confirmation and separate develo
 	await show(page, "Match");
 	await page.locator("#start").click();
 	await page.clock.fastForward(10000);
-	await show(page, "Om");
+	await show(page, "Regler och råd");
 	const first = rules.getByRole("link").first();
 	await first.focus();
 	await page.clock.fastForward(10000);
@@ -2300,7 +2320,7 @@ test("About shows selected profile rules before confirmation and separate develo
 	await expect(page.getByTestId("elapsed")).toHaveText("00:20");
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
 	await page.clock.resume();
-	await show(page, "Om");
+	await show(page, "Regler och råd");
 	for (const viewport of [
 		{ width: 320, height: 640 },
 		{ width: 844, height: 390 },

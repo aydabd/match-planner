@@ -8,11 +8,28 @@ it("declares a restrictive browser policy for the local match", () => {
 	expect(html).toContain("worker-src 'none'");
 });
 
-it("places separately labelled history tabs between report and about", () => {
+it("places separately labelled history tabs between report and rules and about", () => {
 	const html = readFileSync("src/sports/basketball/index.html", "utf8");
 	expect(
 		html.match(/role="tab"[^>]*>[^<]+/g)?.map((tab) => tab.split(">")[1]),
-	).toEqual(["Start", "Match", "Matchrapport", "Statistik", "Data", "Om"]);
+	).toEqual([
+		"Start",
+		"Match",
+		"Matchrapport",
+		"Statistik",
+		"Data",
+		"Regler och råd",
+		"Om",
+	]);
 	expect(html).toContain('id="history-date" type="date"');
 	expect(html).not.toContain('id="history-date" type="date" value=');
+});
+
+it("renders an inline native profile disclosure and a separate product-only panel", () => {
+	const html = readFileSync("src/sports/basketball/index.html", "utf8");
+	expect(html).toMatch(/<details id="setup-guidance"[^>]*>/);
+	expect(html).toContain(
+		'id="panel-rules" role="tabpanel" aria-labelledby="tab-rules"',
+	);
+	expect(html).not.toContain('id="setup-about"');
 });

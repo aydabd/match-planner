@@ -91,7 +91,6 @@ export const PURPLE_U12_SOURCES = nationalSources(
 	{ courtFormat: "full" } as const,
 );
 
-/** Tooling-only source facts; lazily construct so the browser build omits unused metadata. */
 export function basketballSourceDocuments() {
 	// Publisher index relationship was checked 2026-12-26; it is not proof of local match applicability.
 	const nationalIndex = {
@@ -190,6 +189,7 @@ export const BASKETBALL_COACH_EVIDENCE = [
 		group: "sweden",
 		section: "Få avbytare och mycket speltid per individ",
 		title: "Matchen som utvecklingsmiljö",
+		scope: "Barn och ungdomar",
 		summary:
 			"Ge alla mycket speltid, prioritera utveckling och reflektion. Uppmuntra flera idrotter upp till 15–16 års ålder.",
 	},
@@ -204,6 +204,7 @@ export const BASKETBALL_COACH_EVIDENCE = [
 		group: "sweden",
 		section: null,
 		title: "Utvärdering av U8–U14",
+		scope: "Barn och ungdomar U8–U14",
 		summary:
 			"228 enkätsvar och dialog med 34 föreningar. Många upplevde ökad delaktighet; speltid och stora spelargrupper i U13 var fortsatt utmaningar. Ingen kontrollstudie.",
 	},
@@ -218,6 +219,7 @@ export const BASKETBALL_COACH_EVIDENCE = [
 		group: "international",
 		section: "Sports Specialization; Rules and Standards Charts",
 		title: "USA – Youth Basketball Guidelines",
+		scope: "Barn och ungdomar i USA",
 		summary:
 			"Uppmuntrar rättvis speltid och varierad idrott; vänta med specialisering till minst 14 års ålder.",
 	},
@@ -232,6 +234,7 @@ export const BASKETBALL_COACH_EVIDENCE = [
 		group: "international",
 		section: "Participation Coach",
 		title: "Australien – tränarutbildning",
+		scope: "Barn och ungdomar · internationellt tränarstöd",
 		summary:
 			"Fokusera på spelglädje, trygghet och deltagande i tränarens utveckling.",
 	},
@@ -246,6 +249,8 @@ export const BASKETBALL_COACH_EVIDENCE = [
 		group: "international",
 		section: null,
 		title: "Studie om smålagsspel (2021)",
+		scope: "U16-flickor",
+		research: true,
 		summary:
 			"I en studie av tio U16-flickor från samma lag gav mindre lag fler tekniska och taktiska aktioner per minut. Långsiktig effekt är inte fastställd.",
 	},

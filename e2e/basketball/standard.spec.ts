@@ -213,8 +213,10 @@ test(
 			profile,
 		);
 		await expect(page.getByTestId("elapsed")).toHaveText("01:00");
-		await page.getByRole("tab", { name: "Om", exact: true }).click();
-		await expect(page.locator("#about-profile")).toContainText(
+		await page
+			.getByRole("tab", { name: "Regler och råd", exact: true })
+			.click();
+		await expect(page.locator("#rules-profile-content")).toContainText(
 			"Bekräftad matchprofil: Senior · Småland–Blekinge BDF",
 		);
 		await page.getByRole("tab", { name: "Match", exact: true }).click();
@@ -305,126 +307,173 @@ test(
 	},
 );
 
-test(
-	"selected competition guidance is shown before confirmation and remains accurate in a live match",
-	requirement,
-	async ({ page }) => {
-		await page.goto("./");
-		const choice = page.getByLabel("Matchprofil", { exact: true });
-		const about = page.getByRole("tab", { name: "Om", exact: true });
-		const setup = page.getByRole("tab", { name: "Start", exact: true });
-		await choice.selectOption(profile);
-		await expect(page.locator("#format")).toContainText(
-			"5 mot 5 · 4 × 10 minuter",
-		);
-		await btn(page, "Regler och rekommendationer").click();
-		await expect(about).toBeFocused();
-		await expect(page.locator("#about-profile")).toContainText(
-			"Vald matchprofil",
-		);
-		await expect(page.locator("#about-profile")).toContainText(
-			"Senior · Småland–Blekinge BDF",
-		);
-		await expect(page.locator("#about-mechanics")).toContainText(
-			"Stoppad matchklocka",
-		);
-		await expect(page.locator("#about-mechanics")).toContainText("12 spelare");
-		await expect(page.locator("#about-mechanics")).toContainText("5 minuter");
-		await expect(page.locator("#about-sweden")).toBeHidden();
-		await setup.click();
-		await choice.selectOption("basketball.easy-basket-purple-u12.v1");
-		await about.click();
-		await expect(page.locator("#about-profile")).toContainText("Lila U12");
-		await expect(page.locator("#about-mechanics")).toContainText(
-			"Byten i periodpaus",
-		);
-		await expect(page.locator("#about-sweden")).toBeVisible();
-		await expect(page.locator("#about-mechanics")).toContainText(
-			"Fullstor plan.",
-		);
-		await expect(page.locator("#about-mechanics")).toContainText(
-			"Bollstorlek 5",
-		);
-		await expect(page.locator("#about-mechanics")).toContainText(
-			"Inledande uppkast",
-		);
-		await expect(page.locator("#about-rules")).toContainText(
-			"Zonpress eller zonförsvar är INTE tillåtet",
-		);
-		await expect(page.locator("#about-sweden")).toContainText(
-			"Ge alla mycket speltid",
-		);
-		await setup.click();
-		await choice.selectOption(profile);
-		await btn(page, "Bekräfta trupp och fortsätt").click();
-		await btn(page, "Starta matchen").click();
-		await setup.click();
-		await expect(choice).toBeDisabled();
-		await btn(page, "Regler och rekommendationer").click();
-		await expect(about).toBeFocused();
-		await expect(page.locator("#about-profile")).toContainText(
-			"Bekräftad matchprofil",
-		);
-		await expect(page.locator("#about-profile")).toContainText(
-			"Senior · Småland–Blekinge BDF",
-		);
-		await expect(page.locator("#about-rules").getByRole("link")).toHaveCount(3);
-		await expect(page.locator("#about-rules")).toContainText(
-			"högst 2 i första halvlek, 3 i andra",
-		);
-		await expect(page.locator("#about-recommendation")).toContainText(
-			"bedömer inte lika speltid som regelkrav",
-		);
-		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-	},
-);
+test("selected competition guidance is shown before confirmation and remains accurate in a live match", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{ type: "requirement", description: "#305 Start / Regler och råd / Om" },
+	],
+}, async ({ page }) => {
+	await page.goto("./");
+	const choice = page.getByLabel("Matchprofil", { exact: true });
+	const rulesTab = page.getByRole("tab", {
+		name: "Regler och råd",
+		exact: true,
+	});
+	const setup = page.getByRole("tab", { name: "Start", exact: true });
+	await choice.selectOption(profile);
+	await expect(page.locator("#format")).toContainText(
+		"5 mot 5 · 4 × 10 minuter",
+	);
+	await page.locator("#setup-guidance summary").click();
+	await expect(setup).toHaveAttribute("aria-selected", "true");
+	await expect(page.locator("#setup-guidance-content")).toBeVisible();
+	await rulesTab.click();
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"Vald matchprofil",
+	);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"Senior · Småland–Blekinge BDF",
+	);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"Stoppad matchklocka",
+	);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"12 spelare",
+	);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"5 minuter",
+	);
+	await expect(page.locator("#rules-sweden")).toBeVisible();
+	await expect(page.locator("#rules-sweden")).toContainText(
+		"Barn och ungdomar",
+	);
+	await setup.click();
+	await choice.selectOption("basketball.easy-basket-purple-u12.v1");
+	await rulesTab.click();
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"Lila U12",
+	);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"Byten i periodpaus",
+	);
+	await expect(page.locator("#rules-sweden")).toBeVisible();
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"Fullstor plan.",
+	);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"Bollstorlek 5",
+	);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"Inledande uppkast",
+	);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"Zonpress eller zonförsvar är INTE tillåtet",
+	);
+	await expect(page.locator("#rules-sweden")).toContainText(
+		"Ge alla mycket speltid",
+	);
+	await setup.click();
+	await choice.selectOption(profile);
+	await btn(page, "Bekräfta trupp och fortsätt").click();
+	await setup.click();
+	await choice.selectOption("basketball.easy-basket-purple-u12.v1");
+	await rulesTab.click();
+	const sections = page.locator("#rules-profile-content > section");
+	await expect(sections.nth(0)).toContainText("Bekräftad matchprofil: Senior");
+	await expect(sections.nth(0)).toContainText("Stoppad matchklocka");
+	await expect(sections.nth(1)).toContainText(
+		"Föreslagen matchprofil (inte bekräftad): Easy Basket Lila U12",
+	);
+	await expect(sections.nth(1)).toContainText("Rullande klocka");
+	const rulesText = await page.locator("#rules-profile-content").innerText();
+	await setup.click();
+	expect(await page.locator("#setup-guidance-content").innerText()).toBe(
+		rulesText,
+	);
+	await choice.selectOption(profile);
+	await page.getByRole("tab", { name: "Match", exact: true }).click();
+	await btn(page, "Starta matchen").click();
+	await setup.click();
+	await expect(choice).toBeDisabled();
+	await page.locator("#setup-guidance summary").click();
+	await expect(page.locator("#setup-guidance-content")).toBeHidden();
+	await page.locator("#setup-guidance summary").click();
+	await expect(setup).toHaveAttribute("aria-selected", "true");
+	await expect(page.locator("#setup-guidance-content")).toBeVisible();
+	await rulesTab.click();
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"Bekräftad matchprofil",
+	);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"Senior · Småland–Blekinge BDF",
+	);
+	await expect(
+		page.locator("#rules-profile-content").getByRole("link"),
+	).toHaveCount(3);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"högst 2 i första halvlek, 3 i andra",
+	);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"bedömer inte lika speltid som regelkrav",
+	);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
 
-test(
-	"a fresh match requires an explicit profile and never restores an unsaved selection",
-	requirement,
-	async ({ page }) => {
-		await page.goto("./");
-		const choice = page.getByLabel("Matchprofil", { exact: true });
-		const confirm = btn(page, "Bekräfta trupp och fortsätt");
-		await expect(choice).toHaveValue("");
-		await expect(choice.locator("option:checked")).toHaveText(
-			"Välj matchprofil",
-		);
-		await expect(confirm).toBeDisabled();
-		await expect(page.locator("#profile-title")).toBeEmpty();
-		await expect(page.locator("#profile-proposal")).toContainText(
-			"Välj matchprofil",
-		);
-		if (new URL(page.url()).pathname !== "/") {
-			await expect(btn(page, "Starta fiktiv övning")).toBeDisabled();
-		}
-		const before = await page.evaluate(() => ({
+test("a fresh match requires an explicit profile and never restores an unsaved selection", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{ type: "requirement", description: "#305 Start / Regler och råd / Om" },
+	],
+}, async ({ page }) => {
+	await page.goto("./");
+	const choice = page.getByLabel("Matchprofil", { exact: true });
+	const confirm = btn(page, "Bekräfta trupp och fortsätt");
+	await expect(choice).toHaveValue("");
+	await expect(choice.locator("option:checked")).toHaveText("Välj matchprofil");
+	await expect(confirm).toBeDisabled();
+	await expect(page.locator("#profile-title")).toBeEmpty();
+	await expect(page.locator("#profile-proposal")).toContainText(
+		"Välj matchprofil",
+	);
+	if (new URL(page.url()).pathname !== "/") {
+		await expect(btn(page, "Starta fiktiv övning")).toBeDisabled();
+	}
+	const before = await page.evaluate(() => ({
+		local: Object.entries(localStorage),
+		session: Object.entries(sessionStorage),
+	}));
+	await expect(page.locator("#setup-guidance")).toBeHidden();
+	await page.getByRole("tab", { name: "Regler och råd", exact: true }).click();
+	await expect(page.locator("#rules-no-profile")).toContainText(
+		"Välj matchprofil",
+	);
+	await expect(
+		page.locator("#rules-profile-content").getByRole("link"),
+	).toHaveCount(0);
+	await expect(page.locator("#rules-sweden")).toBeVisible();
+	await page.getByRole("tab", { name: "Om", exact: true }).click();
+	const product = page.getByRole("tabpanel", { name: "Om" });
+	await expect(
+		product.getByRole("heading", { name: "Om MatchPlanner" }),
+	).toBeVisible();
+	await expect(product.getByRole("link")).toHaveCount(0);
+	await expect(product).not.toContainText("Ge alla mycket speltid");
+	await page.getByRole("tab", { name: "Match", exact: true }).click();
+	await expect(page.locator("#match-unconfirmed")).toBeVisible();
+	await expect(btn(page, "Starta matchen")).toBeHidden();
+	await page.getByRole("tab", { name: "Start", exact: true }).click();
+	await choice.selectOption(profile);
+	await expect(confirm).toBeEnabled();
+	await expect(page.locator("#profile-title")).toHaveText(
+		"Senior · Småland–Blekinge BDF",
+	);
+	expect(
+		await page.evaluate(() => ({
 			local: Object.entries(localStorage),
 			session: Object.entries(sessionStorage),
-		}));
-		await btn(page, "Regler och rekommendationer").click();
-		await expect(page.locator("#about-profile")).toContainText(
-			"Välj matchprofil",
-		);
-		await expect(page.locator("#about-rules").getByRole("link")).toHaveCount(0);
-		await expect(page.locator("#about-youth-evidence")).toBeHidden();
-		await page.getByRole("tab", { name: "Match", exact: true }).click();
-		await expect(page.locator("#match-unconfirmed")).toBeVisible();
-		await expect(btn(page, "Starta matchen")).toBeHidden();
-		await page.getByRole("tab", { name: "Start", exact: true }).click();
-		await choice.selectOption(profile);
-		await expect(confirm).toBeEnabled();
-		await expect(page.locator("#profile-title")).toHaveText(
-			"Senior · Småland–Blekinge BDF",
-		);
-		expect(
-			await page.evaluate(() => ({
-				local: Object.entries(localStorage),
-				session: Object.entries(sessionStorage),
-			})),
-		).toEqual(before);
-		await page.reload();
-		await expect(choice).toHaveValue("");
-		await expect(confirm).toBeDisabled();
-	},
-);
+		})),
+	).toEqual(before);
+	await page.reload();
+	await expect(choice).toHaveValue("");
+	await expect(confirm).toBeDisabled();
+});

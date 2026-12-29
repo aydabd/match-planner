@@ -682,7 +682,8 @@ main .history-grid select {
 	background: #f6f3ef;
 	padding: 0.5rem 0;
 }
-#panel-about a {
+#panel-rules a,
+#setup-guidance a {
 	display: flex;
 	align-items: center;
 	min-height: 48px;
@@ -858,7 +859,7 @@ summary:focus-visible {
 
 @media (min-width: 46rem) {
 	.tabs {
-		grid-template-columns: repeat(6, minmax(0, 1fr));
+		grid-template-columns: repeat(7, minmax(0, 1fr));
 	}
 }
 .history-grid:not([hidden]) {
@@ -895,4 +896,9 @@ summary:focus-visible {
 #standard-substitution input[type="checkbox"] {
 	width: 48px;
 	height: 48px;
+}
+
+#setup-guidance summary {
+	min-height: 44px;
+	cursor: pointer;
 }

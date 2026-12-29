@@ -1,87 +1,10 @@
 import { basketballMatchReport } from "./matchReport.js";
 import type { BasketballSession } from "./matchSession.js";
-import {
-	type BasketballProfile,
-	type BasketballProfileId,
-	basketballProfile,
-	STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 as senior,
-} from "./policy.js";
+import { basketballProfile } from "./policy.js";
 import type {
 	projectRotation,
 	RotationProposal,
 } from "./rotationSuggestion.js";
-
-const profileLabels: Record<BasketballProfileId, string> = {
-	"basketball.easy-basket-blue-u8-u9.v1": "Easy Basket Blå U8–U9",
-	"basketball.easy-basket-blue-u10.v1": "Easy Basket Blå U10",
-	"basketball.easy-basket-orange-u11.v1": "Easy Basket Orange U11",
-	"basketball.easy-basket-purple-u12.v1": "Easy Basket Lila U12",
-};
-
-const courtLabels = {
-	transverse: "Plan på tvären.",
-	reduced: "Mindre plan (på tvären eller i en mindre hall).",
-	full: "Fullstor plan.",
-} as const;
-
-export function basketballProfileView(profile: BasketballProfile) {
-	let scope = `Nationell standard, säsong ${profile.season}.`;
-	if (profile.id === "basketball.easy-basket-blue-u10.v1")
-		scope += ` Skånes U10 Cup anger ${profile.sources.skaneEasyBasket.quotation} och stöds inte här.`;
-	if (profile.id === "basketball.easy-basket-orange-u11.v1")
-		scope += " Skånes översikt anger samma matchformat.";
-	const courtFormat = profile.sources.easyBasketRules.courtFormat;
-	return {
-		title: profileLabels[profile.id],
-		format: `${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`,
-		scope,
-		courtFormat,
-		courtLabel: courtLabels[courtFormat],
-	};
-}
-
-type CompetitionProfile = BasketballProfile | typeof senior;
-
-function competitionView(profile: CompetitionProfile) {
-	if (profile.id === senior.id) {
-		const format = `${profile.onCourt} mot ${profile.onCourt} · ${profile.regulationPeriods} × ${profile.quarterTicks / 600} minuter`;
-		return {
-			kind: "senior" as const,
-			title: profile.title,
-			format,
-			scope: profile.scope,
-			mechanics: `Stoppad matchklocka · Byten vid bekräftad bytesmöjlighet · Högst ${profile.maxRoster} spelare · Förlängning ${profile.overtimeTicks / 600} minuter · Periodpauser ${profile.intervalMinutes.join("/")} minuter; förlängningspaus ${profile.overtimeIntervalMinutes} minuter.`,
-		};
-	}
-	const view = basketballProfileView(profile);
-	const { equipment, opening } = profile.sources.easyBasketRules;
-	return {
-		kind: "easy" as const,
-		...view,
-		equipment,
-		opening,
-		mechanics: `Rullande klocka · Byten i periodpaus · Lagtimeouter: ${profile.teamTimeouts} · ${profile.publicResults ? "Offentliga resultat" : "Inga offentliga resultat"}. ${view.courtLabel} ${equipment} · ${opening}.`,
-	};
-}
-
-export function basketballProfileGuidance(
-	active: CompetitionProfile | undefined,
-	selected: CompetitionProfile | undefined,
-) {
-	const profile = selected ?? active;
-	if (!profile) return undefined;
-	const pending = active && selected && selected.id !== active.id;
-	return {
-		...competitionView(profile),
-		profile,
-		label: !active
-			? "Vald matchprofil"
-			: pending
-				? "Föreslagen matchprofil"
-				: "Bekräftad matchprofil",
-		activeTitle: pending ? competitionView(active).title : undefined,
-	};
-}
 
 function duration(seconds: number) {
 	return `${Math.floor(seconds / 60)

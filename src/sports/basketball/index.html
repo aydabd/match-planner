@@ -27,6 +27,7 @@
       <button id="tab-report" type="button" role="tab" aria-selected="false" aria-controls="panel-report" tabindex="-1">Matchrapport</button>
       <button id="tab-statistics" type="button" role="tab" aria-selected="false" aria-controls="panel-statistics" tabindex="-1">Statistik</button>
       <button id="tab-data" type="button" role="tab" aria-selected="false" aria-controls="panel-data" tabindex="-1">Data</button>
+      <button id="tab-rules" type="button" role="tab" aria-selected="false" aria-controls="panel-rules" tabindex="-1">Regler och råd</button>
       <button id="tab-about" type="button" role="tab" aria-selected="false" aria-controls="panel-about" tabindex="-1">Om</button>
     </div>
     <section id="panel-start" role="tabpanel" aria-labelledby="tab-start">
@@ -73,7 +74,10 @@
           <button type="submit" class="setup-submit" id="confirm-roster" disabled>Bekräfta trupp och fortsätt</button>
         </fieldset>
       </form>
-      <button type="button" id="setup-about">Regler och rekommendationer</button>
+      <details id="setup-guidance" class="setup-card" hidden>
+        <summary>Regler och råd för matchprofil</summary>
+        <div id="setup-guidance-content"></div>
+      </details>
       <section class="setup-card recovery-card" aria-labelledby="recovery-title">
         <h3 id="recovery-title">Lokal återställning</h3>
         <p>Frivilligt. Endast bekräftad match och numrerade spelare sparas, aldrig spelarnamn. Förhandsvisningar och lokala tester sparar bara inom fliken. En återställning ersätter aktuell osparad match.</p>
@@ -304,24 +308,25 @@
         </section>
       </div>
     </section>
+    <section id="panel-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
+      <h2>Regler och råd</h2>
+      <p id="rules-purpose"></p>
+      <p id="rules-limitation"></p>
+      <h3>Regler för matchprofil</h3>
+      <p id="rules-no-profile">Välj matchprofil på Start för att se profilens tävlingsregler.</p>
+      <div id="rules-profile-content"></div>
+      <h3>Riktlinjer och erfarenheter i Sverige</h3>
+      <p>Tränarstöd för barn och ungdomar, inte regler för seniorer.</p>
+      <ul id="rules-sweden"></ul>
+      <h3>Internationella erfarenheter och forskning</h3>
+      <p>Inspiration till långsiktig utveckling, inte svenska tävlingsregler.</p>
+      <ul id="rules-international"></ul>
+    </section>
     <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
       <h2>Om MatchPlanner</h2>
-      <p>Matchrapporten visar registrerad speltid, vila och byten, inte spelarens skicklighet eller efterlevnad av alla regler.</p>
-      <h3>Regler för matchprofil</h3>
-      <p id="about-profile"></p>
-      <p id="about-active-profile"></p>
-      <p id="about-mechanics"></p>
-      <p>Kontrollera alltid arrangörens aktuella regler.</p>
-      <ul id="about-rules"></ul>
-      <p id="about-recommendation" hidden>Senior: följ tävlingens regler och registrera tidtagarens klocka och observerade bytesmöjligheter. Appen registrerar inte officiella resultat och bedömer inte lika speltid som regelkrav. Inga särskilda seniorrekommendationer om speltid visas här.</p>
-      <div id="about-youth-evidence" hidden>
-        <p>Gemensamt tränarstöd för Easy Basket.</p>
-        <h3>Riktlinjer och erfarenheter i Sverige</h3>
-        <ul id="about-sweden"></ul>
-        <h3>Internationella erfarenheter och forskning</h3>
-        <p>Inspiration till långsiktig utveckling, inte svenska tävlingsregler.</p>
-        <ul id="about-international"></ul>
-      </div>
+      <p>MatchPlanner hjälper tränare att planera truppen, följa matchen och reflektera över registrerat deltagande.</p>
+      <p>Stöd för Easy Basket U8–U12 och distriktets seniorprofil i Småland–Blekinge. Lokal matchnotering, inte ett officiellt matchprotokoll. Historik och statistik stöder Easy Basket; seniorprofilen stöder matchrapport och lokal återställning.</p>
+      <p>Basketversion <span id="product-version"></span></p>
     </section>
   </main>
   <script type="module" src="./entrypoint.ts"></script>

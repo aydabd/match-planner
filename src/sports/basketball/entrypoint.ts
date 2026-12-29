@@ -9,12 +9,7 @@ import { createBasketballHistoryFlow } from "./historyFlow.js";
 import { isBasketballIdentity } from "./matchIdentity.js";
 import type { BasketballAction, BasketballSession } from "./matchSession.js";
 import { parseBasketballHistory } from "./matchStatistics.js";
-import {
-	basketballProfileGuidance,
-	basketballProfileView,
-	basketballView,
-	rotationListView,
-} from "./matchView.js";
+import { basketballView, rotationListView } from "./matchView.js";
 import {
 	BASKETBALL_PROFILES,
 	type BasketballProfile,
@@ -24,9 +19,11 @@ import {
 	STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 as senior,
 } from "./policy.js";
 import {
-	BASKETBALL_COACH_EVIDENCE,
-	STANDARD_SENIOR_SOURCES,
-} from "./policySources.js";
+	type BasketballGuidanceEntry,
+	type BasketballProfileGuidance,
+	basketballPolicyGuidance,
+	basketballProfileView,
+} from "./policyGuidance.js";
 import {
 	createPracticeClock,
 	createPracticeHistory,
@@ -73,6 +70,7 @@ import {
 } from "./standardSession.js";
 
 declare const __BASKETBALL_PREVIEW_MOUNT__: string;
+declare const __BASKETBALL_VERSION__: string;
 
 function mountBasketballHistory(
 	config: Omit<BrowserRecoveryConfig, "maxCharacters">,
@@ -546,6 +544,7 @@ function mount() {
 		report: page("report"),
 		statistics: page("statistics"),
 		data: page("data"),
+		rules: page("rules"),
 		about: page("about"),
 	};
 	const tabs = Object.values(pages);
@@ -1020,99 +1019,71 @@ function mount() {
 		link.rel = "noopener noreferrer";
 		return link;
 	}
-	function sourceItem(title: string, url: string, summary?: string) {
+	function sourceItem(entry: BasketballGuidanceEntry) {
 		const item = document.createElement("li");
-		item.append(evidenceLink(title, url));
-		if (summary !== undefined) {
-			const detail = document.createElement("p");
-			detail.textContent = summary;
-			item.append(detail);
-		}
+		const category = {
+			rule: "Regel",
+			recommendation: "Rekommendation",
+			research: "Forskning",
+			background: "Erfarenhet",
+		}[entry.kind];
+		item.append(evidenceLink(entry.title, entry.source.url));
+		const detail = document.createElement("p");
+		detail.textContent = `${category} · ${entry.scope}. ${entry.summary}`;
+		const reference = document.createElement("p");
+		reference.textContent = [
+			entry.section,
+			entry.source.edition.label ?? "Utgåva ej angiven",
+			`Kontrollerad ${entry.source.checkedAt}`,
+		]
+			.filter(Boolean)
+			.join(" · ");
+		item.append(detail, reference);
 		return item;
 	}
-	for (const {
-		document: source,
-		group,
-		title,
-		summary,
-		kind,
-	} of BASKETBALL_COACH_EVIDENCE) {
-		const category =
-			kind === "recommendation" ? "Rekommendation" : "Erfarenhet och forskning";
-		element(`about-${group}`).append(
-			sourceItem(title, source.url, `${category} · ${summary}`),
-		);
+	function profileGuidanceSection(guidance: BasketballProfileGuidance) {
+		const section = document.createElement("section");
+		const label = document.createElement("h4");
+		label.textContent = `${guidance.label}: ${guidance.title}`;
+		const format = document.createElement("p");
+		format.textContent = `${guidance.format}. ${guidance.scope}`;
+		const mechanics = document.createElement("p");
+		mechanics.textContent = guidance.mechanics;
+		const rules = document.createElement("ul");
+		rules.append(...guidance.entries.map(sourceItem));
+		const limitation = document.createElement("p");
+		limitation.textContent = guidance.limitation;
+		section.append(label, format, mechanics, rules, limitation);
+		return section;
 	}
-	function paintAbout() {
-		const active = confirmed
+	const general = basketballPolicyGuidance({});
+	setText(element("rules-purpose"), general.generalPurpose);
+	setText(element("rules-limitation"), general.observationLimitation);
+	for (const entry of general.general) {
+		element(`rules-${entry.group}`).append(sourceItem(entry));
+	}
+	setText(element("product-version"), __BASKETBALL_VERSION__);
+
+	function paintGuidance() {
+		const confirmedId = confirmed
 			? standard
-				? senior
-				: basketballProfile(controller.read().profileId)
+				? senior.id
+				: controller.read().profileId
 			: undefined;
-		const selected = isSeniorSelected() ? senior : proposedProfile();
-		const guidance = basketballProfileGuidance(active, selected);
-		if (!guidance) {
-			setText(
-				element("about-profile"),
-				"Välj matchprofil på Start för att se regler och rekommendationer.",
-			);
-			setText(element("about-active-profile"), "");
-			setText(element("about-mechanics"), "");
-			element("about-rules").replaceChildren();
-			element("about-youth-evidence").hidden = true;
-			element("about-recommendation").hidden = true;
-			return;
-		}
-		setText(
-			element("about-profile"),
-			`${guidance.label}: ${guidance.title} · ${guidance.format}. ${guidance.scope}`,
+		const selectedId = (isSeniorSelected() ? senior : proposedProfile())?.id;
+		const guidance = basketballPolicyGuidance({ confirmedId, selectedId });
+		const profiles = [guidance.confirmed, guidance.selected].filter(
+			(profile) => profile !== undefined,
 		);
-		setText(
-			element("about-active-profile"),
-			guidance.activeTitle
-				? `Bekräftad matchprofil: ${guidance.activeTitle}. Förslaget ändrar inte matchen förrän truppen bekräftas.`
-				: "",
-		);
-		setText(element("about-mechanics"), guidance.mechanics);
-		const isSenior = guidance.kind === "senior";
-		element("about-youth-evidence").hidden = isSenior;
-		element("about-recommendation").hidden = !isSenior;
-		const rules = element("about-rules");
-		if (guidance.profile.id === senior.id) {
-			rules.replaceChildren(
-				...Object.values(STANDARD_SENIOR_SOURCES).map((source) =>
-					sourceItem(
-						source.title,
-						source.document.url,
-						"coachReference" in source
-							? `${source.section} ${source.coachReference}`
-							: source.section,
-					),
-				),
-			);
-			return;
+		element("rules-no-profile").hidden = profiles.length > 0;
+		element("setup-guidance").hidden = profiles.length === 0;
+		for (const id of ["rules-profile-content", "setup-guidance-content"]) {
+			element(id).replaceChildren(...profiles.map(profileGuidanceSection));
 		}
-		const sources = guidance.profile.sources;
-		const items = [
-			sourceItem(
-				"SBBF – Easy Basket-regler",
-				sources.easyBasketRules.url,
-				sources.easyBasketRules.defenceQuotation,
-			),
-			sourceItem("SBBF – Tävlingsbestämmelser", sources.competitionRules.url),
-			sourceItem(
-				"SBBF – Bestämmelser för Easy Basket",
-				sources.easyBasketProvisions.url,
-			),
-		];
-		if ("skaneEasyBasket" in sources)
-			items.push(
-				sourceItem("Skåne – lokal information", sources.skaneEasyBasket.url),
-			);
-		rules.replaceChildren(...items);
+		return guidance;
 	}
 	function paintSetup() {
-		paintAbout();
+		const guidance = paintGuidance();
 		const selected = isSeniorSelected() ? senior : proposedProfile();
 		confirmRoster.disabled = selected === undefined;
 		const summary = element("profile-summary");
@@ -1122,7 +1093,7 @@ function mount() {
 			confirmed
 				? "Bekräftad matchprofil:"
 				: selected
-					? "Vald matchprofil:"
+					? "Vald matchprofil (inte bekräftad):"
 					: "",
 		);
 		count.max = String(maxRoster());
@@ -1139,7 +1110,7 @@ function mount() {
 			?.toggleAttribute("hidden", Boolean(standard));
 		planToggle.closest("section")?.toggleAttribute("hidden", Boolean(standard));
 		if (!confirmed) {
-			const display = basketballProfileGuidance(undefined, selected);
+			const display = guidance.selected;
 			setText(profileTitle, display?.title ?? "");
 			setText(profileFormat, display?.format ?? "");
 			setText(profileScope, display?.scope ?? "");
@@ -1147,7 +1118,7 @@ function mount() {
 			return;
 		}
 		if (standard) {
-			const display = basketballProfileGuidance(senior, senior);
+			const display = guidance.confirmed;
 			if (!display) throw new Error("Missing confirmed profile");
 			setText(profileTitle, display.title);
 			setText(profileFormat, display.format);
@@ -1180,10 +1151,7 @@ function mount() {
 		ruleLink.rel = "noopener noreferrer";
 		ruleLink.textContent = `SBBF:s Easy Basket-regler: ${rules.defenceQuotation}`;
 		planRuleSource.replaceChildren(ruleLink);
-		const proposed =
-			selected && selected.id !== profile.id
-				? basketballProfileGuidance(profile, selected)
-				: undefined;
+		const proposed = guidance.selected;
 		setText(
 			profileProposal,
 			proposed
@@ -2162,7 +2130,6 @@ function mount() {
 			: dispatch({ type: "end-period" }),
 	);
 	reportAction.addEventListener("click", () => showTab(pages.report));
-	element("setup-about").addEventListener("click", () => showTab(pages.about));
 	if (__BASKETBALL_PREVIEW_MOUNT__ && practice) {
 		const enter = document.createElement("button");
 		enter.type = "button";

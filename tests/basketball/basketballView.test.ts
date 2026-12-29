@@ -4,11 +4,11 @@ import {
 	createBasketballSession,
 } from "../../src/sports/basketball/matchSession.js";
 import {
-	basketballProfileView,
 	basketballView,
 	rotationListView,
 } from "../../src/sports/basketball/matchView.js";
 import { basketballProfile } from "../../src/sports/basketball/policy.js";
+import { basketballProfileView } from "../../src/sports/basketball/policyGuidance.js";
 import {
 	projectRotation,
 	suggestRotation,
@@ -306,53 +306,115 @@ it("shows only the current legal-stage rotation list with distinct local labels"
 	).toBeNull();
 });
 
-it("projects confirmed and proposed competition guidance separately", async () => {
-	const { basketballProfileGuidance } = await import(
-		"../../src/sports/basketball/matchView.js"
+it("projects general guidance without assuming an age profile", async () => {
+	const { basketballPolicyGuidance } = await import(
+		"../../src/sports/basketball/policyGuidance.js"
 	);
-	const { STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27: senior } = await import(
-		"../../src/sports/basketball/policy.js"
+	const guidance = basketballPolicyGuidance({});
+	expect(guidance.confirmed).toBeUndefined();
+	expect(guidance.selected).toBeUndefined();
+	expect(guidance.generalPurpose).toContain("För alla åldrar");
+	expect(guidance.observationLimitation).toContain("välmående");
+	expect(guidance.general).toHaveLength(5);
+	for (const entry of guidance.general) {
+		expect(new URL(entry.source.url).protocol).toBe("https:");
+		expect(entry.source.id).toMatch(/^basketball\./);
+		expect(entry.source.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+	}
+	expect(
+		guidance.general.every(
+			(entry) => entry.scope.includes("Barn") || entry.scope.includes("U16"),
+		),
+	).toBe(true);
+	expect(guidance.general.map((entry) => entry.kind)).toContain("research");
+	expect(guidance.general.map((entry) => entry.kind)).toContain(
+		"recommendation",
 	);
-	const easy = basketballProfile("basketball.easy-basket-orange-u11.v1");
-	expect(basketballProfileGuidance(undefined, undefined)).toBeUndefined();
-	expect(basketballProfileGuidance(undefined, easy)).toMatchObject({
-		courtLabel: "Mindre plan (på tvären eller i en mindre hall).",
-		equipment: "Bollstorlek 5",
-		opening: "Inledande uppkast",
-	});
-	const blue = basketballProfile("basketball.easy-basket-blue-u8-u9.v1");
-	expect(basketballProfileGuidance(undefined, blue)).toMatchObject({
-		courtLabel: "Plan på tvären.",
-		equipment: "Bollstorlek 4 eller 5",
-		opening: "Lottning före matchstart, inget uppkast",
-	});
-	const purple = basketballProfile("basketball.easy-basket-purple-u12.v1");
-	expect(basketballProfileGuidance(undefined, purple)).toMatchObject({
+});
+
+it("resolves exact profile IDs and separately projects pending and confirmed guidance", async () => {
+	const { basketballPolicyGuidance } = await import(
+		"../../src/sports/basketball/policyGuidance.js"
+	);
+	const senior = "basketball.standard-senior-smaland-blekinge-2026-27.v1";
+	const easy = "basketball.easy-basket-orange-u11.v1";
+	const blue = "basketball.easy-basket-blue-u8-u9.v1";
+	const purple = "basketball.easy-basket-purple-u12.v1";
+	expect(basketballPolicyGuidance({ selectedId: easy }).selected).toMatchObject(
+		{
+			label: "Vald matchprofil (inte bekräftad)",
+			courtLabel: "Mindre plan (på tvären eller i en mindre hall).",
+			equipment: "Bollstorlek 5",
+			opening: "Inledande uppkast",
+		},
+	);
+	expect(basketballPolicyGuidance({ selectedId: blue }).selected).toMatchObject(
+		{
+			courtLabel: "Plan på tvären.",
+			equipment: "Bollstorlek 4 eller 5",
+			opening: "Lottning före matchstart, inget uppkast",
+		},
+	);
+	expect(
+		basketballPolicyGuidance({ selectedId: purple }).selected,
+	).toMatchObject({
 		courtLabel: "Fullstor plan.",
 		equipment: "Bollstorlek 5",
 		opening: "Inledande uppkast",
 	});
-	expect(basketballProfileGuidance(undefined, senior)).toMatchObject({
-		label: "Vald matchprofil",
-		title: senior.title,
+	const different = basketballPolicyGuidance({
+		confirmedId: senior,
+		selectedId: easy,
+	});
+	expect(different.confirmed).toMatchObject({
+		label: "Bekräftad matchprofil",
+		profileId: senior,
 		format: "5 mot 5 · 4 × 10 minuter",
 		kind: "senior",
 	});
-	expect(basketballProfileGuidance(easy, senior)).toMatchObject({
-		label: "Föreslagen matchprofil",
-		activeTitle: "Easy Basket Orange U11",
-	});
-	expect(basketballProfileGuidance(senior, senior)).toMatchObject({
-		label: "Bekräftad matchprofil",
-		kind: "senior",
-	});
-	expect(basketballProfileGuidance(senior, easy)).toMatchObject({
-		label: "Föreslagen matchprofil",
-		activeTitle: senior.title,
+	expect(different.selected).toMatchObject({
+		label: "Föreslagen matchprofil (inte bekräftad)",
+		profileId: easy,
 		kind: "easy",
 	});
-	expect(basketballProfileGuidance(senior, undefined)).toMatchObject({
-		label: "Bekräftad matchprofil",
-		kind: "senior",
-	});
+	expect(
+		different.confirmed?.entries.every((entry) => entry.kind === "rule"),
+	).toBe(true);
+	expect(different.selected?.entries.map((entry) => entry.source.id)).toContain(
+		"basketball.sbbf.easy-basket-rules.2025-04-11",
+	);
+	expect(
+		basketballPolicyGuidance({ confirmedId: easy, selectedId: senior })
+			.confirmed?.profileId,
+	).toBe(easy);
+	expect(
+		basketballPolicyGuidance({ confirmedId: easy, selectedId: easy }).selected,
+	).toBeUndefined();
+	expect(
+		basketballPolicyGuidance({ confirmedId: senior }).confirmed?.profileId,
+	).toBe(senior);
+	expect(
+		basketballPolicyGuidance({
+			selectedId: "basketball.easy-basket-blue-u10.v1",
+		}).selected?.entries,
+	).toHaveLength(4);
+});
+
+it.each([
+	"",
+	"basketball.easy-basket-orange-u11.v2",
+	"basketball.unknown",
+	null,
+	2,
+	{},
+])("rejects unsupported selected and confirmed identity %j", async (id) => {
+	const { basketballPolicyGuidance } = await import(
+		"../../src/sports/basketball/policyGuidance.js"
+	);
+	expect(() => basketballPolicyGuidance({ selectedId: id })).toThrow(
+		"Unsupported basketball profile",
+	);
+	expect(() => basketballPolicyGuidance({ confirmedId: id })).toThrow(
+		"Unsupported basketball profile",
+	);
 });
