@@ -696,7 +696,8 @@ main .history-grid select {
 }
 [role="tabpanel"][hidden],
 #numbered-setup[hidden],
-#named-setup[hidden] {
+#named-setup[hidden],
+#setup-guidance[hidden] {
 	display: none;
 }
 #panel-start {

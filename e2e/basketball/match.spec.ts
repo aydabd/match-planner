@@ -1688,7 +1688,7 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	await page.keyboard.press("ArrowLeft");
 	await expect(reportTab).toBeFocused();
 	await page.keyboard.press("Tab");
-	await expect(page.locator("summary")).toBeFocused();
+	await expect(page.locator("#panel-report summary")).toBeFocused();
 	await page.keyboard.press("Shift+Tab");
 	await expect(reportTab).toBeFocused();
 	await page.clock.fastForward(10000);
