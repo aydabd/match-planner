@@ -89,6 +89,11 @@ test("editorial header uses a local still and a single finite intro without stea
 			"header #profile-title, header #format, header #profile-scope",
 		),
 	).toHaveCount(0);
+	await expect(page.getByLabel("Matchprofil", { exact: true })).toHaveValue("");
+	await expect(page.locator("#panel-start #profile-title")).toBeEmpty();
+	await expect(page.locator("#panel-start #format")).toBeHidden();
+	await expect(page.locator("#panel-start #profile-scope")).toBeHidden();
+	await selectOrangeU11(page);
 	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Orange U11",
 	);
