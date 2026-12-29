@@ -6,7 +6,7 @@ import type {
 	RotationProposal,
 } from "./rotationSuggestion.js";
 
-function duration(seconds: number) {
+export function duration(seconds: number) {
 	return `${Math.floor(seconds / 60)
 		.toString()
 		.padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;

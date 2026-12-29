@@ -9,7 +9,7 @@ import { createBasketballHistoryFlow } from "./historyFlow.js";
 import { isBasketballIdentity } from "./matchIdentity.js";
 import type { BasketballAction, BasketballSession } from "./matchSession.js";
 import { parseBasketballHistory } from "./matchStatistics.js";
-import { basketballView, rotationListView } from "./matchView.js";
+import { basketballView, duration, rotationListView } from "./matchView.js";
 import {
 	BASKETBALL_PROFILES,
 	type BasketballProfile,
@@ -553,6 +553,7 @@ function mount() {
 	const recoveryStatus = element("recovery-status");
 	const recoveryActions = element("recovery-actions");
 	function showTab(selectedPage: ReturnType<typeof page>) {
+		if (selectedPage !== pages.match) delete rotationReminder.dataset.arrival;
 		for (const { tab, panel } of tabs) {
 			const selected = tab === selectedPage.tab;
 			panel.hidden = !selected;
@@ -652,6 +653,25 @@ function mount() {
 	const rotationDetails = element("rotation-details");
 	const rotationStatus = element("rotation-status");
 	const rotationAnnouncement = element("rotation-announcement");
+	const rotationReminder = element("rotation-reminder");
+	const rotationReminderMessage = element("rotation-reminder-message");
+	const rotationReminderTime = element("rotation-reminder-time");
+	const reminderMotion = window.matchMedia(
+		"(prefers-reduced-motion: no-preference)",
+	);
+	rotationReminder.addEventListener("animationend", (event) => {
+		if (
+			event.target === rotationReminder &&
+			event.animationName === getComputedStyle(rotationReminder).animationName
+		)
+			delete rotationReminder.dataset.arrival;
+	});
+	reminderMotion.addEventListener("change", (event) => {
+		if (!event.matches) delete rotationReminder.dataset.arrival;
+	});
+	document.addEventListener("visibilitychange", () => {
+		if (document.hidden) delete rotationReminder.dataset.arrival;
+	});
 	const rotationLists = element("rotation-lists");
 	const rotationOut = element("rotation-out");
 	const rotationIn = element("rotation-in");
@@ -822,6 +842,7 @@ function mount() {
 			outgoing = undefined;
 			clearRotation();
 			refreshRotation();
+			paintRotation(state, false);
 			setText(planStatus, "");
 			element("match-unconfirmed").hidden = true;
 			element("report-unconfirmed").hidden = true;
@@ -1270,6 +1291,18 @@ function mount() {
 		periodProgress.max = view.max;
 		periodProgress.value = state.periodElapsedTicks;
 		clockCard.dataset.cue = view.canEnd ? "boundary" : "neutral";
+		setText(rotationAnnouncement, "");
+		delete rotationReminder.dataset.arrival;
+		paintReminder(
+			sync
+				? ""
+				: state.phase === "interval" ||
+						(view.active && state.clockObserved && state.clock === "stopped")
+					? "Kontrollera bytesmöjlighet"
+					: view.active
+						? "Registrera officiell klocka"
+						: "",
+		);
 		standardRemaining.disabled = !view.active;
 		standardClock.disabled = !view.active;
 		standardCoverage.disabled = !view.active || sync;
@@ -1934,7 +1967,13 @@ function mount() {
 			return "Preliminärt förslag inför periodpaus: inget byte föreslås.";
 		return "Nästa möjliga byte: periodpaus när periodtiden är slut.";
 	}
-	function paintRotation(state = controller.read()) {
+	function paintReminder(message: string, time?: number) {
+		rotationReminder.hidden = !message;
+		setText(rotationReminderMessage, message);
+		rotationReminderTime.hidden = time === undefined;
+		setText(rotationReminderTime, time === undefined ? "" : duration(time));
+	}
+	function paintRotation(state = controller.read(), announce = true) {
 		const available = state.phase === "period-pause";
 		rotationToggle.disabled = !confirmed || state.phase === "complete";
 		rotationToggle.setAttribute("aria-pressed", String(rotationEnabled));
@@ -1944,15 +1983,6 @@ function mount() {
 		const preview = rotationEnabled
 			? projectRotation(state)
 			: ({ kind: "unavailable" } as const);
-		const atBoundary =
-			state.phase === "active-period" &&
-			state.elapsedSeconds ===
-				state.period * basketballProfile(state.profileId).periodSeconds;
-		clockCard.dataset.cue = atBoundary
-			? "boundary"
-			: preview.kind === "projection"
-				? "upcoming"
-				: "neutral";
 		const list = rotationListView(
 			state,
 			rotationEnabled,
@@ -1978,10 +2008,58 @@ function mount() {
 				);
 			}
 		}
-		if (!rotationEnabled) {
-			setText(rotationAnnouncement, "");
-			return;
+		const profile = basketballProfile(state.profileId);
+		const seconds = state.period * profile.periodSeconds - state.elapsedSeconds;
+		let reminder = "";
+		let countdown: number | undefined;
+		let stage = 0;
+		let cue = "neutral";
+		if (rotationEnabled && confirmed && state.period < profile.periods) {
+			if (state.phase === "active-period") {
+				countdown = seconds;
+				if (seconds === 0) {
+					reminder = "Kontrollera byte – bekräfta periodpaus";
+					cue = "boundary";
+					stage = 2;
+				} else if (!state.clockRunning) {
+					reminder = "Pausad byteskontroll";
+					if (!announce && seconds <= previewLeadSeconds) stage = 1;
+				} else if (preview.kind === "projection") {
+					reminder = "Förbered byte";
+					cue = "upcoming";
+					stage = 1;
+				} else if (preview.kind === "no-change") {
+					reminder = "Inget byte föreslås";
+				} else reminder = "Nästa byteskontroll";
+			} else if (state.phase === "period-pause") {
+				if (list?.kind === "confirmable")
+					reminder = "Kontrollera bytesförslag i periodpaus";
+				else if (rotationNoChange) reminder = "Inget byte föreslås";
+				if (reminder) stage = 3;
+			}
 		}
+		clockCard.dataset.cue = cue;
+		paintReminder(reminder, countdown);
+		if (
+			rotationAnnouncement.dataset.period !== String(state.period) ||
+			state.phase === "ready"
+		) {
+			rotationAnnouncement.dataset.period = String(state.period);
+			rotationAnnouncement.dataset.stage = "0";
+			setText(rotationAnnouncement, "");
+		}
+		if (stage > Number(rotationAnnouncement.dataset.stage)) {
+			rotationAnnouncement.dataset.stage = String(stage);
+			const visible = !pages.match.panel.hidden && !document.hidden;
+			setText(rotationAnnouncement, announce && visible ? reminder : "");
+			if (announce && visible && stage < 3 && reminderMotion.matches)
+				rotationReminder.dataset.arrival = cue;
+			else delete rotationReminder.dataset.arrival;
+		} else if (!stage || !announce) {
+			setText(rotationAnnouncement, "");
+			delete rotationReminder.dataset.arrival;
+		}
+		if (!rotationEnabled) return;
 		const message =
 			state.phase === "complete"
 				? "Matchen är avslutad."
@@ -1995,12 +2073,6 @@ function mount() {
 								? "Inget byte föreslås."
 								: "Du bestämmer. Begär ett nytt förslag vid behov.";
 		setText(rotationStatus, message);
-		setText(
-			rotationAnnouncement,
-			list
-				? `${message} Ut: ${list.outgoing.join(", ")}. In: ${list.incoming.join(", ")}.`
-				: message,
-		);
 	}
 	rotationToggle.addEventListener("click", () => {
 		if (!confirmed || standard || controller.read().phase === "complete")

@@ -242,6 +242,7 @@ test(
 			"Historisk registrering",
 		);
 		await expect(btn(page, "Registrera klockobservation")).toBeHidden();
+		await expect(page.locator("#rotation-reminder")).toBeHidden();
 		await expect(btn(page, "Planera placeringar")).toBeDisabled();
 		await expect(btn(page, "Planera placeringar")).toHaveAttribute(
 			"aria-pressed",
@@ -484,6 +485,10 @@ test("a fresh match requires an explicit profile and never restores an unsaved s
 	).toBeVisible();
 	await expect(product.getByRole("link")).toHaveCount(0);
 	await expect(product).not.toContainText("Ge alla mycket speltid");
+	await expect(product).toContainText(
+		"Se Matchprofil på Start för aktuellt stöd",
+	);
+	await expect(product).not.toContainText("Småland–Blekinge");
 	await page.getByRole("tab", { name: "Match", exact: true }).click();
 	await expect(page.locator("#match-unconfirmed")).toBeVisible();
 	await expect(btn(page, "Starta matchen")).toBeHidden();
@@ -755,3 +760,42 @@ test(
 		await expect(btn(page, "Starta matchen")).toBeEnabled();
 	},
 );
+
+test("senior reminder is informational about official clock and opportunity observations", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#305 visual-first substitution reminder",
+		},
+	],
+}, async ({ page }) => {
+	await page.goto("./");
+	await page.getByLabel("Matchprofil", { exact: true }).selectOption(profile);
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await btn(page, "Bekräfta trupp och fortsätt").click();
+	const reminder = page.locator("#rotation-reminder");
+	const cue = page.locator("#rotation-reminder-message");
+	await expect(reminder).toBeHidden();
+	await page.clock.install();
+	await btn(page, "Starta matchen").click();
+	await expect(cue).toHaveText("Registrera officiell klocka");
+	await expect(page.locator("#rotation-reminder-time")).toBeHidden();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	await observe(page, "600", "running", "unknown");
+	await page.clock.fastForward(60000);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	await expect(cue).toHaveText("Registrera officiell klocka");
+	await observe(page, "480", "stopped", "confirmed-lineup");
+	await expect(cue).toHaveText("Kontrollera bytesmöjlighet");
+	await expect(page.locator("#clock-card")).toHaveAttribute(
+		"data-cue",
+		"neutral",
+	);
+	await expect(page.locator("#rotation-apply")).toBeHidden();
+	await expect(page.locator("#rotation-lists")).toBeHidden();
+	await observe(page, "480", "running", "unknown");
+	await observe(page, "0", "stopped", "confirmed-lineup");
+	await btn(page, "Avsluta period").click();
+	await expect(cue).toHaveText("Kontrollera bytesmöjlighet");
+});

@@ -320,3 +320,75 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	);
 	expect(newSnapshot.matchId).not.toBe(previewId);
 });
+
+test("restored byteskontroll recomputes from confirmed match time without stale announcements", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#305 visual-first substitution reminder",
+		},
+	],
+}, async ({ page }) => {
+	test.skip(
+		new URL(page.url()).pathname !== "/",
+		"Local nested mount is deliberately denied",
+	);
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await page.getByRole("button", { name: "Spara match lokalt" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	await page.getByRole("button", { name: "Visa bytesförslag" }).click();
+	await page.locator("#start").click();
+	await page.clock.fastForward(181000);
+	await page.locator("#stop").click();
+	const before = await page.evaluate(() =>
+		JSON.parse(Object.values(sessionStorage)[0]),
+	);
+	await page.reload();
+	const mutations = await page
+		.locator("#rotation-announcement")
+		.evaluateHandle((node) => {
+			let count = 0;
+			const observer = new MutationObserver((records) => {
+				count += records.length;
+			});
+			observer.observe(node, {
+				childList: true,
+				subtree: true,
+				characterData: true,
+			});
+			return { count: () => count, stop: () => observer.disconnect() };
+		});
+	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(page.locator("#rotation-reminder-message")).toHaveText(
+		"Pausad byteskontroll",
+	);
+	await expect(page.locator("#rotation-reminder-time")).toHaveText("00:59");
+	await expect(page.locator("#rotation-announcement")).toBeEmpty();
+	await expect(page.locator("#clock-card")).toHaveAttribute(
+		"data-cue",
+		"neutral",
+	);
+	await page.locator("#resume").click();
+	await expect(page.locator("#rotation-reminder-message")).toHaveText(
+		"Förbered byte",
+	);
+	await expect(page.locator("#rotation-announcement")).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(0);
+	await page.clock.fastForward(59000);
+	await expect(page.locator("#rotation-reminder-message")).toHaveText(
+		"Kontrollera byte – bekräfta periodpaus",
+	);
+	await expect(page.locator("#rotation-announcement")).toContainText(
+		"Kontrollera byte",
+	);
+	const after = await page.evaluate(() =>
+		JSON.parse(Object.values(sessionStorage)[0]),
+	);
+	expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
+	expect(await mutations.evaluate((value) => value.count())).toBe(1);
+	await mutations.evaluate((value) => value.stop());
+	await mutations.dispose();
+});

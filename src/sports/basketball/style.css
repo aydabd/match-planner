@@ -142,10 +142,55 @@ main > section,
 	height: 0.65rem;
 	accent-color: var(--accent);
 }
-#clock-card[data-cue="upcoming"],
-#clock-card[data-cue="boundary"] {
-	border-color: #85400d;
+#rotation-reminder {
+	margin-top: 0.75rem;
+	padding: 0.65rem 0.8rem;
+	border: 1px solid #d6cec5;
+	border-radius: 0.5rem;
+	background: #fff;
+	font-weight: 650;
+}
+#rotation-reminder-time:not([hidden]) {
+	display: block;
+	font-size: clamp(1.7rem, 8vw, 2.5rem);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.15;
+}
+#clock-card[data-cue="upcoming"] {
+	border-color: var(--accent);
 	background: #fff1d9;
+}
+#clock-card[data-cue="upcoming"] #rotation-reminder {
+	border-color: var(--accent);
+	background: #fff7e8;
+}
+#clock-card[data-cue="boundary"] {
+	border-color: #713509;
+	background: #ffe5c0;
+}
+#clock-card[data-cue="boundary"] #rotation-reminder {
+	border-color: #331906;
+	border-inline-start-width: 5px;
+	background: #713509;
+	color: #fff;
+}
+@media (prefers-reduced-motion: no-preference) {
+	#rotation-reminder[data-arrival="upcoming"] {
+		animation: rotation-heads-up 1s ease-out 1;
+	}
+	#rotation-reminder[data-arrival="boundary"] {
+		animation: rotation-due 1s ease-out 1;
+	}
+}
+@keyframes rotation-heads-up {
+	50% {
+		box-shadow: 0 0 0 0.2rem #85400d33;
+	}
+}
+@keyframes rotation-due {
+	50% {
+		box-shadow: 0 0 0 0.3rem #71350944;
+	}
 }
 .actions,
 .players {
