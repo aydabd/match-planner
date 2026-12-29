@@ -26,6 +26,8 @@ describe("HF Syd U11 2026–27 policy", () => {
 			onCourt: 7,
 			minStartingPlayers: 5,
 			goalkeepers: 1,
+			kickoffGoalkeeper: "required",
+			teamTimeout: null,
 			periods: 2,
 			periodSeconds: 1200,
 			educationTimeoutDueSeconds: [600, 1800],
@@ -227,12 +229,14 @@ describe("HF Syd full-court catalogue", () => {
 			}
 		}
 	});
-	it("contains only the four verified distinct season-scoped classes", () => {
+	it("contains only the six verified distinct season-scoped classes", () => {
 		expect(HANDBALL_PROFILES.map(({ id }) => id)).toEqual([
 			"handball.hf-syd-u11-2026-27.v1",
 			"handball.hf-syd-u12-2026-27.v1",
 			"handball.hf-syd-u13-2026-27.v1",
 			"handball.hf-syd-u14-2026-27.v1",
+			"handball.hf-syd-u15-2026-27.v1",
+			"handball.hf-syd-u16-2026-27.v1",
 		]);
 		expect(getHandballProfile("handball.hf-syd-u11-2026-27.v1")).toBe(
 			HF_SYD_U11_2026_27,
@@ -291,10 +295,51 @@ describe("HF Syd full-court catalogue", () => {
 		{},
 		"__proto__",
 		"",
-		"handball.hf-syd-u15-2026-27.v1",
+		"handball.hf-syd-u17-2026-27.v1",
 		"handball.hf-syd-u12-2025-26.v1",
 		"HANDBALL.HF-SYD-U12-2026-27.V1",
 	])("rejects unknown runtime profile %j", (id) => {
 		expect(() => getHandballProfile(id)).toThrow("Unknown handball profile");
 	});
 });
+
+it.each([
+	["15", "position-development"],
+	["16", "individual-development"],
+] as const)(
+	"U%s uses verified older competition rules",
+	(age, recommendation) => {
+		const profile = getHandballProfile(`handball.hf-syd-u${age}-2026-27.v1`);
+		expect(profile).toMatchObject({
+			applicability: {
+				ageClass: `U${age}`,
+				district: "HF Syd",
+				season: "2026-27",
+				court: "full",
+				competition: "series-play",
+			},
+			onCourt: 7,
+			minStartingPlayers: 5,
+			maxRoster: 16,
+			periods: 2,
+			periodSeconds: 1500,
+			educationTimeoutDueSeconds: [],
+			educationTimeout: "none",
+			kickoffGoalkeeper: "explicit-empty-allowed",
+			teamTimeout: { perMatch: 2, perHalf: 1, seconds: 60 },
+			substitutions: "exit-order",
+			participationRecommendation: recommendation,
+			sources: {
+				tbbu: {
+					sections: {
+						participationRecommendation:
+							age === "15"
+								? "SHF youth policy p. 4 (younger youth), 2:9"
+								: "SHF youth policy p. 4 (older youth), 2:9",
+					},
+				},
+			},
+			publicResults: true,
+		});
+	},
+);

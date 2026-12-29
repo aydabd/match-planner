@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import { HANDBALL_BUILD_METADATA } from "./scripts/sport-build-metadata.js";
@@ -23,6 +24,9 @@ export default defineConfig({
 	base: "./",
 	publicDir: false,
 	define: {
+		__HANDBALL_VERSION__: JSON.stringify(
+			readFileSync(HANDBALL_BUILD_METADATA.versionFile, "utf8").trim(),
+		),
 		__HANDBALL_PREVIEW_MOUNT__: JSON.stringify(
 			previewPracticeMount(process.env.BASE_PATH),
 		),

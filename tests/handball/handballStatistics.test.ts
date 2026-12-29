@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
 	finalizeHandballMatch,
 	handballStatistics,
+	readHandballHistoryRecord,
 } from "../../src/sports/handball/handballStatistics.js";
 import {
 	applyHandballAction as apply,
@@ -226,4 +227,50 @@ it("rejects coercible non-string identities without invoking their conversion", 
 		finalizeHandballMatch(complete(), { ...scope, seasonId: value }, MATCH_1),
 	).toThrow();
 	expect(coerced).toBe(false);
+});
+
+it("accepts measured empty-goal U15 history but rejects impossible keeper time or inapplicable observations", () => {
+	const olderScope = {
+		...scope,
+		profileId: "handball.hf-syd-u15-2026-27.v1",
+	} as const;
+	const start = apply(
+		createHandballSession(roster, lineup, "empty", olderScope.profileId),
+		{ type: "start-half", elapsedSeconds: 0 },
+	);
+	const complete = apply(
+		apply(apply(start, { type: "end-half", elapsedSeconds: 1500 }), {
+			type: "start-half",
+			elapsedSeconds: 0,
+		}),
+		{ type: "end-half", elapsedSeconds: 1500 },
+	);
+	const record = finalizeHandballMatch(complete, olderScope, MATCH_1);
+	expect(readHandballHistoryRecord(record, olderScope)).toMatchObject({
+		measuredSeconds: 3000,
+		playedSeconds: 21000,
+		restSeconds: 3000,
+		goalkeeperSeconds: 0,
+		unknownGoalkeeperSeconds: 0,
+	});
+	expect(
+		readHandballHistoryRecord(
+			{ ...record, goalkeeperSeconds: 3000 },
+			olderScope,
+		).goalkeeperSeconds,
+	).toBe(3000);
+	for (const invalid of [
+		{ ...record, goalkeeperSeconds: 1 },
+		{ ...record, unknownGoalkeeperSeconds: 1 },
+		{ ...record, educationTimeouts: 1 },
+		{ ...record, educationDepartureEvents: 1, recoveryGaps: 1 },
+		{
+			...record,
+			substitutionAssessments: {
+				...record.substitutionAssessments,
+				"official-exception": 1,
+			},
+		},
+	])
+		expect(() => readHandballHistoryRecord(invalid, olderScope)).toThrow();
 });

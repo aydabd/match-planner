@@ -55,6 +55,7 @@ export function reconcilePlan(
 	plan: AttackPlan,
 	state: Lineup,
 	previous?: Lineup,
+	allowKnownEmpty = false,
 ): AttackPlan {
 	const eligible = eligiblePlayers(state);
 	const placements = { ...plan.placements };
@@ -69,7 +70,8 @@ export function reconcilePlan(
 	if (
 		plan.enabled &&
 		previous &&
-		typeof previous.goalkeeper === "number" &&
+		(typeof previous.goalkeeper === "number" ||
+			(allowKnownEmpty && previous.goalkeeper === "empty")) &&
 		previous.goalkeeper === state.goalkeeper
 	) {
 		const outgoing = previous.lineup.filter((id) => !state.lineup.includes(id));
@@ -93,8 +95,16 @@ export function reconcilePlan(
 	return changed ? { ...plan, placements } : plan;
 }
 
-export function suggestRoles(plan: AttackPlan, state: Lineup): AttackPlan {
-	if (!plan.enabled || typeof state.goalkeeper !== "number")
+export function suggestRoles(
+	plan: AttackPlan,
+	state: Lineup,
+	allowKnownEmpty = false,
+): AttackPlan {
+	if (
+		!plan.enabled ||
+		(typeof state.goalkeeper !== "number" &&
+			!(allowKnownEmpty && state.goalkeeper === "empty"))
+	)
 		throw new Error("Select goalkeeper and activate plan first");
 	let next = plan;
 	const roles = Object.keys(ATTACK_ROLES).filter(isAttackRole);

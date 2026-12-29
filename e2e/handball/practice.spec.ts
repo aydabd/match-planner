@@ -24,6 +24,9 @@ async function seed(page: Page) {
 	await click(page, "Skapa arkivlag");
 	await click(page, "Stäng lokal historik");
 	await tab(page, "Start");
+	await page
+		.getByLabel("Matchprofil", { exact: true })
+		.selectOption({ label: "U11" });
 	await page.getByLabel("Antal spelare").fill("8");
 	await click(page, "Skapa lag");
 	await tab(page, "Start");
@@ -57,6 +60,10 @@ test("fictional practice records official time and history without changing ordi
 	expect(baseline.session).toHaveLength(2);
 	const invitation = page.getByRole("button", { name: "Starta fiktiv övning" });
 	const count = page.getByLabel("Antal spelare");
+	await expect(invitation).toBeDisabled();
+	await page
+		.getByLabel("Matchprofil", { exact: true })
+		.selectOption({ label: "U11" });
 	await click(page, "En spelare färre");
 	await expect(invitation).toBeEnabled();
 	await click(page, "En spelare till");
