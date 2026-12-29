@@ -36,9 +36,9 @@
           <section class="setup-card" aria-labelledby="settings-title">
             <h3 id="settings-title" class="step-title"><span class="step-number" aria-hidden="true">1</span>Matchinställningar</h3>
             <label for="profile">Matchprofil</label>
-            <select id="profile" aria-describedby="profile-proposal" required></select>
-            <div class="profile-summary">
-              <p><span id="profile-status">Förvald matchprofil:</span> <span id="profile-title"></span></p>
+            <select id="profile" aria-describedby="profile-proposal" autocomplete="off" required><option value="">Välj matchprofil</option></select>
+            <div class="profile-summary" id="profile-summary" hidden>
+              <p><span id="profile-status"></span> <span id="profile-title"></span></p>
               <p id="format"></p>
               <p id="profile-scope"></p>
             </div>
@@ -70,7 +70,7 @@
             </div>
             <p id="roster-notice" role="status"></p>
           </section>
-          <button type="submit" class="setup-submit">Bekräfta trupp och fortsätt</button>
+          <button type="submit" class="setup-submit" id="confirm-roster" disabled>Bekräfta trupp och fortsätt</button>
         </fieldset>
       </form>
       <button type="button" id="setup-about">Regler och rekommendationer</button>
@@ -314,7 +314,7 @@
       <p>Kontrollera alltid arrangörens aktuella regler.</p>
       <ul id="about-rules"></ul>
       <p id="about-recommendation" hidden>Senior: följ tävlingens regler och registrera tidtagarens klocka och observerade bytesmöjligheter. Appen registrerar inte officiella resultat och bedömer inte lika speltid som regelkrav. Inga särskilda seniorrekommendationer om speltid visas här.</p>
-      <div id="about-youth-evidence">
+      <div id="about-youth-evidence" hidden>
         <p>Gemensamt tränarstöd för Easy Basket.</p>
         <h3>Riktlinjer och erfarenheter i Sverige</h3>
         <ul id="about-sweden"></ul>

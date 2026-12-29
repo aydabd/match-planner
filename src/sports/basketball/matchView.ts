@@ -65,24 +65,21 @@ function competitionView(profile: CompetitionProfile) {
 }
 
 export function basketballProfileGuidance(
-	active: CompetitionProfile,
+	active: CompetitionProfile | undefined,
 	selected: CompetitionProfile | undefined,
-	confirmed: boolean,
 ) {
-	const pending = selected !== undefined && selected.id !== active.id;
 	const profile = selected ?? active;
+	if (!profile) return undefined;
+	const pending = active && selected && selected.id !== active.id;
 	return {
 		...competitionView(profile),
 		profile,
-		label: !confirmed
-			? selected
-				? "Vald matchprofil"
-				: "Ingen giltig vald matchprofil; förvald profil"
+		label: !active
+			? "Vald matchprofil"
 			: pending
 				? "Föreslagen matchprofil"
 				: "Bekräftad matchprofil",
-		activeTitle:
-			confirmed && pending ? competitionView(active).title : undefined,
+		activeTitle: pending ? competitionView(active).title : undefined,
 	};
 }
 

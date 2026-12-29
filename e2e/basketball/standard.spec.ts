@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { selectOrangeU11 } from "./profileFixture.js";
 
 const profile = "basketball.standard-senior-smaland-blekinge-2026-27.v1";
 const requirement = {
@@ -180,6 +181,7 @@ test(
 			new URL(page.url()).pathname !== "/",
 			"Local nested mount is deliberately denied",
 		);
+		await selectOrangeU11(page);
 		await btn(page, "Spara match lokalt").click();
 		await btn(page, "Bekräfta trupp och fortsätt").click();
 		const original = await page.evaluate(
@@ -203,7 +205,13 @@ test(
 		await observe(page, "600", "running", "unknown");
 		await observe(page, "540", "running", "confirmed-lineup");
 		await page.reload();
+		await expect(page.getByLabel("Matchprofil", { exact: true })).toHaveValue(
+			"",
+		);
 		await btn(page, "Återuppta sparad match").click();
+		await expect(page.getByLabel("Matchprofil", { exact: true })).toHaveValue(
+			profile,
+		);
 		await expect(page.getByTestId("elapsed")).toHaveText("01:00");
 		await page.getByRole("tab", { name: "Om", exact: true }).click();
 		await expect(page.locator("#about-profile")).toContainText(
@@ -306,7 +314,7 @@ test(
 		const about = page.getByRole("tab", { name: "Om", exact: true });
 		const setup = page.getByRole("tab", { name: "Start", exact: true });
 		await choice.selectOption(profile);
-		await expect(page.locator("#profile-proposal")).toContainText(
+		await expect(page.locator("#format")).toContainText(
 			"5 mot 5 · 4 × 10 minuter",
 		);
 		await btn(page, "Regler och rekommendationer").click();
@@ -368,5 +376,55 @@ test(
 			"bedömer inte lika speltid som regelkrav",
 		);
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	},
+);
+
+test(
+	"a fresh match requires an explicit profile and never restores an unsaved selection",
+	requirement,
+	async ({ page }) => {
+		await page.goto("./");
+		const choice = page.getByLabel("Matchprofil", { exact: true });
+		const confirm = btn(page, "Bekräfta trupp och fortsätt");
+		await expect(choice).toHaveValue("");
+		await expect(choice.locator("option:checked")).toHaveText(
+			"Välj matchprofil",
+		);
+		await expect(confirm).toBeDisabled();
+		await expect(page.locator("#profile-title")).toBeEmpty();
+		await expect(page.locator("#profile-proposal")).toContainText(
+			"Välj matchprofil",
+		);
+		if (new URL(page.url()).pathname !== "/") {
+			await expect(btn(page, "Starta fiktiv övning")).toBeDisabled();
+		}
+		const before = await page.evaluate(() => ({
+			local: Object.entries(localStorage),
+			session: Object.entries(sessionStorage),
+		}));
+		await btn(page, "Regler och rekommendationer").click();
+		await expect(page.locator("#about-profile")).toContainText(
+			"Välj matchprofil",
+		);
+		await expect(page.locator("#about-rules").getByRole("link")).toHaveCount(0);
+		await expect(page.locator("#about-youth-evidence")).toBeHidden();
+		await page.getByRole("tab", { name: "Match", exact: true }).click();
+		await expect(page.locator("#match-unconfirmed")).toBeVisible();
+		await expect(btn(page, "Starta matchen")).toBeHidden();
+		await page.getByRole("tab", { name: "Start", exact: true }).click();
+		await choice.selectOption(profile);
+		await expect(confirm).toBeEnabled();
+		await expect(page.locator("#profile-title")).toHaveText(
+			"Senior · Småland–Blekinge BDF",
+		);
+		expect(
+			await page.evaluate(() => ({
+				local: Object.entries(localStorage),
+				session: Object.entries(sessionStorage),
+			})),
+		).toEqual(before);
+		await page.reload();
+		await expect(choice).toHaveValue("");
+		await expect(confirm).toBeDisabled();
 	},
 );

@@ -602,11 +602,12 @@ function mount() {
 		);
 	}
 	profileChoice.add(new Option(senior.title, senior.id));
-	profileChoice.value = EASY_BASKET_ORANGE_U11.id;
+	profileChoice.value = "";
 	count.max = String(maxParticipants);
-	count.value = String(EASY_BASKET_ORANGE_U11.onCourt * 2);
+	count.value = "8";
 	const form = element<HTMLFormElement>("roster");
 	const setup = element<HTMLFieldSetElement>("setup");
+	const confirmRoster = element<HTMLButtonElement>("confirm-roster");
 	const rosterNotice = element("roster-notice");
 	const elapsed = element("elapsed");
 	const clockCard = element("clock-card");
@@ -1043,11 +1044,25 @@ function mount() {
 		);
 	}
 	function paintAbout() {
-		const active = standard
-			? senior
-			: basketballProfile(controller.read().profileId);
+		const active = confirmed
+			? standard
+				? senior
+				: basketballProfile(controller.read().profileId)
+			: undefined;
 		const selected = isSeniorSelected() ? senior : proposedProfile();
-		const guidance = basketballProfileGuidance(active, selected, confirmed);
+		const guidance = basketballProfileGuidance(active, selected);
+		if (!guidance) {
+			setText(
+				element("about-profile"),
+				"Välj matchprofil på Start för att se regler och rekommendationer.",
+			);
+			setText(element("about-active-profile"), "");
+			setText(element("about-mechanics"), "");
+			element("about-rules").replaceChildren();
+			element("about-youth-evidence").hidden = true;
+			element("about-recommendation").hidden = true;
+			return;
+		}
 		setText(
 			element("about-profile"),
 			`${guidance.label}: ${guidance.title} · ${guidance.format}. ${guidance.scope}`,
@@ -1098,16 +1113,20 @@ function mount() {
 	}
 	function paintSetup() {
 		paintAbout();
+		const selected = isSeniorSelected() ? senior : proposedProfile();
+		confirmRoster.disabled = selected === undefined;
+		const summary = element("profile-summary");
+		summary.hidden = !confirmed && selected === undefined;
 		setText(
 			element("profile-status"),
-			confirmed ? "Bekräftad matchprofil:" : "Förvald matchprofil:",
+			confirmed
+				? "Bekräftad matchprofil:"
+				: selected
+					? "Vald matchprofil:"
+					: "",
 		);
 		count.max = String(maxRoster());
-		count.min = String(
-			isSeniorSelected()
-				? senior.onCourt
-				: (proposedProfile()?.onCourt ?? Number(count.min)),
-		);
+		count.min = String(selected?.onCourt ?? 1);
 		for (const id of [
 			"standard-statistics-note",
 			"standard-data-note",
@@ -1119,8 +1138,17 @@ function mount() {
 			.closest("section")
 			?.toggleAttribute("hidden", Boolean(standard));
 		planToggle.closest("section")?.toggleAttribute("hidden", Boolean(standard));
+		if (!confirmed) {
+			const display = basketballProfileGuidance(undefined, selected);
+			setText(profileTitle, display?.title ?? "");
+			setText(profileFormat, display?.format ?? "");
+			setText(profileScope, display?.scope ?? "");
+			setText(profileProposal, selected ? "" : "Välj matchprofil.");
+			return;
+		}
 		if (standard) {
-			const display = basketballProfileGuidance(senior, senior, true);
+			const display = basketballProfileGuidance(senior, senior);
+			if (!display) throw new Error("Missing confirmed profile");
 			setText(profileTitle, display.title);
 			setText(profileFormat, display.format);
 			setText(profileScope, display.scope);
@@ -1152,17 +1180,17 @@ function mount() {
 		ruleLink.rel = "noopener noreferrer";
 		ruleLink.textContent = `SBBF:s Easy Basket-regler: ${rules.defenceQuotation}`;
 		planRuleSource.replaceChildren(ruleLink);
-		const next = proposedProfile();
-		if (next) count.min = String(next.onCourt);
 		const proposed =
-			next && next.id !== profile.id ? basketballProfileView(next) : undefined;
+			selected && selected.id !== profile.id
+				? basketballProfileGuidance(profile, selected)
+				: undefined;
 		setText(
 			profileProposal,
-			isSeniorSelected()
-				? `Förslag: ${senior.title} · ${basketballProfileGuidance(profile, senior, confirmed).format}. ${senior.scope}`
-				: proposed
-					? `Förslag: ${proposed.title} · ${proposed.format}. ${proposed.scope}`
-					: "",
+			proposed
+				? `Förslag: ${proposed.title} · ${proposed.format}. ${proposed.scope}`
+				: selected
+					? ""
+					: "Välj matchprofil.",
 		);
 	}
 	function paintParticipationRows(
@@ -1489,9 +1517,9 @@ function mount() {
 		const state = controller.read();
 		setText(element("elapsed-label"), "Spelad tid");
 		const view = basketballView(state, proposal());
-		setText(elapsed, view.elapsed);
-		setText(remaining, view.remaining);
-		setText(period, view.period);
+		setText(elapsed, confirmed ? view.elapsed : "—");
+		setText(remaining, confirmed ? view.remaining : "—");
+		setText(period, confirmed ? view.period : "—");
 		setText(status, view.status);
 		setText(start, view.clock.startLabel);
 		periodProgress.max = view.clock.max;
@@ -1520,16 +1548,11 @@ function mount() {
 		let notice = "";
 		if (confirmed && recoveryModeLocked && isSeniorSelected())
 			notice = "Avsluta lokal sparning före byte av matchformat.";
-		else if (view.profilePending) {
-			notice =
-				isSeniorSelected() || proposedProfile()
-					? "Bekräfta matchprofilen på Start före matchstart."
-					: "Välj en stödd matchprofil.";
-		} else if (
-			labelMode.value === "numbered" &&
-			view.rosterPending &&
-			!count.validity.valid
-		) {
+		else if (!isSeniorSelected() && !proposedProfile())
+			notice = "Välj en stödd matchprofil.";
+		else if (confirmed && view.profilePending)
+			notice = "Bekräfta matchprofilen på Start före matchstart.";
+		else if (labelMode.value === "numbered" && !count.validity.valid) {
 			notice = "Välj ett giltigt antal spelare på Start.";
 		} else if (
 			labelMode.value === "named" &&
@@ -1550,7 +1573,7 @@ function mount() {
 			notice = "Bekräfta truppen på Start före matchstart.";
 		setText(rosterNotice, notice);
 		setText(element("match-notice"), confirmed ? notice : "");
-		if (force || view.elapsed !== lastElapsed) {
+		if (confirmed && (force || view.elapsed !== lastElapsed)) {
 			paintRotation(state);
 			const report = view.report;
 			setText(reportStatus, report.status);
@@ -2279,7 +2302,11 @@ function mount() {
 			const profile = isSeniorSelected() ? senior : proposedProfile();
 			setText(
 				guidance,
-				profile?.id === senior.id ? seniorGuidance : easyGuidance,
+				profile
+					? profile.id === senior.id
+						? seniorGuidance
+						: easyGuidance
+					: "",
 			);
 			setText(
 				scenario,
@@ -2327,7 +2354,7 @@ function mount() {
 			if (profile.id !== senior.id)
 				controller = newController(count.valueAsNumber, profile);
 			paintSetup();
-			paintLineup();
+			paintClock();
 			updatePractice();
 			updateInvitation();
 			element("setup-title").focus();
@@ -2338,7 +2365,7 @@ function mount() {
 
 	paintNameInputs();
 	paintSetup();
-	paintLineup();
+	paintClock();
 	window.setInterval(() => {
 		try {
 			if (!standard) paintClock();

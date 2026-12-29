@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { canonicalBasketballFixture } from "./canonicalFixture.js";
+import { selectOrangeU11 } from "./profileFixture.js";
 
 const START = new Date("2026-09-05T09:00:00");
 test.beforeEach(async ({ page }) => {
 	await page.clock.install({ time: new Date(START.getTime() - 60000) });
 	await page.clock.pauseAt(START);
 	await page.goto("./");
+	await selectOrangeU11(page);
 });
 
 test("explicit recovery preserves paused numeric match without storing drafts or names", async ({
@@ -180,6 +182,7 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	const { origin, production, preview, otherPreview } =
 		await canonicalBasketballFixture(context);
 	await page.goto(`${origin}${production}`);
+	await selectOrangeU11(page);
 	await page
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();
@@ -235,6 +238,7 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		"Ingen sparad match",
 	);
 	await second.getByRole("button", { name: "Spara match lokalt" }).click();
+	await selectOrangeU11(second);
 	await second
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();

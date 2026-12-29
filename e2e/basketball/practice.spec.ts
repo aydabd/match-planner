@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { parseBasketballSnapshot } from "../../src/sports/basketball/recoverySnapshot.js";
 import { canonicalBasketballFixture } from "./canonicalFixture.js";
+import { selectOrangeU11 } from "./profileFixture.js";
 
 const requirements = {
 	tag: ["@business", "@critical"],
@@ -15,6 +16,7 @@ async function show(page: Page, name: string) {
 	await page.getByRole("tab", { name, exact: true }).click();
 }
 async function seedRecovery(page: Page) {
+	await selectOrangeU11(page);
 	await page
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();
@@ -106,6 +108,7 @@ test(
 		if (parsed.kind !== "valid")
 			throw new Error("Invalid seeded preview recovery");
 		const savedWallMs = parsed.snapshot.checkpoint.savedWallMs;
+		await selectOrangeU11(page);
 		await page.clock.setFixedTime(new Date(savedWallMs + 1000));
 		await practice.focus();
 		await page.keyboard.press("Enter");
@@ -279,6 +282,7 @@ test(
 		await page.getByRole("button", { name: "Avsluta övning" }).click();
 		await expect(practice).toBeVisible();
 		expect(await stored(page)).toEqual(baseline);
+		await selectOrangeU11(page);
 		await practice.click();
 		await page.clock.setFixedTime(new Date(savedWallMs + 3000));
 		await page.reload();
@@ -303,6 +307,7 @@ test(
 		const count = page.getByLabel("Antal spelare", { exact: true });
 		const profile = page.getByLabel("Matchprofil", { exact: true });
 		const mode = page.getByLabel("Spelarnamn", { exact: true });
+		await selectOrangeU11(page);
 		await page
 			.getByRole("button", { name: "Öka antal spelare", exact: true })
 			.click();
