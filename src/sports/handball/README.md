@@ -1,11 +1,12 @@
 # MatchPlanner · Handball
 
-The local coach pilot supports HF Syd U11–U14 full-court series play for the
-2026–27 season, with a Swedish interface. Other ages and formats are not supported.
+The local coach pilot supports HF Syd full-court series play for the 2026–27 season,
+with a Swedish interface. Only the explicit [registered profiles](policy.ts)
+are supported.
 It is not publicly released. Follow the [local launch instructions](ARCHITECTURE.md#local-workflow)
 to explore it with fictional players only.
 
-1. On **Start**, choose the match profile (U11 is selected initially) and
+1. On **Start**, choose the match profile explicitly and
    numbered or named roster. Confirm with **Skapa lag**; changing a confirmed
    roster resets the lineup. In **Match**, choose a goalkeeper for a starting
    proposal, then accept or keep the current lineup. You can also choose and
@@ -34,7 +35,8 @@ to explore it with fictional players only.
    and goalkeeper time and whether measurement is incomplete. The report
    describes measured playing-time differences and actual observed substitution
    evidence; it does not grade rule compliance. Switching views keeps the current match.
-5. Open **Om** for the confirmed match profile, source links and coaching guidance.
+5. Open **Regler och råd** for scoped match rules, sources and coaching guidance.
+   **Om** describes the product.
 
 The official timekeeper and referee determine time and rules. Only registered
 observations count in reports. Local match saving is optional under Start.

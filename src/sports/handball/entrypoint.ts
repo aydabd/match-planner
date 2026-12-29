@@ -51,7 +51,7 @@ import {
 	HF_SYD_U11_2026_27,
 	hasObservedStartingKeeper,
 } from "./policy.js";
-import { handballPolicyGuidance } from "./policyGuidance.js";
+import { handballPolicyGuidance, profileAgeLabel } from "./policyGuidance.js";
 import { HANDBALL_POLICY_SOURCES } from "./policySources.js";
 import {
 	createPracticeHistory,
@@ -950,7 +950,7 @@ function mount() {
 	profileChoice.replaceChildren(
 		noProfile,
 		...HANDBALL_PROFILES.map(
-			(profile) => new Option(profile.applicability.ageClass, profile.id),
+			(profile) => new Option(profileAgeLabel(profile), profile.id),
 		),
 	);
 	profileChoice.value = "";
@@ -1676,14 +1676,15 @@ function mount() {
 		}
 		element("profile-summary").hidden = displayProfile === undefined;
 		if (displayProfile) {
-			const { district, ageClass, season, court, competition } =
+			const { district, season, court, competition } =
 				displayProfile.applicability;
 			element("profile-status-label").textContent = confirmed
 				? "Bekräftad matchprofil:"
 				: "Vald matchprofil (ej bekräftad):";
 			const courtLabels = { full: "Fullstor plan" } as const;
 			const competitionLabels = { "series-play": "Seriespel" } as const;
-			element("profile-title").textContent = `${district} ${ageClass}`;
+			element("profile-title").textContent =
+				`${district} ${profileAgeLabel(displayProfile)}`;
 			element("profile-scope").textContent =
 				`${competitionLabels[competition]} · ${courtLabels[court]} · ${season}`;
 			element("format").textContent =
