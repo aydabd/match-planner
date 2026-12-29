@@ -10,6 +10,7 @@ import { isBasketballIdentity } from "./matchIdentity.js";
 import type { BasketballAction, BasketballSession } from "./matchSession.js";
 import { parseBasketballHistory } from "./matchStatistics.js";
 import {
+	basketballProfileGuidance,
 	basketballProfileView,
 	basketballView,
 	rotationListView,
@@ -1041,21 +1042,48 @@ function mount() {
 			sourceItem(title, source.url, `${category} · ${summary}`),
 		);
 	}
-	function paintAbout(profile: BasketballProfile) {
-		const view = basketballProfileView(profile);
+	function paintAbout() {
+		const active = standard
+			? senior
+			: basketballProfile(controller.read().profileId);
+		const selected = isSeniorSelected() ? senior : proposedProfile();
+		const guidance = basketballProfileGuidance(active, selected, confirmed);
 		setText(
 			element("about-profile"),
-			`${view.title} · ${view.format}. ${view.scope}`,
+			`${guidance.label}: ${guidance.title} · ${guidance.format}. ${guidance.scope}`,
 		);
-		const clocks = { running: "Rullande klocka" } as const;
-		const changes = { "period-pause": "Byten i periodpaus" } as const;
 		setText(
-			element("about-mechanics"),
-			`${clocks[profile.clock]} · ${changes[profile.substitutions]} · Lagtimeouter: ${profile.teamTimeouts} · ${profile.publicResults ? "Offentliga resultat" : "Inga offentliga resultat"}`,
+			element("about-active-profile"),
+			guidance.activeTitle
+				? `Bekräftad matchprofil: ${guidance.activeTitle}. Förslaget ändrar inte matchen förrän truppen bekräftas.`
+				: "",
 		);
-		const sources = profile.sources;
+		setText(element("about-mechanics"), guidance.mechanics);
+		const isSenior = guidance.kind === "senior";
+		element("about-youth-evidence").hidden = isSenior;
+		element("about-recommendation").hidden = !isSenior;
+		const rules = element("about-rules");
+		if (guidance.profile.id === senior.id) {
+			rules.replaceChildren(
+				...Object.values(STANDARD_SENIOR_SOURCES).map((source) =>
+					sourceItem(
+						source.title,
+						source.document.url,
+						"coachReference" in source
+							? `${source.section} ${source.coachReference}`
+							: source.section,
+					),
+				),
+			);
+			return;
+		}
+		const sources = guidance.profile.sources;
 		const items = [
-			sourceItem("SBBF – Easy Basket-regler", sources.easyBasketRules.url),
+			sourceItem(
+				"SBBF – Easy Basket-regler",
+				sources.easyBasketRules.url,
+				sources.easyBasketRules.defenceQuotation,
+			),
 			sourceItem("SBBF – Tävlingsbestämmelser", sources.competitionRules.url),
 			sourceItem(
 				"SBBF – Bestämmelser för Easy Basket",
@@ -1066,9 +1094,14 @@ function mount() {
 			items.push(
 				sourceItem("Skåne – lokal information", sources.skaneEasyBasket.url),
 			);
-		element("about-rules").replaceChildren(...items);
+		rules.replaceChildren(...items);
 	}
 	function paintSetup() {
+		paintAbout();
+		setText(
+			element("profile-status"),
+			confirmed ? "Bekräftad matchprofil:" : "Förvald matchprofil:",
+		);
 		count.max = String(maxRoster());
 		count.min = String(
 			isSeniorSelected()
@@ -1087,34 +1120,26 @@ function mount() {
 			?.toggleAttribute("hidden", Boolean(standard));
 		planToggle.closest("section")?.toggleAttribute("hidden", Boolean(standard));
 		if (standard) {
-			const format = `${senior.onCourt} mot ${senior.onCourt} · ${senior.regulationPeriods} × ${senior.quarterTicks / 600} minuter · Förlängning ${senior.overtimeTicks / 600} minuter`;
-			setText(profileTitle, senior.title);
-			setText(profileFormat, format);
-			setText(profileScope, senior.scope);
-			setText(
-				element("about-profile"),
-				`${senior.title} · ${format}. ${senior.scope}`,
-			);
-			setText(
-				element("about-mechanics"),
-				"Stoppad matchklocka. Registrera tidtagarens klocka och observerad bytesmöjlighet. Ingen officiell resultatregistrering.",
-			);
-			element("about-rules").replaceChildren(
-				...Object.values(STANDARD_SENIOR_SOURCES).map((source) =>
-					sourceItem(source.title, source.document.url),
-				),
-			);
+			const display = basketballProfileGuidance(senior, senior, true);
+			setText(profileTitle, display.title);
+			setText(profileFormat, display.format);
+			setText(profileScope, display.scope);
 			courtMarkings.dataset.format = "full";
 			setText(courtFormat, "Fullstor plan.");
+			const next = proposedProfile();
+			const proposal = next ? basketballProfileView(next) : undefined;
 			setText(
 				profileProposal,
-				isSeniorSelected() ? "" : "Bekräfta ny matchprofil.",
+				isSeniorSelected()
+					? ""
+					: proposal
+						? `Förslag: ${proposal.title} · ${proposal.format}. ${proposal.scope}`
+						: "Välj en stödd matchprofil.",
 			);
 			return;
 		}
 		const profile = basketballProfile(controller.read().profileId);
 		const display = basketballProfileView(profile);
-		paintAbout(profile);
 		setText(profileTitle, display.title);
 		setText(profileFormat, display.format);
 		setText(profileScope, display.scope);
@@ -1134,7 +1159,7 @@ function mount() {
 		setText(
 			profileProposal,
 			isSeniorSelected()
-				? `Förslag: ${senior.title} · ${senior.scope}`
+				? `Förslag: ${senior.title} · ${basketballProfileGuidance(profile, senior, confirmed).format}. ${senior.scope}`
 				: proposed
 					? `Förslag: ${proposed.title} · ${proposed.format}. ${proposed.scope}`
 					: "",
@@ -2114,6 +2139,7 @@ function mount() {
 			: dispatch({ type: "end-period" }),
 	);
 	reportAction.addEventListener("click", () => showTab(pages.report));
+	element("setup-about").addEventListener("click", () => showTab(pages.about));
 	if (__BASKETBALL_PREVIEW_MOUNT__ && practice) {
 		const enter = document.createElement("button");
 		enter.type = "button";

@@ -2226,7 +2226,7 @@ test("rotation lists retain full named identities and selection cancellation has
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-test("About shows only committed profile rules and separate development evidence", async ({
+test("About shows selected profile rules before confirmation and separate development evidence", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
@@ -2239,11 +2239,11 @@ test("About shows only committed profile rules and separate development evidence
 	);
 	await expect(page.locator("#recovery-enable")).toBeHidden();
 	const rules = panel.locator("#about-rules");
-	await expect(panel.locator("#about-profile")).toContainText("Orange U11");
+	await expect(panel.locator("#about-profile")).toContainText("Lila U12");
 	await expect(panel.locator("#about-mechanics")).toContainText(
 		"Rullande klocka · Byten i periodpaus · Lagtimeouter: 0 · Inga offentliga resultat",
 	);
-	await expect(rules.getByRole("link")).toHaveCount(4);
+	await expect(rules.getByRole("link")).toHaveCount(3);
 	await show(page, "Start");
 	await confirmDefault(page);
 	await show(page, "Om");

@@ -305,3 +305,53 @@ it("shows only the current legal-stage rotation list with distinct local labels"
 		rotationListView(manual, true, projectRotation(manual), proposal, name),
 	).toBeNull();
 });
+
+it("projects confirmed and proposed competition guidance separately", async () => {
+	const { basketballProfileGuidance } = await import(
+		"../../src/sports/basketball/matchView.js"
+	);
+	const { STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27: senior } = await import(
+		"../../src/sports/basketball/policy.js"
+	);
+	const easy = basketballProfile("basketball.easy-basket-orange-u11.v1");
+	expect(basketballProfileGuidance(easy, easy, false)).toMatchObject({
+		courtLabel: "Mindre plan (på tvären eller i en mindre hall).",
+		equipment: "Bollstorlek 5",
+		opening: "Inledande uppkast",
+	});
+	const blue = basketballProfile("basketball.easy-basket-blue-u8-u9.v1");
+	expect(basketballProfileGuidance(easy, blue, false)).toMatchObject({
+		courtLabel: "Plan på tvären.",
+		equipment: "Bollstorlek 4 eller 5",
+		opening: "Lottning före matchstart, inget uppkast",
+	});
+	const purple = basketballProfile("basketball.easy-basket-purple-u12.v1");
+	expect(basketballProfileGuidance(easy, purple, false)).toMatchObject({
+		courtLabel: "Fullstor plan.",
+		equipment: "Bollstorlek 5",
+		opening: "Inledande uppkast",
+	});
+	expect(basketballProfileGuidance(easy, senior, false)).toMatchObject({
+		label: "Vald matchprofil",
+		title: senior.title,
+		format: "5 mot 5 · 4 × 10 minuter",
+		kind: "senior",
+	});
+	expect(basketballProfileGuidance(easy, senior, true)).toMatchObject({
+		label: "Föreslagen matchprofil",
+		activeTitle: "Easy Basket Orange U11",
+	});
+	expect(basketballProfileGuidance(senior, senior, true)).toMatchObject({
+		label: "Bekräftad matchprofil",
+		kind: "senior",
+	});
+	expect(basketballProfileGuidance(senior, easy, true)).toMatchObject({
+		label: "Föreslagen matchprofil",
+		activeTitle: senior.title,
+		kind: "easy",
+	});
+	expect(basketballProfileGuidance(senior, undefined, true)).toMatchObject({
+		label: "Bekräftad matchprofil",
+		kind: "senior",
+	});
+});

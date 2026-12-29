@@ -38,7 +38,7 @@
             <label for="profile">Matchprofil</label>
             <select id="profile" aria-describedby="profile-proposal" required></select>
             <div class="profile-summary">
-              <p>Aktiv matchprofil: <span id="profile-title"></span></p>
+              <p><span id="profile-status">Förvald matchprofil:</span> <span id="profile-title"></span></p>
               <p id="format"></p>
               <p id="profile-scope"></p>
             </div>
@@ -73,6 +73,7 @@
           <button type="submit" class="setup-submit">Bekräfta trupp och fortsätt</button>
         </fieldset>
       </form>
+      <button type="button" id="setup-about">Regler och rekommendationer</button>
       <section class="setup-card recovery-card" aria-labelledby="recovery-title">
         <h3 id="recovery-title">Lokal återställning</h3>
         <p>Frivilligt. Endast bekräftad match och numrerade spelare sparas, aldrig spelarnamn. Förhandsvisningar och lokala tester sparar bara inom fliken. En återställning ersätter aktuell osparad match.</p>
@@ -306,16 +307,21 @@
     <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
       <h2>Om MatchPlanner</h2>
       <p>Matchrapporten visar registrerad speltid, vila och byten, inte spelarens skicklighet eller efterlevnad av alla regler.</p>
-      <h3>Regler för aktiv matchprofil</h3>
+      <h3>Regler för matchprofil</h3>
       <p id="about-profile"></p>
+      <p id="about-active-profile"></p>
       <p id="about-mechanics"></p>
       <p>Kontrollera alltid arrangörens aktuella regler.</p>
       <ul id="about-rules"></ul>
-      <h3>Riktlinjer och erfarenheter i Sverige</h3>
-      <ul id="about-sweden"></ul>
-      <h3>Internationella erfarenheter och forskning</h3>
-      <p>Inspiration till långsiktig utveckling, inte svenska tävlingsregler.</p>
-      <ul id="about-international"></ul>
+      <p id="about-recommendation" hidden>Senior: följ tävlingens regler och registrera tidtagarens klocka och observerade bytesmöjligheter. Appen registrerar inte officiella resultat och bedömer inte lika speltid som regelkrav. Inga särskilda seniorrekommendationer om speltid visas här.</p>
+      <div id="about-youth-evidence">
+        <p>Gemensamt tränarstöd för Easy Basket.</p>
+        <h3>Riktlinjer och erfarenheter i Sverige</h3>
+        <ul id="about-sweden"></ul>
+        <h3>Internationella erfarenheter och forskning</h3>
+        <p>Inspiration till långsiktig utveckling, inte svenska tävlingsregler.</p>
+        <ul id="about-international"></ul>
+      </div>
     </section>
   </main>
   <script type="module" src="./entrypoint.ts"></script>

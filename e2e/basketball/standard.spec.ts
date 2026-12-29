@@ -205,6 +205,11 @@ test(
 		await page.reload();
 		await btn(page, "Återuppta sparad match").click();
 		await expect(page.getByTestId("elapsed")).toHaveText("01:00");
+		await page.getByRole("tab", { name: "Om", exact: true }).click();
+		await expect(page.locator("#about-profile")).toContainText(
+			"Bekräftad matchprofil: Senior · Småland–Blekinge BDF",
+		);
+		await page.getByRole("tab", { name: "Match", exact: true }).click();
 		await expect(page.locator("#status")).toContainText(
 			"Historisk registrering",
 		);
@@ -289,5 +294,79 @@ test(
 				session: Object.entries(sessionStorage),
 			})),
 		).toEqual(baseline);
+	},
+);
+
+test(
+	"selected competition guidance is shown before confirmation and remains accurate in a live match",
+	requirement,
+	async ({ page }) => {
+		await page.goto("./");
+		const choice = page.getByLabel("Matchprofil", { exact: true });
+		const about = page.getByRole("tab", { name: "Om", exact: true });
+		const setup = page.getByRole("tab", { name: "Start", exact: true });
+		await choice.selectOption(profile);
+		await expect(page.locator("#profile-proposal")).toContainText(
+			"5 mot 5 · 4 × 10 minuter",
+		);
+		await btn(page, "Regler och rekommendationer").click();
+		await expect(about).toBeFocused();
+		await expect(page.locator("#about-profile")).toContainText(
+			"Vald matchprofil",
+		);
+		await expect(page.locator("#about-profile")).toContainText(
+			"Senior · Småland–Blekinge BDF",
+		);
+		await expect(page.locator("#about-mechanics")).toContainText(
+			"Stoppad matchklocka",
+		);
+		await expect(page.locator("#about-mechanics")).toContainText("12 spelare");
+		await expect(page.locator("#about-mechanics")).toContainText("5 minuter");
+		await expect(page.locator("#about-sweden")).toBeHidden();
+		await setup.click();
+		await choice.selectOption("basketball.easy-basket-purple-u12.v1");
+		await about.click();
+		await expect(page.locator("#about-profile")).toContainText("Lila U12");
+		await expect(page.locator("#about-mechanics")).toContainText(
+			"Byten i periodpaus",
+		);
+		await expect(page.locator("#about-sweden")).toBeVisible();
+		await expect(page.locator("#about-mechanics")).toContainText(
+			"Fullstor plan.",
+		);
+		await expect(page.locator("#about-mechanics")).toContainText(
+			"Bollstorlek 5",
+		);
+		await expect(page.locator("#about-mechanics")).toContainText(
+			"Inledande uppkast",
+		);
+		await expect(page.locator("#about-rules")).toContainText(
+			"Zonpress eller zonförsvar är INTE tillåtet",
+		);
+		await expect(page.locator("#about-sweden")).toContainText(
+			"Ge alla mycket speltid",
+		);
+		await setup.click();
+		await choice.selectOption(profile);
+		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await btn(page, "Starta matchen").click();
+		await setup.click();
+		await expect(choice).toBeDisabled();
+		await btn(page, "Regler och rekommendationer").click();
+		await expect(about).toBeFocused();
+		await expect(page.locator("#about-profile")).toContainText(
+			"Bekräftad matchprofil",
+		);
+		await expect(page.locator("#about-profile")).toContainText(
+			"Senior · Småland–Blekinge BDF",
+		);
+		await expect(page.locator("#about-rules").getByRole("link")).toHaveCount(3);
+		await expect(page.locator("#about-rules")).toContainText(
+			"högst 2 i första halvlek, 3 i andra",
+		);
+		await expect(page.locator("#about-recommendation")).toContainText(
+			"bedömer inte lika speltid som regelkrav",
+		);
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	},
 );

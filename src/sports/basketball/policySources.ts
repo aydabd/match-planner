@@ -2,6 +2,8 @@ const nationalRules = {
 	url: "https://www.basket.se/wp-content/uploads/2025/04/Easy-Basket-regler-2025-04-11.pdf#page=1",
 	publishedAt: "2025-04-11",
 	defenceQuotation: "Zonpress eller zonförsvar är INTE tillåtet",
+	equipment: "Bollstorlek 5",
+	opening: "Inledande uppkast",
 } as const;
 const skaneEasyBasketUrl = "https://www.basket.se/skanes/vad-ar-easy-basket/";
 export const COMPETITION_RULES_SECTION = "§5 Speltid";
@@ -37,13 +39,17 @@ export const ORANGE_U11_SOURCES = Object.freeze({
 const blueCourt = {
 	courtFormat: "transverse",
 	courtQuotation: "På tvären, dvs. sidlinje till sidlinje",
+	equipment: "Bollstorlek 4 eller 5",
+	opening: "Lottning före matchstart, inget uppkast",
 } as const;
 
-function nationalSources<T extends { courtFormat: "transverse" | "full" }>(
-	applicability: string,
-	quotation: string,
-	court: T,
-) {
+function nationalSources<
+	T extends {
+		courtFormat: "transverse" | "full";
+		equipment?: string;
+		opening?: string;
+	},
+>(applicability: string, quotation: string, court: T) {
 	return Object.freeze({
 		easyBasketRules: Object.freeze({
 			...nationalRules,
@@ -51,6 +57,8 @@ function nationalSources<T extends { courtFormat: "transverse" | "full" }>(
 			applicability,
 			quotation,
 			...court,
+			equipment: court.equipment ?? nationalRules.equipment,
+			opening: court.opening ?? nationalRules.opening,
 		}),
 		competitionRules,
 		easyBasketProvisions,
@@ -299,8 +307,11 @@ export const STANDARD_SENIOR_SOURCES = Object.freeze({
 			authorityIndexId: null,
 		},
 		title: "FIBA – Official Basketball Rules 2026 v1.1",
-		applicability: "Standard clock and substitution observation",
-		section: "Articles 4, 8, 9, 19, 45, 50. Effective 1 October 2026.",
+		applicability:
+			"Standard clock and substitution observation; time-out rules reference only",
+		coachReference:
+			"Lagtimeouter enligt FIBA artikel 18: per lag 1 minut, högst 2 i första halvlek, 3 i andra (högst 2 under sista två minuterna av fjärde perioden) och 1 per förlängning. Oanvända timeouter flyttas inte vidare. Kontrollera lokala bestämmelser; appen mäter inte timeouter.",
+		section: "Articles 4, 8, 9, 18, 19, 45, 50. Effective 1 October 2026.",
 		quotations: [
 			"the game clock is stopped",
 			"A substitution opportunity ends when the ball is at the disposal of a player",

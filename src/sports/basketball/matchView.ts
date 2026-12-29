@@ -4,6 +4,7 @@ import {
 	type BasketballProfile,
 	type BasketballProfileId,
 	basketballProfile,
+	STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 as senior,
 } from "./policy.js";
 import type {
 	projectRotation,
@@ -36,6 +37,52 @@ export function basketballProfileView(profile: BasketballProfile) {
 		scope,
 		courtFormat,
 		courtLabel: courtLabels[courtFormat],
+	};
+}
+
+type CompetitionProfile = BasketballProfile | typeof senior;
+
+function competitionView(profile: CompetitionProfile) {
+	if (profile.id === senior.id) {
+		const format = `${profile.onCourt} mot ${profile.onCourt} · ${profile.regulationPeriods} × ${profile.quarterTicks / 600} minuter`;
+		return {
+			kind: "senior" as const,
+			title: profile.title,
+			format,
+			scope: profile.scope,
+			mechanics: `Stoppad matchklocka · Byten vid bekräftad bytesmöjlighet · Högst ${profile.maxRoster} spelare · Förlängning ${profile.overtimeTicks / 600} minuter · Periodpauser ${profile.intervalMinutes.join("/")} minuter; förlängningspaus ${profile.overtimeIntervalMinutes} minuter.`,
+		};
+	}
+	const view = basketballProfileView(profile);
+	const { equipment, opening } = profile.sources.easyBasketRules;
+	return {
+		kind: "easy" as const,
+		...view,
+		equipment,
+		opening,
+		mechanics: `Rullande klocka · Byten i periodpaus · Lagtimeouter: ${profile.teamTimeouts} · ${profile.publicResults ? "Offentliga resultat" : "Inga offentliga resultat"}. ${view.courtLabel} ${equipment} · ${opening}.`,
+	};
+}
+
+export function basketballProfileGuidance(
+	active: CompetitionProfile,
+	selected: CompetitionProfile | undefined,
+	confirmed: boolean,
+) {
+	const pending = selected !== undefined && selected.id !== active.id;
+	const profile = selected ?? active;
+	return {
+		...competitionView(profile),
+		profile,
+		label: !confirmed
+			? selected
+				? "Vald matchprofil"
+				: "Ingen giltig vald matchprofil; förvald profil"
+			: pending
+				? "Föreslagen matchprofil"
+				: "Bekräftad matchprofil",
+		activeTitle:
+			confirmed && pending ? competitionView(active).title : undefined,
 	};
 }
 
