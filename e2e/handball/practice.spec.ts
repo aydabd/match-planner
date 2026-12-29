@@ -179,9 +179,10 @@ test("fictional practice records official time and history without changing ordi
 	await checkpoint.click();
 	await expect(checkpoint).toBeDisabled();
 	await expect(page.locator("#official-time")).toHaveValue("02:30");
-	await expect(page.locator("#review-status")).toHaveText(
-		"Dags att överväga byte.",
+	await expect(page.locator("#review-message")).toHaveText(
+		"Dags att kontrollera byte",
 	);
+	await expect(page.locator("#review-time")).toHaveText("00:00");
 	const proposal = page.getByRole("button", {
 		name: "Registrera föreslaget byte",
 	});
