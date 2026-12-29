@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { canonicalBasketballFixture } from "./canonicalFixture.js";
+import { selectOrangeU11 } from "./profileFixture.js";
 
 test("local archive requires an explicit open and never guesses a context", async ({
 	page,
@@ -66,6 +67,7 @@ test("archives terminal observed match once, filters it and confirms deletion", 
 		new URL(page.url()).pathname !== "/",
 		"Local nested mount is deliberately denied",
 	);
+	await selectOrangeU11(page);
 	await page.getByLabel("Spelarnamn").selectOption("named");
 	for (let player = 1; player <= 8; player++) {
 		await page.getByLabel("Nytt namn").fill(`Fiktiv ${player}`);
@@ -166,6 +168,7 @@ test("canonical history leases preserve production and recover a completed match
 	await page.clock.install({ time: new Date(start.getTime() - 60000) });
 	await page.clock.pauseAt(start);
 	await page.goto(origin + production);
+	await selectOrangeU11(page);
 	await page
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();

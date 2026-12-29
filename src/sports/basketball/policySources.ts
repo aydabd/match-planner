@@ -2,6 +2,8 @@ const nationalRules = {
 	url: "https://www.basket.se/wp-content/uploads/2025/04/Easy-Basket-regler-2025-04-11.pdf#page=1",
 	publishedAt: "2025-04-11",
 	defenceQuotation: "Zonpress eller zonförsvar är INTE tillåtet",
+	equipment: "Bollstorlek 5",
+	opening: "Inledande uppkast",
 } as const;
 const skaneEasyBasketUrl = "https://www.basket.se/skanes/vad-ar-easy-basket/";
 export const COMPETITION_RULES_SECTION = "§5 Speltid";
@@ -37,13 +39,17 @@ export const ORANGE_U11_SOURCES = Object.freeze({
 const blueCourt = {
 	courtFormat: "transverse",
 	courtQuotation: "På tvären, dvs. sidlinje till sidlinje",
+	equipment: "Bollstorlek 4 eller 5",
+	opening: "Lottning före matchstart, inget uppkast",
 } as const;
 
-function nationalSources<T extends { courtFormat: "transverse" | "full" }>(
-	applicability: string,
-	quotation: string,
-	court: T,
-) {
+function nationalSources<
+	T extends {
+		courtFormat: "transverse" | "full";
+		equipment?: string;
+		opening?: string;
+	},
+>(applicability: string, quotation: string, court: T) {
 	return Object.freeze({
 		easyBasketRules: Object.freeze({
 			...nationalRules,
@@ -51,6 +57,8 @@ function nationalSources<T extends { courtFormat: "transverse" | "full" }>(
 			applicability,
 			quotation,
 			...court,
+			equipment: court.equipment ?? nationalRules.equipment,
+			opening: court.opening ?? nationalRules.opening,
 		}),
 		competitionRules,
 		easyBasketProvisions,
@@ -83,7 +91,6 @@ export const PURPLE_U12_SOURCES = nationalSources(
 	{ courtFormat: "full" } as const,
 );
 
-/** Tooling-only source facts; lazily construct so the browser build omits unused metadata. */
 export function basketballSourceDocuments() {
 	// Publisher index relationship was checked 2026-12-26; it is not proof of local match applicability.
 	const nationalIndex = {
@@ -182,6 +189,7 @@ export const BASKETBALL_COACH_EVIDENCE = [
 		group: "sweden",
 		section: "Få avbytare och mycket speltid per individ",
 		title: "Matchen som utvecklingsmiljö",
+		scope: "Barn och ungdomar",
 		summary:
 			"Ge alla mycket speltid, prioritera utveckling och reflektion. Uppmuntra flera idrotter upp till 15–16 års ålder.",
 	},
@@ -196,6 +204,7 @@ export const BASKETBALL_COACH_EVIDENCE = [
 		group: "sweden",
 		section: null,
 		title: "Utvärdering av U8–U14",
+		scope: "Barn och ungdomar U8–U14",
 		summary:
 			"228 enkätsvar och dialog med 34 föreningar. Många upplevde ökad delaktighet; speltid och stora spelargrupper i U13 var fortsatt utmaningar. Ingen kontrollstudie.",
 	},
@@ -210,6 +219,7 @@ export const BASKETBALL_COACH_EVIDENCE = [
 		group: "international",
 		section: "Sports Specialization; Rules and Standards Charts",
 		title: "USA – Youth Basketball Guidelines",
+		scope: "Barn och ungdomar i USA",
 		summary:
 			"Uppmuntrar rättvis speltid och varierad idrott; vänta med specialisering till minst 14 års ålder.",
 	},
@@ -224,6 +234,7 @@ export const BASKETBALL_COACH_EVIDENCE = [
 		group: "international",
 		section: "Participation Coach",
 		title: "Australien – tränarutbildning",
+		scope: "Barn och ungdomar · internationellt tränarstöd",
 		summary:
 			"Fokusera på spelglädje, trygghet och deltagande i tränarens utveckling.",
 	},
@@ -238,7 +249,91 @@ export const BASKETBALL_COACH_EVIDENCE = [
 		group: "international",
 		section: null,
 		title: "Studie om smålagsspel (2021)",
+		scope: "U16-flickor",
+		research: true,
 		summary:
 			"I en studie av tio U16-flickor från samma lag gav mindre lag fler tekniska och taktiska aktioner per minut. Långsiktig effekt är inte fastställd.",
 	},
 ] as const;
+
+const district2026 = {
+	publisher: "Småland–Blekinge BDF",
+	edition: { kind: "identified", label: "2026–27" },
+	effectiveSeason: "2026–27",
+	publicationDate: null,
+	checkedAt: "2026-12-29",
+	authorityIndexId: null,
+	kind: "document",
+} as const;
+export const STANDARD_SENIOR_SOURCES = Object.freeze({
+	districtTimings: {
+		document: {
+			...district2026,
+			id: "basketball.smaland-blekinge.senior-timings.2026-27",
+			lineageId: "basketball.smaland-blekinge.senior-timings",
+			url: "https://www.basket.se/smaland-blekinge/tavling/tavlingsadministration-2/matchtider/",
+		},
+		title: "Småland–Blekinge BDF – Antal spelare och matchtider",
+		applicability: "District-arranged senior series 2026–27",
+		section: "ANTAL SPELARE; MATCHTIDER; OAVGJORT RESULTAT",
+		quotations: [
+			"5 mot 5",
+			"maximalt 12 spelare",
+			"4 perioder om 10 minuter",
+			"halvtidsvila mellan perioderna 2 och 3 på 15 minuter",
+			"förlängningsperioder om 5 minuter",
+		],
+	},
+	districtProvisions: {
+		document: {
+			...district2026,
+			id: "basketball.smaland-blekinge.competition-rules.2026-27",
+			lineageId: "basketball.smaland-blekinge.competition-rules",
+			url: "https://www.basket.se/smaland-blekinge/wp-content/uploads/sites/8/2026/04/Tavlingsbestammelser-sasongen-2026-27.pdf",
+		},
+		title: "Småland–Blekinge BDF – Tävlingsbestämmelser 2026/27",
+		applicability: "District senior women/men series, Divisions 2/3",
+		section: "Page 1, SENIORSERIERNA SÄSONGEN 2026/27",
+		quotations: [
+			"ingen åtskillnad görs av eventuell Division 2 respektive Division 3",
+		],
+	},
+	fibaRules: {
+		document: {
+			id: "basketball.fiba.official-rules.2026-v1-1",
+			lineageId: "basketball.fiba.official-rules",
+			kind: "document",
+			publisher: "FIBA",
+			url: "https://assets.fiba.basketball/image/upload/documents-corporate-fiba-official-rules-2026-v1-1.pdf",
+			edition: { kind: "identified", label: "2026 v1.1" },
+			publicationDate: null,
+			effectiveSeason: null,
+			checkedAt: "2026-12-29",
+			authorityIndexId: null,
+		},
+		title: "FIBA – Official Basketball Rules 2026 v1.1",
+		applicability:
+			"Standard match format, clock and substitution observation; time-out rules reference only",
+		coachReference:
+			"Lagtimeouter enligt FIBA artikel 18: per lag 1 minut, högst 2 i första halvlek, 3 i andra (högst 2 under sista två minuterna av fjärde perioden) och 1 per förlängning. Oanvända timeouter flyttas inte vidare. Kontrollera lokala bestämmelser; appen mäter inte timeouter.",
+		section: "Articles 4, 8, 9, 18, 19, 45, 50. Effective 1 October 2026.",
+		quotations: [
+			"the game clock is stopped",
+			"A substitution opportunity ends when the ball is at the disposal of a player",
+		],
+	},
+} as const);
+
+export const STANDARD_FIBA_SOURCES = Object.freeze({
+	fibaRules: STANDARD_SENIOR_SOURCES.fibaRules,
+	competitionRules: {
+		document: basketballSourceDocuments().competitionRules,
+		title: "SBBF – Tävlingsbestämmelser 2026/27",
+		applicability:
+			"Kontrollera tävlingens aktuella bestämmelser; lokala matchtider kan avvika.",
+		section: COMPETITION_RULES_SECTION,
+		quotations: [],
+		coachReference:
+			"Kontrollera lokala matchtider och tävlingsvillkor innan du bekräftar profilen.",
+	},
+} as const);

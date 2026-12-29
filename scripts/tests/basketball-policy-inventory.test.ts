@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BASKETBALL_PROFILES } from "../../src/sports/basketball/policy.ts";
-import { BASKETBALL_COACH_EVIDENCE } from "../../src/sports/basketball/policySources.ts";
+import {
+	BASKETBALL_PROFILES,
+	STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27,
+} from "../../src/sports/basketball/policy.ts";
+import {
+	BASKETBALL_COACH_EVIDENCE,
+	STANDARD_SENIOR_SOURCES,
+} from "../../src/sports/basketball/policySources.ts";
 import { basketballPolicyInventory } from "../basketball-policy-inventory.ts";
 import { validatePolicyInventory } from "../policy-inventory.ts";
 
-test("projects all four profiles and coach evidence source URLs with one national index", () => {
+test("projects all assessed profiles and coach evidence source URLs with one national index", () => {
 	const before = JSON.stringify(BASKETBALL_PROFILES);
 	const inventory = basketballPolicyInventory();
 	assert.deepEqual(validatePolicyInventory(inventory).errors, []);
@@ -18,6 +24,9 @@ test("projects all four profiles and coach evidence source URLs with one nationa
 			Object.values(sources).map(({ url }) => url),
 		),
 		...BASKETBALL_COACH_EVIDENCE.map(({ document }) => document.url),
+		...Object.values(STANDARD_SENIOR_SOURCES).map(
+			({ document }) => document.url,
+		),
 	]);
 	assert.deepEqual(
 		new Set(
@@ -128,5 +137,53 @@ test("coach evidence has unique source records and never supplies competition ru
 		assert.equal(claims[0]?.scope, summary);
 		assert.ok(kind === "recommendation" || kind === "background");
 	}
+	assert.deepEqual(validatePolicyInventory(inventory).errors, []);
+});
+
+test("senior scope is attributed only to its exact competition and standard clock sources", () => {
+	const inventory = basketballPolicyInventory();
+	const claims = inventory.assertions.filter(
+		({ subjectId }) =>
+			subjectId === STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27.id,
+	);
+	assert.equal(claims.length, 3);
+	assert.deepEqual(
+		claims
+			.map(
+				({ documentId }) =>
+					inventory.documents.find(({ id }) => id === documentId)?.url,
+			)
+			.sort(),
+		Object.values(STANDARD_SENIOR_SOURCES)
+			.map(({ document }) => document.url)
+			.sort(),
+	);
+	assert.ok(
+		claims.every(
+			({ evidenceStatus, kind, scopeStatus }) =>
+				evidenceStatus === "quoted" &&
+				kind === "rule" &&
+				scopeStatus === "documented",
+		),
+	);
+});
+
+test("FIBA standard references only the shared standard rules and competition provisions", () => {
+	const inventory = basketballPolicyInventory();
+	const ids = inventory.assertions
+		.filter(
+			({ subjectId }) =>
+				subjectId === "basketball.standard-senior-fiba-2026-v1-1.v1",
+		)
+		.map(({ documentId }) => documentId);
+	assert.deepEqual(ids, [
+		"basketball.fiba.official-rules.2026-v1-1",
+		"basketball.sbbf.competition-rules.2026-27.260923",
+	]);
+	for (const id of ids)
+		assert.equal(
+			inventory.documents.filter((document) => document.id === id).length,
+			1,
+		);
 	assert.deepEqual(validatePolicyInventory(inventory).errors, []);
 });

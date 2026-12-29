@@ -27,6 +27,7 @@
       <button id="tab-report" type="button" role="tab" aria-selected="false" aria-controls="panel-report" tabindex="-1">Matchrapport</button>
       <button id="tab-statistics" type="button" role="tab" aria-selected="false" aria-controls="panel-statistics" tabindex="-1">Statistik</button>
       <button id="tab-data" type="button" role="tab" aria-selected="false" aria-controls="panel-data" tabindex="-1">Data</button>
+      <button id="tab-rules" type="button" role="tab" aria-selected="false" aria-controls="panel-rules" tabindex="-1">Regler och råd</button>
       <button id="tab-about" type="button" role="tab" aria-selected="false" aria-controls="panel-about" tabindex="-1">Om</button>
     </div>
     <section id="panel-start" role="tabpanel" aria-labelledby="tab-start">
@@ -36,9 +37,9 @@
           <section class="setup-card" aria-labelledby="settings-title">
             <h3 id="settings-title" class="step-title"><span class="step-number" aria-hidden="true">1</span>Matchinställningar</h3>
             <label for="profile">Matchprofil</label>
-            <select id="profile" aria-describedby="profile-proposal" required></select>
-            <div class="profile-summary">
-              <p>Aktiv matchprofil: <span id="profile-title"></span></p>
+            <select id="profile" aria-describedby="profile-proposal" autocomplete="off" required><option value="">Välj matchprofil</option></select>
+            <div class="profile-summary" id="profile-summary" hidden>
+              <p><span id="profile-status"></span> <span id="profile-title"></span></p>
               <p id="format"></p>
               <p id="profile-scope"></p>
             </div>
@@ -70,9 +71,13 @@
             </div>
             <p id="roster-notice" role="status"></p>
           </section>
-          <button type="submit" class="setup-submit">Bekräfta trupp och fortsätt</button>
+          <button type="submit" class="setup-submit" id="confirm-roster" disabled>Bekräfta trupp och fortsätt</button>
         </fieldset>
       </form>
+      <details id="setup-guidance" class="setup-card" hidden>
+        <summary>Regler och råd för matchprofil</summary>
+        <div id="setup-guidance-content"></div>
+      </details>
       <section class="setup-card recovery-card" aria-labelledby="recovery-title">
         <h3 id="recovery-title">Lokal återställning</h3>
         <p>Frivilligt. Endast bekräftad match och numrerade spelare sparas, aldrig spelarnamn. Förhandsvisningar och lokala tester sparar bara inom fliken. En återställning ersätter aktuell osparad match.</p>
@@ -107,6 +112,31 @@
         <button id="end" type="button">Avsluta period</button>
         <button id="report-action" type="button" hidden>Visa matchrapport</button>
       </div>
+      <section id="standard-clock-controls" hidden aria-labelledby="standard-clock-title">
+        <h3 id="standard-clock-title">Officiell matchklocka</h3>
+        <p>Registrera vad tidtagaren visar. Ingen tid räknas automatiskt.</p>
+        <label for="standard-clock-remaining">Kvar på officiell klocka (sekunder)</label>
+        <input id="standard-clock-remaining" type="number" min="0" step="0.1" required />
+        <label for="standard-clock-state">Officiell klocka</label>
+        <select id="standard-clock-state"><option value="unknown">Ej observerad</option><option value="running">Går</option><option value="stopped">Stoppad</option></select>
+        <label for="standard-coverage">Mätning sedan föregående observation</label>
+        <select id="standard-coverage"><option value="unknown">Ej bekräftad</option><option value="confirmed-lineup">Oförändrad uppställning bekräftad</option></select>
+        <div class="actions">
+          <button type="button" id="standard-observe">Registrera klockobservation</button>
+          <button type="button" id="standard-correct">Registrera klockkorrigering</button>
+          <button type="button" id="standard-overtime" hidden>Bekräfta förlängning</button>
+          <button type="button" id="standard-finish" hidden>Bekräfta matchslut</button>
+          <button type="button" id="standard-incomplete" hidden>Avsluta ofullständigt</button>
+        </div>
+        <div id="standard-sync" hidden>
+          <p>Ange aktuell period. Om läget har ändrats eller är osäkert, avsluta ofullständigt.</p>
+          <label for="standard-sync-period">Aktuell officiell period</label>
+          <input id="standard-sync-period" type="number" min="1" step="1" required />
+          <label id="standard-sync-boundary" hidden><input id="standard-sync-unchanged" type="checkbox" /> Bekräfta oförändrad uppställning och att periodpausen eller matchslutet fortfarande pågår.</label>
+          <fieldset id="standard-sync-lineup"><legend>Aktuella spelare på plan</legend></fieldset>
+          <button type="button" id="standard-sync-confirm">Bekräfta aktuellt läge</button>
+        </div>
+      </section>
       <section aria-labelledby="rotation-title">
         <h3 id="rotation-title">Bytesförslag</h3>
         <button id="rotation-toggle" type="button" aria-pressed="false">Visa bytesförslag</button>
@@ -131,6 +161,7 @@
         <div id="plan-details" hidden>
           <p>Illustrativa anfallsplaceringar, inte faktiska positioner eller en taktisk rekommendation. Avaktivering rensar alla placeringar.</p>
           <p id="plan-rule-source"></p>
+          <p id="standard-plan-note" hidden>Placeringarna gäller bara denna session och återställs inte från en sparad match.</p>
           <form id="plan-form">
             <button type="button" id="plan-suggest">Föreslå placeringar</button>
             <fieldset id="plan-draft" aria-label="Ändra placeringar"></fieldset>
@@ -169,6 +200,14 @@
         <div class="players" id="bench"></div>
         <button id="cancel-selection" type="button" hidden>Avbryt val</button>
       </section>
+      <div id="standard-substitution" hidden>
+        <p id="standard-substitution-selection" role="status"></p>
+        <div class="actions"><button type="button" id="standard-remove">Ta vald spelare ur spel</button></div>
+        <label for="standard-opportunity">Bytesmöjlighet</label>
+        <select id="standard-opportunity"><option value="unknown">Ej bedömd</option><option value="confirmed">Bekräftad</option><option value="denied">Nekad</option></select>
+        <label><input id="standard-time-confirmed" type="checkbox" /> Bekräfta registrerad klocktid för bytet</label>
+        <button type="button" id="standard-apply-lineup">Registrera ändring</button>
+      </div>
       <p id="last-event" class="notice" role="status"></p>
     </section>
     </div>
@@ -178,13 +217,22 @@
       <div id="report-content" hidden>
       <h2 id="report-title">Deltagande i matchen</h2>
       <p id="report-status"></p>
+      <dl id="standard-report-facts" class="report-facts" hidden>
+        <div><dt>Bekräftad mätt speltid</dt><dd id="standard-measured"></dd></div>
+        <div><dt>Observerad men ej mätt tid</dt><dd id="standard-unmeasured"></dd></div>
+        <div><dt>Klockkorrigeringar</dt><dd id="standard-corrections"></dd></div>
+        <div><dt>Återställningsluckor</dt><dd id="standard-gaps"></dd></div>
+        <div><dt>Bekräftade bytesmöjligheter</dt><dd id="standard-matched"></dd></div>
+        <div><dt>Nekade bytesmöjligheter</dt><dd id="standard-denied"></dd></div>
+        <div><dt>Ej bedömda ändringar</dt><dd id="standard-unassessed"></dd></div>
+      </dl>
       <p id="report-no-time">Ingen speltid registrerad.</p>
       <div id="report-participation" hidden>
       <dl class="report-facts">
         <div><dt>Spelare med speltid</dt><dd id="report-played"></dd></div>
         <div><dt>Skillnad i speltid (mest–minst)</dt><dd id="report-spread"></dd></div>
       </dl>
-      <p>Spelad tid och vila räknas från registrerad matchtid, inte pauser mellan perioder.</p>
+      <p id="report-time-explanation">Spelad tid och vila räknas från registrerad matchtid, inte pauser mellan perioder.</p>
       <table>
         <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th></tr></thead>
         <tbody id="participation"></tbody>
@@ -204,6 +252,7 @@
     </section>
     <section id="panel-statistics" role="tabpanel" aria-labelledby="tab-statistics" hidden>
       <h2>Statistik</h2>
+      <p id="standard-statistics-note" hidden>Statistik för seniorprofilen stöds ännu inte. Nedanstående arkiv visar endast Easy Basket.</p>
       <p id="history-stat-context">Öppna historik och välj lag, säsong och profil under Data.</p>
       <div id="history-stat-controls" class="history-grid" hidden>
         <label for="history-from">Från (valfritt)</label>
@@ -215,6 +264,7 @@
     </section>
     <section id="panel-data" role="tabpanel" aria-labelledby="tab-data" hidden>
       <h2>Data</h2>
+      <p id="standard-data-note" hidden>Seniorprofilens matchrapport kan inte sparas i det befintliga arkivet. Lokal återställning finns under Start.</p>
       <p>Frivillig lokal historik på enheten. Inga spelarnamn sparas här. Historiken är inte krypterad. Förhandsvisningar: använd endast fiktiva spelare.</p>
       <p id="history-status" role="status" tabindex="-1">Historiken är stängd.</p>
       <div class="actions">
@@ -259,19 +309,25 @@
         </section>
       </div>
     </section>
-    <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
-      <h2>Om MatchPlanner</h2>
-      <p>Matchrapporten visar registrerad speltid, vila och byten, inte spelarens skicklighet eller efterlevnad av alla regler.</p>
-      <h3>Regler för aktiv matchprofil</h3>
-      <p id="about-profile"></p>
-      <p id="about-mechanics"></p>
-      <p>Kontrollera alltid arrangörens aktuella regler.</p>
-      <ul id="about-rules"></ul>
+    <section id="panel-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
+      <h2>Regler och råd</h2>
+      <p id="rules-purpose"></p>
+      <p id="rules-limitation"></p>
+      <h3>Regler för matchprofil</h3>
+      <p id="rules-no-profile">Välj matchprofil på Start för att se profilens tävlingsregler.</p>
+      <div id="rules-profile-content"></div>
       <h3>Riktlinjer och erfarenheter i Sverige</h3>
-      <ul id="about-sweden"></ul>
+      <p>Tränarstöd för barn och ungdomar, inte regler för seniorer.</p>
+      <ul id="rules-sweden"></ul>
       <h3>Internationella erfarenheter och forskning</h3>
       <p>Inspiration till långsiktig utveckling, inte svenska tävlingsregler.</p>
-      <ul id="about-international"></ul>
+      <ul id="rules-international"></ul>
+    </section>
+    <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+      <h2>Om MatchPlanner</h2>
+      <p>MatchPlanner hjälper tränare att planera truppen, följa matchen och reflektera över registrerat deltagande.</p>
+      <p>Stöd för Easy Basket U8–U12 och distriktets seniorprofil i Småland–Blekinge. Lokal matchnotering, inte ett officiellt matchprotokoll. Historik och statistik stöder Easy Basket; seniorprofilen stöder matchrapport och lokal återställning.</p>
+      <p>Basketversion <span id="product-version"></span></p>
     </section>
   </main>
   <script type="module" src="./entrypoint.ts"></script>

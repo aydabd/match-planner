@@ -8,8 +8,12 @@ import {
 	createBasketballRecoveryFlow,
 	type RecoveryView,
 } from "../../src/sports/basketball/recoveryFlow.js";
-import { encodeBasketballSnapshot } from "../../src/sports/basketball/recoverySnapshot.js";
+import {
+	encodeBasketballSnapshot,
+	encodeStandardBasketballSnapshot,
+} from "../../src/sports/basketball/recoverySnapshot.js";
 import { disabledSchematicPlan } from "../../src/sports/basketball/schematicPlan.js";
+import { createStandardMatch } from "../../src/sports/basketball/standardMatch.js";
 
 function fixture(initial?: string) {
 	let raw = initial;
@@ -55,12 +59,19 @@ function fixture(initial?: string) {
 	const update = vi.fn<(view: RecoveryView) => void>();
 	const open = vi.fn<() => Promise<RecoveryOpenResult>>(async () => lease);
 	const snapshot = vi.fn<() => string | undefined>(encode);
+	const restoreStandard =
+		vi.fn<
+			(
+				snapshot: import("../../src/sports/basketball/recoverySnapshot.js").StandardBasketballSnapshot,
+			) => void
+		>();
 	const flow = createBasketballRecoveryFlow({
 		open,
 		snapshot,
 		now: () => now,
 		wall: () => wall,
 		restore,
+		restoreStandard,
 		update,
 	});
 	return {
@@ -69,6 +80,7 @@ function fixture(initial?: string) {
 		controller,
 		encode,
 		restore,
+		restoreStandard,
 		update,
 		open,
 		snapshot,
@@ -207,7 +219,7 @@ it("pagehide during in-flight opening must release a late lease without reading 
 it("unsupported saved record remains until explicit deletion", async () => {
 	const raw = fixture()
 		.encode()
-		.replace('"schemaVersion":1', '"schemaVersion":3');
+		.replace('"schemaVersion":1', '"schemaVersion":4');
 	const { flow, update, lease } = fixture(raw);
 	await flow.resume();
 	expect(update).toHaveBeenLastCalledWith(
@@ -308,3 +320,56 @@ it("pagehide retains failed capture status and previous record instead of report
 		expect.objectContaining({ status: "quota", active: false }),
 	);
 });
+
+it("restores a v3 journal through its own historical mode without automatic writes or legacy catchup", async () => {
+	const match = createStandardMatch(
+		[1, 2, 3, 4, 5],
+		[1, 2, 3, 4, 5],
+		"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	);
+	match.dispatch({ type: "start-period" });
+	match.dispatch({
+		type: "observe-clock",
+		elapsedTicks: 0,
+		clock: "running",
+		coverage: "unknown",
+	});
+	const saved = encodeStandardBasketballSnapshot(match.read(), 10000);
+	const { flow, lease, restore, restoreStandard, raw, advance, snapshot } =
+		fixture(saved);
+	snapshot.mockReturnValue(undefined);
+	advance(30000);
+	await flow.enable();
+	expect(lease.write).not.toHaveBeenCalled();
+	expect(raw()).toBe(saved);
+	await flow.resume();
+	expect(restore).not.toHaveBeenCalled();
+	expect(restoreStandard).toHaveBeenCalledWith(
+		expect.objectContaining({ recording: match.read(), savedWallMs: 10000 }),
+	);
+	expect(lease.write).not.toHaveBeenCalled();
+	expect(raw()).toBe(saved);
+});
+
+it.each([
+	[10001, "clock-rollback"],
+	[0, "expired"],
+] as const)(
+	"retains the historical v3 record when wall continuity is %s",
+	async (savedWallMs, status) => {
+		const match = createStandardMatch(
+			[1, 2, 3, 4, 5],
+			[1, 2, 3, 4, 5],
+			"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+		);
+		const saved = encodeStandardBasketballSnapshot(match.read(), savedWallMs);
+		const { flow, lease, restoreStandard, update, advance } = fixture(saved);
+		if (status === "expired") advance(86400000);
+		await flow.resume();
+		expect(restoreStandard).not.toHaveBeenCalled();
+		expect(lease.write).not.toHaveBeenCalled();
+		expect(update).toHaveBeenLastCalledWith(
+			expect.objectContaining({ status, canDiscard: true }),
+		);
+	},
+);

@@ -682,7 +682,8 @@ main .history-grid select {
 	background: #f6f3ef;
 	padding: 0.5rem 0;
 }
-#panel-about a {
+#panel-rules a,
+#setup-guidance a {
 	display: flex;
 	align-items: center;
 	min-height: 48px;
@@ -695,7 +696,8 @@ main .history-grid select {
 }
 [role="tabpanel"][hidden],
 #numbered-setup[hidden],
-#named-setup[hidden] {
+#named-setup[hidden],
+#setup-guidance[hidden] {
 	display: none;
 }
 #panel-start {
@@ -858,7 +860,7 @@ summary:focus-visible {
 
 @media (min-width: 46rem) {
 	.tabs {
-		grid-template-columns: repeat(6, minmax(0, 1fr));
+		grid-template-columns: repeat(7, minmax(0, 1fr));
 	}
 }
 .history-grid:not([hidden]) {
@@ -871,4 +873,33 @@ summary:focus-visible {
 }
 #history-records li {
 	margin-block: 0.5rem;
+}
+
+.report-facts[hidden],
+#standard-sync-lineup[hidden] {
+	display: none;
+}
+#standard-clock-controls:not([hidden]),
+#standard-substitution:not([hidden]) {
+	display: grid;
+	gap: 0.5rem;
+}
+#standard-sync-lineup label,
+#standard-sync-boundary:not([hidden]),
+#standard-substitution label:has(input[type="checkbox"]) {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 48px;
+}
+#standard-sync-lineup input[type="checkbox"],
+#standard-sync-boundary input[type="checkbox"],
+#standard-substitution input[type="checkbox"] {
+	width: 48px;
+	height: 48px;
+}
+
+#setup-guidance summary {
+	min-height: 44px;
+	cursor: pointer;
 }
