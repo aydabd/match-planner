@@ -947,18 +947,20 @@ function mount() {
 		end: element<HTMLButtonElement>("end"),
 		abandon: element<HTMLButtonElement>("abandon"),
 	};
+	const noProfile = new Option("Välj matchprofil", "");
+	noProfile.disabled = true;
 	profileChoice.replaceChildren(
+		noProfile,
 		...HANDBALL_PROFILES.map(
 			(profile) => new Option(profile.applicability.ageClass, profile.id),
 		),
 	);
-	profileChoice.value = HF_SYD_U11_2026_27.id;
+	profileChoice.value = "";
 	function setRosterBounds(profile: HandballProfile) {
 		count.min = String(profile.minStartingPlayers);
 		count.max = String(profile.maxRoster);
 	}
-	setRosterBounds(HF_SYD_U11_2026_27);
-	count.value = String(HF_SYD_U11_2026_27.onCourt * 2);
+
 	function newSession(size: number, profileId: HandballProfileId) {
 		const profile = getHandballProfile(profileId);
 		if (
@@ -974,7 +976,7 @@ function mount() {
 			profileId,
 		);
 	}
-	let state = newSession(count.valueAsNumber, HF_SYD_U11_2026_27.id);
+	let state = newSession(HF_SYD_U11_2026_27.onCourt * 2, HF_SYD_U11_2026_27.id);
 	function sourceLink(url: string, label: string) {
 		const link = document.createElement("a");
 		link.href = url;
@@ -987,11 +989,18 @@ function mount() {
 		selectView("about", "heading"),
 	);
 	function renderAboutProfile() {
-		const { profile, status, rules, recommendation } = handballAboutProfile(
+		const guidance = handballAboutProfile(
 			state,
 			confirmed,
 			profileChoice.value,
 		);
+		if (!guidance) {
+			element("about-profile-status").textContent =
+				"Välj matchprofil under Start för att se regler och rekommendationer.";
+			element("about-profile-rules").hidden = true;
+			return;
+		}
+		const { profile, status, rules, recommendation } = guidance;
 		const { ageClass, season } = profile.applicability;
 		const { hfSyd, tbbu, playingRules } = profile.sources;
 		element("about-profile-status").textContent = status;
@@ -1557,37 +1566,54 @@ function mount() {
 				: "";
 	}
 	function renderSetup(view: ReturnType<typeof handballView>) {
-		const profile = getHandballProfile(profileChoice.value);
+		const chosen = profileChoice.value !== "";
+		const profile = chosen
+			? getHandballProfile(profileChoice.value)
+			: getHandballProfile(state.profileId);
 		const size = rosterSize();
 		const validSize =
 			Number.isInteger(size) &&
 			size >= profile.minStartingPlayers &&
 			size <= profile.maxRoster;
-		element("draft-format").textContent =
-			`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`;
-		element("draft-guidance").textContent = profileRuleSummary(profile);
-		element("roster-count").textContent =
-			`${Number.isInteger(size) ? size : "—"} / ${profile.maxRoster}`;
+		element("draft-format").textContent = chosen
+			? `${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`
+			: "";
+		element("draft-guidance").textContent = chosen
+			? profileRuleSummary(profile)
+			: "Välj matchprofil innan du skapar ett lag.";
+		element("roster-count").textContent = chosen
+			? `${Number.isInteger(size) ? size : "—"} / ${profile.maxRoster}`
+			: "—";
 		element("numbered-roster").hidden = named();
-		count.disabled = named() || !view.canSetup;
+		count.disabled = !chosen || named() || !view.canSetup;
+		rosterMode.disabled =
+			!chosen || !view.canSetup || Boolean(practice?.active);
+		confirm.disabled = !chosen;
 		nameFieldset.hidden = !named();
-		nameFieldset.disabled = !named();
+		nameFieldset.disabled = !chosen || !named();
 		element("empty-roster").hidden = draft.length > 0;
-		addName.disabled = !view.canSetup || draft.length >= profile.maxRoster;
+		addName.disabled =
+			!chosen || !view.canSetup || draft.length >= profile.maxRoster;
 		minus.disabled =
+			!chosen ||
 			!view.canSetup ||
 			!count.checkValidity() ||
 			size <= profile.minStartingPlayers;
 		plus.disabled =
-			!view.canSetup || !count.checkValidity() || size >= profile.maxRoster;
+			!chosen ||
+			!view.canSetup ||
+			!count.checkValidity() ||
+			size >= profile.maxRoster;
 		confirm.textContent = view.rosterPending ? "Skapa lag" : "Till match";
-		element("setup-message").textContent = !view.canSetup
-			? "Truppen är låst efter matchstart."
-			: !validSize
-				? `Välj ${profile.minStartingPlayers}–${profile.maxRoster} spelare.`
-				: confirmed && view.rosterPending
-					? "Skapa lag nollställer den tidigare laguppställningen och anfallsplanen."
-					: "";
+		element("setup-message").textContent = !chosen
+			? "Välj matchprofil."
+			: !view.canSetup
+				? "Truppen är låst efter matchstart."
+				: !validSize
+					? `Välj ${profile.minStartingPlayers}–${profile.maxRoster} spelare.`
+					: confirmed && view.rosterPending
+						? "Skapa lag nollställer den tidigare laguppställningen och anfallsplanen."
+						: "";
 	}
 	function renderLineupTime() {
 		const elapsed =
@@ -1609,19 +1635,31 @@ function mount() {
 		const profile = getHandballProfile(state.profileId);
 		const displayProfile = confirmed
 			? profile
-			: getHandballProfile(profileChoice.value);
-		const { district, ageClass, season, court, competition } =
-			displayProfile.applicability;
-		element("profile-status-label").textContent = confirmed
-			? "Bekräftad matchprofil:"
-			: "Vald matchprofil (ej bekräftad):";
-		const courtLabels = { full: "Fullstor plan" } as const;
-		const competitionLabels = { "series-play": "Seriespel" } as const;
-		element("profile-title").textContent = `${district} ${ageClass}`;
-		element("profile-scope").textContent =
-			`${competitionLabels[competition]} · ${courtLabels[court]} · ${season}`;
-		element("format").textContent =
-			`${displayProfile.onCourt} mot ${displayProfile.onCourt} · ${displayProfile.periods} × ${displayProfile.periodSeconds / 60} minuter`;
+			: profileChoice.value
+				? getHandballProfile(profileChoice.value)
+				: undefined;
+		for (const panel of ["match", "report"]) {
+			element(`${panel}-panel`).toggleAttribute(
+				"data-unselected",
+				displayProfile === undefined,
+			);
+			element(`${panel}-setup-required`).hidden = displayProfile !== undefined;
+		}
+		element("profile-summary").hidden = displayProfile === undefined;
+		if (displayProfile) {
+			const { district, ageClass, season, court, competition } =
+				displayProfile.applicability;
+			element("profile-status-label").textContent = confirmed
+				? "Bekräftad matchprofil:"
+				: "Vald matchprofil (ej bekräftad):";
+			const courtLabels = { full: "Fullstor plan" } as const;
+			const competitionLabels = { "series-play": "Seriespel" } as const;
+			element("profile-title").textContent = `${district} ${ageClass}`;
+			element("profile-scope").textContent =
+				`${competitionLabels[competition]} · ${courtLabels[court]} · ${season}`;
+			element("format").textContent =
+				`${displayProfile.onCourt} mot ${displayProfile.onCourt} · ${displayProfile.periods} × ${displayProfile.periodSeconds / 60} minuter`;
+		}
 		element("half").textContent = view.half;
 		element("elapsed").textContent = view.elapsed;
 		renderCoachClock();
@@ -2179,7 +2217,13 @@ function mount() {
 		[plus, 1],
 	] as const) {
 		button.addEventListener("click", () => {
-			if (state.phase !== "ready" || named() || !count.checkValidity()) return;
+			if (
+				state.phase !== "ready" ||
+				named() ||
+				!count.checkValidity() ||
+				!profileChoice.checkValidity()
+			)
+				return;
 			const next = count.valueAsNumber + step;
 			if (next < Number(count.min) || next > Number(count.max)) return;
 			count.value = String(next);
@@ -2188,7 +2232,8 @@ function mount() {
 		});
 	}
 	function appendName() {
-		if (state.phase !== "ready" || !named()) return;
+		if (state.phase !== "ready" || !named() || !profileChoice.checkValidity())
+			return;
 		try {
 			draft = appendRosterName(
 				draft,
@@ -2227,10 +2272,17 @@ function mount() {
 			return;
 		}
 		try {
-			setRosterBounds(getHandballProfile(profileChoice.value));
+			if (profileChoice.value !== "") {
+				const profile = getHandballProfile(profileChoice.value);
+				setRosterBounds(profile);
+				if (!confirmed) {
+					if (count.value === "") count.value = String(profile.onCourt * 2);
+					state = newSession(profile.onCourt * 2, profile.id);
+				}
+			}
 			showRosterError();
 		} catch {
-			profileChoice.value = state.profileId;
+			profileChoice.value = confirmed ? state.profileId : "";
 			showRosterError("Välj en giltig matchprofil.");
 		}
 		render();
@@ -2409,6 +2461,10 @@ function mount() {
 					newName.value !== "" ||
 					!validCount() ||
 					!profileChoice.checkValidity();
+				return;
+			}
+			if (!profileChoice.value) {
+				scenario.textContent = "Välj matchprofil.";
 				return;
 			}
 			const { ageClass } = getHandballProfile(

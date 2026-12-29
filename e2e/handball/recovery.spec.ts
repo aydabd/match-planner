@@ -24,6 +24,7 @@ test("explicit numeric recovery resumes official observations without inventing 
 	},
 }, async ({ page }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	if (new URL(page.url()).pathname !== "/") {
 		await page.locator("#recovery-open").click();
 		await expect(page.locator("#recovery-status")).toContainText("denied");
@@ -158,6 +159,7 @@ test("recovery omits display names and declines an existing invalid record or co
 	},
 }, async ({ page, context }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	test.skip(
 		new URL(page.url()).pathname !== "/",
 		"Local nested paths intentionally deny recovery; root test covers session storage.",
@@ -224,6 +226,7 @@ test("returning via page lifecycle does not enable recovery for a coach who neve
 	page,
 }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	await page.locator("#count").fill("8");
 	await page.locator("#confirm-roster").click();
 	for (let id = 1; id <= 7; id++)
@@ -258,6 +261,7 @@ test("a failed pagehide save remains visible after a persisted return and offici
 	page,
 }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	test.skip(
 		new URL(page.url()).pathname !== "/",
 		"Local nested paths intentionally deny recovery.",
@@ -330,6 +334,7 @@ test("changing a saved ready roster requires pausing or deleting recovery first"
 	},
 }, async ({ page }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	test.skip(
 		new URL(page.url()).pathname !== "/",
 		"Local nested paths intentionally deny recovery.",
@@ -380,6 +385,7 @@ test("canonical production persists after closing the page and preview commits c
 	const { origin, production, previewA, previewB } =
 		await canonicalHandballFixture(context);
 	await page.goto(origin + production);
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	await expect
 		.poll(() =>
 			page
@@ -436,6 +442,7 @@ test("canonical production persists after closing the page and preview commits c
 	).toBe(saved[1]);
 
 	await reopened.goto(origin + previewA);
+	await reopened.locator("#match-profile").selectOption({ label: "U11" });
 	await reopened.locator("#count").fill("9");
 	await reopened.locator("#confirm-roster").click();
 	await reopened.locator("#start-tab").click();
@@ -457,6 +464,7 @@ test("canonical production persists after closing the page and preview commits c
 	await reopened.locator("#recovery-close").click();
 
 	await reopened.goto(origin + previewB);
+	await reopened.locator("#match-profile").selectOption({ label: "U11" });
 	await reopened.locator("#count").fill("10");
 	await reopened.locator("#confirm-roster").click();
 	await reopened.locator("#start-tab").click();
@@ -498,6 +506,7 @@ test("legacy snapshots remain legacy when recaptured", {
 	},
 }, async ({ page }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	test.skip(
 		new URL(page.url()).pathname !== "/",
 		"Local nested paths intentionally deny recovery.",
@@ -545,6 +554,7 @@ test("secure UUID unavailability is recorded explicitly without blocking a new r
 		});
 	});
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	test.skip(
 		new URL(page.url()).pathname !== "/",
 		"Local nested paths intentionally deny recovery.",

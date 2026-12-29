@@ -915,3 +915,8 @@ input[aria-invalid="true"] {
 	display: block;
 	margin-top: 0.25rem;
 }
+
+:is(#match-panel, #report-panel)[data-unselected]
+	> :not(.view-title, .setup-required, [aria-label="Fiktiv övning"]) {
+	display: none;
+}

@@ -35,6 +35,7 @@ export function handballAboutProfile(
 ) {
 	const proposed =
 		state.phase === "ready" && (!confirmed || selectedId !== state.profileId);
+	if (proposed && selectedId === "") return undefined;
 	const profile = getHandballProfile(proposed ? selectedId : state.profileId);
 	const { district, ageClass, season } = profile.applicability;
 	const active = getHandballProfile(state.profileId).applicability;

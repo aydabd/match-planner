@@ -39,7 +39,7 @@
             <p id="draft-format" class="hint"></p>
             <p id="draft-guidance" class="hint"></p>
             <button type="button" id="profile-guidance">Regler och rekommendationer</button>
-            <p class="hint"><span id="profile-status-label"></span> <span id="profile-title"></span> · <span id="profile-scope"></span> · <span id="format"></span></p>
+            <p class="hint" id="profile-summary" hidden><span id="profile-status-label"></span> <span id="profile-title"></span> · <span id="profile-scope"></span> · <span id="format"></span></p>
           </section>
           <section aria-labelledby="roster-title">
             <div class="step-head">
@@ -93,6 +93,7 @@
     </div>
     <div id="match-panel" role="tabpanel" aria-labelledby="match-tab" hidden>
       <h2 class="view-title" id="match-title" tabindex="-1">Match</h2>
+      <p class="setup-required" id="match-setup-required">Välj matchprofil och skapa lag under Start.</p>
     <section class="clock-panel" aria-labelledby="clock-title">
       <h2 id="clock-title">Matchklocka</h2>
       <div class="clock-grid">
@@ -263,6 +264,7 @@
     </div>
     <div id="report-panel" role="tabpanel" aria-labelledby="report-tab" hidden>
       <h2 class="view-title" id="report-view-title" tabindex="-1">Matchrapport</h2>
+      <p class="setup-required" id="report-setup-required">Välj matchprofil och skapa lag under Start.</p>
     <section class="report-panel" aria-labelledby="report-title">
       <h2 id="report-title">Deltagande i matchen</h2>
       <p class="hint">Observerad tid. Korrigeringar kan göra mätningen ofullständig.</p>

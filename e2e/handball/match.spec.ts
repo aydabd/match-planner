@@ -34,6 +34,9 @@ async function expectReflow(page: Page) {
 }
 async function setupLineup(page: Page, count = 8) {
 	await show(page, "Start");
+	const profile = page.getByLabel("Matchprofil", { exact: true });
+	if (!(await profile.inputValue()))
+		await profile.selectOption({ label: "U11" });
 	await page.getByLabel("Antal spelare").fill(String(count));
 	await click(page, "Skapa lag");
 	for (let id = 1; id <= 7; id++) await click(page, `Spelare ${id} på bänk`);
@@ -51,6 +54,9 @@ const previewMount = process.env.HANDBALL_PREVIEW_BASE_PATH ?? "/";
 test.beforeEach(async ({ page }) => {
 	await page.goto("./");
 	expect(new URL(page.url()).pathname).toBe(previewMount);
+	await page
+		.getByLabel("Matchprofil", { exact: true })
+		.selectOption({ label: "U11" });
 });
 
 test("editorial header fits every screen and settles after a single intro", async ({
@@ -512,6 +518,7 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 	const profile = page.getByLabel("Matchprofil", { exact: true });
 	const start = page.locator("#start");
 	await expect(profile.locator("option")).toHaveText([
+		"Välj matchprofil",
 		"U11",
 		"U12",
 		"U13",
@@ -785,7 +792,8 @@ test("local match does not store data, use external network or register workers"
 	expect(requests.some((url) => url.endsWith("/csp-probe"))).toBe(false);
 	await page.reload();
 	await show(page, "Matchrapport");
-	await expect(page.getByTestId("measured")).toHaveText("00:00");
+	await expect(page.locator("#report-setup-required")).toBeVisible();
+	await expect(page.getByTestId("measured")).toBeHidden();
 	await show(page, "Start");
 	await expect(
 		page.getByText(
@@ -818,6 +826,9 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 	try {
 		const desktop = await context.newPage();
 		await desktop.goto(page.url());
+		await desktop
+			.getByLabel("Matchprofil", { exact: true })
+			.selectOption({ label: "U11" });
 		await show(desktop, "Match");
 		const court = desktop.getByTestId("court-schematic");
 		await expect(court).toBeVisible();
@@ -2321,8 +2332,10 @@ test("older profile permits an empty goal and separates observed exit order from
 		"Match sparad på enheten.",
 	);
 	await page.reload();
+	await expect(profile).toHaveValue("");
 	await page.locator("#recovery-open").click();
 	await page.locator("#recovery-resume").click();
+	await expect(profile).toHaveValue("handball.hf-syd-u16-2026-27.v1");
 	await show(page, "Om");
 	await expect(page.locator("#about-profile-status")).toContainText(
 		"Bekräftad matchprofil: HF Syd U16",
@@ -2392,4 +2405,37 @@ test("older profile permits an empty goal and separates observed exit order from
 	await expect(stats).not.toContainText("Officiella undantag");
 	await expect(stats).not.toContainText("utbildningstimeout");
 	await expect(stats).toContainText("Lagtimeout mäts inte i appen.");
+});
+
+test("fresh match requires an explicit profile before showing profile rules", async ({
+	page,
+}) => {
+	await page.reload();
+	const profile = page.getByLabel("Matchprofil", { exact: true });
+	await expect(profile).toHaveValue("");
+	await expect(page.locator("#count")).toHaveValue("");
+	await expect(page.locator("#confirm-roster")).toBeDisabled();
+	await expect(page.locator("#profile-summary")).toBeHidden();
+	await click(page, "Regler och rekommendationer");
+	await expect(page.locator("#about-profile-status")).toContainText(
+		"Välj matchprofil under Start",
+	);
+	await expect(page.locator("#about-profile-rules")).toBeHidden();
+	await show(page, "Match");
+	await expect(page.locator("#match-setup-required")).toBeVisible();
+	await expect(page.locator("#start")).toBeDisabled();
+	await show(page, "Start");
+	await profile.selectOption({ label: "U16" });
+	await expect(page.locator("#confirm-roster")).toBeEnabled();
+	await click(page, "Regler och rekommendationer");
+	await expect(page.locator("#about-profile-status")).toContainText(
+		"Vald matchprofil (ej bekräftad): HF Syd U16",
+	);
+	await expect(page.locator("#about-rules")).toContainText("2 × 25 minuter");
+	await show(page, "Start");
+	await click(page, "Skapa lag");
+	await show(page, "Om");
+	await expect(page.locator("#about-profile-status")).toContainText(
+		"Bekräftad matchprofil: HF Syd U16",
+	);
 });

@@ -539,8 +539,12 @@ it("renders older exit-order only and suppresses educational prompts", () => {
 });
 
 describe("profile guidance", () => {
+	it("does not present the dormant initial profile before an explicit choice", () => {
+		expect(handballAboutProfile(ready(), false, "")).toBeUndefined();
+	});
 	it("labels a confirmed child profile and does not invent team timeouts", () => {
 		const view = handballAboutProfile(ready(), true, u11);
+		if (!view) throw new Error("Expected explicit profile guidance");
 		expect(view.status).toContain("Bekräftad matchprofil: HF Syd U11");
 		expect(view.status).not.toContain("ej bekräftad");
 		expect(profileRuleSummary(view.profile)).toBe(
@@ -550,6 +554,7 @@ describe("profile guidance", () => {
 	});
 	it("presents the explicit proposed profile before confirmation", () => {
 		const view = handballAboutProfile(ready(), false, u11);
+		if (!view) throw new Error("Expected explicit profile guidance");
 		expect(view.status).toContain("Vald matchprofil (ej bekräftad)");
 		expect(view.rules.join(" ")).toContain("Utbildningstimeout omkring 10:00");
 		expect(view.recommendation).toContain("lika mycket speltid");
@@ -566,6 +571,7 @@ describe("profile guidance", () => {
 			true,
 			"handball.hf-syd-u16-2026-27.v1",
 		);
+		if (!u15 || !u16) throw new Error("Expected explicit profile guidance");
 		expect(u15.status).toContain("Vald matchprofil (ej bekräftad): HF Syd U15");
 		expect(u15.status).toContain("Bekräftad matchprofil: HF Syd U11");
 		expect(u15.rules.join(" ")).toContain("Ingen utbildningstimeout");
@@ -591,6 +597,7 @@ describe("profile guidance", () => {
 			true,
 			"handball.hf-syd-u16-2026-27.v1",
 		);
+		if (!view) throw new Error("Expected explicit profile guidance");
 		expect(view.status).toContain("Bekräftad matchprofil: HF Syd U11");
 		expect(view.status).not.toContain("U16");
 		expect(view.rules.join(" ")).toContain("eget bollinnehav");

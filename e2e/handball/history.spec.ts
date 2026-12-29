@@ -65,6 +65,9 @@ test("official match history preserves coverage, scoped filters and exact retrie
 	await open(page);
 	await createScope(page);
 	await tab(page, "Start");
+	await page
+		.getByLabel("Matchprofil", { exact: true })
+		.selectOption({ label: "U11" });
 	await page.getByLabel("Antal spelare").fill("8");
 	await click(page, "Skapa lag");
 	for (let id = 1; id <= 7; id++) await click(page, `Spelare ${id} på bänk`);
