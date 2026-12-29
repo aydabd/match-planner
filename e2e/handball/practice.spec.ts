@@ -89,6 +89,43 @@ test("fictional practice records official time and history without changing ordi
 	await expect(
 		page.getByText("Du styr alla steg själv", { exact: false }),
 	).toBeVisible();
+	const statisticsPanel = page.locator("#statistics-panel");
+	const dataPanel = page.locator("#data-panel");
+	await tab(page, "Statistik");
+	await expect(
+		statisticsPanel.getByText(
+			"HF Syd U11 · 2026-27: 3 fiktiva matcher: 2 helt observerade och 1 ofullständig.",
+			{ exact: true },
+		),
+	).toBeVisible();
+	await statisticsPanel
+		.getByRole("button", { name: "Öppna Data", exact: true })
+		.click();
+	await expect(dataPanel.locator("#data-title")).toBeFocused();
+	await click(page, "Öppna fiktiv historik");
+	await click(page, "Skapa arkivlag");
+	await tab(page, "Statistik");
+	await statisticsPanel
+		.getByRole("button", { name: "Ladda fiktiva exempelmatcher", exact: true })
+		.click();
+	await expect(page.getByRole("tab", { name: "Statistik" })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await expect(page.locator("#history-stat-context")).toBeFocused();
+	await expect(page.locator("#history-stat-context")).toHaveText(
+		"Lag 2 · Säsong 1 · HF Syd U11 · 2026-27",
+	);
+	await expect(
+		statisticsPanel.getByText("2 matcher helt observerade", { exact: true }),
+	).toBeVisible();
+	await expect(
+		statisticsPanel.getByText("1 matcher med delvis observerad speltid", {
+			exact: true,
+		}),
+	).toBeVisible();
+	await tab(page, "Start");
+	await expect(profile.locator("option:checked")).toHaveText("U12");
 	await profile.selectOption({ label: "U11" });
 	await expect(
 		page.getByText("Övningsscenario: U11 · 8 spelare"),
@@ -193,18 +230,27 @@ test("fictional practice records official time and history without changing ordi
 	}
 	await expect(page.locator("#substitution-count")).toHaveText("1");
 	await expect(page.locator("#deviation-count")).toHaveText("1");
-	await tab(page, "Data");
-	await expect(
-		page.getByText("2 helt observerade och 1 ofullständig", { exact: false }),
-	).toBeVisible();
-	await click(page, "Ladda fiktiva exempelmatcher");
-	await expect(page.locator("#history-status")).toBeFocused();
 	await tab(page, "Statistik");
-	await expect(page.getByText("2 matcher helt observerade")).toBeVisible();
 	await expect(
-		page.getByText("1 matcher med delvis observerad speltid"),
+		statisticsPanel.getByText("2 matcher helt observerade", { exact: true }),
 	).toBeVisible();
-	await tab(page, "Data");
+	await statisticsPanel
+		.getByRole("button", { name: "Öppna Data", exact: true })
+		.click();
+	await expect(dataPanel.locator("#data-title")).toBeFocused();
+	await expect(page.getByRole("tab", { name: "Data" })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await expect(
+		dataPanel.getByRole("button", {
+			name: "Ladda fiktiva exempelmatcher",
+			exact: true,
+		}),
+	).toBeDisabled();
+	await expect(
+		dataPanel.getByLabel("Lag", { exact: true }).locator("option"),
+	).toHaveText(["Välj", "Lag 1", "Lag 2"]);
 	await page.getByLabel("Matchdatum").fill("2026-09-04");
 	await page.getByLabel("Mätdata").selectOption("observed");
 	await click(page, "Spara avslutad match");
@@ -254,6 +300,21 @@ test("practice invitation never appears at production or another preview mount",
 		await page.goto(origin + path);
 		await expect(
 			page.getByRole("button", { name: "Starta fiktiv övning" }),
+		).toHaveCount(0);
+		await tab(page, "Statistik");
+		await expect(
+			page.getByRole("button", {
+				name: "Ladda fiktiva exempelmatcher",
+				exact: true,
+				includeHidden: true,
+			}),
+		).toHaveCount(0);
+		await expect(
+			page.getByRole("button", {
+				name: "Öppna Data",
+				exact: true,
+				includeHidden: true,
+			}),
 		).toHaveCount(0);
 	}
 });
