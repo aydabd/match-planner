@@ -229,7 +229,7 @@ describe("HF Syd full-court catalogue", () => {
 			}
 		}
 	});
-	it("contains only the six verified distinct season-scoped classes", () => {
+	it("contains only the eight verified distinct season-scoped classes", () => {
 		expect(HANDBALL_PROFILES.map(({ id }) => id)).toEqual([
 			"handball.hf-syd-u11-2026-27.v1",
 			"handball.hf-syd-u12-2026-27.v1",
@@ -237,6 +237,8 @@ describe("HF Syd full-court catalogue", () => {
 			"handball.hf-syd-u14-2026-27.v1",
 			"handball.hf-syd-u15-2026-27.v1",
 			"handball.hf-syd-u16-2026-27.v1",
+			"handball.hf-syd-u17-2026-27.v1",
+			"handball.hf-syd-u19-2026-27.v1",
 		]);
 		expect(getHandballProfile("handball.hf-syd-u11-2026-27.v1")).toBe(
 			HF_SYD_U11_2026_27,
@@ -295,7 +297,8 @@ describe("HF Syd full-court catalogue", () => {
 		{},
 		"__proto__",
 		"",
-		"handball.hf-syd-u17-2026-27.v1",
+		"handball.hf-syd-u18-2026-27.v1",
+		"handball.hf-syd-u20-2026-27.v1",
 		"handball.hf-syd-u12-2025-26.v1",
 		"HANDBALL.HF-SYD-U12-2026-27.V1",
 	])("rejects unknown runtime profile %j", (id) => {
@@ -341,5 +344,60 @@ it.each([
 			},
 			publicResults: true,
 		});
+	},
+);
+
+it.each([
+	["17", 1],
+	["19", 2],
+] as const)(
+	"U%s has its own verified older-youth full-court match format",
+	(age, classSpanYears) => {
+		const profile = getHandballProfile(`handball.hf-syd-u${age}-2026-27.v1`);
+		expect(profile).toMatchObject({
+			applicability: {
+				ageClass: `U${age}`,
+				district: "HF Syd",
+				season: "2026-27",
+				competition: "series-play",
+				court: "full",
+				classSpanYears,
+			},
+			onCourt: 7,
+			minStartingPlayers: 5,
+			maxRoster: 16,
+			goalkeepers: 1,
+			kickoffGoalkeeper: "explicit-empty-allowed",
+			periods: 2,
+			periodSeconds: 1800,
+			educationTimeoutDueSeconds: [],
+			educationTimeout: "none",
+			educationTimeoutPlayersLeaveCourt: null,
+			teamTimeout: {
+				perMatch: 3,
+				perHalf: 2,
+				seconds: 60,
+				finalMinutes: 5,
+				perFinalMinutes: 1,
+				opponentPossessionBetween: true,
+				overtime: false,
+			},
+			substitutions: "exit-order",
+			participationRecommendation: "individual-development",
+			publicResults: true,
+			sources: {
+				tbbu: {
+					sections: {
+						teamTimeout: "2:8 b",
+						participationRecommendation:
+							"SHF youth policy p. 4 (older youth), 2:9",
+					},
+				},
+				playingRules: {
+					section: "2:5, 2:7–10, 4:1, 4:4, clarification 3 pp. 57–58",
+				},
+			},
+		});
+		expect(profile).not.toHaveProperty("minimumPlayingTimeFraction");
 	},
 );

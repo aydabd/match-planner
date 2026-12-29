@@ -97,3 +97,52 @@ describe("read-only handball policy guidance", () => {
 		}
 	});
 });
+
+it.each(["17", "19"] as const)(
+	"shows U%s timeout constraints as scoped references, not observations",
+	(age) => {
+		const id = `handball.hf-syd-u${age}-2026-27.v1`;
+		const view = handballPolicyGuidance(id, u16);
+		const proposed = view.profiles[0];
+		const confirmed = view.profiles[1];
+		if (!proposed || !confirmed) throw new Error("Missing profiles");
+		const rules = proposed.rules.map(({ text }) => text).join(" ");
+		expect(proposed.title).toContain(`HF Syd U${age}`);
+		expect(proposed.title.includes("tvåårig klass")).toBe(age === "19");
+		expect(rules).toContain("2 × 30 minuter");
+		expect(rules).toContain(
+			"högst 3 per lag och match, 2 per halvlek, 1 minut vid eget bollinnehav",
+		);
+		expect(rules).toContain("högst 1 under de sista 5 minuterna");
+		expect(rules).toContain(
+			"motståndarlaget måste ha haft bollen mellan två lagtimeouter",
+		);
+		expect(rules).toContain("Ingen lagtimeout i förlängning");
+		expect(rules).toContain("Lagtimeout mäts inte i appen");
+		expect(rules).toContain("Ingen utbildningstimeout");
+		expect(proposed.recommendation.text).toContain(
+			"individuella utvecklingsmål",
+		);
+		expect(confirmed.rules.map(({ text }) => text).join(" ")).toContain(
+			"högst 2 per lag och match, 1 per halvlek",
+		);
+		expect(handballPolicyGuidance(undefined, undefined).profiles).toEqual([]);
+	},
+);
+
+it("keeps timeout sources precise for child and older profiles", () => {
+	const child = handballPolicyGuidance(u11, u11).profiles[0];
+	const older = handballPolicyGuidance(u16, u16).profiles[0];
+	expect(
+		child?.rules.find(({ text }) => text.startsWith("Utbildningstimeout"))
+			?.sourceIds,
+	).toEqual(["hf-syd-series-2026-27", "shf-tbbu-2026-27"]);
+	expect(
+		older?.rules.find(({ text }) => text.startsWith("Ingen utbildningstimeout"))
+			?.sourceIds,
+	).toEqual([
+		"hf-syd-series-2026-27",
+		"shf-tbbu-2026-27",
+		"shf-playing-rules-2025-dec",
+	]);
+});
