@@ -4,8 +4,10 @@ import { canonicalHandballFixture } from "./canonicalFixture.js";
 
 const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
-const show = (page: Page, name: "Start" | "Match" | "Matchrapport" | "Om") =>
-	page.getByRole("tab", { name, exact: true }).click();
+const show = (
+	page: Page,
+	name: "Start" | "Match" | "Matchrapport" | "Regler och råd" | "Om",
+) => page.getByRole("tab", { name, exact: true }).click();
 async function openDisclosure(
 	page: Page,
 	id: "clock-options" | "attack-options",
@@ -141,6 +143,7 @@ test("editorial header fits every screen and settles after a single intro", asyn
 			"Matchrapport",
 			"Statistik",
 			"Data",
+			"Regler och råd",
 			"Om",
 		]);
 		await expectReflow(target);
@@ -271,6 +274,10 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	const aboutTab = page.getByRole("tab", { name: "Om", exact: true });
 	await expect(aboutTab).toBeFocused();
 	await expect(aboutTab).toHaveAttribute("aria-selected", "true");
+	await page.keyboard.press("ArrowLeft");
+	await expect(
+		page.getByRole("tab", { name: "Regler och råd", exact: true }),
+	).toBeFocused();
 	await page.keyboard.press("ArrowLeft");
 	await expect(
 		page.getByRole("tab", { name: "Data", exact: true }),
@@ -2152,7 +2159,7 @@ test("visible outgoing and incoming choices preserve coach control and actual su
 	);
 });
 
-test("About distinguishes proposed and confirmed match rules without changing recorded facts", {
+test("Rules distinguish proposed and confirmed match rules without changing recorded facts", {
 	tag: ["@critical", "@business"],
 	annotation: {
 		type: "requirement",
@@ -2160,48 +2167,57 @@ test("About distinguishes proposed and confirmed match rules without changing re
 			"https://github.com/aydabd/match-planner/issues/403 (applicable rules and recorded facts)",
 	},
 }, async ({ page }) => {
-	const about = page.getByRole("tabpanel", { name: "Om" });
-	await click(page, "Regler och rekommendationer");
-	await expect(about).toBeVisible();
-	await expect(about.locator("#about-profile-status")).toContainText(
+	const rulesPanel = page.getByRole("tabpanel", { name: "Regler och råd" });
+	await show(page, "Regler och råd");
+	await expect(rulesPanel).toBeVisible();
+	await expect(rulesPanel.locator("#rules-profiles")).toContainText(
 		"Vald matchprofil (ej bekräftad): HF Syd U11",
 	);
-	await expect(about.locator("#about-profile-rules")).toBeVisible();
-	await expect(about.locator("#about-rules")).toContainText(
+	await expect(rulesPanel.locator("#rules-profiles")).toBeVisible();
+	await expect(rulesPanel.locator("#rules-profiles ul").first()).toContainText(
 		"Utbildningstimeout omkring 10:00",
 	);
 	await show(page, "Start");
 	await setupLineup(page);
-	await show(page, "Om");
-	await expect(about.locator("#about-profile-status")).toContainText(
+	await show(page, "Regler och råd");
+	await expect(rulesPanel.locator("#rules-profiles")).toContainText(
 		"HF Syd U11",
 	);
-	await expect(about.locator("#about-rules")).toContainText("2 × 20 minuter");
-	await expect(about.locator("#about-participation")).toContainText(
-		"lika mycket speltid",
+	await expect(rulesPanel.locator("#rules-profiles ul").first()).toContainText(
+		"2 × 20 minuter",
 	);
+	await expect(
+		rulesPanel.locator("#rules-profiles section").first(),
+	).toContainText("lika mycket speltid");
 	await show(page, "Start");
 	await page
 		.getByLabel("Matchprofil")
 		.selectOption("handball.hf-syd-u12-2026-27.v1");
-	await show(page, "Om");
-	await expect(about.locator("#about-profile-status")).toContainText(
+	await show(page, "Regler och råd");
+	await expect(rulesPanel.locator("#rules-profiles")).toContainText(
 		"Vald matchprofil (ej bekräftad): HF Syd U12",
 	);
-	await expect(about.locator("#about-profile-status")).toContainText(
+	await expect(rulesPanel.locator("#rules-profiles")).toContainText(
 		"Bekräftad matchprofil: HF Syd U11",
 	);
-	await expect(about.locator("#about-rules")).toContainText("2 × 25 minuter");
+	await expect(rulesPanel.locator("#rules-profiles ul").first()).toContainText(
+		"2 × 25 minuter",
+	);
+	await expect(rulesPanel.locator("#rules-profiles ul").last()).toContainText(
+		"2 × 20 minuter",
+	);
 	await setupLineup(page);
-	await show(page, "Om");
-	await expect(about.locator("#about-profile-status")).toContainText(
+	await show(page, "Regler och råd");
+	await expect(rulesPanel.locator("#rules-profiles")).toContainText(
 		"HF Syd U12",
 	);
-	await expect(about.locator("#about-rules")).toContainText("2 × 25 minuter");
-	await expect(about.locator("#about-participation")).toContainText(
-		"flera olika positioner",
+	await expect(rulesPanel.locator("#rules-profiles ul").first()).toContainText(
+		"2 × 25 minuter",
 	);
-	const links = about.getByRole("link");
+	await expect(
+		rulesPanel.locator("#rules-profiles section").first(),
+	).toContainText("flera olika positioner");
+	const links = rulesPanel.getByRole("link");
 	await expect(links).toHaveCount(8);
 	for (const link of await links.all()) {
 		await expect(link).toHaveAttribute("href", /^https:\/\//);
@@ -2225,6 +2241,7 @@ test("About distinguishes proposed and confirmed match rules without changing re
 	await click(page, "Registrera tid");
 	await show(page, "Matchrapport");
 	const eventsBefore = await page.locator("#events").innerText();
+	await show(page, "Regler och råd");
 	await show(page, "Om");
 	await show(page, "Match");
 	await expect(page.getByTestId("elapsed")).toHaveText("00:30");
@@ -2251,26 +2268,26 @@ test("older profile permits an empty goal and separates observed exit order from
 	await expect(page.locator("#draft-format")).toHaveText(
 		"7 mot 7 · 2 × 25 minuter",
 	);
-	await click(page, "Regler och rekommendationer");
-	await expect(page.locator("#about-profile-status")).toContainText(
+	await show(page, "Regler och råd");
+	await expect(page.locator("#rules-profiles")).toContainText(
 		"Vald matchprofil (ej bekräftad): HF Syd U15",
 	);
-	await expect(page.locator("#about-rules")).toContainText(
+	await expect(page.locator("#rules-profiles ul").first()).toContainText(
 		"Ingen utbildningstimeout",
 	);
-	await expect(page.locator("#about-rules")).toContainText(
+	await expect(page.locator("#rules-profiles ul").first()).toContainText(
 		"Byte kräver inte eget bollinnehav",
 	);
-	await expect(page.locator("#about-participation")).toContainText(
+	await expect(page.locator("#rules-profiles section").first()).toContainText(
 		"minst två i både anfall och försvar",
 	);
 	await show(page, "Start");
 	await profile.selectOption({ label: "U16" });
-	await click(page, "Regler och rekommendationer");
-	await expect(page.locator("#about-profile-status")).toContainText(
+	await show(page, "Regler och råd");
+	await expect(page.locator("#rules-profiles")).toContainText(
 		"Vald matchprofil (ej bekräftad): HF Syd U16",
 	);
-	await expect(page.locator("#about-participation")).toContainText(
+	await expect(page.locator("#rules-profiles section").first()).toContainText(
 		"individuella utvecklingsmål",
 	);
 	await setupLineup(page);
@@ -2286,14 +2303,14 @@ test("older profile permits an empty goal and separates observed exit order from
 		page.getByRole("button", { name: "Föreslå positioner" }),
 	).toBeDisabled();
 	await expect(page.locator("#start")).toBeEnabled();
-	await show(page, "Om");
-	await expect(page.locator("#about-rules")).toContainText(
+	await show(page, "Regler och råd");
+	await expect(page.locator("#rules-profiles ul").first()).toContainText(
 		"Lagtimeout: högst 2 per lag och match, 1 per halvlek",
 	);
-	await expect(page.locator("#about-rules")).not.toContainText(
+	await expect(page.locator("#rules-profiles ul").first()).not.toContainText(
 		"Utbildningstimeout",
 	);
-	await expect(page.locator("#about-participation")).toContainText(
+	await expect(page.locator("#rules-profiles section").first()).toContainText(
 		"individuella utvecklingsmål",
 	);
 	await show(page, "Match");
@@ -2336,11 +2353,11 @@ test("older profile permits an empty goal and separates observed exit order from
 	await page.locator("#recovery-open").click();
 	await page.locator("#recovery-resume").click();
 	await expect(profile).toHaveValue("handball.hf-syd-u16-2026-27.v1");
-	await show(page, "Om");
-	await expect(page.locator("#about-profile-status")).toContainText(
+	await show(page, "Regler och råd");
+	await expect(page.locator("#rules-profiles")).toContainText(
 		"Bekräftad matchprofil: HF Syd U16",
 	);
-	await expect(page.locator("#about-rules")).toContainText(
+	await expect(page.locator("#rules-profiles ul").first()).toContainText(
 		"Ingen utbildningstimeout",
 	);
 	await show(page, "Match");
@@ -2416,26 +2433,49 @@ test("fresh match requires an explicit profile before showing profile rules", as
 	await expect(page.locator("#count")).toHaveValue("");
 	await expect(page.locator("#confirm-roster")).toBeDisabled();
 	await expect(page.locator("#profile-summary")).toBeHidden();
-	await click(page, "Regler och rekommendationer");
-	await expect(page.locator("#about-profile-status")).toContainText(
+	await show(page, "Regler och råd");
+	await expect(page.locator("#rules-profiles")).toContainText(
 		"Välj matchprofil under Start",
 	);
-	await expect(page.locator("#about-profile-rules")).toBeHidden();
+	await expect(page.locator("#rules-profiles section")).toHaveCount(0);
+	await expect(page.locator("#rules-general")).toContainText("barn");
+	await show(page, "Om");
+	await expect(page.getByRole("tabpanel", { name: "Om" })).toContainText(
+		"Version",
+	);
+	await expect(page.getByRole("tabpanel", { name: "Om" })).not.toContainText(
+		"Utbildningstimeout",
+	);
 	await show(page, "Match");
 	await expect(page.locator("#match-setup-required")).toBeVisible();
 	await expect(page.locator("#start")).toBeDisabled();
 	await show(page, "Start");
 	await profile.selectOption({ label: "U16" });
 	await expect(page.locator("#confirm-roster")).toBeEnabled();
-	await click(page, "Regler och rekommendationer");
-	await expect(page.locator("#about-profile-status")).toContainText(
+	await page.locator("#profile-guidance summary").click();
+	await expect(page.getByRole("tab", { name: "Start" })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	const inline = page.locator("#start-guidance");
+	await expect(inline).toContainText(
 		"Vald matchprofil (ej bekräftad): HF Syd U16",
 	);
-	await expect(page.locator("#about-rules")).toContainText("2 × 25 minuter");
+	const inlineRules = await inline.locator("ul").innerText();
+	await show(page, "Regler och råd");
+	expect(await page.locator("#rules-profiles ul").innerText()).toBe(
+		inlineRules,
+	);
+	await expect(page.locator("#rules-profiles")).toContainText(
+		"Vald matchprofil (ej bekräftad): HF Syd U16",
+	);
+	await expect(page.locator("#rules-profiles ul").first()).toContainText(
+		"2 × 25 minuter",
+	);
 	await show(page, "Start");
 	await click(page, "Skapa lag");
-	await show(page, "Om");
-	await expect(page.locator("#about-profile-status")).toContainText(
+	await show(page, "Regler och råd");
+	await expect(page.locator("#rules-profiles")).toContainText(
 		"Bekräftad matchprofil: HF Syd U16",
 	);
 });

@@ -36,7 +36,6 @@ import {
 import {
 	coachClock,
 	duration,
-	handballAboutProfile,
 	handballView,
 	olderSubstitutionScope,
 	parseOfficialTime,
@@ -52,10 +51,8 @@ import {
 	HF_SYD_U11_2026_27,
 	hasObservedStartingKeeper,
 } from "./policy.js";
-import {
-	HANDBALL_COACH_EVIDENCE,
-	HANDBALL_POLICY_SOURCES,
-} from "./policySources.js";
+import { handballPolicyGuidance } from "./policyGuidance.js";
+import { HANDBALL_POLICY_SOURCES } from "./policySources.js";
 import {
 	createPracticeHistory,
 	loadPracticeExamples,
@@ -294,6 +291,7 @@ function attackingPlanControls(
 }
 
 declare const __HANDBALL_PREVIEW_MOUNT__: string;
+declare const __HANDBALL_VERSION__: string;
 type Practice = {
 	active: boolean;
 	history: ReturnType<typeof createPracticeHistory>;
@@ -804,6 +802,7 @@ function mount() {
 		"report",
 		"statistics",
 		"data",
+		"rules",
 		"about",
 	] as const;
 	function selectView(
@@ -821,7 +820,6 @@ function mount() {
 			element(`${view}-panel`).prepend(practiceNotice);
 		if (view !== "match") estimateSyncedAt = undefined;
 		renderEstimate();
-		if (view === "about") renderAboutProfile();
 		if (view === "statistics" || view === "data") history.refresh();
 		const heading = view === "report" ? "report-view-title" : `${view}-title`;
 		window.scrollTo(0, 0);
@@ -985,66 +983,97 @@ function mount() {
 		link.textContent = `${label} (ny flik)`;
 		return link;
 	}
-	element("profile-guidance").addEventListener("click", () =>
-		selectView("about", "heading"),
-	);
-	function renderAboutProfile() {
-		const guidance = handballAboutProfile(
-			state,
-			confirmed,
-			profileChoice.value,
-		);
-		if (!guidance) {
-			element("about-profile-status").textContent =
-				"Välj matchprofil under Start för att se regler och rekommendationer.";
-			element("about-profile-rules").hidden = true;
-			return;
-		}
-		const { profile, status, rules, recommendation } = guidance;
-		const { ageClass, season } = profile.applicability;
-		const { hfSyd, tbbu, playingRules } = profile.sources;
-		element("about-profile-status").textContent = status;
-		element("about-profile-rules").hidden = false;
-		element("about-rules").replaceChildren(
-			...rules.map((text) => {
-				const item = document.createElement("li");
-				item.textContent = text;
-				return item;
-			}),
-		);
-		element("about-participation").textContent = recommendation;
-		element("about-profile-sources").replaceChildren(
-			sourceLink(
-				hfSyd.url,
-				`HF Syd · Seriespel ${season} · ${ageClass} · Kontrollerad ${hfSyd.checked}`,
-			),
-			sourceLink(
-				tbbu.url,
-				`SHF · TBBU ${season} · §§ ${tbbu.sections.substitutions}, ${tbbu.sections.educationTimeout}${"teamTimeout" in tbbu.sections ? `, ${tbbu.sections.teamTimeout}` : ""}, ${tbbu.sections.maxRoster}, ${tbbu.sections.publicResults} · ${tbbu.sections.participationRecommendation} · Kontrollerad ${tbbu.checked}`,
-			),
-			sourceLink(
-				playingRules.url,
-				`SHF · Spelregler december 2025 · ${playingRules.section} · Kontrollerad ${playingRules.checked}`,
-			),
-		);
+	function paragraph(text: string) {
+		const node = document.createElement("p");
+		node.textContent = text;
+		return node;
 	}
+	function heading(text: string) {
+		const node = document.createElement("h4");
+		node.textContent = text;
+		return node;
+	}
+	let renderedGuidance: string | undefined;
+	function renderPolicyGuidance() {
+		const selected = profileChoice.value || undefined;
+		const active = confirmed ? state.profileId : undefined;
+		const key = `${selected ?? ""}|${active ?? ""}`;
+		if (renderedGuidance === key) return;
+		const guidance = handballPolicyGuidance(selected, active);
+		renderedGuidance = key;
+		const profiles = guidance.profiles;
+		element("profile-guidance").hidden = profiles.length === 0;
+		for (const id of ["start-guidance", "rules-profiles"]) {
+			const target = element(id);
+			target.replaceChildren();
+			if (profiles.length === 0) {
+				target.append(
+					paragraph(
+						"Välj matchprofil under Start för att se regler och rekommendationer.",
+					),
+				);
+			}
+			for (const { title, rules, recommendation, sources } of profiles) {
+				const section = document.createElement("section");
+				const list = document.createElement("ul");
+				for (const rule of rules) {
+					const item = document.createElement("li");
+					item.textContent = rule.text;
+					list.append(item);
+				}
+				const citations = document.createElement("p");
+				citations.className = "source-links";
+				for (const source of sources)
+					citations.append(
+						sourceLink(
+							source.url,
+							`${source.publisher} · ${source.title} · ${source.section} · Kontrollerad ${source.checkedAt}`,
+						),
+					);
+				section.append(
+					heading(title),
+					paragraph("Tävlingsregler"),
+					list,
+					paragraph(`Rekommendation för åldersgruppen: ${recommendation.text}`),
+					citations,
+				);
+				target.append(section);
+			}
+		}
+	}
+	const generalGuidance = handballPolicyGuidance(undefined, undefined);
+	element("rules-purpose").textContent = generalGuidance.purpose;
+	element("rules-measurement").replaceChildren(
+		...generalGuidance.measurement.map(paragraph),
+	);
 	for (const {
-		document: source,
+		source,
 		kind,
 		title,
 		summary,
-		limitation,
-	} of HANDBALL_COACH_EVIDENCE) {
-		const heading = document.createElement("h4");
-		heading.textContent = title;
-		const text = document.createElement("p");
-		text.textContent = `${summary} ${limitation}`;
-		const citation = sourceLink(
-			source.url,
-			`${kind === "recommendation" ? "Rekommendation" : "Bakgrund"} · ${source.publisher} · Kontrollerad ${source.checkedAt}`,
+		limitations,
+		scope,
+		section,
+		editionLabel,
+	} of generalGuidance.general) {
+		element("rules-general").append(
+			heading(title),
+			paragraph(
+				`${scope} · ${kind === "recommendation" ? "Rekommendation" : kind === "research" ? "Forskning (kvalitativ studie)" : "Bakgrund"}`,
+			),
+			paragraph(`${summary} ${limitations}`),
+			sourceLink(
+				source.url,
+				`${source.publisher}${section ? ` · ${section}` : ""} · ${editionLabel} · Kontrollerad ${source.checkedAt}`,
+			),
 		);
-		element("about-coach-sources").append(heading, text, citation);
 	}
+	const supported = HANDBALL_PROFILES.map(
+		({ applicability }) => applicability.ageClass,
+	).join(", ");
+	element("product-support").textContent =
+		`Stöder ${supported} i HF Syds seriespel på fullstor plan. Andra tävlingar och åldrar stöds inte.`;
+	element("product-version").textContent = `Version ${__HANDBALL_VERSION__}`;
 	let journal: HandballJournal | undefined;
 	let identity: HandballMatchIdentity = { version: 1 };
 	const storageConfig = {
@@ -1881,6 +1910,7 @@ function mount() {
 		);
 		renderControls(view, profile);
 		renderSetup(view);
+		renderPolicyGuidance();
 		renderStartingProposal(view);
 		renderReview(view);
 		attack.render();

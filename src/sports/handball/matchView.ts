@@ -2,72 +2,18 @@ import { handballReport } from "./handballReport.js";
 import type { HandballSession } from "./matchSession.js";
 import {
 	getHandballProfile,
-	type HandballProfile,
 	type HandballProfileId,
 	hasObservedStartingKeeper,
 } from "./policy.js";
 
-export function duration(seconds: number) {
-	return `${Math.floor(seconds / 60)
-		.toString()
-		.padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
-}
+import { duration } from "./policyGuidance.js";
 
-export const olderSubstitutionScope =
-	"Bedömningen avser observerad utträdesordning under pågående klocka före slutsignal, inte hela regelverket. Vid stopp och slutsignal bedöms inte bytet.";
-
-export function teamTimeoutNote(profile: HandballProfile) {
-	if (profile.teamTimeout === null) return "";
-	const { perMatch, perHalf, seconds } = profile.teamTimeout;
-	return `Lagtimeout: högst ${perMatch} per lag och match, ${perHalf} per halvlek, ${seconds / 60} minut vid eget bollinnehav. Frivillig. Lagtimeout mäts inte i appen.`;
-}
-
-export function profileRuleSummary(profile: HandballProfile) {
-	return profile.substitutions === "exit-order"
-		? "Byten enligt seniorregler · Lagtimeout"
-		: "Byten vid eget bollinnehav · Utbildningstimeout";
-}
-
-export function handballAboutProfile(
-	state: HandballSession,
-	confirmed: boolean,
-	selectedId: string,
-) {
-	const proposed =
-		state.phase === "ready" && (!confirmed || selectedId !== state.profileId);
-	if (proposed && selectedId === "") return undefined;
-	const profile = getHandballProfile(proposed ? selectedId : state.profileId);
-	const { district, ageClass, season } = profile.applicability;
-	const active = getHandballProfile(state.profileId).applicability;
-	const status = `${proposed ? "Vald matchprofil (ej bekräftad)" : "Bekräftad matchprofil"}: ${district} ${ageClass} · Seriespel · Fullstor plan · ${season}${proposed && confirmed ? `. Bekräftad matchprofil: ${active.district} ${active.ageClass}.` : ""}`;
-	const due = profile.educationTimeoutDueSeconds[0];
-	return {
-		profile,
-		status,
-		rules: [
-			`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter · högst ${profile.maxRoster} spelare.`,
-			profile.substitutions === "exit-order"
-				? `Spelarbyten enligt seniorregler: utträde före inträde. Byte kräver inte eget bollinnehav. ${olderSubstitutionScope}`
-				: "Byt vid eget bollinnehav, med undantag vid skada. Utträde före inträde; domaren avgör undantag.",
-			due === undefined
-				? `Ingen utbildningstimeout. ${teamTimeoutNote(profile)}`
-				: `Utbildningstimeout omkring ${duration(due)} per halvlek, vid nästa naturliga avbrott. Domaren ansvarar och spelarna stannar på planen. Ingen lagtimeout.`,
-			profile.kickoffGoalkeeper === "explicit-empty-allowed"
-				? "Spel med tomt mål är tillåtet; bekräfta målvakt eller tomt mål."
-				: "Välj målvakt före matchstart.",
-			profile.publicResults
-				? "Resultat får visas enligt förbundets bestämmelser; appen publicerar inga resultat."
-				: "Resultat och tabeller visas inte offentligt.",
-		],
-		recommendation:
-			profile.participationRecommendation ===
-			"equal-opportunities-and-playing-time"
-				? "Ge alla lika mycket speltid och goda upplevelser."
-				: profile.participationRecommendation === "position-development"
-					? "Låt spelarna utvecklas i flera olika positioner, minst två i både anfall och försvar."
-					: "Ge spelarna möjlighet till individuella utvecklingsmål och brett deltagande. Stöd egna beslut i spel och träning.",
-	};
-}
+export {
+	duration,
+	olderSubstitutionScope,
+	profileRuleSummary,
+	teamTimeoutNote,
+} from "./policyGuidance.js";
 
 export function coachClock(
 	state: HandballSession,

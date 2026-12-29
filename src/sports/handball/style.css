@@ -880,21 +880,21 @@ input[aria-invalid="true"] {
 	flex-shrink: 0;
 }
 
-#about-panel a {
+:is(#about-panel, #rules-panel, #start-guidance) a {
 	display: inline-flex;
 	align-items: center;
 	min-height: 24px;
 	color: var(--accent);
 	overflow-wrap: anywhere;
 }
-#about-profile-sources {
+.profile-guidance .source-links {
 	display: grid;
 	gap: 0.4rem;
 }
 
 @media (min-width: 40rem) {
 	.page-nav {
-		grid-template-columns: repeat(6, minmax(0, 1fr));
+		grid-template-columns: repeat(7, minmax(0, 1fr));
 	}
 }
 .history-grid:not([hidden]) {
