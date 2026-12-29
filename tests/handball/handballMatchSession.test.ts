@@ -674,7 +674,7 @@ describe("selected HF Syd full-court match profiles", () => {
 				roster,
 				starting,
 				1,
-				"handball.hf-syd-u17-2026-27.v1" as never,
+				"handball.hf-syd-u18-2026-27.v1" as never,
 			),
 		).toThrow("Unknown handball profile");
 	});

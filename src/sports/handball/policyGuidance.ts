@@ -12,8 +12,20 @@ export const olderSubstitutionScope =
 
 export function teamTimeoutNote(profile: HandballProfile) {
 	if (profile.teamTimeout === null) return "";
-	const { perMatch, perHalf, seconds } = profile.teamTimeout;
-	return `Lagtimeout: högst ${perMatch} per lag och match, ${perHalf} per halvlek, ${seconds / 60} minut vid eget bollinnehav. Frivillig. Lagtimeout mäts inte i appen.`;
+	const timeout = profile.teamTimeout;
+	const { perMatch, perHalf, seconds } = timeout;
+	const limits =
+		"finalMinutes" in timeout
+			? ` högst ${timeout.perFinalMinutes} under de sista ${timeout.finalMinutes} minuterna av ordinarie speltid; motståndarlaget måste ha haft bollen mellan två lagtimeouter för samma lag. Ingen lagtimeout i förlängning.`
+			: "";
+	return `Lagtimeout: högst ${perMatch} per lag och match, ${perHalf} per halvlek, ${seconds / 60} minut vid eget bollinnehav${limits ? ";" : "."}${limits} Frivillig. Lagtimeout mäts inte i appen.`;
+}
+
+export function profileAgeLabel(profile: HandballProfile) {
+	const { applicability } = profile;
+	return "classSpanYears" in applicability && applicability.classSpanYears === 2
+		? `${applicability.ageClass} (tvåårig klass)`
+		: applicability.ageClass;
 }
 
 export function profileRuleSummary(profile: HandballProfile) {
@@ -66,7 +78,7 @@ function profileSources(profile: HandballProfile) {
 }
 
 function profileGuidance(profile: HandballProfile, status: ProfileStatus) {
-	const { district, ageClass, season } = profile.applicability;
+	const { district, season } = profile.applicability;
 	const due = profile.educationTimeoutDueSeconds[0];
 	const { hfSyd, tbbu, playingRules } = profile.sources;
 	const rule = (text: string, ...sourceIds: ProfileSourceId[]) =>
@@ -74,7 +86,7 @@ function profileGuidance(profile: HandballProfile, status: ProfileStatus) {
 	return {
 		profile,
 		status,
-		title: `${status}: ${district} ${ageClass} · Seriespel · Fullstor plan · ${season}`,
+		title: `${status}: ${district} ${profileAgeLabel(profile)} · Seriespel · Fullstor plan · ${season}`,
 		sources: profileSources(profile),
 		rules: [
 			rule(
@@ -95,6 +107,7 @@ function profileGuidance(profile: HandballProfile, status: ProfileStatus) {
 					: `Utbildningstimeout omkring ${duration(due)} per halvlek, vid nästa naturliga avbrott. Domaren ansvarar och spelarna stannar på planen. Ingen lagtimeout.`,
 				hfSyd.id,
 				tbbu.id,
+				...(due === undefined ? [playingRules.id] : []),
 			),
 			rule(
 				profile.kickoffGoalkeeper === "explicit-empty-allowed"

@@ -130,6 +130,41 @@ function seniorRuleYouthProfile<const Age extends "15" | "16">(age: Age) {
 	} as const);
 }
 
+function longerYouthProfile<const Age extends "17" | "19">(age: Age) {
+	const ageClass = `U${age}` as const;
+	const base = seniorRuleYouthProfile("16");
+	return freezeProfile({
+		...base,
+		id: `handball.hf-syd-u${age}-2026-27.v1` as const,
+		applicability: {
+			...base.applicability,
+			ageClass,
+			classSpanYears: age === "19" ? 2 : 1,
+		},
+		periodSeconds: 1800,
+		teamTimeout: {
+			...base.teamTimeout,
+			perMatch: 3,
+			perHalf: 2,
+			finalMinutes: 5,
+			perFinalMinutes: 1,
+			opponentPossessionBetween: true,
+			overtime: false,
+		},
+		sources: {
+			...base.sources,
+			hfSyd: {
+				...base.sources.hfSyd,
+				section: `U16, U17 and U19 series play (${ageClass})`,
+			},
+			playingRules: {
+				...base.sources.playingRules,
+				section: "2:5, 2:7–10, 4:1, 4:4, clarification 3 pp. 57–58",
+			},
+		},
+	} as const);
+}
+
 export const HANDBALL_PROFILES = Object.freeze([
 	HF_SYD_U11_2026_27,
 	youngerYouthProfile("12"),
@@ -137,6 +172,8 @@ export const HANDBALL_PROFILES = Object.freeze([
 	youngerYouthProfile("14"),
 	seniorRuleYouthProfile("15"),
 	seniorRuleYouthProfile("16"),
+	longerYouthProfile("17"),
+	longerYouthProfile("19"),
 ] as const);
 
 export type HandballProfile = (typeof HANDBALL_PROFILES)[number];
