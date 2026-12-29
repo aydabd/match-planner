@@ -1,3 +1,4 @@
+import type { StandardBasketballProfileId } from "./policy.js";
 import {
 	applyStandardBasketballAction,
 	createStandardBasketballSession,
@@ -143,6 +144,7 @@ function readAction(
 export function beginStandardBasketballJournal(
 	roster: readonly number[],
 	lineup: readonly number[],
+	profileId: StandardBasketballProfileId,
 ): StandardBasketballRecording {
 	if (
 		!numericIds(roster) ||
@@ -150,7 +152,7 @@ export function beginStandardBasketballJournal(
 		!numericIds(lineup)
 	)
 		throw new Error("Invalid standard basketball journal roster");
-	const session = createStandardBasketballSession(roster, lineup);
+	const session = createStandardBasketballSession(roster, lineup, profileId);
 	return Object.freeze({
 		journal: Object.freeze({
 			version: 1,
@@ -180,7 +182,10 @@ export function applyStandardBasketballJournalAction(
 }
 
 /** Decode observations into historical state only; this does not resume a clock. */
-export function parseStandardBasketballJournal(raw: unknown): ReadResult {
+export function parseStandardBasketballJournal(
+	raw: unknown,
+	profileId: StandardBasketballProfileId,
+): ReadResult {
 	if (
 		typeof raw !== "string" ||
 		raw.length > MAX_STANDARD_BASKETBALL_JOURNAL_LENGTH
@@ -204,7 +209,11 @@ export function parseStandardBasketballJournal(raw: unknown): ReadResult {
 			value.actions.length > MAX_STANDARD_BASKETBALL_TRANSITIONS
 		)
 			return { status: "invalid" };
-		let current = beginStandardBasketballJournal(value.roster, value.lineup);
+		let current = beginStandardBasketballJournal(
+			value.roster,
+			value.lineup,
+			profileId,
+		);
 		for (const action of value.actions) {
 			const next = applyStandardBasketballJournalAction(current, action);
 			if (next === current) return { status: "invalid" };
@@ -222,7 +231,10 @@ export function encodeStandardBasketballJournal(
 	current: StandardBasketballRecording,
 ): string {
 	const raw = JSON.stringify(current.journal);
-	const replayed = parseStandardBasketballJournal(raw);
+	const replayed = parseStandardBasketballJournal(
+		raw,
+		current.session.profileId,
+	);
 	if (
 		replayed.status !== "valid" ||
 		JSON.stringify(replayed.session) !== JSON.stringify(current.session)

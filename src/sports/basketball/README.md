@@ -1,6 +1,6 @@
 # MatchPlanner · Basketball
 
-The local coach pilot supports national Easy Basket profiles for U8–U12 and the explicitly scoped Småland–Blekinge district senior profile, with a Swedish interface. Orange U11 is initially selected.
+The local coach pilot supports national Easy Basket profiles for U8–U12 and two explicit senior profiles: Småland–Blekinge district (Divisions 2/3, 2026–27) and FIBA standard 2026 v1.1, with a Swedish interface. Select and confirm a match profile before starting; use the FIBA profile only when the competition follows that standard. Local competition rules may differ.
 It is not publicly released. Follow the [local launch instructions](ARCHITECTURE.md#local-workflow)
 to explore it with fictional player numbers or names.
 
@@ -11,7 +11,7 @@ to explore it with fictional player numbers or names.
 5. On **Matchrapport**, review recorded substitutions, playing/rest time, participation counts and the measured spread in playing time. Partial reports show only observations so far.
 6. On **Om**, find rules for the confirmed match profile, Swedish development guidance and international experience.
 
-For the senior profile, observe the official clock, choose whether the previous interval's lineup is confirmed, and register the clock reading; corrections never add playing time. Tap court and bench players to prepare a change, then record the observed opportunity and timestamp. Confirm period end, overtime or match end explicitly. Only confirmed intervals contribute to the playing/rest report. On recovery, enter the actual period and current clock/lineup, confirming unchanged lineup at a saved boundary, or finish incomplete; no elapsed wall time is credited. Senior history is not yet supported; the existing archive is Easy Basket only.
+For either senior profile, observe the official clock, choose whether the previous interval's lineup is confirmed, and register the clock reading; corrections never add playing time. Tap court and bench players to prepare a change, then record the observed opportunity and timestamp. Confirm period end, overtime or match end explicitly. Only confirmed intervals contribute to the playing/rest report. On recovery, enter the actual period and current clock/lineup, confirming unchanged lineup at a saved boundary, or finish incomplete; no elapsed wall time is credited. Senior history is not yet supported; the existing archive is Easy Basket only.
 
 The clock is a coach's aid, not the official timekeeper. Confirm local event
 rules; the Skåne U10 Cup format and other local variations are not supported. Local recovery is optional on **Start**. Saving stores confirmed numeric match data, not player names; reloading loses unsaved changes. Preview and local test storage is limited to the tab.

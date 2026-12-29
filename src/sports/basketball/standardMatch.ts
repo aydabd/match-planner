@@ -1,4 +1,8 @@
 import {
+	type StandardBasketballProfileId,
+	standardBasketballProfile,
+} from "./policy.js";
+import {
 	applyStandardBasketballJournalAction,
 	beginStandardBasketballJournal,
 	type StandardBasketballRecording,
@@ -37,6 +41,7 @@ function controller(initial: StandardBasketballRecording, historical: boolean) {
 			recording = beginStandardBasketballJournal(
 				recording.journal.roster,
 				lineup,
+				recording.session.profileId,
 			);
 		},
 		dispatch(action: StandardBasketballAction) {
@@ -62,10 +67,19 @@ function controller(initial: StandardBasketballRecording, historical: boolean) {
 export function createStandardMatch(
 	roster: readonly number[],
 	lineup: readonly number[],
+	profileId: StandardBasketballProfileId,
 ) {
-	return controller(beginStandardBasketballJournal(roster, lineup), false);
+	return controller(
+		beginStandardBasketballJournal(roster, lineup, profileId),
+		false,
+	);
 }
-export function restoreStandardMatch(recording: StandardBasketballRecording) {
+export function restoreStandardMatch(
+	recording: StandardBasketballRecording,
+	profileId: StandardBasketballProfileId = recording.session.profileId,
+) {
+	if (standardBasketballProfile(profileId).id !== recording.session.profileId)
+		throw new Error("Mismatched standard basketball profile");
 	return controller(recording, true);
 }
 export type StandardMatch = ReturnType<typeof createStandardMatch>;

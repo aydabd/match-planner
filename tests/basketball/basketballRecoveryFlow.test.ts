@@ -322,7 +322,11 @@ it("pagehide retains failed capture status and previous record instead of report
 });
 
 it("restores a v3 journal through its own historical mode without automatic writes or legacy catchup", async () => {
-	const match = createStandardMatch([1, 2, 3, 4, 5], [1, 2, 3, 4, 5]);
+	const match = createStandardMatch(
+		[1, 2, 3, 4, 5],
+		[1, 2, 3, 4, 5],
+		"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	);
 	match.dispatch({ type: "start-period" });
 	match.dispatch({
 		type: "observe-clock",
@@ -353,7 +357,11 @@ it.each([
 ] as const)(
 	"retains the historical v3 record when wall continuity is %s",
 	async (savedWallMs, status) => {
-		const match = createStandardMatch([1, 2, 3, 4, 5], [1, 2, 3, 4, 5]);
+		const match = createStandardMatch(
+			[1, 2, 3, 4, 5],
+			[1, 2, 3, 4, 5],
+			"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+		);
 		const saved = encodeStandardBasketballSnapshot(match.read(), savedWallMs);
 		const { flow, lease, restoreStandard, update, advance } = fixture(saved);
 		if (status === "expired") advance(86400000);

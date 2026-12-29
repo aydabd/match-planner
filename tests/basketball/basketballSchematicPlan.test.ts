@@ -140,7 +140,20 @@ it("suggests stable, distinct illustrative spots without applying them", () => {
 		enableSchematicPlan([1, 2]),
 		enableSchematicPlan([1, 1, 2]),
 		enableSchematicPlan([0, 1, 2]),
-		enableSchematicPlan([1, 2, 3, 4, 5]),
+		enableSchematicPlan([1, 2, 3, 4, 5, 6]),
 	])
 		expect(() => suggestSchematicDraft(plan)).toThrow();
+});
+
+it("suggests five distinct illustrative placements for a valid senior lineup", () => {
+	const lineup = [9, 2, 5, 1, 7];
+	const plan = enableSchematicPlan(lineup);
+	const draft = suggestSchematicDraft(plan);
+	expect(draft.map(({ player }) => player)).toEqual([1, 2, 5, 7, 9]);
+	expect(new Set(draft.map(({ spot }) => spot)).size).toBe(5);
+	expect(
+		suggestSchematicDraft(enableSchematicPlan([...lineup].reverse())),
+	).toEqual(draft);
+	expect(plan.placements).toEqual([]);
+	expect(applySchematicDraft(plan, plan, draft).placements).toEqual(draft);
 });

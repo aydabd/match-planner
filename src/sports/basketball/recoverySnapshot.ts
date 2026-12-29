@@ -4,7 +4,10 @@ import {
 	wallTime,
 } from "./clockRecovery.js";
 import { isBasketballIdentity } from "./matchIdentity.js";
-import { STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 } from "./policy.js";
+import {
+	STANDARD_BASKETBALL_PROFILES,
+	type StandardBasketballProfileId,
+} from "./policy.js";
 import {
 	applySchematicDraft,
 	disabledSchematicPlan,
@@ -157,7 +160,7 @@ export function parseBasketballSnapshot(raw: unknown): SnapshotResult {
 export interface StandardBasketballSnapshot {
 	readonly schemaVersion: 3;
 	readonly confirmed: true;
-	readonly profileId: typeof STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27.id;
+	readonly profileId: StandardBasketballProfileId;
 	readonly savedWallMs: number;
 	readonly recording: StandardBasketballRecording;
 }
@@ -174,7 +177,7 @@ export function encodeStandardBasketballSnapshot(
 	const raw = JSON.stringify({
 		schemaVersion: 3,
 		confirmed: true,
-		profileId: STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27.id,
+		profileId: recording.session.profileId,
 		savedWallMs,
 		journal: encodeStandardBasketballJournal(recording),
 	});
@@ -211,9 +214,11 @@ export function parseStandardBasketballSnapshot(
 			!wallTime(value.savedWallMs)
 		)
 			return { kind: "invalid" };
-		if (value.profileId !== STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27.id)
-			return { kind: "unsupported" };
-		const parsed = parseStandardBasketballJournal(value.journal);
+		const profile = STANDARD_BASKETBALL_PROFILES.find(
+			(candidate) => candidate.id === value.profileId,
+		);
+		if (!profile) return { kind: "unsupported" };
+		const parsed = parseStandardBasketballJournal(value.journal, profile.id);
 		if (parsed.status !== "valid") return { kind: parsed.status };
 		const recording = { journal: parsed.journal, session: parsed.session };
 		if (encodeStandardBasketballSnapshot(recording, value.savedWallMs) !== raw)
@@ -223,7 +228,7 @@ export function parseStandardBasketballSnapshot(
 			snapshot: {
 				schemaVersion: 3,
 				confirmed: true,
-				profileId: STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27.id,
+				profileId: recording.session.profileId,
 				savedWallMs: value.savedWallMs,
 				recording,
 			},

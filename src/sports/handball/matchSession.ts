@@ -4,6 +4,7 @@ import {
 	type HandballProfile,
 	type HandballProfileId,
 	type HandballSubstitutionObservation,
+	hasObservedStartingKeeper,
 	readHandballSubstitutionObservation,
 } from "./policy.js";
 
@@ -279,26 +280,40 @@ function setLineup(
 	const [inPlayer] = incoming;
 	// Only an observed one-out/one-in change can be assessed as a substitution.
 	if (
-		state.phase === "active-half" &&
+		(state.phase === "active-half" ||
+			(state.phase === "half-pause" &&
+				profile.substitutions === "exit-order")) &&
 		outgoing.length === 1 &&
 		incoming.length === 1 &&
 		out !== undefined &&
 		inPlayer !== undefined
 	) {
-		const observation = readHandballSubstitutionObservation(
-			action.observation,
-		) ?? {
+		const facts = readHandballSubstitutionObservation(action.observation) ?? {
 			possession: "unknown",
 			replacedPlayerExited: "unknown",
 			officialException: "unknown",
 		};
+		const observation: HandballSubstitutionObservation =
+			profile.substitutions === "own-possession"
+				? facts
+				: { ...facts, possession: "unknown", officialException: "unknown" };
 		return withEvent(updated, {
 			...context,
 			type: "substitution",
 			outgoing: out,
 			incoming: inPlayer,
 			observation,
-			substitutionAssessment: assessHandballSubstitution(observation),
+			substitutionAssessment:
+				profile.substitutions === "own-possession"
+					? assessHandballSubstitution(observation)
+					: state.phase !== "active-half" ||
+							state.clock !== "running" ||
+							action.elapsedSeconds >= profile.periodSeconds ||
+							observation.replacedPlayerExited === "unknown"
+						? "unassessed"
+						: observation.replacedPlayerExited
+							? "rule-matched"
+							: "deviation",
 		});
 	}
 	return withEvent(updated, { ...context, type: "lineup", outgoing, incoming });
@@ -344,6 +359,8 @@ function reduceHandballAction(
 				(action.clock !== "running" &&
 					action.clock !== "stopped" &&
 					action.clock !== "education-timeout") ||
+				(action.clock === "education-timeout" &&
+					profile.educationTimeout === "none") ||
 				(action.phase === "half-pause" &&
 					(action.half === profile.periods || action.clock !== "stopped")) ||
 				(state.phase === "half-pause" &&
@@ -397,7 +414,7 @@ function reduceHandballAction(
 				next !== 0 ||
 				(state.phase === "ready" &&
 					(state.lineup.length < profile.minStartingPlayers ||
-						typeof state.goalkeeper !== "number"))
+						!hasObservedStartingKeeper(profile, state.goalkeeper)))
 			) {
 				throw new Error("Invalid handball kickoff observation");
 			}
@@ -418,6 +435,8 @@ function reduceHandballAction(
 			if (
 				!active ||
 				(action.reason !== "other" && action.reason !== "education") ||
+				(action.reason === "education" &&
+					profile.educationTimeout === "none") ||
 				(state.clock !== "running" &&
 					!(state.clock === "stopped" && action.reason === "education"))
 			) {

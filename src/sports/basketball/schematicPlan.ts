@@ -108,7 +108,8 @@ export function suggestSchematicDraft(
 ): readonly Placement[] {
 	if (
 		!plan.enabled ||
-		(plan.lineup.length !== 3 && plan.lineup.length !== 4) ||
+		plan.lineup.length < 3 ||
+		plan.lineup.length > 5 ||
 		new Set(plan.lineup).size !== plan.lineup.length ||
 		plan.lineup.some((id) => !Number.isSafeInteger(id) || id < 1)
 	)
@@ -118,6 +119,7 @@ export function suggestSchematicDraft(
 		"middle-right",
 		"lower-middle",
 		"upper-middle",
+		"middle-middle",
 	];
 	return [...plan.lineup]
 		.sort((a, b) => a - b)

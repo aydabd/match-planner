@@ -32,7 +32,11 @@ it("keeps the explicit senior scope outside Easy Basket history and sessions", (
 });
 
 it("restores only historical observations and requires explicit synchronization", () => {
-	const match = createStandardMatch([1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5]);
+	const match = createStandardMatch(
+		[1, 2, 3, 4, 5, 6],
+		[1, 2, 3, 4, 5],
+		"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	);
 	match.dispatch({ type: "start-period" });
 	match.dispatch({
 		type: "observe-clock",
@@ -96,7 +100,11 @@ it("restores only historical observations and requires explicit synchronization"
 });
 
 it("locks historical boundaries until confirmed and allows an incomplete finish", () => {
-	const match = createStandardMatch([1, 2, 3, 4, 5], [1, 2, 3, 4, 5]);
+	const match = createStandardMatch(
+		[1, 2, 3, 4, 5],
+		[1, 2, 3, 4, 5],
+		"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	);
 	match.dispatch({ type: "start-period" });
 	match.dispatch({
 		type: "observe-clock",
@@ -140,7 +148,11 @@ it("locks historical boundaries until confirmed and allows an incomplete finish"
 });
 
 it("projects only confirmed play and rest, including short-handed lineup and uncertain time", () => {
-	const match = createStandardMatch([1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5]);
+	const match = createStandardMatch(
+		[1, 2, 3, 4, 5, 6],
+		[1, 2, 3, 4, 5],
+		"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	);
 	match.setStartingLineup([1, 2, 3, 4, 6]);
 	expect(match.read().session.lineup).toEqual([1, 2, 3, 4, 6]);
 	match.dispatch({ type: "start-period" });
@@ -200,7 +212,11 @@ it("projects only confirmed play and rest, including short-handed lineup and unc
 });
 
 it("measures four quarters and two explicitly confirmed overtimes without interval or wall credit", () => {
-	const match = createStandardMatch([1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5]);
+	const match = createStandardMatch(
+		[1, 2, 3, 4, 5, 6],
+		[1, 2, 3, 4, 5],
+		"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	);
 	const read = () =>
 		standardMatchView(match.read().session, match.needsSync(), String);
 	expect(read()).toMatchObject({
@@ -275,7 +291,11 @@ it("measures four quarters and two explicitly confirmed overtimes without interv
 });
 
 it("rejects a confirmed opportunity at an observed running official clock while retaining explicit unknown time", () => {
-	const match = createStandardMatch([1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5]);
+	const match = createStandardMatch(
+		[1, 2, 3, 4, 5, 6],
+		[1, 2, 3, 4, 5],
+		"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	);
 	match.dispatch({ type: "start-period" });
 	match.dispatch({
 		type: "observe-clock",

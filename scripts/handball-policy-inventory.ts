@@ -71,7 +71,9 @@ export function handballPolicyInventory(): PolicyInventory {
 			checkedAt: playingRules.checked,
 			section: playingRules.section,
 			limitation:
-				"Referee-authorized injury exceptions to exit order are not modeled.",
+				profile.substitutions === "exit-order"
+					? "Only observed exit order before the final signal while the clock runs is assessed. Team timeouts and referee-authorized injury exceptions to exit order are not modeled."
+					: "Referee-authorized injury exceptions to exit order are not modeled.",
 		});
 	}
 	for (const {

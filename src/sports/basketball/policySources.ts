@@ -313,7 +313,7 @@ export const STANDARD_SENIOR_SOURCES = Object.freeze({
 		},
 		title: "FIBA – Official Basketball Rules 2026 v1.1",
 		applicability:
-			"Standard clock and substitution observation; time-out rules reference only",
+			"Standard match format, clock and substitution observation; time-out rules reference only",
 		coachReference:
 			"Lagtimeouter enligt FIBA artikel 18: per lag 1 minut, högst 2 i första halvlek, 3 i andra (högst 2 under sista två minuterna av fjärde perioden) och 1 per förlängning. Oanvända timeouter flyttas inte vidare. Kontrollera lokala bestämmelser; appen mäter inte timeouter.",
 		section: "Articles 4, 8, 9, 18, 19, 45, 50. Effective 1 October 2026.",
@@ -321,5 +321,19 @@ export const STANDARD_SENIOR_SOURCES = Object.freeze({
 			"the game clock is stopped",
 			"A substitution opportunity ends when the ball is at the disposal of a player",
 		],
+	},
+} as const);
+
+export const STANDARD_FIBA_SOURCES = Object.freeze({
+	fibaRules: STANDARD_SENIOR_SOURCES.fibaRules,
+	competitionRules: {
+		document: basketballSourceDocuments().competitionRules,
+		title: "SBBF – Tävlingsbestämmelser 2026/27",
+		applicability:
+			"Kontrollera tävlingens aktuella bestämmelser; lokala matchtider kan avvika.",
+		section: COMPETITION_RULES_SECTION,
+		quotations: [],
+		coachReference:
+			"Kontrollera lokala matchtider och tävlingsvillkor innan du bekräftar profilen.",
 	},
 } as const);

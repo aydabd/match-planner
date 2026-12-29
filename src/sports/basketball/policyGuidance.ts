@@ -2,13 +2,13 @@ import {
 	type BasketballProfile,
 	type BasketballProfileId,
 	basketballProfile,
-	STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 as senior,
+	STANDARD_BASKETBALL_PROFILES,
+	type StandardBasketballProfile,
 } from "./policy.js";
 import {
 	BASKETBALL_COACH_EVIDENCE,
 	basketballSourceDocuments,
 	COMPETITION_RULES_SECTION,
-	STANDARD_SENIOR_SOURCES,
 } from "./policySources.js";
 
 type Source = Readonly<{
@@ -56,10 +56,10 @@ export function basketballProfileView(profile: BasketballProfile) {
 	};
 }
 
-type CompetitionProfile = BasketballProfile | typeof senior;
+type CompetitionProfile = BasketballProfile | StandardBasketballProfile;
 
 function competitionView(profile: CompetitionProfile) {
-	if (profile.id === senior.id) {
+	if ("regulationPeriods" in profile) {
 		const format = `${profile.onCourt} mot ${profile.onCourt} · ${profile.regulationPeriods} × ${profile.quarterTicks / 600} minuter`;
 		return {
 			kind: "senior" as const,
@@ -100,8 +100,8 @@ function generalGuidance(): readonly GuidanceEntry[] {
 }
 
 function ruleEntries(profile: CompetitionProfile): readonly GuidanceEntry[] {
-	if (profile.id === senior.id) {
-		return Object.values(STANDARD_SENIOR_SOURCES).map((source) => ({
+	if ("regulationPeriods" in profile) {
+		return Object.values(profile.sources).map((source) => ({
 			kind: "rule",
 			title: source.title,
 			scope: source.applicability,
@@ -157,7 +157,10 @@ function ruleEntries(profile: CompetitionProfile): readonly GuidanceEntry[] {
 
 function resolveCompetition(id: unknown): CompetitionProfile | undefined {
 	if (id === undefined) return undefined;
-	return id === senior.id ? senior : basketballProfile(id);
+	return (
+		STANDARD_BASKETBALL_PROFILES.find((profile) => profile.id === id) ??
+		basketballProfile(id)
+	);
 }
 
 function profileGuidance(profile: CompetitionProfile, label: string) {
@@ -168,7 +171,7 @@ function profileGuidance(profile: CompetitionProfile, label: string) {
 		season: profile.season,
 		entries: ruleEntries(profile),
 		limitation:
-			profile.id === senior.id
+			"regulationPeriods" in profile
 				? "Följ tävlingens regler och registrera tidtagarens klocka och observerade bytesmöjligheter. Appen registrerar inte officiella resultat och bedömer inte lika speltid som regelkrav. Inga särskilda seniorrekommendationer om speltid visas här."
 				: "Kontrollera arrangörens aktuella regler. Tränarstöd för barn och ungdomar är rekommendationer, inte ytterligare tävlingskrav.",
 	};

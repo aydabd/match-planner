@@ -145,3 +145,30 @@ it("exchanges two eligible players' planned roles, including an unassigned playe
 	);
 	expect(draft.placements).toEqual({ V6: 2, M6: 3 });
 });
+
+it("keeps existing manual empty-goal roles only while eligible, without auto-inheritance", () => {
+	const before = {
+		lineup: [1, 2, 3, 4, 5, 6, 7],
+		goalkeeper: "empty",
+	} as const;
+	const after = { lineup: [8, 2, 3, 4, 5, 6, 7], goalkeeper: "empty" } as const;
+	const oldPlan = assignRole(createPlan(true), before, 1, "V6");
+	expect(reconcilePlan(oldPlan, after, before).placements).toEqual({});
+	expect(() => suggestRoles(createPlan(true), before)).toThrow();
+});
+it("suggests six roles for a known empty goal and inherits a single outgoing role without inventing a seventh", () => {
+	const before = {
+		lineup: [1, 2, 3, 4, 5, 6, 7],
+		goalkeeper: "empty",
+	} as const;
+	const plan = suggestRoles(createPlan(true), before, true);
+	expect(Object.values(plan.placements)).toEqual([1, 2, 3, 4, 5, 6]);
+	expect(
+		reconcilePlan(
+			plan,
+			{ lineup: [8, 2, 3, 4, 5, 6, 7], goalkeeper: "empty" },
+			before,
+			true,
+		).placements.V6,
+	).toBe(8);
+});

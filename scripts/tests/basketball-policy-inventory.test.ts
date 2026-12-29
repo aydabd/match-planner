@@ -167,3 +167,23 @@ test("senior scope is attributed only to its exact competition and standard cloc
 		),
 	);
 });
+
+test("FIBA standard references only the shared standard rules and competition provisions", () => {
+	const inventory = basketballPolicyInventory();
+	const ids = inventory.assertions
+		.filter(
+			({ subjectId }) =>
+				subjectId === "basketball.standard-senior-fiba-2026-v1-1.v1",
+		)
+		.map(({ documentId }) => documentId);
+	assert.deepEqual(ids, [
+		"basketball.fiba.official-rules.2026-v1-1",
+		"basketball.sbbf.competition-rules.2026-27.260923",
+	]);
+	for (const id of ids)
+		assert.equal(
+			inventory.documents.filter((document) => document.id === id).length,
+			1,
+		);
+	assert.deepEqual(validatePolicyInventory(inventory).errors, []);
+});

@@ -3,6 +3,8 @@ import {
 	BLUE_U10_SOURCES,
 	ORANGE_U11_SOURCES,
 	PURPLE_U12_SOURCES,
+	STANDARD_FIBA_SOURCES,
+	STANDARD_SENIOR_SOURCES,
 } from "./policySources.ts";
 
 // National match mechanics common to the Easy Basket columns, not a local event guarantee.
@@ -79,12 +81,7 @@ export function assessBasketballSubstitution(
 	return "unassessed";
 }
 
-export const STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 = Object.freeze({
-	id: "basketball.standard-senior-smaland-blekinge-2026-27.v1",
-	season: "2026–27",
-	title: "Senior · Småland–Blekinge BDF",
-	scope:
-		"Distriktets seniorserier för damer och herrar, division 2/3, säsong 2026–27.",
+const standardMechanics = Object.freeze({
 	onCourt: 5,
 	maxRoster: 12,
 	regulationPeriods: 4,
@@ -93,3 +90,41 @@ export const STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 = Object.freeze({
 	intervalMinutes: Object.freeze([2, 15, 2] as const),
 	overtimeIntervalMinutes: 2,
 } as const);
+
+export const STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 = Object.freeze({
+	...standardMechanics,
+	id: "basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	season: "2026–27",
+	title: "Senior · Småland–Blekinge BDF",
+	sources: STANDARD_SENIOR_SOURCES,
+	scope:
+		"Distriktets seniorserier för damer och herrar, division 2/3, säsong 2026–27.",
+} as const);
+
+export const STANDARD_SENIOR_FIBA_2026 = Object.freeze({
+	...standardMechanics,
+	id: "basketball.standard-senior-fiba-2026-v1-1.v1",
+	season: "2026 v1.1",
+	title: "Senior · FIBA standard 2026",
+	sources: STANDARD_FIBA_SOURCES,
+	scope:
+		"Bekräfta att tävlingen följer FIBA:s standardformat 2026 v1.1. Lokala tävlingsbestämmelser kan avvika; välj inte denna profil om matchformatet avviker.",
+} as const);
+
+export const STANDARD_BASKETBALL_PROFILES = Object.freeze([
+	STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27,
+	STANDARD_SENIOR_FIBA_2026,
+] as const);
+export type StandardBasketballProfile =
+	(typeof STANDARD_BASKETBALL_PROFILES)[number];
+export type StandardBasketballProfileId = StandardBasketballProfile["id"];
+
+export function standardBasketballProfile(
+	id: unknown,
+): StandardBasketballProfile {
+	const profile = STANDARD_BASKETBALL_PROFILES.find(
+		(candidate) => candidate.id === id,
+	);
+	if (!profile) throw new Error("Unsupported standard basketball profile");
+	return profile;
+}

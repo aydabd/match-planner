@@ -1,4 +1,4 @@
-import { STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 as senior } from "./policy.js";
+import { standardBasketballProfile } from "./policy.js";
 import {
 	type StandardBasketballSession,
 	standardQuarterTicks,
@@ -20,10 +20,11 @@ export function standardMatchView(
 	needsSync: boolean,
 	label: (id: number) => string,
 ) {
+	const senior = standardBasketballProfile(state.profileId);
 	const ready = state.phase === "ready";
 	const active = state.phase === "active";
 	const terminal = state.phase === "complete" || state.phase === "incomplete";
-	const max = standardQuarterTicks(ready ? 1 : state.period);
+	const max = standardQuarterTicks(ready ? 1 : state.period, state.profileId);
 	const remaining = max - state.periodElapsedTicks;
 	const interval =
 		state.period >= senior.regulationPeriods

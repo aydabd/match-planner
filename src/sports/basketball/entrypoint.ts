@@ -16,7 +16,8 @@ import {
 	type BasketballProfileId,
 	basketballProfile,
 	EASY_BASKET_ORANGE_U11,
-	STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 as senior,
+	STANDARD_BASKETBALL_PROFILES,
+	standardBasketballProfile,
 } from "./policy.js";
 import {
 	type BasketballGuidanceEntry,
@@ -600,7 +601,8 @@ function mount() {
 			new Option(basketballProfileView(profile).title, profile.id),
 		);
 	}
-	profileChoice.add(new Option(senior.title, senior.id));
+	for (const profile of STANDARD_BASKETBALL_PROFILES)
+		profileChoice.add(new Option(profile.title, profile.id));
 	profileChoice.value = "";
 	count.max = String(maxParticipants);
 	count.value = "8";
@@ -676,9 +678,14 @@ function mount() {
 	let standardDraft: readonly number[] | undefined;
 	let recoveryModeLocked = false;
 	let updateStandardPractice: (() => void) | undefined;
-	const isSeniorSelected = () => profileChoice.value === senior.id;
-	const maxRoster = () =>
-		isSeniorSelected() ? senior.maxRoster : maxParticipants;
+	const selectedStandard = () =>
+		STANDARD_BASKETBALL_PROFILES.find(
+			(profile) => profile.id === profileChoice.value,
+		);
+	const isSeniorSelected = () => selectedStandard() !== undefined;
+	const confirmedStandard = () =>
+		standard && standardBasketballProfile(standard.read().session.profileId);
+	const maxRoster = () => selectedStandard()?.maxRoster ?? maxParticipants;
 	const standardRemaining = element<HTMLInputElement>(
 		"standard-clock-remaining",
 	);
@@ -827,15 +834,19 @@ function mount() {
 			showTab(pages.match);
 		},
 		restoreStandard: (snapshot) => {
-			standard = restoreStandardMatch(snapshot.recording);
+			standard = restoreStandardMatch(snapshot.recording, snapshot.profileId);
 			confirmed = true;
 			confirmedLabels = new Map();
 			draftNames = [];
 			newName.value = "";
 			labelMode.value = "numbered";
 			count.value = String(snapshot.recording.session.players.length);
-			profileChoice.value = senior.id;
+			profileChoice.value = snapshot.profileId;
 			plan = disabledSchematicPlan;
+			setText(
+				planStatus,
+				"Planerade placeringar återställs inte från en sparad seniormatch.",
+			);
 			rotationEnabled = false;
 			clearRotation();
 			outgoing = undefined;
@@ -1067,10 +1078,10 @@ function mount() {
 	function paintGuidance() {
 		const confirmedId = confirmed
 			? standard
-				? senior.id
+				? standard.read().session.profileId
 				: controller.read().profileId
 			: undefined;
-		const selectedId = (isSeniorSelected() ? senior : proposedProfile())?.id;
+		const selectedId = (selectedStandard() ?? proposedProfile())?.id;
 		const guidance = basketballPolicyGuidance({ confirmedId, selectedId });
 		const profiles = [guidance.confirmed, guidance.selected].filter(
 			(profile) => profile !== undefined,
@@ -1084,7 +1095,7 @@ function mount() {
 	}
 	function paintSetup() {
 		const guidance = paintGuidance();
-		const selected = isSeniorSelected() ? senior : proposedProfile();
+		const selected = selectedStandard() ?? proposedProfile();
 		confirmRoster.disabled = selected === undefined;
 		const summary = element("profile-summary");
 		summary.hidden = !confirmed && selected === undefined;
@@ -1108,7 +1119,9 @@ function mount() {
 		rotationToggle
 			.closest("section")
 			?.toggleAttribute("hidden", Boolean(standard));
-		planToggle.closest("section")?.toggleAttribute("hidden", Boolean(standard));
+		planRuleSource.hidden = Boolean(standard);
+		if (standard) planRuleSource.replaceChildren();
+		element("standard-plan-note").hidden = !standard;
 		if (!confirmed) {
 			const display = guidance.selected;
 			setText(profileTitle, display?.title ?? "");
@@ -1125,14 +1138,13 @@ function mount() {
 			setText(profileScope, display.scope);
 			courtMarkings.dataset.format = "full";
 			setText(courtFormat, "Fullstor plan.");
-			const next = proposedProfile();
-			const proposal = next ? basketballProfileView(next) : undefined;
+			const proposal = guidance.selected;
 			setText(
 				profileProposal,
-				isSeniorSelected()
-					? ""
-					: proposal
-						? `Förslag: ${proposal.title} · ${proposal.format}. ${proposal.scope}`
+				proposal
+					? `Förslag: ${proposal.title} · ${proposal.format}. ${proposal.scope}`
+					: selected
+						? ""
 						: "Välj en stödd matchprofil.",
 			);
 			return;
@@ -1183,7 +1195,10 @@ function mount() {
 	function resetStandardInputs() {
 		if (!standard) return;
 		const state = standard.read().session;
-		const max = standardQuarterTicks(Math.max(1, state.period));
+		const max = standardQuarterTicks(
+			Math.max(1, state.period),
+			state.profileId,
+		);
 		standardRemaining.max = String(max / 10);
 		standardRemaining.value = String((max - state.periodElapsedTicks) / 10);
 		standardClock.value = state.clock;
@@ -1225,7 +1240,7 @@ function mount() {
 		);
 		const changed =
 			view.ready &&
-			(!isSeniorSelected() ||
+			(selectedStandard()?.id !== state.profileId ||
 				rosterSize() !== state.players.length ||
 				labelsPending() ||
 				newName.value.trim() !== "");
@@ -1242,7 +1257,7 @@ function mount() {
 		plus.disabled = !count.validity.valid || count.valueAsNumber >= maxRoster();
 		setText(
 			rosterNotice,
-			recoveryModeLocked && !isSeniorSelected()
+			recoveryModeLocked && selectedStandard()?.id !== state.profileId
 				? "Avsluta lokal sparning före byte av matchformat."
 				: changed
 					? "Bekräfta trupp och profil på Start före matchstart."
@@ -1328,6 +1343,9 @@ function mount() {
 		if (!standard) return;
 		try {
 			standard.dispatch(action);
+			if (action.type === "record-lineup")
+				updatePlanLineup(standard.read().session.lineup);
+			paintPlan();
 			standardDraft = undefined;
 			outgoing = undefined;
 			resetStandardInputs();
@@ -1351,7 +1369,7 @@ function mount() {
 		if (!standardRemaining.reportValidity()) return undefined;
 		const state = standard.read().session,
 			elapsedTicks =
-				standardQuarterTicks(state.period) -
+				standardQuarterTicks(state.period, state.profileId) -
 				Math.round(standardRemaining.valueAsNumber * 10);
 		if (!Number.isSafeInteger(elapsedTicks)) return undefined;
 		const clock = standardClock.value;
@@ -1421,6 +1439,7 @@ function mount() {
 		} else {
 			try {
 				standard.confirmBoundary(actualPeriod, standardSyncUnchanged.checked);
+				paintPlan();
 				resetStandardInputs();
 				paintLineup();
 				recovery.capture();
@@ -1561,16 +1580,36 @@ function mount() {
 			lastElapsed = view.elapsed;
 		}
 	}
-	function paintPlan() {
-		if (standard) {
-			courtEnclosure.dataset.plan = "false";
-			attackDirection.hidden = true;
-			planMarkers.replaceChildren();
-			planList.hidden = true;
-			setText(courtPurpose, "Visar vilka som spelar, inte deras positioner.");
-			return;
+	function canPlan() {
+		return (
+			confirmed &&
+			(standard
+				? standardMatchView(
+						standard.read().session,
+						standard.needsSync(),
+						eventLabel,
+					).canEdit
+				: controller.read().phase !== "complete")
+		);
+	}
+	function canSuggestPlan() {
+		return (
+			plan.enabled &&
+			(!standard || plan.lineup.length === confirmedStandard()?.onCourt)
+		);
+	}
+	function updatePlanLineup(lineup: readonly number[]) {
+		const reconciled = reconcileSchematicPlan(plan, lineup);
+		if (reconciled !== plan) {
+			plan = reconciled;
+			setText(
+				planStatus,
+				"Placeringarna uppdaterades. Eventuella obekräftade ändringar rensades.",
+			);
 		}
-		const locked = !confirmed || controller.read().phase === "complete";
+	}
+	function paintPlan() {
+		const locked = !canPlan();
 		planToggle.disabled = locked;
 		if (draftBase === plan && planLocked === locked) return;
 		planLocked = locked;
@@ -1581,7 +1620,7 @@ function mount() {
 		attackDirection.hidden = !plan.enabled;
 		planDraft.disabled = locked;
 		planApply.disabled = locked;
-		planSuggest.disabled = locked;
+		planSuggest.disabled = locked || !canSuggestPlan();
 		setText(
 			courtPurpose,
 			plan.enabled
@@ -1613,11 +1652,15 @@ function mount() {
 		});
 	}
 	planToggle.addEventListener("click", () => {
-		const state = controller.read();
-		if (!confirmed || standard || state.phase === "complete") return;
-		plan = plan.enabled
-			? disabledSchematicPlan
-			: enableSchematicPlan(state.lineup);
+		if (!canPlan()) return;
+		const lineup = standard?.read().session.lineup ?? controller.read().lineup;
+		plan = plan.enabled ? disabledSchematicPlan : enableSchematicPlan(lineup);
+		if (standard) {
+			outgoing = undefined;
+			standardDraft = undefined;
+			standardTimeConfirmed.checked = false;
+			standardOpportunity.value = "unknown";
+		}
 		setText(
 			planStatus,
 			plan.enabled
@@ -1626,16 +1669,10 @@ function mount() {
 		);
 		paintPlan();
 		paintLineup();
-		recovery.capture();
+		if (!standard) recovery.capture();
 	});
 	planSuggest.addEventListener("click", () => {
-		if (
-			!confirmed ||
-			controller.read().phase === "complete" ||
-			!plan.enabled ||
-			plan !== draftBase
-		)
-			return;
+		if (!canPlan() || !canSuggestPlan() || plan !== draftBase) return;
 		const draft = suggestSchematicDraft(plan);
 		for (const { player, select } of draftControls) {
 			const placement = draft.find((item) => item.player === player);
@@ -1646,8 +1683,7 @@ function mount() {
 	});
 	planForm.addEventListener("submit", (event) => {
 		event.preventDefault();
-		if (!confirmed || standard || controller.read().phase === "complete")
-			return;
+		if (!canPlan()) return;
 		try {
 			plan = applySchematicDraft(
 				plan,
@@ -1659,7 +1695,7 @@ function mount() {
 			setText(planStatus, "Placeringar bekräftade.");
 			paintPlan();
 			paintLineup();
-			recovery.capture();
+			if (!standard) recovery.capture();
 		} catch {
 			setText(
 				planStatus,
@@ -1705,7 +1741,12 @@ function mount() {
 				!view.canEdit ||
 				(!onCourt &&
 					outgoing === undefined &&
-					!(standard && current.length < senior.onCourt));
+					!(
+						standard &&
+						current.length <
+							standardBasketballProfile(standard.read().session.profileId)
+								.onCourt
+					));
 			button.addEventListener("click", () => {
 				if (onCourt) {
 					if (standard) {
@@ -1724,7 +1765,7 @@ function mount() {
 							);
 							paintPlan();
 							paintLineup(id);
-							recovery.capture();
+							if (!standard) recovery.capture();
 							return;
 						}
 					}
@@ -1732,7 +1773,10 @@ function mount() {
 					paintLineup(id);
 				} else if (
 					outgoing !== undefined ||
-					(standard && current.length < senior.onCourt)
+					(standard &&
+						current.length <
+							standardBasketballProfile(standard.read().session.profileId)
+								.onCourt)
 				) {
 					const lineup =
 						outgoing === undefined
@@ -1741,6 +1785,8 @@ function mount() {
 					if (standard) {
 						if (standard.read().session.phase === "ready") {
 							standard.setStartingLineup(lineup);
+							updatePlanLineup(standard.read().session.lineup);
+							paintPlan();
 							outgoing = undefined;
 							paintLineup(id);
 							recovery.capture();
@@ -1824,7 +1870,10 @@ function mount() {
 			!view.canEdit
 				? "Laguppställningen är låst."
 				: outgoing === undefined
-					? standard && current.length < senior.onCourt
+					? standard &&
+						current.length <
+							standardBasketballProfile(standard.read().session.profileId)
+								.onCourt
 						? "Välj en avbytare för en ledig plats eller spelare på plan."
 						: "Välj en spelare på plan."
 					: `${label(outgoing)} vald. ${canSwap ? "Välj en placerad spelare för att byta plats eller en avbytare." : "Välj en avbytare."}`,
@@ -1996,14 +2045,7 @@ function mount() {
 			else if (action.type === "start-period" || action.type === "set-lineup")
 				clearRotation();
 			paintRotation();
-			const reconciled = reconcileSchematicPlan(plan, next.lineup);
-			if (reconciled !== plan) {
-				plan = reconciled;
-				setText(
-					planStatus,
-					"Placeringarna uppdaterades. Eventuella obekräftade ändringar rensades.",
-				);
-			}
+			updatePlanLineup(next.lineup);
 			paintPlan();
 			outgoing = undefined;
 			paintLineup(focusId);
@@ -2015,12 +2057,14 @@ function mount() {
 	form.addEventListener("submit", (event) => {
 		event.preventDefault();
 		const size = rosterSize();
-		const profile = isSeniorSelected() ? senior : proposedProfile();
+		const profile = selectedStandard() ?? proposedProfile();
 		const nextLabels = draftLabels();
 		if (
 			confirmed &&
 			recoveryModeLocked &&
-			Boolean(standard) !== isSeniorSelected()
+			(standard
+				? selectedStandard()?.id !== standard.read().session.profileId
+				: isSeniorSelected())
 		) {
 			setText(rosterNotice, "Avsluta lokal sparning före byte av matchformat.");
 			return;
@@ -2040,7 +2084,7 @@ function mount() {
 		const view = basketballView(controller.read(), proposal());
 		if (
 			standard &&
-			profile.id === senior.id &&
+			profile.id === standard.read().session.profileId &&
 			standard.read().session.players.length === size &&
 			!labelsPending(nextLabels)
 		) {
@@ -2055,7 +2099,7 @@ function mount() {
 		if (
 			confirmed &&
 			!standard &&
-			profile.id !== senior.id &&
+			!("regulationPeriods" in profile) &&
 			!view.rosterPending &&
 			!view.profilePending &&
 			!labelsPending(nextLabels)
@@ -2063,9 +2107,13 @@ function mount() {
 			showTab(pages.match);
 			return;
 		}
-		if (profile.id === senior.id) {
+		if ("regulationPeriods" in profile) {
 			const roster = Array.from({ length: size }, (_, i) => i + 1);
-			standard = createStandardMatch(roster, roster.slice(0, senior.onCourt));
+			standard = createStandardMatch(
+				roster,
+				roster.slice(0, profile.onCourt),
+				profile.id,
+			);
 			standardDraft = undefined;
 		} else {
 			standard = undefined;
@@ -2206,7 +2254,7 @@ function mount() {
 			if (practice.active && standard) {
 				const state = standard.read().session;
 				if (state.phase === "active" && state.clock === "running") {
-					const end = standardQuarterTicks(state.period),
+					const end = standardQuarterTicks(state.period, state.profileId),
 						elapsedTicks = Math.min(end, state.periodElapsedTicks + 300);
 					dispatchStandard({
 						type: "observe-clock",
@@ -2228,7 +2276,7 @@ function mount() {
 				if (state.phase === "active" && state.clock === "running")
 					dispatchStandard({
 						type: "observe-clock",
-						elapsedTicks: standardQuarterTicks(state.period),
+						elapsedTicks: standardQuarterTicks(state.period, state.profileId),
 						clock: "stopped",
 						coverage: "confirmed-lineup",
 					});
@@ -2259,18 +2307,16 @@ function mount() {
 			newName.value === "" &&
 			!count.disabled &&
 			count.validity.valid
-				? isSeniorSelected()
-					? senior
-					: proposedProfile()
+				? (selectedStandard() ?? proposedProfile())
 				: undefined;
 		const updateInvitation = () => {
 			enter.disabled = !practiceProfile();
 			if (!practice.active) return;
-			const profile = isSeniorSelected() ? senior : proposedProfile();
+			const profile = selectedStandard() ?? proposedProfile();
 			setText(
 				guidance,
 				profile
-					? profile.id === senior.id
+					? "regulationPeriods" in profile
 						? seniorGuidance
 						: easyGuidance
 					: "",
@@ -2278,7 +2324,7 @@ function mount() {
 			setText(
 				scenario,
 				profile && count.validity.valid
-					? `Övningsscenario: ${profile.id === senior.id ? senior.title : basketballProfileView(profile).title} · ${count.valueAsNumber} spelare`
+					? `Övningsscenario: ${"regulationPeriods" in profile ? profile.title : basketballProfileView(profile).title} · ${count.valueAsNumber} spelare`
 					: "Välj en stödd profil och ett giltigt antal spelare.",
 			);
 		};
@@ -2318,7 +2364,7 @@ function mount() {
 			recoveryActions.hidden = true;
 			recoveryActions.closest("section")?.setAttribute("hidden", "");
 			history.enablePractice?.();
-			if (profile.id !== senior.id)
+			if (!("regulationPeriods" in profile))
 				controller = newController(count.valueAsNumber, profile);
 			paintSetup();
 			paintClock();

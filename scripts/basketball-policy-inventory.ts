@@ -1,12 +1,11 @@
 import {
 	BASKETBALL_PROFILES,
-	STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27,
+	STANDARD_BASKETBALL_PROFILES,
 } from "../src/sports/basketball/policy.ts";
 import {
 	BASKETBALL_COACH_EVIDENCE,
 	basketballSourceDocuments,
 	COMPETITION_RULES_SECTION,
-	STANDARD_SENIOR_SOURCES,
 } from "../src/sports/basketball/policySources.ts";
 import type { PolicyAssertion, PolicyInventory } from "./policy-inventory.ts";
 
@@ -76,22 +75,28 @@ export function basketballPolicyInventory(): PolicyInventory {
 			limitation: null,
 		});
 	}
-	const seniorSources = Object.values(STANDARD_SENIOR_SOURCES);
-	for (const { document, applicability, section, quotations } of seniorSources)
-		assertions.push({
-			subjectId: STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27.id,
-			documentId: document.id,
-			kind: "rule",
-			scope: applicability,
-			scopeStatus: "documented",
-			evidenceStatus: "quoted",
-			checkedAt: document.checkedAt,
-			quotations,
+	for (const profile of STANDARD_BASKETBALL_PROFILES) {
+		for (const {
+			document,
+			applicability,
 			section,
-			limitation: null,
-		});
-	return {
-		documents: [...documents, ...seniorSources.map(({ document }) => document)],
-		assertions,
-	};
+			quotations,
+		} of Object.values(profile.sources)) {
+			if (!documents.some(({ id }) => id === document.id))
+				documents.push(document);
+			assertions.push({
+				subjectId: profile.id,
+				documentId: document.id,
+				kind: "rule",
+				scope: applicability,
+				scopeStatus: "documented",
+				evidenceStatus: quotations.length ? "quoted" : "section",
+				checkedAt: document.checkedAt,
+				quotations,
+				section,
+				limitation: null,
+			});
+		}
+	}
+	return { documents, assertions };
 }
