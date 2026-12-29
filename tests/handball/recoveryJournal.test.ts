@@ -242,3 +242,34 @@ it("accepts only sequential session-local roster slots, never externally supplie
 		]),
 	).toEqual({ status: "invalid" });
 });
+
+it("replays older known-empty sessions but rejects education observations including after recovery", () => {
+	const older = {
+		profileId: "handball.hf-syd-u16-2026-27.v1",
+		goalkeeper: "empty",
+	};
+	expect(read([start, advance], older)).toMatchObject({
+		status: "valid",
+		session: { goalkeeper: "empty", measuredSeconds: 30 },
+	});
+	expect(read([start, advance, mark, recovery], older)).toMatchObject({
+		status: "valid",
+		session: {
+			goalkeeper: "unknown",
+			measuredSeconds: 30,
+			participationQuality: "partial",
+		},
+	});
+	expect(
+		read(
+			[start, { type: "stop-clock", elapsedSeconds: 30, reason: "education" }],
+			older,
+		),
+	).toEqual({ status: "invalid" });
+	expect(
+		read(
+			[start, advance, mark, { ...recovery, clock: "education-timeout" }],
+			older,
+		),
+	).toEqual({ status: "invalid" });
+});

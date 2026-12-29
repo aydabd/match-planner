@@ -488,3 +488,47 @@ it("does not display roster or nominal duration until the match profile and rost
 		]),
 	});
 });
+
+it("renders older exit-order only and suppresses educational prompts", () => {
+	const ready = createHandballSession(
+		[1, 2, 3, 4, 5, 6, 7, 8],
+		[1, 2, 3, 4, 5, 6, 7],
+		"empty",
+		"handball.hf-syd-u16-2026-27.v1",
+	);
+	expect(currentView(ready).canStart).toBe(true);
+	const start = applyHandballAction(ready, {
+		type: "start-half",
+		elapsedSeconds: 0,
+	});
+	const swapped = applyHandballAction(start, {
+		type: "set-lineup",
+		elapsedSeconds: 750,
+		lineup: [1, 2, 3, 4, 5, 6, 8],
+		goalkeeper: "empty",
+		observation: {
+			possession: "opponent",
+			replacedPlayerExited: true,
+			officialException: false,
+		},
+	});
+	expect(currentView(swapped)).toMatchObject({
+		canEducation: false,
+		educationDue: false,
+		latestSubstitution: { assessment: "Observerad utträdesordning stämmer" },
+	});
+	const second = applyHandballAction(swapped, {
+		type: "set-lineup",
+		elapsedSeconds: 751,
+		lineup: [1, 2, 3, 4, 5, 6, 7],
+		goalkeeper: "empty",
+		observation: {
+			possession: "opponent",
+			replacedPlayerExited: false,
+			officialException: false,
+		},
+	});
+	expect(currentView(second).latestSubstitution?.assessment).toBe(
+		"Avvikelse: observerad utträdesordning",
+	);
+});

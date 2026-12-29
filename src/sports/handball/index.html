@@ -107,7 +107,7 @@
         <p class="hint">Ange tidtagarens aktuella uppgifter och bekräfta vilka spelare som är på planen. Tid mellan observationerna räknas inte som speltid.</p>
         <label for="recovery-half">Bekräftad halvlek</label><select id="recovery-half"></select>
         <label for="recovery-phase">Bekräftad matchstatus</label><select id="recovery-phase"><option value="">Välj</option><option value="active-half">Pågående halvlek</option><option value="half-pause">Halvtid</option></select>
-        <label for="recovery-clock">Bekräftad klockstatus</label><select id="recovery-clock"><option value="">Välj</option><option value="running">Pågår</option><option value="stopped">Stoppad</option><option value="education-timeout">Utbildningstimeout</option></select>
+        <label for="recovery-clock">Bekräftad klockstatus</label><select id="recovery-clock"></select>
         <label for="recovery-time">Bekräftad officiell tid (mm:ss)</label><input id="recovery-time" type="text" autocomplete="off" />
         <fieldset><legend>Spelare på planen</legend><div id="recovery-lineup"></div></fieldset>
         <label for="recovery-keeper">Bekräftad målvakt</label><select id="recovery-keeper"></select>
@@ -135,6 +135,7 @@
           <button id="abandon" type="button">Avsluta ofullständig vid senast registrerad tid</button>
         </div>
       </details>
+      <p id="team-timeout-note" class="hint" hidden></p>
       <p id="education-tip" class="notice" role="status" hidden>Utbildningstimeout när domaren stoppar spelet.</p>
       <p id="error" class="notice" role="alert" tabindex="-1" hidden></p>
       <div id="review-reminder">
@@ -233,7 +234,7 @@
       <details>
         <summary>Frivilliga observationer för nästa byte</summary>
         <p>Registrera endast det du faktiskt observerat. Du behöver inte ange något för att byta.</p>
-        <div class="field">
+        <div class="field" id="possession-field">
           <label for="possession">Bollinnehav</label>
           <select id="possession"><option value="unknown">Okänt</option><option value="own">Eget lag</option><option value="opponent">Motståndare</option></select>
         </div>
@@ -241,7 +242,7 @@
           <label for="exit-order">Utträdesordning</label>
           <select id="exit-order"><option value="unknown">Okänd</option><option value="true">Ut före in</option><option value="false">In före ut</option></select>
         </div>
-        <div class="field">
+        <div class="field" id="exception-field">
           <label for="exception">Observerat undantag av domare</label>
           <select id="exception"><option value="unknown">Okänt</option><option value="true">Ja</option><option value="false">Nej</option></select>
         </div>
@@ -274,16 +275,17 @@
       </table>
       <h3>Observerade byten</h3>
       <p>Registrerade enskilda byten: <strong id="substitution-count">—</strong></p>
-      <p class="hint">Bedömningen avser observerad utträdesordning och bollinnehav, inte hela regelverket.</p>
+      <p class="hint" id="substitution-scope"></p>
       <dl class="report-counts">
-        <div><dt>Ordning och bollinnehav stämmer</dt><dd id="rule-matched-count">—</dd></div>
-        <div><dt>Observerat undantag</dt><dd id="exception-count">—</dd></div>
-        <div><dt>Avvikelse</dt><dd id="deviation-count">—</dd></div>
+        <div><dt id="rule-matched-label"></dt><dd id="rule-matched-count">—</dd></div>
+        <div id="exception-result"><dt>Observerat undantag</dt><dd id="exception-count">—</dd></div>
+        <div><dt id="deviation-label"></dt><dd id="deviation-count">—</dd></div>
         <div><dt>Ej bedömt</dt><dd id="unassessed-count">—</dd></div>
         <div><dt>Andra lagändringar</dt><dd id="other-lineup-count">—</dd></div>
-        <div><dt>Registrerade utbildningstimeouter</dt><dd id="education-count">—</dd></div>
-        <div><dt>Händelser med spelare som lämnat planen under utbildningstimeout</dt><dd id="education-departure-count">—</dd></div>
+        <div id="education-result"><dt>Registrerade utbildningstimeouter</dt><dd id="education-count">—</dd></div>
+        <div id="education-departure-result"><dt>Händelser med spelare som lämnat planen under utbildningstimeout</dt><dd id="education-departure-count">—</dd></div>
       </dl>
+      <p id="report-team-timeout" class="hint" hidden></p>
       <details open>
         <summary>Registrerade händelser</summary>
         <p class="hint">Händelser använder spelarnummer.</p>

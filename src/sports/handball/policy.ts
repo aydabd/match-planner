@@ -24,6 +24,8 @@ export const HF_SYD_U11_2026_27 = freezeProfile({
 	onCourt: 7,
 	minStartingPlayers: 5,
 	goalkeepers: 1,
+	kickoffGoalkeeper: "required",
+	teamTimeout: null,
 	periods: 2,
 	periodSeconds: 1200,
 	educationTimeoutDueSeconds: [600, 1800],
@@ -90,11 +92,51 @@ function youngerYouthProfile<const Age extends "12" | "13" | "14">(age: Age) {
 	} as const);
 }
 
+function seniorRuleYouthProfile<const Age extends "15" | "16">(age: Age) {
+	const ageClass = `U${age}` as const;
+	const base = youngerYouthProfile("14");
+	return freezeProfile({
+		...base,
+		id: `handball.hf-syd-u${age}-2026-27.v1` as const,
+		applicability: { ...base.applicability, ageClass },
+		educationTimeoutDueSeconds: [],
+		kickoffGoalkeeper: "explicit-empty-allowed",
+		educationTimeout: "none",
+		educationTimeoutPlayersLeaveCourt: null,
+		teamTimeout: { perMatch: 2, perHalf: 1, seconds: 60 },
+		substitutions: "exit-order",
+		participationRecommendation:
+			age === "15" ? "position-development" : "individual-development",
+		sources: {
+			...base.sources,
+			hfSyd: { ...base.sources.hfSyd, section: `${ageClass} series play` },
+			tbbu: {
+				...base.sources.tbbu,
+				sections: {
+					...base.sources.tbbu.sections,
+					educationTimeout: "2:8 a",
+					teamTimeout: "2:8 b",
+					participationRecommendation:
+						age === "15"
+							? "SHF youth policy p. 4 (younger youth), 2:9"
+							: "SHF youth policy p. 4 (older youth), 2:9",
+				},
+			},
+			playingRules: {
+				...base.sources.playingRules,
+				section: "2:5, 2:7–10, 4:1, 4:4, clarification 3",
+			},
+		},
+	} as const);
+}
+
 export const HANDBALL_PROFILES = Object.freeze([
 	HF_SYD_U11_2026_27,
 	youngerYouthProfile("12"),
 	youngerYouthProfile("13"),
 	youngerYouthProfile("14"),
+	seniorRuleYouthProfile("15"),
+	seniorRuleYouthProfile("16"),
 ] as const);
 
 export type HandballProfile = (typeof HANDBALL_PROFILES)[number];
@@ -105,6 +147,17 @@ export function getHandballProfile(id: unknown): HandballProfile {
 	const profile = HANDBALL_PROFILES.find((candidate) => candidate.id === id);
 	if (!profile) throw new Error("Unknown handball profile");
 	return profile;
+}
+
+export function hasObservedStartingKeeper(
+	profile: HandballProfile,
+	keeper: number | "unknown" | "empty",
+) {
+	return (
+		typeof keeper === "number" ||
+		(profile.kickoffGoalkeeper === "explicit-empty-allowed" &&
+			keeper === "empty")
+	);
 }
 
 /**

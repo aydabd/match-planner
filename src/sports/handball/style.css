@@ -279,7 +279,7 @@ select {
 	background: white;
 	color: #242323;
 }
-.field {
+.field:not([hidden]) {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;

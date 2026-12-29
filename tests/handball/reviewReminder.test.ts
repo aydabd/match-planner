@@ -297,3 +297,17 @@ it("the advisory uses the same shorter lead, and is inactive once official time 
 		),
 	).toEqual({ status: "inactive" });
 });
+
+it("offers optional outfield review with an explicit empty goal in U16", () => {
+	const state = kickoff(
+		createHandballSession(
+			[1, 2, 3, 4, 5, 6, 7, 8],
+			[1, 2, 3, 4, 5, 6, 7],
+			"empty",
+			"handball.hf-syd-u16-2026-27.v1",
+		),
+	);
+	expect(
+		reviewReminder(observe(state, 60), createReviewSchedule(state, 1)),
+	).toMatchObject({ status: "due", outgoing: 1, incoming: 8 });
+});

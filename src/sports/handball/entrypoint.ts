@@ -46,6 +46,7 @@ import {
 	type HandballProfileId,
 	type HandballSubstitutionObservation,
 	HF_SYD_U11_2026_27,
+	hasObservedStartingKeeper,
 } from "./policy.js";
 import {
 	HANDBALL_COACH_EVIDENCE,
@@ -112,6 +113,12 @@ function attackingPlanControls(
 		new Option("Välj roll", ""),
 		...roles.map((id) => new Option(ATTACK_ROLES[id].label, id)),
 	);
+	function allowKnownEmpty() {
+		return (
+			getHandballProfile(getState().profileId).kickoffGoalkeeper ===
+			"explicit-empty-allowed"
+		);
+	}
 	function render() {
 		const state = getState();
 		const editable = canEdit();
@@ -144,7 +151,11 @@ function attackingPlanControls(
 		suggest.disabled =
 			!editable ||
 			!plan.enabled ||
-			typeof state.goalkeeper !== "number" ||
+			!hasObservedStartingKeeper(
+				getHandballProfile(state.profileId),
+				state.goalkeeper,
+			) ||
+			assigned.size >= roles.length ||
 			eligible.every((id) => assigned.has(id));
 		swap.disabled =
 			!editable ||
@@ -170,8 +181,14 @@ function attackingPlanControls(
 	toggle.addEventListener("click", () => {
 		if (!canEdit()) return;
 		plan = createPlan(!plan.enabled);
-		if (plan.enabled && typeof getState().goalkeeper === "number") {
-			plan = suggestRoles(plan, getState());
+		if (
+			plan.enabled &&
+			hasObservedStartingKeeper(
+				getHandballProfile(getState().profileId),
+				getState().goalkeeper,
+			)
+		) {
+			plan = suggestRoles(plan, getState(), allowKnownEmpty());
 		}
 		player.value = role.value = "";
 		message.textContent = "";
@@ -204,7 +221,7 @@ function attackingPlanControls(
 	});
 	suggest.addEventListener("click", () => {
 		if (!canEdit() || !plan.enabled || suggest.disabled) return;
-		plan = suggestRoles(plan, getState());
+		plan = suggestRoles(plan, getState(), allowKnownEmpty());
 		message.textContent = "Föreslagna anfallsroller. Ändra dem vid behov.";
 		placementsChanged();
 	});
@@ -231,7 +248,7 @@ function attackingPlanControls(
 			return courtDisplay(getState(), plan);
 		},
 		reconcile(previous?: HandballSession) {
-			plan = reconcilePlan(plan, getState(), previous);
+			plan = reconcilePlan(plan, getState(), previous, allowKnownEmpty());
 		},
 		acceptStartingProposal() {
 			plan = suggestRoles(createPlan(true), getState());
@@ -277,6 +294,15 @@ type Practice = {
 	active: boolean;
 	history: ReturnType<typeof createPracticeHistory>;
 };
+
+const olderSubstitutionScope =
+	"Bedömningen avser observerad utträdesordning under pågående klocka före slutsignal, inte hela regelverket. Vid stopp och slutsignal bedöms inte bytet.";
+
+function teamTimeoutNote(profile: HandballProfile) {
+	if (profile.teamTimeout === null) return "";
+	const { perMatch, perHalf, seconds } = profile.teamTimeout;
+	return `Lagtimeout: högst ${perMatch} per lag och match, ${perHalf} per halvlek, ${seconds / 60} minut vid eget bollinnehav. Lagtimeout mäts inte i appen.`;
+}
 
 function mountHandballHistory(
 	config: Omit<BrowserRecoveryConfig, "maxCharacters">,
@@ -406,6 +432,8 @@ function mountHandballHistory(
 			return;
 		}
 		const { observed, partial, unmeasured } = summarizeHandballHistory(records);
+		const profile = getHandballProfile(scope.profileId);
+		const senior = profile.substitutions === "exit-order";
 		line(`${observed?.matches ?? 0} matcher helt observerade`);
 		line(`${partial?.matches ?? 0} matcher med delvis observerad speltid`);
 		line(`${unmeasured} matcher utan uppmätt speltid`);
@@ -424,15 +452,14 @@ function mountHandballHistory(
 				`Målvaktstid: ${duration(value.goalkeeperSeconds)} · Okänd målvaktstid: ${duration(value.unknownGoalkeeperSeconds)}`,
 			);
 			line(
-				`Byten enligt regel: ${value.matched} · Officiella undantag: ${value.exceptions}`,
+				senior
+					? `Observerad utträdesordning stämmer: ${value.matched}`
+					: `Byten enligt regel: ${value.matched} · Officiella undantag: ${value.exceptions}`,
 			);
 			line(
-				`Avvikelser: ${value.deviations} · Ej bedömda byten: ${value.unassessed}`,
+				`${senior ? "Avvikelser (utträdesordning)" : "Avvikelser"}: ${value.deviations} · Ej bedömda byten: ${value.unassessed}`,
 			);
-			if (
-				getHandballProfile(scope.profileId).educationTimeoutDueSeconds.length >
-				0
-			) {
+			if (profile.educationTimeout !== "none") {
 				line(
 					`Registrerade utbildningstimeouter: ${value.educationTimeouts} · Observerade avsteg: ${value.educationDepartures}`,
 				);
@@ -442,6 +469,7 @@ function mountHandballHistory(
 		if (partial)
 			section("Ofullständiga observationer – endast registrerad tid", partial);
 		if (!observed && !partial) line("Inga uppmätta värden.");
+		if (profile.teamTimeout !== null) line(teamTimeoutNote(profile));
 	}
 	function paintSave() {
 		const { scope } = selected();
@@ -976,8 +1004,12 @@ function mount() {
 		element("about-rules").replaceChildren(
 			...[
 				`${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter · högst ${profile.maxRoster} spelare.`,
-				"Byt vid eget bollinnehav, med undantag vid skada. Utträde före inträde; domaren avgör undantag.",
-				`Utbildningstimeout omkring ${duration(due)} per halvlek, vid nästa naturliga avbrott. Domaren ansvarar och spelarna stannar på planen.`,
+				profile.substitutions === "exit-order"
+					? `Spelarbyten enligt seniorregler: utträde före inträde. ${olderSubstitutionScope}`
+					: "Byt vid eget bollinnehav, med undantag vid skada. Utträde före inträde; domaren avgör undantag.",
+				due === undefined
+					? teamTimeoutNote(profile)
+					: `Utbildningstimeout omkring ${duration(due)} per halvlek, vid nästa naturliga avbrott. Domaren ansvarar och spelarna stannar på planen.`,
 				profile.publicResults
 					? "Resultat får visas enligt förbundets bestämmelser; appen publicerar inga resultat."
 					: "Resultat och tabeller visas inte offentligt.",
@@ -991,7 +1023,9 @@ function mount() {
 			profile.participationRecommendation ===
 			"equal-opportunities-and-playing-time"
 				? "Ge alla lika mycket speltid och goda upplevelser."
-				: "Låt spelarna utvecklas i flera olika positioner.";
+				: profile.participationRecommendation === "position-development"
+					? "Låt spelarna utvecklas i flera olika positioner."
+					: "Ge spelarna möjlighet till individuella utvecklingsmål och brett deltagande.";
 		element("about-profile-sources").replaceChildren(
 			sourceLink(
 				hfSyd.url,
@@ -999,7 +1033,7 @@ function mount() {
 			),
 			sourceLink(
 				tbbu.url,
-				`SHF · TBBU ${season} · §§ ${tbbu.sections.substitutions}, ${tbbu.sections.educationTimeout}, ${tbbu.sections.maxRoster}, ${tbbu.sections.publicResults} · ${tbbu.sections.participationRecommendation} · Kontrollerad ${tbbu.checked}`,
+				`SHF · TBBU ${season} · §§ ${tbbu.sections.substitutions}, ${tbbu.sections.educationTimeout}${"teamTimeout" in tbbu.sections ? `, ${tbbu.sections.teamTimeout}` : ""}, ${tbbu.sections.maxRoster}, ${tbbu.sections.publicResults} · ${tbbu.sections.participationRecommendation} · Kontrollerad ${tbbu.checked}`,
 			),
 			sourceLink(
 				playingRules.url,
@@ -1462,7 +1496,10 @@ function mount() {
 				inactive: "Ingen aktiv halvlek.",
 				partial: "Ingen rekommendation: delvis mätt tid.",
 				paused: "Påminnelsen pausad under stopp.",
-				"no-keeper": "Ingen rekommendation: välj målvakt.",
+				"no-keeper":
+					getHandballProfile(state.profileId).substitutions === "exit-order"
+						? "Ingen rekommendation: bekräfta målvakt eller tomt mål."
+						: "Ingen rekommendation: välj målvakt.",
 				"no-bench": "Ingen rekommendation: inga spelare på bänken.",
 				"no-outfield": "Ingen rekommendation: inga utespelare på plan.",
 				"no-time": "Ingen ny kontroll före halvlekens slut.",
@@ -1511,6 +1548,7 @@ function mount() {
 		controls.stop.disabled = !view.canStop;
 		controls.resume.disabled = !view.canResume;
 		controls.education.disabled = !view.canEducation;
+		controls.education.hidden = profile.educationTimeout === "none";
 		controls.correct.disabled = !view.canObserve;
 		controls.end.disabled = !view.canObserve;
 		controls.abandon.disabled = !view.canAbandon;
@@ -1527,12 +1565,17 @@ function mount() {
 		cancelSelection.disabled = remove.disabled;
 		cancelSelection.hidden = cancelSelection.disabled;
 		keeper.disabled = !view.canEdit;
-		for (const select of [possession, exitOrder, exception])
-			select.disabled = !view.canObserve;
+		const senior = profile.substitutions === "exit-order";
+		exitOrder.disabled = !view.canObserve;
+		for (const select of [possession, exception]) {
+			select.disabled = !view.canObserve || senior;
+			if (senior) select.value = "unknown";
+			element(`${select.id}-field`).hidden = senior;
+		}
 		element("roster-notice").textContent = view.rosterPending
 			? "Bekräfta matchprofil och antal spelare med Skapa lag under Start."
 			: view.canSetup && !view.canStart
-				? `Välj minst ${profile.minStartingPlayers} spelare och en målvakt för matchstart.`
+				? `Välj minst ${profile.minStartingPlayers} spelare och ${profile.kickoffGoalkeeper === "explicit-empty-allowed" ? "en målvakt eller tomt mål" : "en målvakt"} för matchstart.`
 				: "";
 	}
 	function renderSetup(view: ReturnType<typeof handballView>) {
@@ -1603,6 +1646,27 @@ function mount() {
 		progress.value = view.clockProgress.value;
 		element("status").textContent = view.status;
 		element("education-tip").hidden = !view.educationDue;
+		const senior = profile.substitutions === "exit-order";
+		for (const id of [
+			"exception-result",
+			"education-result",
+			"education-departure-result",
+		])
+			element(id).hidden = senior;
+		for (const id of ["team-timeout-note", "report-team-timeout"]) {
+			const note = element(id);
+			note.hidden = profile.teamTimeout === null;
+			note.textContent = teamTimeoutNote(profile);
+		}
+		element("substitution-scope").textContent = senior
+			? olderSubstitutionScope
+			: "Bedömningen avser observerad utträdesordning och bollinnehav, inte hela regelverket.";
+		element("rule-matched-label").textContent = senior
+			? "Utträdesordning stämmer"
+			: "Ordning och bollinnehav stämmer";
+		element("deviation-label").textContent = senior
+			? "Avvikelse (utträdesordning)"
+			: "Avvikelse";
 		element("measured").textContent = view.measured;
 		element("unknown-keeper").textContent = view.unknownGoalkeeper;
 		element("quality").textContent = view.reportQuality;
@@ -1902,7 +1966,16 @@ function mount() {
 			),
 		);
 		element<HTMLSelectElement>("recovery-phase").value = "";
-		element<HTMLSelectElement>("recovery-clock").value = "";
+		const recoveryClock = element<HTMLSelectElement>("recovery-clock");
+		recoveryClock.replaceChildren(
+			new Option("Välj", ""),
+			new Option("Pågår", "running"),
+			new Option("Stoppad", "stopped"),
+			...(getHandballProfile(state.profileId).educationTimeout !== "none"
+				? [new Option("Utbildningstimeout", "education-timeout")]
+				: []),
+		);
+		recoveryClock.value = "";
 		element<HTMLInputElement>("recovery-time").value = "";
 		element<HTMLInputElement>("recovery-confirm-lineup").checked = false;
 		element<HTMLSelectElement>("recovery-keeper").replaceChildren(

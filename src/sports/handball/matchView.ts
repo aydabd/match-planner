@@ -1,6 +1,10 @@
 import { handballReport } from "./handballReport.js";
 import type { HandballSession } from "./matchSession.js";
-import { getHandballProfile, type HandballProfileId } from "./policy.js";
+import {
+	getHandballProfile,
+	type HandballProfileId,
+	hasObservedStartingKeeper,
+} from "./policy.js";
 
 export function duration(seconds: number) {
 	return `${Math.floor(seconds / 60)
@@ -46,6 +50,19 @@ const assessments = {
 	unassessed: "Ej bedömt",
 } as const;
 
+function assessmentLabel(
+	assessment: keyof typeof assessments,
+	senior: boolean,
+) {
+	if (senior) {
+		if (assessment === "rule-matched")
+			return "Observerad utträdesordning stämmer";
+		if (assessment === "deviation")
+			return "Avvikelse: observerad utträdesordning";
+	}
+	return assessments[assessment];
+}
+
 const clockEvents = {
 	"start-half": "Halvlek startad",
 	"stop-clock": "Klockan stoppad",
@@ -60,7 +77,10 @@ function goalkeeperLabel(keeper: HandballSession["goalkeeper"]): string {
 	return `spelare ${keeper}`;
 }
 
-function eventLabel(event: HandballSession["events"][number]): string {
+function eventLabel(
+	event: HandballSession["events"][number],
+	senior: boolean,
+): string {
 	const time = `Halvlek ${event.half} · ${duration(event.elapsedSeconds)}`;
 	switch (event.type) {
 		case "recovery-gap":
@@ -73,7 +93,7 @@ function eventLabel(event: HandballSession["events"][number]): string {
 		case "substitution": {
 			const change =
 				event.type === "substitution"
-					? `${event.outgoing} ut, ${event.incoming} in · ${assessments[event.substitutionAssessment]}`
+					? `${event.outgoing} ut, ${event.incoming} in · ${assessmentLabel(event.substitutionAssessment, senior)}`
 					: `Laguppställning: ${event.outgoing.join(", ") || "—"} ut, ${event.incoming.join(", ") || "—"} in`;
 			const keeper =
 				event.previousGoalkeeper !== event.goalkeeper
@@ -156,13 +176,16 @@ export function handballView(
 			((ready &&
 				!rosterPending &&
 				state.lineup.length >= profile.minStartingPlayers &&
-				typeof state.goalkeeper === "number") ||
+				hasObservedStartingKeeper(profile, state.goalkeeper)) ||
 				state.phase === "half-pause"),
 		canObserve: active && !state.recoveryPending,
 		canStop: active && running && !state.recoveryPending,
 		canResume: active && !running && !state.recoveryPending,
 		canEducation:
-			active && !state.recoveryPending && state.clock !== "education-timeout",
+			profile.educationTimeout !== "none" &&
+			active &&
+			!state.recoveryPending &&
+			state.clock !== "education-timeout",
 		canAbandon: active || state.phase === "half-pause",
 		educationDue:
 			active &&
@@ -221,10 +244,15 @@ export function handballView(
 						elapsed: duration(latestSubstitution.elapsedSeconds),
 						outgoing: latestSubstitution.outgoing,
 						incoming: latestSubstitution.incoming,
-						assessment: assessments[latestSubstitution.substitutionAssessment],
+						assessment: assessmentLabel(
+							latestSubstitution.substitutionAssessment,
+							profile.substitutions === "exit-order",
+						),
 						deviation:
 							latestSubstitution.substitutionAssessment === "deviation",
 					},
-		events: state.events.map(eventLabel),
+		events: state.events.map((event) =>
+			eventLabel(event, profile.substitutions === "exit-order"),
+		),
 	};
 }

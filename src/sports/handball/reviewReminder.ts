@@ -1,5 +1,5 @@
 import type { HandballSession } from "./matchSession.js";
-import { getHandballProfile } from "./policy.js";
+import { getHandballProfile, hasObservedStartingKeeper } from "./policy.js";
 
 export const REVIEW_LEAD_SECONDS = 60;
 
@@ -59,13 +59,15 @@ export function reviewReminder(
 ): ReviewReminder {
 	if (schedule === undefined || schedule.profileId !== state.profileId)
 		return { status: "off" };
-	const { periodSeconds } = getHandballProfile(state.profileId);
+	const profile = getHandballProfile(state.profileId);
+	const { periodSeconds } = profile;
 	if (state.phase !== "active-half" || state.elapsedSeconds >= periodSeconds)
 		return { status: "inactive" };
 	if (state.recoveryPending || state.participationQuality !== "measured")
 		return { status: "partial" };
 	if (state.clock !== "running") return { status: "paused" };
-	if (typeof state.goalkeeper !== "number") return { status: "no-keeper" };
+	if (!hasObservedStartingKeeper(profile, state.goalkeeper))
+		return { status: "no-keeper" };
 
 	const bench = state.players.filter(
 		(player) => !state.lineup.includes(player.id),

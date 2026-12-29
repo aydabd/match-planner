@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { canonicalHandballFixture } from "./canonicalFixture.js";
 
 const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
@@ -515,6 +516,8 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 		"U12",
 		"U13",
 		"U14",
+		"U15",
+		"U16",
 	]);
 	await expect(profile).toHaveValue("handball.hf-syd-u11-2026-27.v1");
 	const banner = page.locator(".header-heading");
@@ -2211,4 +2214,143 @@ test("About shows only committed match rules and evidence without changing recor
 	await show(page, "Matchrapport");
 	await expect(page.getByTestId("measured")).toHaveText("00:30");
 	expect(await page.locator("#events").innerText()).toBe(eventsBefore);
+});
+
+test("older profile permits an empty goal and separates observed exit order from unassessed stops", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description: "#405 U15/U16 exact older profile",
+	},
+}, async ({ page, context }) => {
+	const { origin, previewA } = await canonicalHandballFixture(context);
+	await page.goto(origin + previewA);
+	const profile = page.getByLabel("Matchprofil", { exact: true });
+	await profile.selectOption({ label: "U15" });
+	await expect(page.locator("#draft-format")).toHaveText(
+		"7 mot 7 · 2 × 25 minuter",
+	);
+	await profile.selectOption({ label: "U16" });
+	await setupLineup(page);
+	await page.getByLabel("Målvakt", { exact: true }).selectOption("empty");
+	await click(page, "Aktivera anfallsplan");
+	await expect(page.locator("#court-players button")).toHaveCount(6);
+	await expect(
+		page
+			.locator("#unassigned-players")
+			.getByRole("button", { name: "Spelare 7 på plan" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Föreslå positioner" }),
+	).toBeDisabled();
+	await expect(page.locator("#start")).toBeEnabled();
+	await show(page, "Om");
+	await expect(page.locator("#about-rules")).toContainText(
+		"Lagtimeout: högst 2 per lag och match, 1 per halvlek",
+	);
+	await expect(page.locator("#about-rules")).not.toContainText(
+		"Utbildningstimeout",
+	);
+	await expect(page.locator("#about-participation")).toContainText(
+		"individuella utvecklingsmål",
+	);
+	await show(page, "Match");
+	await page.locator("#start").click();
+	await time(page, "00:30");
+	await page
+		.getByText("Frivilliga observationer för nästa byte", { exact: true })
+		.click();
+	await expect(page.getByLabel("Bollinnehav")).toBeHidden();
+	await expect(page.getByLabel("Observerat undantag av domare")).toBeHidden();
+	await page.getByLabel("Utträdesordning").selectOption("true");
+	await click(page, "Spelare 1 V6 på plan");
+	await click(page, "Spelare 8 på bänk");
+	await expect(page.locator("#last-event")).toContainText(
+		"Observerad utträdesordning stämmer",
+	);
+	await openDisclosure(page, "clock-options");
+	await expect(page.locator("#education")).toBeHidden();
+	await time(page, "12:30");
+	await click(page, "Stoppa klockan");
+	await expect(page.locator("#education-tip")).toBeHidden();
+	await page.getByLabel("Utträdesordning").selectOption("true");
+	await click(page, "Spelare 2 M6 på plan");
+	await click(page, "Spelare 1 på bänk");
+	await expect(page.locator("#last-event")).toContainText("Ej bedömt");
+	await click(page, "Återuppta klockan");
+	await time(page, "25:00");
+	await click(page, "Avsluta halvlek");
+	await click(page, "Spelare 3 H6 på plan");
+	await click(page, "Spelare 2 på bänk");
+	await expect(page.locator("#last-event")).toContainText("Ej bedömt");
+	await show(page, "Start");
+	await page.locator("#recovery-open").click();
+	await page.locator("#recovery-enable").click();
+	await expect(page.locator("#recovery-status")).toHaveText(
+		"Match sparad på enheten.",
+	);
+	await page.reload();
+	await page.locator("#recovery-open").click();
+	await page.locator("#recovery-resume").click();
+	await expect(page.locator("#recovery-sync")).toBeVisible();
+	await expect(
+		page.locator('#recovery-clock option[value="education-timeout"]'),
+	).toHaveCount(0);
+	await page.locator("#recovery-half").selectOption("1");
+	await page.locator("#recovery-phase").selectOption("half-pause");
+	await page.locator("#recovery-clock").selectOption("stopped");
+	await page.locator("#recovery-time").fill("25:00");
+	for (const id of [1, 2, 4, 5, 6, 7, 8])
+		await page.locator(`#recovery-lineup input[value="${id}"]`).check();
+	await page.locator("#recovery-keeper").selectOption("empty");
+	await page.locator("#recovery-confirm-lineup").check();
+	await page.locator("#recovery-sync-apply").click();
+	await expect(page.locator("#recovery-sync")).toBeHidden();
+	await page.locator("#start").click();
+	await time(page, "25:00");
+	await click(page, "Avsluta halvlek");
+	await show(page, "Matchrapport");
+	await expect(page.getByTestId("measured")).toHaveText("50:00");
+	await expect(page.locator("#rule-matched-count")).toHaveText("1");
+	await expect(page.locator("#unassessed-count")).toHaveText("2");
+	await expect(page.locator("#exception-result")).toBeHidden();
+	await expect(page.locator("#education-result")).toBeHidden();
+	await expect(page.locator("#report-team-timeout")).toContainText(
+		"Lagtimeout mäts inte i appen.",
+	);
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await page.getByRole("tab", { name: "Data", exact: true }).click();
+	await click(page, "Öppna lokal historik");
+	await click(page, "Skapa arkivlag");
+	await page
+		.getByLabel("Lag", { exact: true })
+		.selectOption({ label: "Lag 1" });
+	await click(page, "Skapa säsong");
+	await page
+		.getByLabel("Säsong", { exact: true })
+		.selectOption({ label: "Säsong 1" });
+	await page
+		.getByLabel("Ny arkivprofil", { exact: true })
+		.selectOption({ label: "HF Syd U16 · 2026-27" });
+	await click(page, "Lägg till profil");
+	await page
+		.getByLabel("Arkivprofil", { exact: true })
+		.selectOption({ label: "HF Syd U16 · 2026-27" });
+	await page.getByLabel("Matchdatum").fill("2026-12-29");
+	await page.getByLabel("Mätdata").selectOption("observed");
+	await click(page, "Spara avslutad match");
+	await page.getByRole("tab", { name: "Statistik", exact: true }).click();
+	const stats = page.locator("#statistics-panel");
+	for (const value of [
+		"Registrerad matchtid: 50:00",
+		"Speltid: 350:00 · Vila: 50:00",
+		"Målvaktstid: 00:00 · Okänd målvaktstid: 00:00",
+		"Observerad utträdesordning stämmer: 1",
+		"Avvikelser (utträdesordning): 0 · Ej bedömda byten: 2",
+	])
+		await expect(stats.getByText(value, { exact: true })).toBeVisible();
+	await expect(stats).not.toContainText("Officiella undantag");
+	await expect(stats).not.toContainText("utbildningstimeout");
+	await expect(stats).toContainText("Lagtimeout mäts inte i appen.");
 });
