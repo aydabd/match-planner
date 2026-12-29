@@ -1,12 +1,4 @@
-// Standard format, FIBA 2026 v1.1 art. 4, 8, 9, 19, 45, 50 (effective 1 Oct 2026).
-// Competition applicability is not established by this internal domain.
-const standard = {
-	onCourt: 5,
-	maxRoster: 12,
-	regulationPeriods: 4,
-	quarterTicks: 6000,
-	overtimeTicks: 3000,
-} as const;
+import { STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 as standard } from "./policy.js";
 
 type Clock = "running" | "stopped" | "unknown";
 type Coverage = "confirmed-lineup" | "unknown";
@@ -113,7 +105,7 @@ function validReferences(ids: readonly number[]) {
 	);
 }
 
-function quarterTicks(period: number) {
+export function standardQuarterTicks(period: number) {
 	return period <= standard.regulationPeriods
 		? standard.quarterTicks
 		: standard.overtimeTicks;
@@ -188,9 +180,9 @@ function validClockObservation(
 	return (
 		Number.isSafeInteger(elapsedTicks) &&
 		elapsedTicks >= 0 &&
-		elapsedTicks <= quarterTicks(period) &&
+		elapsedTicks <= standardQuarterTicks(period) &&
 		(clock === "running" || clock === "stopped" || clock === "unknown") &&
-		!(clock === "running" && elapsedTicks === quarterTicks(period))
+		!(clock === "running" && elapsedTicks === standardQuarterTicks(period))
 	);
 }
 
@@ -254,7 +246,10 @@ function reduceStandardBasketballAction(
 			if (
 				(state.phase !== "active" && state.phase !== "interval") ||
 				(action.at !== null &&
-					(!state.clockObserved || action.at !== state.periodElapsedTicks)) ||
+					(!state.clockObserved ||
+						action.at !== state.periodElapsedTicks ||
+						(state.clock === "running" &&
+							action.opportunity === "confirmed"))) ||
 				(action.opportunity !== "confirmed" &&
 					action.opportunity !== "denied" &&
 					action.opportunity !== "unknown")
@@ -290,7 +285,7 @@ function reduceStandardBasketballAction(
 			if (
 				state.phase !== "active" ||
 				state.clock !== "stopped" ||
-				state.periodElapsedTicks !== quarterTicks(state.period)
+				state.periodElapsedTicks !== standardQuarterTicks(state.period)
 			)
 				throw new Error("Standard basketball period end not observed");
 			return {
@@ -309,7 +304,7 @@ function reduceStandardBasketballAction(
 				(!state.clockObserved && state.periodElapsedTicks === 0) ||
 				!validClockObservation(state.period, elapsedTicks, clock) ||
 				(ended &&
-					elapsedTicks === quarterTicks(state.period) &&
+					elapsedTicks === standardQuarterTicks(state.period) &&
 					clock !== "stopped")
 			)
 				throw new Error("Invalid standard basketball clock correction");
@@ -324,7 +319,7 @@ function reduceStandardBasketballAction(
 				// An authoritative correction to the most recently ended period
 				// reopens it before any later period starts.
 				phase:
-					ended && elapsedTicks < quarterTicks(state.period)
+					ended && elapsedTicks < standardQuarterTicks(state.period)
 						? "active"
 						: state.phase,
 				periodElapsedTicks: elapsedTicks,
@@ -346,8 +341,12 @@ function reduceStandardBasketballAction(
 		}
 		case "resynchronize": {
 			const { period, elapsedTicks, clock, lineup } = action;
+			const boundary =
+				(state.phase === "interval" || state.phase === "awaiting-end") &&
+				elapsedTicks === state.periodElapsedTicks &&
+				clock === "stopped";
 			if (
-				state.phase !== "active" ||
+				(state.phase !== "active" && !boundary) ||
 				period !== state.period ||
 				(clock !== "running" && clock !== "stopped") ||
 				!validClockObservation(period, elapsedTicks, clock)

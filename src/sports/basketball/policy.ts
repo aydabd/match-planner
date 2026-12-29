@@ -78,3 +78,18 @@ export function assessBasketballSubstitution(
 	if (phase === "active-period") return "deviation";
 	return "unassessed";
 }
+
+export const STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 = Object.freeze({
+	id: "basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	season: "2026–27",
+	title: "Senior · Småland–Blekinge BDF",
+	scope:
+		"Distriktets seniorserier för damer och herrar, division 2/3, säsong 2026–27.",
+	onCourt: 5,
+	maxRoster: 12,
+	regulationPeriods: 4,
+	quarterTicks: 6000,
+	overtimeTicks: 3000,
+	intervalMinutes: Object.freeze([2, 15, 2] as const),
+	overtimeIntervalMinutes: 2,
+} as const);

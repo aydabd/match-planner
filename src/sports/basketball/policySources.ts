@@ -242,3 +242,68 @@ export const BASKETBALL_COACH_EVIDENCE = [
 			"I en studie av tio U16-flickor från samma lag gav mindre lag fler tekniska och taktiska aktioner per minut. Långsiktig effekt är inte fastställd.",
 	},
 ] as const;
+
+const district2026 = {
+	publisher: "Småland–Blekinge BDF",
+	edition: { kind: "identified", label: "2026–27" },
+	effectiveSeason: "2026–27",
+	publicationDate: null,
+	checkedAt: "2026-12-29",
+	authorityIndexId: null,
+	kind: "document",
+} as const;
+export const STANDARD_SENIOR_SOURCES = Object.freeze({
+	districtTimings: {
+		document: {
+			...district2026,
+			id: "basketball.smaland-blekinge.senior-timings.2026-27",
+			lineageId: "basketball.smaland-blekinge.senior-timings",
+			url: "https://www.basket.se/smaland-blekinge/tavling/tavlingsadministration-2/matchtider/",
+		},
+		title: "Småland–Blekinge BDF – Antal spelare och matchtider",
+		applicability: "District-arranged senior series 2026–27",
+		section: "ANTAL SPELARE; MATCHTIDER; OAVGJORT RESULTAT",
+		quotations: [
+			"5 mot 5",
+			"maximalt 12 spelare",
+			"4 perioder om 10 minuter",
+			"halvtidsvila mellan perioderna 2 och 3 på 15 minuter",
+			"förlängningsperioder om 5 minuter",
+		],
+	},
+	districtProvisions: {
+		document: {
+			...district2026,
+			id: "basketball.smaland-blekinge.competition-rules.2026-27",
+			lineageId: "basketball.smaland-blekinge.competition-rules",
+			url: "https://www.basket.se/smaland-blekinge/wp-content/uploads/sites/8/2026/04/Tavlingsbestammelser-sasongen-2026-27.pdf",
+		},
+		title: "Småland–Blekinge BDF – Tävlingsbestämmelser 2026/27",
+		applicability: "District senior women/men series, Divisions 2/3",
+		section: "Page 1, SENIORSERIERNA SÄSONGEN 2026/27",
+		quotations: [
+			"ingen åtskillnad görs av eventuell Division 2 respektive Division 3",
+		],
+	},
+	fibaRules: {
+		document: {
+			id: "basketball.fiba.official-rules.2026-v1-1",
+			lineageId: "basketball.fiba.official-rules",
+			kind: "document",
+			publisher: "FIBA",
+			url: "https://assets.fiba.basketball/image/upload/documents-corporate-fiba-official-rules-2026-v1-1.pdf",
+			edition: { kind: "identified", label: "2026 v1.1" },
+			publicationDate: null,
+			effectiveSeason: null,
+			checkedAt: "2026-12-29",
+			authorityIndexId: null,
+		},
+		title: "FIBA – Official Basketball Rules 2026 v1.1",
+		applicability: "Standard clock and substitution observation",
+		section: "Articles 4, 8, 9, 19, 45, 50. Effective 1 October 2026.",
+		quotations: [
+			"the game clock is stopped",
+			"A substitution opportunity ends when the ball is at the disposal of a player",
+		],
+	},
+} as const);

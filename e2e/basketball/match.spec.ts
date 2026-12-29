@@ -250,11 +250,14 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 		name: "Bekräfta trupp och fortsätt",
 	});
 	await expect(profile).toHaveValue("basketball.easy-basket-orange-u11.v1");
+	await expect(page.locator("#standard-clock-controls")).toBeHidden();
+	await expect(page.locator("#standard-report-facts")).toBeHidden();
 	await expect(profile.locator("option")).toHaveText([
 		"Easy Basket Blå U8–U9",
 		"Easy Basket Blå U10",
 		"Easy Basket Orange U11",
 		"Easy Basket Lila U12",
+		"Senior · Småland–Blekinge BDF",
 	]);
 	await profile.selectOption({ label: "Easy Basket Lila U12" });
 	await expect(kickoff).toBeDisabled();

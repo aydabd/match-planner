@@ -3,7 +3,12 @@ import type {
 	RecoveryOpenResult,
 } from "../../shared/recoveryStorage.js";
 import { restoreBasketballController } from "./clockController.js";
-import { parseBasketballSnapshot } from "./recoverySnapshot.js";
+import { MAX_CLOCK_RECOVERY_MS, wallTime } from "./clockRecovery.js";
+import {
+	parseBasketballSnapshot,
+	parseStandardBasketballSnapshot,
+	type StandardBasketballSnapshot,
+} from "./recoverySnapshot.js";
 
 type Snapshot = Extract<
 	ReturnType<typeof parseBasketballSnapshot>,
@@ -47,6 +52,7 @@ interface RecoveryFlowOptions {
 	now(): number;
 	wall(): number;
 	restore(result: Restored): void;
+	restoreStandard(snapshot: StandardBasketballSnapshot): void;
 	update(view: RecoveryView): void;
 }
 
@@ -54,7 +60,7 @@ interface RecoveryFlowOptions {
 export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 	let lease: RecoveryLease | undefined;
 	let active = false;
-	let pending: Snapshot | undefined;
+	let pending: Snapshot | StandardBasketballSnapshot | undefined;
 	let existing = false;
 	let busy = false;
 	let generation = 0;
@@ -117,6 +123,27 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 	}
 	function restore(continuity: "confirmed" | "unconfirmed") {
 		if (!pending || !lease) return;
+		if (pending.schemaVersion === 3) {
+			const wall = options.wall();
+			if (!wallTime(wall)) {
+				set("invalid");
+				return;
+			}
+			const gap = wall - pending.savedWallMs;
+			if (gap < 0) {
+				set("clock-rollback");
+				return;
+			}
+			if (gap > MAX_CLOCK_RECOVERY_MS) {
+				set("expired");
+				return;
+			}
+			options.restoreStandard(pending);
+			pending = undefined;
+			active = true;
+			set("saved");
+			return;
+		}
 		const result = restoreBasketballController(
 			pending.checkpoint,
 			options.now,
@@ -172,7 +199,11 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			return;
 		}
 		existing = true;
-		const parsed = parseBasketballSnapshot(found.raw);
+		const legacy = parseBasketballSnapshot(found.raw);
+		const parsed =
+			legacy.kind === "unsupported"
+				? parseStandardBasketballSnapshot(found.raw)
+				: legacy;
 		if (parsed.kind !== "valid") {
 			set(parsed.kind);
 			return;

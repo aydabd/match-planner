@@ -1,8 +1,12 @@
-import { BASKETBALL_PROFILES } from "../src/sports/basketball/policy.ts";
+import {
+	BASKETBALL_PROFILES,
+	STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27,
+} from "../src/sports/basketball/policy.ts";
 import {
 	BASKETBALL_COACH_EVIDENCE,
 	basketballSourceDocuments,
 	COMPETITION_RULES_SECTION,
+	STANDARD_SENIOR_SOURCES,
 } from "../src/sports/basketball/policySources.ts";
 import type { PolicyAssertion, PolicyInventory } from "./policy-inventory.ts";
 
@@ -72,5 +76,22 @@ export function basketballPolicyInventory(): PolicyInventory {
 			limitation: null,
 		});
 	}
-	return { documents, assertions };
+	const seniorSources = Object.values(STANDARD_SENIOR_SOURCES);
+	for (const { document, applicability, section, quotations } of seniorSources)
+		assertions.push({
+			subjectId: STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27.id,
+			documentId: document.id,
+			kind: "rule",
+			scope: applicability,
+			scopeStatus: "documented",
+			evidenceStatus: "quoted",
+			checkedAt: document.checkedAt,
+			quotations,
+			section,
+			limitation: null,
+		});
+	return {
+		documents: [...documents, ...seniorSources.map(({ document }) => document)],
+		assertions,
+	};
 }

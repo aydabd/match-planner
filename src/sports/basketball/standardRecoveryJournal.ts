@@ -16,7 +16,7 @@ interface StandardBasketballJournal {
 	readonly actions: readonly StandardBasketballAction[];
 }
 
-interface StandardBasketballRecording {
+export interface StandardBasketballRecording {
 	readonly journal: StandardBasketballJournal;
 	readonly session: StandardBasketballSession;
 }

@@ -1,14 +1,21 @@
 import {
 	type BasketballCheckpoint,
 	readBasketballCheckpoint,
+	wallTime,
 } from "./clockRecovery.js";
 import { isBasketballIdentity } from "./matchIdentity.js";
+import { STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27 } from "./policy.js";
 import {
 	applySchematicDraft,
 	disabledSchematicPlan,
 	enableSchematicPlan,
 	type SchematicPlan,
 } from "./schematicPlan.js";
+import {
+	encodeStandardBasketballJournal,
+	parseStandardBasketballJournal,
+	type StandardBasketballRecording,
+} from "./standardRecoveryJournal.js";
 
 // One MiB of ASCII JSON (measured in UTF-16 code units before parsing).
 export const MAX_BASKETBALL_SNAPSHOT_LENGTH = 1024 * 1024;
@@ -145,4 +152,83 @@ export function parseBasketballSnapshot(raw: unknown): SnapshotResult {
 	if (result.kind === "valid" && JSON.stringify(result.snapshot) !== raw)
 		return { kind: "invalid" };
 	return result;
+}
+
+export interface StandardBasketballSnapshot {
+	readonly schemaVersion: 3;
+	readonly confirmed: true;
+	readonly profileId: typeof STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27.id;
+	readonly savedWallMs: number;
+	readonly recording: StandardBasketballRecording;
+}
+type StandardSnapshotResult =
+	| { kind: "valid"; snapshot: StandardBasketballSnapshot }
+	| { kind: "invalid" | "unsupported" };
+
+export function encodeStandardBasketballSnapshot(
+	recording: StandardBasketballRecording,
+	savedWallMs: number,
+): string {
+	if (!wallTime(savedWallMs))
+		throw new Error("Invalid standard snapshot timestamp");
+	const raw = JSON.stringify({
+		schemaVersion: 3,
+		confirmed: true,
+		profileId: STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27.id,
+		savedWallMs,
+		journal: encodeStandardBasketballJournal(recording),
+	});
+	if (raw.length > MAX_BASKETBALL_SNAPSHOT_LENGTH)
+		throw new Error("Oversized standard snapshot");
+	return raw;
+}
+export function parseStandardBasketballSnapshot(
+	raw: unknown,
+): StandardSnapshotResult {
+	if (typeof raw !== "string" || raw.length > MAX_BASKETBALL_SNAPSHOT_LENGTH)
+		return { kind: "invalid" };
+	try {
+		const value: unknown = JSON.parse(raw);
+		if (
+			record(value) &&
+			typeof value.schemaVersion === "number" &&
+			Number.isSafeInteger(value.schemaVersion) &&
+			value.schemaVersion > 3
+		)
+			return { kind: "unsupported" };
+		if (
+			!record(value) ||
+			JSON.stringify(value) !== raw ||
+			value.schemaVersion !== 3 ||
+			!fields(value, [
+				"schemaVersion",
+				"confirmed",
+				"profileId",
+				"savedWallMs",
+				"journal",
+			]) ||
+			value.confirmed !== true ||
+			!wallTime(value.savedWallMs)
+		)
+			return { kind: "invalid" };
+		if (value.profileId !== STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27.id)
+			return { kind: "unsupported" };
+		const parsed = parseStandardBasketballJournal(value.journal);
+		if (parsed.status !== "valid") return { kind: parsed.status };
+		const recording = { journal: parsed.journal, session: parsed.session };
+		if (encodeStandardBasketballSnapshot(recording, value.savedWallMs) !== raw)
+			return { kind: "invalid" };
+		return {
+			kind: "valid",
+			snapshot: {
+				schemaVersion: 3,
+				confirmed: true,
+				profileId: STANDARD_SENIOR_SMALAND_BLEKINGE_2026_27.id,
+				savedWallMs: value.savedWallMs,
+				recording,
+			},
+		};
+	} catch {
+		return { kind: "invalid" };
+	}
 }

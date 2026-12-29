@@ -15,8 +15,7 @@ preserves source scope and verification status.
 
 The [entry HTML](index.html) restricts network connections and workers through
 its Content Security Policy. The [build configuration](../../../vite.basketball.config.ts)
-has an independent site root and no public directory. There is no storage,
-service worker or synchronization adapter.
+has an independent site root and no public directory. Local recovery and history are explicit opt-in via browser storage leases; names are not persisted. The [standard session](standardSession.ts) records observed stopped-clock facts in a [replay journal](standardRecoveryJournal.ts); its v3 recovery never credits unobserved gaps and the existing archive accepts Easy Basket facts only. There is no service worker or remote synchronization adapter.
 
 ## Local workflow
 

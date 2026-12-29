@@ -872,3 +872,27 @@ summary:focus-visible {
 #history-records li {
 	margin-block: 0.5rem;
 }
+
+.report-facts[hidden],
+#standard-sync-lineup[hidden] {
+	display: none;
+}
+#standard-clock-controls:not([hidden]),
+#standard-substitution:not([hidden]) {
+	display: grid;
+	gap: 0.5rem;
+}
+#standard-sync-lineup label,
+#standard-sync-boundary:not([hidden]),
+#standard-substitution label:has(input[type="checkbox"]) {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 48px;
+}
+#standard-sync-lineup input[type="checkbox"],
+#standard-sync-boundary input[type="checkbox"],
+#standard-substitution input[type="checkbox"] {
+	width: 48px;
+	height: 48px;
+}
