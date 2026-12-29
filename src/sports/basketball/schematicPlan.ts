@@ -38,11 +38,21 @@ export function reconcileSchematicPlan(
 			plan.lineup.every((id, index) => id === lineup[index]))
 	)
 		return plan;
+	const outgoing = plan.lineup.filter((id) => !lineup.includes(id));
+	const incoming = lineup.filter((id) => !plan.lineup.includes(id));
+	const replacement =
+		outgoing.length === 1 && incoming.length === 1 ? incoming[0] : undefined;
 	return Object.freeze({
 		...plan,
 		lineup: Object.freeze([...lineup]),
 		placements: Object.freeze(
-			plan.placements.filter(({ player }) => lineup.includes(player)),
+			plan.placements.flatMap((placement) =>
+				lineup.includes(placement.player)
+					? [placement]
+					: replacement !== undefined && placement.player === outgoing[0]
+						? [Object.freeze({ ...placement, player: replacement })]
+						: [],
+			),
 		),
 	});
 }
@@ -69,6 +79,28 @@ export function applySchematicDraft(
 		placements.push(Object.freeze({ player, spot: spot as Spot }));
 	}
 	return Object.freeze({ ...plan, placements: Object.freeze(placements) });
+}
+
+export function swapSchematicSpots(
+	plan: SchematicPlan,
+	first: number,
+	second: number,
+): SchematicPlan {
+	if (!plan.enabled || first === second) return plan;
+	const from = plan.placements.find(({ player }) => player === first);
+	const to = plan.placements.find(({ player }) => player === second);
+	if (!from || !to) return plan;
+	return applySchematicDraft(
+		plan,
+		plan,
+		plan.placements.map((placement) =>
+			placement === from
+				? { ...from, spot: to.spot }
+				: placement === to
+					? { ...to, spot: from.spot }
+					: placement,
+		),
+	);
 }
 
 export function suggestSchematicDraft(

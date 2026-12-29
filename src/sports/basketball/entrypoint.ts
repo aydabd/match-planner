@@ -26,6 +26,7 @@ import {
 	createPracticeClock,
 	createPracticeHistory,
 	loadPracticeExamples,
+	PRACTICE_EXAMPLE_PROFILE,
 } from "./practice.js";
 import {
 	createBasketballRecoveryFlow,
@@ -52,6 +53,7 @@ import {
 	type SchematicPlan,
 	schematicSpots,
 	suggestSchematicDraft,
+	swapSchematicSpots,
 } from "./schematicPlan.js";
 
 declare const __BASKETBALL_PREVIEW_MOUNT__: string;
@@ -161,7 +163,9 @@ function mountBasketballHistory(
 		const { scope } = selected();
 		element("stat-context").textContent =
 			contextLabel() ||
-			"Öppna historik och välj lag, säsong och profil under Data.";
+			(__BASKETBALL_PREVIEW_MOUNT__ && practice?.active
+				? "Ingen arkivprofil vald. Välj lag, säsong och profil under Data."
+				: "Öppna historik och välj lag, säsong och profil under Data.");
 		element("stat-controls").hidden = !scope;
 		const summary = element("summary");
 		summary.replaceChildren();
@@ -442,8 +446,7 @@ function mountBasketballHistory(
 		examples.textContent = "Ladda fiktiva exempelmatcher";
 		examples.hidden = true;
 		const exampleDescription = document.createElement("p");
-		exampleDescription.textContent =
-			"Exempel med periodpausbyten, avvikelse och ofullständig mätdata i en separat arkivprofil.";
+		exampleDescription.textContent = `Fiktiva exempel i separat arkivprofil (${title(PRACTICE_EXAMPLE_PROFILE.id)}): periodpausbyten, avvikelse och ofullständig mätdata.`;
 		exampleDescription.hidden = true;
 		button("open").before(exampleDescription, examples);
 		examples.addEventListener("click", async () => {
@@ -453,7 +456,11 @@ function mountBasketballHistory(
 			const scope = loadPracticeExamples(flow);
 			if (scope) {
 				({ teamId, seasonId, profileId } = scope);
-				notice = "Fiktiva exempelmatcher har laddats.";
+				const hadFilter = from.value !== "" || to.value !== "";
+				from.value = to.value = "";
+				notice = hadFilter
+					? "Fiktiva exempelmatcher har laddats. Datumfilter rensade."
+					: "Fiktiva exempelmatcher har laddats.";
 			} else {
 				notice = "Exemplen kunde inte laddas. Ladda om sidan för nytt försök.";
 			}
@@ -462,6 +469,16 @@ function mountBasketballHistory(
 		});
 		return {
 			refresh,
+			placePracticeExamples: (statistics: boolean) => {
+				if (!practice.active) return;
+				if (statistics)
+					element("stat-context").after(status, exampleDescription, examples);
+				else {
+					const open = button("open");
+					open.parentElement?.before(status);
+					open.before(exampleDescription, examples);
+				}
+			},
 			enablePractice: () => {
 				examples.hidden = false;
 				exampleDescription.hidden = false;
@@ -527,8 +544,11 @@ function mount() {
 		if (practiceNotice) selectedPage.panel.prepend(practiceNotice);
 		if (selectedPage === pages.start) recoveryActions.before(recoveryStatus);
 		else pages.start.panel.before(recoveryStatus);
-		if (selectedPage === pages.data || selectedPage === pages.statistics)
+		if (selectedPage === pages.data || selectedPage === pages.statistics) {
+			if (__BASKETBALL_PREVIEW_MOUNT__)
+				history.placePracticeExamples?.(selectedPage === pages.statistics);
 			history.refresh();
+		}
 		selectedPage.tab.focus({ preventScroll: true });
 		window.scrollTo(0, 0);
 	}
@@ -1209,6 +1229,21 @@ function mount() {
 				!confirmed || !view.canEdit || (!onCourt && outgoing === undefined);
 			button.addEventListener("click", () => {
 				if (onCourt) {
+					if (outgoing !== undefined && outgoing !== id) {
+						const exchanged = swapSchematicSpots(plan, outgoing, id);
+						if (exchanged !== plan) {
+							plan = exchanged;
+							outgoing = undefined;
+							setText(
+								planStatus,
+								"Placeringarna byttes. Eventuella obekräftade ändringar rensades.",
+							);
+							paintPlan();
+							paintLineup(id);
+							recovery.capture();
+							return;
+						}
+					}
 					outgoing = outgoing === id ? undefined : id;
 					paintLineup(id);
 				} else if (outgoing !== undefined) {
@@ -1278,13 +1313,17 @@ function mount() {
 		planMarkers.replaceChildren(...assigned);
 		unassignedPlayers.replaceChildren(...unassigned);
 		bench.replaceChildren(...benchButtons.map(([, button]) => button));
+		const canSwap =
+			plan.enabled &&
+			plan.placements.length > 1 &&
+			plan.placements.some(({ player }) => player === outgoing);
 		setText(
 			selection,
 			!view.canEdit
 				? "Laguppställningen är låst."
 				: outgoing === undefined
 					? "Välj en spelare på plan."
-					: `${label(outgoing)} vald. Välj en avbytare.`,
+					: `${label(outgoing)} vald. ${canSwap ? "Välj en placerad spelare för att byta plats eller en avbytare." : "Välj en avbytare."}`,
 		);
 		if (focusId !== undefined)
 			[...courtButtons, ...benchButtons]
@@ -1452,7 +1491,7 @@ function mount() {
 				plan = reconciled;
 				setText(
 					planStatus,
-					"Laguppställningen ändrades. Bekräftade placeringar för kvarvarande spelare behölls; övriga ändringar rensades.",
+					"Placeringarna uppdaterades. Eventuella obekräftade ändringar rensades.",
 				);
 			}
 			paintPlan();

@@ -6,6 +6,7 @@ import {
 	reconcileSchematicPlan,
 	schematicSpots,
 	suggestSchematicDraft,
+	swapSchematicSpots,
 } from "../../src/sports/basketball/schematicPlan.js";
 
 it("requires explicit enable and accepts incomplete, atomic assignments", () => {
@@ -44,7 +45,32 @@ it("requires explicit enable and accepts incomplete, atomic assignments", () => 
 	expect(assigned.placements).toEqual(draft);
 });
 
-it("prunes only departing players and rejects drafts from earlier lineups or enable cycles", () => {
+it("exchanges two assigned spots without assigning unplaced players", () => {
+	const plan = enableSchematicPlan([1, 2, 3, 4]);
+	const assigned = applySchematicDraft(plan, plan, [
+		{ player: 1, spot: "upper-left" },
+		{ player: 2, spot: "lower-right" },
+		{ player: 3, spot: "middle-middle" },
+	]);
+	const swapped = swapSchematicSpots(assigned, 1, 2);
+	expect(swapped).toMatchObject({
+		enabled: true,
+		lineup: [1, 2, 3, 4],
+		placements: [
+			{ player: 1, spot: "lower-right" },
+			{ player: 2, spot: "upper-left" },
+			{ player: 3, spot: "middle-middle" },
+		],
+	});
+	expect(assigned.placements[0]?.spot).toBe("upper-left");
+	for (const target of [1, 4, 5])
+		expect(swapSchematicSpots(assigned, 1, target)).toBe(assigned);
+	expect(swapSchematicSpots(disabledSchematicPlan, 1, 2)).toBe(
+		disabledSchematicPlan,
+	);
+});
+
+it("transfers only an unambiguous single departing placement and rejects stale drafts", () => {
 	const plan = enableSchematicPlan([1, 2, 3, 4]);
 	const assigned = applySchematicDraft(plan, plan, [
 		{ player: 1, spot: "upper-left" },
@@ -53,10 +79,17 @@ it("prunes only departing players and rejects drafts from earlier lineups or ena
 	expect(reconcileSchematicPlan(assigned, [1, 2, 3, 4])).toBe(assigned);
 	const changed = reconcileSchematicPlan(assigned, [5, 2, 3, 4]);
 	expect(changed.enabled && changed.placements).toEqual([
+		{ player: 5, spot: "upper-left" },
 		{ player: 2, spot: "middle-middle" },
 	]);
 	const returned = reconcileSchematicPlan(changed, [1, 2, 3, 4]);
-	expect(returned.enabled && returned.placements).toEqual([
+	expect(returned.enabled && returned.placements).toEqual(assigned.placements);
+	const unassigned = reconcileSchematicPlan(assigned, [1, 2, 5, 4]);
+	expect(unassigned.enabled && unassigned.placements).toEqual(
+		assigned.placements,
+	);
+	const multiple = reconcileSchematicPlan(assigned, [5, 2, 6, 4]);
+	expect(multiple.enabled && multiple.placements).toEqual([
 		{ player: 2, spot: "middle-middle" },
 	]);
 	expect(() => applySchematicDraft(returned, assigned, [])).toThrow();

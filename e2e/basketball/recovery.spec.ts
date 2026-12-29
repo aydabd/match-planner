@@ -33,9 +33,39 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 	await page
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();
+	await page
+		.getByRole("button", { name: "Planera placeringar", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Föreslå placeringar", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Bekräfta placeringar", exact: true })
+		.click();
+	await page
+		.getByRole("button", {
+			name: "Spelare 1: Alice Fiction Vänster vinge på plan",
+			exact: true,
+		})
+		.click();
+	await page
+		.getByRole("button", {
+			name: "Spelare 2: Bob Fiction Höger vinge på plan",
+			exact: true,
+		})
+		.click();
 	await page.locator("#start").click();
 	await page.clock.fastForward(15000);
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await page
+		.getByRole("button", {
+			name: "Spelare 1: Alice Fiction Höger vinge på plan",
+			exact: true,
+		})
+		.click();
+	await page
+		.getByRole("button", { name: "Spelare 5: E Fiction på bänk", exact: true })
+		.click();
 	const saved = await page.evaluate(() => Object.values(sessionStorage));
 	expect(saved).toHaveLength(1);
 	expect(saved[0]).not.toContain("Fiction");
@@ -44,7 +74,16 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:15");
 	await expect(
-		page.getByRole("button", { name: "Spelare 1 på plan" }),
+		page.getByRole("button", {
+			name: "Spelare 5 Höger vinge på plan",
+			exact: true,
+		}),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", {
+			name: "Spelare 2 Vänster vinge på plan",
+			exact: true,
+		}),
 	).toBeVisible();
 	await expect(page.getByText("Alice Fiction")).toHaveCount(0);
 });
