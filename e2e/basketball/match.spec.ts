@@ -275,6 +275,7 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 		"Easy Basket Orange U11",
 		"Easy Basket Lila U12",
 		"Senior · Småland–Blekinge BDF",
+		"Senior · FIBA standard 2026",
 	]);
 	await profile.selectOption({ label: "Easy Basket Lila U12" });
 	await expect(kickoff).toBeDisabled();
