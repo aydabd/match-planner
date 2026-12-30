@@ -144,6 +144,8 @@ interface Citation {
 	readonly checked: string;
 	/** Version or date of the document as checked. */
 	readonly documentVersion: string;
+	readonly section?: string;
+	readonly scope?: string;
 }
 
 interface PolicyRule {
@@ -248,6 +250,8 @@ export const RULES = [
 				checked: "2026-12-26",
 				documentVersion:
 					"Beslutad 2018-11-20, gäller från 2019-01-01 (föreningsarrangerade tävlingar och matcher från 2020-01-01), 5 § Avbytare",
+				scope:
+					"Barn- och ungdomsfotboll 6–19 år, med undantag enligt SvFF:s tävlingsföreskrifter",
 			},
 		],
 	},
@@ -255,7 +259,7 @@ export const RULES = [
 		id: "limitedSubstitutions",
 		origin: "policy",
 		appliesTo: ["limited"],
-		sources: ["svffCompetitionRules"],
+		sources: ["svffCompetitionRules", "svffCompetitionRules2026"],
 		citations: [
 			{
 				source: "svffCompetitionRules",
@@ -267,6 +271,41 @@ export const RULES = [
 				checked: "2026-12-26",
 				documentVersion:
 					"Tävlingsbestämmelser 2027, version 1 (2026-11-27), 4 kap. 5 §",
+				scope:
+					"Förbundsserier med standardregler och ordinarie speltid samt distriktsserier där SDF föreskriver ersättare; säsong 2027",
+			},
+			{
+				source: "svffCompetitionRules2026",
+				quotes: [
+					"högst fem ersättare bytas in under match",
+					"vid högst tre tillfällen genomföra spelarbyten",
+					"Spelare som byts ut får inte återinträda i spelet.",
+				],
+				checked: "2026-12-30",
+				documentVersion: "Tävlingsbestämmelser 2026, version 2 (2026-03-24)",
+				section: "4 kap. 5 §",
+				scope:
+					"Förbundsserier med standardregler och ordinarie speltid; säsong 2026",
+			},
+		],
+	},
+	{
+		id: "skaneFreeSubstitutions2026",
+		origin: "policy",
+		appliesTo: ["free"],
+		sources: ["skaneCompetitionRules2026"],
+		citations: [
+			{
+				source: "skaneCompetitionRules2026",
+				quotes: [
+					"Maximalt tillåtet antalet avbytare i alla av distriktet tillståndsgivna tävlingar som spelas 11 mot 11 är fem.",
+					"Avbytare ska inte markeras på spelarförteckningen.",
+				],
+				checked: "2026-12-30",
+				documentVersion: "Tävlingsbestämmelser 2026 inklusive Skånes FF",
+				section: "4 kap. 5–6 §§",
+				scope:
+					"Skånes FF:s tävlingar i 11 mot 11, säsong 2026; avbytare, inte antal byten",
 			},
 		],
 	},
@@ -295,6 +334,50 @@ export const RULES = [
 				checked: "2026-12-21",
 				documentVersion:
 					"Nationella spelformer, rekommendationer för 9 mot 9 (2025)",
+			},
+		],
+	},
+	{
+		id: "seasonPlaytimeGuidance",
+		origin: "policy",
+		appliesTo: ["free", "limited"],
+		sources: ["svffDevelopmentGuidelines"],
+		citations: [
+			{
+				source: "svffDevelopmentGuidelines",
+				quotes: [
+					"speltid över tid fördelas likvärdigt mellan alla spelare som deltar i träning.",
+					"Likvärdig speltid betyder inte exakt lika minuter i varje enskild match",
+				],
+				checked: "2026-12-30",
+				documentVersion: "Riktlinjer offentliggjorda 2026-12-03",
+				section: "5.6",
+				scope:
+					"Barnfotboll upp till och med 12 år; likvärdiga möjligheter över en säsong; ungdomsfotboll från 13 år har gradvis förändrade principer",
+			},
+		],
+	},
+	{
+		id: "formatPlaytimeGuidance",
+		origin: "policy",
+		appliesTo: ["free"],
+		sources: ["svff5v5", "svff11v11"],
+		citations: [
+			{
+				source: "svff5v5",
+				quotes: ["Lika speltid för alla."],
+				checked: "2026-12-30",
+				documentVersion:
+					"Nationella spelformer, rekommendationer för 5 mot 5 (2025)",
+				scope: "5 mot 5, 8–9 år, fria byten",
+			},
+			{
+				source: "svff11v11",
+				quotes: ["Alla spelar minst halva matchtiden."],
+				checked: "2026-12-30",
+				documentVersion:
+					"Nationella spelformer, rekommendationer för 11 mot 11 (2025)",
+				scope: "11 mot 11, ungdomsfotboll med fria byten",
 			},
 		],
 	},
