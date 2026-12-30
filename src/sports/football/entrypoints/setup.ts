@@ -1,27 +1,50 @@
 import { deviceTeamRecords } from "../../../composition/deviceTeamRecords.js";
 import "../../../ui/style.css";
 import { saveDraft } from "../../../ui/draftStorage.js";
-import { initPage } from "../../../ui/page.js";
+import { keepMatchFiles } from "../../../ui/matchFileStorage.js";
+import { initPage, renderTeamSwitcher } from "../../../ui/page.js";
 import {
 	footballPageUrl,
 	practiceActive,
-	practiceRoster,
+	practiceUrl,
+	selectedPracticeFixture,
 	showPracticeInvitation,
 } from "../../../ui/practice.js";
 import { createReportList } from "../../../ui/report.js";
 import { createRosterView } from "../../../ui/roster.js";
 import { loadSession } from "../../../ui/sessionStorage.js";
-import { activeTeamId } from "../../../ui/teamStorage.js";
-import { readItem, STORAGE_KEYS, teamScoped } from "../appStorage.js";
+import { activeTeamId, renameTeam } from "../../../ui/teamStorage.js";
+import {
+	clearPractice,
+	readItem,
+	STORAGE_KEYS,
+	teamScoped,
+} from "../appStorage.js";
 
-if (initPage("start")) {
+function setupPage(): void {
+	if (!initPage("start")) return;
 	const practicing =
 		import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceActive();
 	if (
 		practicing &&
 		readItem(teamScoped(STORAGE_KEYS.draft, activeTeamId())) === null
-	)
-		saveDraft(practiceRoster());
+	) {
+		const fixture = selectedPracticeFixture(
+			new URLSearchParams(location.search).get("scenario"),
+		);
+		if (!fixture) {
+			clearPractice();
+			location.replace(practiceUrl("start"));
+			return;
+		} else {
+			if (fixture.teamName !== null) {
+				renameTeam(activeTeamId(), fixture.teamName);
+				renderTeamSwitcher();
+			}
+			if (fixture.matches.length > 0) keepMatchFiles(fixture.matches);
+			saveDraft(fixture.roster);
+		}
+	}
 	if (import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && !practicing)
 		showPracticeInvitation();
 
@@ -52,3 +75,5 @@ if (initPage("start")) {
 		location.href = footballPageUrl("match");
 	}
 }
+
+setupPage();

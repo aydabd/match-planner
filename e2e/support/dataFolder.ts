@@ -11,7 +11,11 @@ import {
 	securePackageToJson,
 } from "../../src/core/securePackage.js";
 import { newRoster } from "../../src/core/storage.js";
-import { makeMatchFile, NAMES } from "../../tests/support/matchFiles.js";
+import {
+	makeMatchFile,
+	monthExampleMatches,
+	NAMED_SQUAD,
+} from "../../src/sports/football/exampleFixtures.js";
 
 /** One file of a generated folder: a path inside it and what it holds. */
 export interface TreeFile {
@@ -32,7 +36,7 @@ export async function writeTree(
 	return dir;
 }
 
-const SQUAD = NAMES.slice(0, 9);
+const SQUAD = NAMED_SQUAD;
 
 /** A plain match file, as the app saves one. */
 export function plainMatch(matchId: string, seed: number): TreeFile {
@@ -88,18 +92,12 @@ export async function driveTeamFolder(options: {
 				note: `Anteckning i ${name}`,
 			}),
 		},
-		...Array.from(
-			{ length: options.matches },
-			(_, i): DrivePayload => ({
+		...monthExampleMatches(name, options.matches, first).map(
+			(match): DrivePayload => ({
 				schemaVersion: 1,
 				kind: "match",
 				teamId,
-				match: makeMatchFile({
-					matchId: `${name}-${first + i}`,
-					seed: first + i,
-					names: SQUAD,
-					date: `2026-09-${String(first + i).padStart(2, "0")}`,
-				}),
+				match,
 			}),
 		),
 	];
