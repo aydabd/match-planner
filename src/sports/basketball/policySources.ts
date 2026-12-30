@@ -1,36 +1,63 @@
+const rulesCheckedAt = "2026-12-30";
 const nationalRules = {
+	kind: "rule",
+	checkedAt: rulesCheckedAt,
 	url: "https://www.basket.se/wp-content/uploads/2025/04/Easy-Basket-regler-2025-04-11.pdf#page=1",
 	publishedAt: "2025-04-11",
 	defenceQuotation: "Zonpress eller zonförsvar är INTE tillåtet",
 	equipment: "Bollstorlek 5",
 	opening: "Inledande uppkast",
 } as const;
+const internalScorekeeping =
+	"Resultat får protokollföras internt endast för nivåindelning, inte visas på resultattavla. Inga tabeller.";
 const skaneEasyBasketUrl = "https://www.basket.se/skanes/vad-ar-easy-basket/";
 export const COMPETITION_RULES_SECTION = "§5 Speltid";
 const competitionRules = Object.freeze({
+	kind: "rule",
+	checkedAt: rulesCheckedAt,
 	url: "https://www.basket.se/wp-content/uploads/2026/09/SBBF-Tavlingsbestammelser-2026-2027_260923.pdf#page=7",
 	applicability: `2026–27, ${COMPETITION_RULES_SECTION}: locally specified match durations`,
 } as const);
 const easyBasketProvisions = Object.freeze({
-	url: "https://www.basket.se/wp-content/uploads/2025/04/Bestammelser-for-tavlingsverksamhet-Easy-Basket-2025-04-11.pdf#page=6",
+	url: "https://www.basket.se/wp-content/uploads/2025/04/Bestammelser-for-tavlingsverksamhet-Easy-Basket-2025-04-11.pdf",
 	publishedAt: "2025-04-11",
-	applicability: "Easy Basket participation and development",
+	checkedAt: rulesCheckedAt,
+	claims: Object.freeze([
+		Object.freeze({
+			kind: "rule",
+			title: "SBBF – Tävlingsbestämmelser för Easy Basket",
+			scope: "Easy Basket-turneringar och tävlingsarrangemang som innebär resa",
+			section: "Sida 4 – Arrangerande av tävlingsverksamhet",
+			summary:
+				"Inga slutspel eller utsedda vinnare. Alla lag får ett förutbestämt antal matcher.",
+		} as const),
+		Object.freeze({
+			kind: "recommendation",
+			title: "SBBF – RF:s utvecklingsanvisningar för barn",
+			scope: "Tränarstöd utifrån RF:s anvisningar för arrangörer",
+			section: "Sida 5 – RF:s anvisningar",
+			summary:
+				"Ge alla möjlighet att delta så mycket som möjligt utifrån utvecklingsnivå. RF:s anvisningar styr sanktionering av tävlingar, inte ett numeriskt speltidskrav för tränaren.",
+		} as const),
+	]),
 } as const);
 
 export const ORANGE_U11_SOURCES = Object.freeze({
 	easyBasketRules: Object.freeze({
 		...nationalRules,
 		applicability: "Orange U11 column",
-		checkedAt: "2026-12-26",
 		quotation:
 			"Spelas INTE på fullstor plan utan på tvären alt. i en mindre hall",
 		courtFormat: "reduced",
+		scorekeeping: internalScorekeeping,
 	} as const),
 	skaneEasyBasket: Object.freeze({
 		url: skaneEasyBasketUrl,
-		checkedAt: "2026-12-25",
+		kind: "description",
+		checkedAt: rulesCheckedAt,
 		applicability: "Orange U11 in Skåne",
-		limitation: "Linked 2024 rules PDF omits Orange; verify local event rules.",
+		limitation:
+			"Odaterad lokal översikt. Den länkade regelbilagan från 2024 saknar Orange. Kontrollera arrangörens aktuella regler.",
 	} as const),
 	competitionRules,
 	easyBasketProvisions,
@@ -41,6 +68,8 @@ const blueCourt = {
 	courtQuotation: "På tvären, dvs. sidlinje till sidlinje",
 	equipment: "Bollstorlek 4 eller 5",
 	opening: "Lottning före matchstart, inget uppkast",
+	scorekeeping:
+		"Inga poäng räknas eller visas på resultattavla. Inga tabeller.",
 } as const;
 
 function nationalSources<
@@ -48,12 +77,12 @@ function nationalSources<
 		courtFormat: "transverse" | "full";
 		equipment?: string;
 		opening?: string;
+		scorekeeping: string;
 	},
 >(applicability: string, quotation: string, court: T) {
 	return Object.freeze({
 		easyBasketRules: Object.freeze({
 			...nationalRules,
-			checkedAt: "2026-12-26",
 			applicability,
 			quotation,
 			...court,
@@ -79,20 +108,23 @@ export const BLUE_U10_SOURCES = Object.freeze({
 	),
 	skaneEasyBasket: Object.freeze({
 		url: skaneEasyBasketUrl,
-		checkedAt: "2026-12-26",
+		kind: "description",
+		checkedAt: rulesCheckedAt,
 		applicability: "Skåne Blue U10 Cup local player count differs",
 		quotation: "3 mot 3",
-	}),
+		limitation:
+			"Odaterad lokal översikt. Kontrollera arrangörens aktuella regler.",
+	} as const),
 });
 
 export const PURPLE_U12_SOURCES = nationalSources(
 	"Purple U12 column",
 	"Spelas på fullstor plan",
-	{ courtFormat: "full" } as const,
+	{ courtFormat: "full", scorekeeping: internalScorekeeping } as const,
 );
 
 export function basketballSourceDocuments() {
-	// Publisher index relationship was checked 2026-12-26; it is not proof of local match applicability.
+	// Publisher index relationship is not proof of local match applicability.
 	const nationalIndex = {
 		id: "basketball.sbbf.rules-index",
 		lineageId: "basketball.sbbf.rules-index",
@@ -102,7 +134,7 @@ export function basketballSourceDocuments() {
 		edition: { kind: "undated", label: null },
 		publicationDate: null,
 		effectiveSeason: null,
-		checkedAt: "2026-12-26",
+		checkedAt: rulesCheckedAt,
 		authorityIndexId: null,
 	} as const;
 	const nationalDocument = {
@@ -150,7 +182,7 @@ export function basketballSourceDocuments() {
 			edition: { kind: "undated", label: null },
 			publicationDate: null,
 			effectiveSeason: null,
-			checkedAt: "2026-12-26",
+			checkedAt: rulesCheckedAt,
 			authorityIndexId: null,
 		},
 	} as const;
@@ -179,19 +211,22 @@ function coachEvidenceDocument(
 
 export const BASKETBALL_COACH_EVIDENCE = [
 	{
-		document: coachEvidenceDocument(
-			"basketball.sbbf.match-development",
-			"Svenska Basketbollförbundet",
-			"https://www.basket.se/aktiva/tranare/matchen-som-utvecklingsmiljo/",
-			null,
-		),
+		document: {
+			...coachEvidenceDocument(
+				"basketball.sbbf.match-development",
+				"Svenska Basketbollförbundet",
+				"https://www.basket.se/aktiva/tranare/matchen-som-utvecklingsmiljo/",
+				null,
+			),
+			checkedAt: rulesCheckedAt,
+		},
 		kind: "recommendation",
 		group: "sweden",
-		section: "Få avbytare och mycket speltid per individ",
+		section: "Få avbytare och mycket speltid per individ; U7–U12",
 		title: "Matchen som utvecklingsmiljö",
 		scope: "Barn och ungdomar",
 		summary:
-			"Ge alla mycket speltid, prioritera utveckling och reflektion. Uppmuntra flera idrotter upp till 15–16 års ålder.",
+			"Ge alla mycket speltid, prioritera utveckling och reflektion. För U7–U12: inga fasta positioner eller roller. Uppmuntra flera idrotter upp till 15–16 års ålder.",
 	},
 	{
 		document: coachEvidenceDocument(
@@ -308,14 +343,14 @@ export const STANDARD_SENIOR_SOURCES = Object.freeze({
 			edition: { kind: "identified", label: "2026 v1.1" },
 			publicationDate: null,
 			effectiveSeason: null,
-			checkedAt: "2026-12-29",
+			checkedAt: rulesCheckedAt,
 			authorityIndexId: null,
 		},
 		title: "FIBA – Official Basketball Rules 2026 v1.1",
 		applicability:
 			"Standard match format, clock and substitution observation; time-out rules reference only",
 		coachReference:
-			"Lagtimeouter enligt FIBA artikel 18: per lag 1 minut, högst 2 i första halvlek, 3 i andra (högst 2 under sista två minuterna av fjärde perioden) och 1 per förlängning. Oanvända timeouter flyttas inte vidare. Kontrollera lokala bestämmelser; appen mäter inte timeouter.",
+			"Lagtimeouter enligt FIBA artikel 18: per lag 1 minut, högst 2 i första halvlek, 3 i andra (högst 2 under sista två minuterna av fjärde perioden) och 1 per förlängning. Oanvända timeouter flyttas inte vidare. Kontrollera lokala bestämmelser; appen mäter inte timeouter. En stoppad klocka räcker inte för ett tillåtet byte; bekräfta den faktiska bytesmöjligheten enligt artikel 19.",
 		section: "Articles 4, 8, 9, 18, 19, 45, 50. Effective 1 October 2026.",
 		quotations: [
 			"the game clock is stopped",

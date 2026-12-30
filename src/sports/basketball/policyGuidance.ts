@@ -18,7 +18,7 @@ type Source = Readonly<{
 	checkedAt: string;
 }>;
 type GuidanceEntry = Readonly<{
-	kind: "rule" | "recommendation" | "research" | "background";
+	kind: "rule" | "recommendation" | "research" | "background" | "description";
 	title: string;
 	scope: string;
 	section: string | null;
@@ -70,13 +70,13 @@ function competitionView(profile: CompetitionProfile) {
 		};
 	}
 	const view = basketballProfileView(profile);
-	const { equipment, opening } = profile.sources.easyBasketRules;
+	const { equipment, opening, scorekeeping } = profile.sources.easyBasketRules;
 	return {
 		kind: "easy" as const,
 		...view,
 		equipment,
 		opening,
-		mechanics: `Rullande klocka · Byten i periodpaus · Lagtimeouter: ${profile.teamTimeouts} · ${profile.publicResults ? "Offentliga resultat" : "Inga offentliga resultat"}. ${view.courtLabel} ${equipment} · ${opening}.`,
+		mechanics: `Rullande klocka · Byten i periodpaus · Lagtimeouter: ${profile.teamTimeouts} · ${profile.publicResults ? "Offentliga resultat" : "Inga offentliga resultat"}. ${scorekeeping} ${view.courtLabel} ${equipment} · ${opening}.`,
 	};
 }
 
@@ -117,7 +117,7 @@ function ruleEntries(profile: CompetitionProfile): readonly GuidanceEntry[] {
 	const documents = basketballSourceDocuments();
 	const entries: GuidanceEntry[] = [
 		{
-			kind: "rule",
+			kind: sources.easyBasketRules.kind,
 			title: "SBBF – Easy Basket-regler",
 			scope: sources.easyBasketRules.applicability,
 			section: sources.easyBasketRules.applicability,
@@ -125,31 +125,30 @@ function ruleEntries(profile: CompetitionProfile): readonly GuidanceEntry[] {
 			summary: sources.easyBasketRules.defenceQuotation,
 		},
 		{
-			kind: "rule",
+			kind: sources.competitionRules.kind,
 			title: "SBBF – Tävlingsbestämmelser",
 			scope: sources.competitionRules.applicability,
 			section: COMPETITION_RULES_SECTION,
 			source: documents.competitionRules,
 			summary: "Kontrollera lokala matchtider.",
 		},
-		{
-			kind: "rule",
-			title: "SBBF – Bestämmelser för Easy Basket",
-			scope: sources.easyBasketProvisions.applicability,
-			section: null,
+		...sources.easyBasketProvisions.claims.map((claim) => ({
+			...claim,
 			source: documents.easyBasketProvisions,
-			summary: "Bestämmelser för deltagande och utveckling.",
-		},
+		})),
 	];
 	if ("skaneEasyBasket" in sources) {
 		const local = sources.skaneEasyBasket;
 		entries.push({
-			kind: "rule",
+			kind: local.kind,
 			title: "Skåne – lokal information",
 			scope: local.applicability,
 			section: null,
 			source: documents.skaneOverview,
-			summary: "limitation" in local ? local.limitation : local.quotation,
+			summary:
+				"quotation" in local
+					? `${local.quotation}. ${local.limitation}`
+					: local.limitation,
 		});
 	}
 	return entries;

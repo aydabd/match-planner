@@ -32,12 +32,12 @@ describe("Swedish Easy Basket Orange U11 policy", () => {
 			"https://www.basket.se/wp-content/uploads/2025/04/Easy-Basket-regler-2025-04-11.pdf#page=1",
 			"https://www.basket.se/skanes/vad-ar-easy-basket/",
 			"https://www.basket.se/wp-content/uploads/2026/09/SBBF-Tavlingsbestammelser-2026-2027_260923.pdf#page=7",
-			"https://www.basket.se/wp-content/uploads/2025/04/Bestammelser-for-tavlingsverksamhet-Easy-Basket-2025-04-11.pdf#page=6",
+			"https://www.basket.se/wp-content/uploads/2025/04/Bestammelser-for-tavlingsverksamhet-Easy-Basket-2025-04-11.pdf",
 		]);
 		expect(sources.easyBasketRules.publishedAt).toBe("2025-04-11");
-		expect(sources.skaneEasyBasket.checkedAt).toBe("2026-12-25");
+		expect(sources.skaneEasyBasket.checkedAt).toBe("2026-12-30");
 		expect(sources.skaneEasyBasket.limitation).toBe(
-			"Linked 2024 rules PDF omits Orange; verify local event rules.",
+			"Odaterad lokal översikt. Den länkade regelbilagan från 2024 saknar Orange. Kontrollera arrangörens aktuella regler.",
 		);
 		expect(sources.competitionRules.applicability).toBe(
 			"2026–27, §5 Speltid: locally specified match durations",

@@ -512,7 +512,80 @@ it("resolves exact profile IDs and separately projects pending and confirmed gui
 		basketballPolicyGuidance({
 			selectedId: "basketball.easy-basket-blue-u10.v1",
 		}).selected?.entries,
-	).toHaveLength(4);
+	).toHaveLength(5);
+});
+
+it.each([
+	"basketball.easy-basket-blue-u8-u9.v1",
+	"basketball.easy-basket-blue-u10.v1",
+])(
+	"distinguishes no Blue scorekeeping from internal results: %s",
+	async (id) => {
+		const { basketballPolicyGuidance } = await import(
+			"../../src/sports/basketball/policyGuidance.js"
+		);
+		const selected = basketballPolicyGuidance({ selectedId: id }).selected;
+		expect(selected?.mechanics).toContain("Inga poäng räknas eller visas");
+		expect(selected?.mechanics).toContain("Inga tabeller");
+		expect(selected?.mechanics).not.toContain("nivåindelning");
+	},
+);
+
+it.each([
+	"basketball.easy-basket-orange-u11.v1",
+	"basketball.easy-basket-purple-u12.v1",
+])(
+	"limits Orange and Purple results to nonpublic balancing: %s",
+	async (id) => {
+		const { basketballPolicyGuidance } = await import(
+			"../../src/sports/basketball/policyGuidance.js"
+		);
+		const selected = basketballPolicyGuidance({ selectedId: id }).selected;
+		expect(selected?.mechanics).toContain("Inga offentliga resultat");
+		expect(selected?.mechanics).toContain("endast för nivåindelning");
+		expect(selected?.mechanics).toContain("Inga tabeller");
+	},
+);
+
+it("distinguishes competition obligations, development recommendations and unverified district information", async () => {
+	const { basketballPolicyGuidance } = await import(
+		"../../src/sports/basketball/policyGuidance.js"
+	);
+	const guidance = basketballPolicyGuidance({
+		selectedId: "basketball.easy-basket-blue-u10.v1",
+	});
+	const entries = guidance.selected?.entries;
+	expect(
+		entries?.filter(
+			({ source }) =>
+				source.id === "basketball.sbbf.easy-basket-provisions.2025-04-11",
+		),
+	).toMatchObject([
+		{
+			kind: "rule",
+			section: expect.stringContaining("4"),
+			summary: expect.stringContaining("slutspel"),
+		},
+		{
+			kind: "recommendation",
+			section: expect.stringContaining("5"),
+			summary: expect.stringContaining("delta"),
+		},
+	]);
+	expect(
+		entries?.find(
+			({ source }) =>
+				source.id === "basketball.skane.easy-basket-overview.undated",
+		),
+	).toMatchObject({
+		kind: "description",
+		summary: expect.stringContaining("Kontrollera arrangören"),
+	});
+	expect(
+		guidance.general.find(
+			({ source }) => source.id === "basketball.sbbf.match-development",
+		)?.summary,
+	).toContain("inga fasta positioner eller roller");
 });
 
 it.each([

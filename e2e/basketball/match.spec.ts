@@ -2327,14 +2327,31 @@ test("rotation lists retain full named identities and selection cancellation has
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-test("Rules show selected profile rules before confirmation and separate development evidence", async ({
-	page,
-}) => {
+test("Rules show selected profile rules before confirmation and separate development evidence", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#314 accurate scope and evidence categories",
+		},
+	],
+}, async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	const profile = page.getByLabel("Matchprofil", { exact: true });
-	await profile.selectOption("basketball.easy-basket-purple-u12.v1");
+	await profile.selectOption("basketball.easy-basket-blue-u10.v1");
 	await show(page, "Regler och råd");
 	const panel = page.getByRole("tabpanel", { name: "Regler och råd" });
+	const local = panel.getByRole("listitem").filter({
+		has: page.getByRole("link", { name: "Skåne – lokal information" }),
+	});
+	await expect(local).toContainText("Information ·");
+	await expect(local).toContainText("Kontrollera arrangören");
+	await expect(panel.locator("#rules-profile-content")).toContainText(
+		"Inga poäng räknas eller visas på resultattavla",
+	);
+	await show(page, "Start");
+	await profile.selectOption("basketball.easy-basket-purple-u12.v1");
+	await show(page, "Regler och råd");
 	await expect(page.locator("#recovery-status")).toContainText(
 		"Lokal sparning är avstängd",
 	);
@@ -2346,14 +2363,34 @@ test("Rules show selected profile rules before confirmation and separate develop
 	await expect(panel.locator("#rules-profile-content")).toContainText(
 		"Rullande klocka · Byten i periodpaus · Lagtimeouter: 0 · Inga offentliga resultat",
 	);
-	await expect(rules.getByRole("link")).toHaveCount(3);
+	await expect(rules.getByRole("link")).toHaveCount(4);
+	await expect(panel.locator("#rules-profile-content")).toContainText(
+		"endast för nivåindelning",
+	);
+	await expect(panel.locator("#rules-profile-content")).toContainText(
+		"Inga tabeller",
+	);
+	await expect(
+		rules.getByRole("listitem").filter({
+			has: page.getByRole("link", {
+				name: "SBBF – Tävlingsbestämmelser för Easy Basket",
+			}),
+		}),
+	).toContainText("Regel ·");
+	await expect(
+		rules.getByRole("listitem").filter({
+			has: page.getByRole("link", {
+				name: "SBBF – RF:s utvecklingsanvisningar för barn",
+			}),
+		}),
+	).toContainText("Rekommendation ·");
 	await show(page, "Start");
 	await confirmRoster(page);
 	await show(page, "Regler och råd");
 	await expect(panel.locator("#rules-profile-content")).toContainText(
 		"Lila U12",
 	);
-	await expect(rules.getByRole("link")).toHaveCount(3);
+	await expect(rules.getByRole("link")).toHaveCount(4);
 	await expect(rules.getByText("Skåne – lokal information")).toHaveCount(0);
 	await expect(
 		panel.getByText("Riktlinjer och erfarenheter i Sverige"),

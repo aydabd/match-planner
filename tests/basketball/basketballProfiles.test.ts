@@ -35,7 +35,7 @@ describe("basketball selected age profile", () => {
 		expect(profile.scope).toContain("Skåne Cup states 3 against 3");
 		expect(profile.sources.skaneEasyBasket).toMatchObject({
 			url: "https://www.basket.se/skanes/vad-ar-easy-basket/",
-			checkedAt: "2026-12-26",
+			checkedAt: "2026-12-30",
 			quotation: "3 mot 3",
 		});
 	});
