@@ -1802,8 +1802,11 @@ export function createMatchView(
 	 * come out exactly as if the page had stayed open.
 	 */
 	function tick(): void {
-		if (practicing || live?.running !== true || live.clock.phase !== "playing")
+		if (live?.running !== true || live.clock.phase !== "playing") return;
+		if (practicing && !practiceActive()) {
+			stopTimer();
 			return;
+		}
 		const passed = Math.floor((Date.now() - live.lastTickMs) / 1000);
 		if (passed < 0) {
 			// The device clock went backwards: start again from now and count
@@ -1852,11 +1855,12 @@ export function createMatchView(
 	}
 
 	/** Count `seconds` of play; returns how many were counted (a period end stops early). */
-	function countSeconds(seconds: number, options: { show: boolean }): number {
+	function countSeconds(
+		seconds: number,
+		options: { show: boolean; simulated?: boolean },
+	): number {
 		if (!live) return 0;
-		live.lastTickMs = practicing
-			? Date.now()
-			: live.lastTickMs + seconds * 1000;
+		if (!options.simulated) live.lastTickMs += seconds * 1000;
 		let matchEnded = false;
 		let counted = 0;
 		while (counted < seconds && live.clock.phase === "playing") {
@@ -2068,7 +2072,7 @@ export function createMatchView(
 		}
 		live.running = true;
 		live.lastTickMs = Date.now();
-		if (!practicing) live.timerHandle = setInterval(tick, 1000);
+		live.timerHandle = setInterval(tick, 1000);
 		refreshClock();
 		if (kickingOff) render();
 		else persist();
@@ -2387,7 +2391,8 @@ export function createMatchView(
 					)
 						return;
 					const amount = seconds(live);
-					if (amount !== null) countSeconds(amount, { show: true });
+					if (amount !== null)
+						countSeconds(amount, { show: true, simulated: true });
 				});
 				return button;
 			}
@@ -2706,7 +2711,8 @@ export function createMatchView(
 			? 0
 			: Math.max(0, Math.floor((Date.now() - live.lastTickMs) / 1000));
 		live.running = true;
-		if (!practicing) live.timerHandle = setInterval(tick, 1000);
+		if (practicing) live.lastTickMs = Date.now();
+		live.timerHandle = setInterval(tick, 1000);
 		if (away >= 1) {
 			const counted = countSeconds(away, { show: false });
 			if (counted > 0) showCaughtUp(counted);

@@ -193,8 +193,10 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 	await expect(checkpoint).toBeDisabled();
 	await expect(advance).toBeDisabled();
 	await match.startClock();
+	await page.clock.runFor(10000);
+	await expect(match.time).toHaveText("00:10");
 	await advance.click();
-	await expect(match.time).toHaveText("00:30");
+	await expect(match.time).toHaveText("00:40");
 	const on = (await match.pitchPlayers.allTextContents())[0];
 	const off = (await match.benchPlayers.allTextContents())[0];
 	if (!on || !off) throw new Error("Missing fictional players");
@@ -204,16 +206,26 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 		page.getByRole("button", { name: "Lägg till spelare som kom sent" }),
 	).toHaveCount(0);
 	await expect(page.locator("#teamSwitcher")).toHaveCount(0);
-	await page.clock.fastForward(120000);
+	await page.clock.runFor(1000);
+	await expect(match.time).toHaveText("00:41");
+	await page.clock.setSystemTime(
+		await page.evaluate(() => Date.now() + 120000),
+	);
 	await page.reload();
-	await expect(match.time).toHaveText("00:30");
+	await expect(match.time).toHaveText("00:41");
 	await expect(match.pitchPlayer(off)).toBeVisible();
 	await expect(advance).toBeEnabled();
 	expect(await ordinaryBytes()).toEqual(ordinary);
+	await page.clock.runFor(1000);
+	await expect(match.time).toHaveText("00:42");
 	await match.pauseButton.click();
+	await page.clock.runFor(10000);
+	await expect(match.time).toHaveText("00:42");
 	await expect(advance).toBeDisabled();
 	await expect(checkpoint).toBeDisabled();
 	await match.continueButton.click();
+	await page.clock.runFor(1000);
+	await expect(match.time).toHaveText("00:43");
 	const lineupBeforeCheckpoint = await match.pitchPlayers.allTextContents();
 	await checkpoint.click();
 	await expect(match.time).toHaveText(
@@ -226,7 +238,11 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 	await expect(match.swapRows.first()).toBeVisible();
 	await expect(match.pitchPlayers).toHaveText(lineupBeforeCheckpoint);
 	await expect(checkpoint).toBeDisabled();
-	await end.click();
+	await page.clock.fastForward(
+		(roster.periodSeconds - roster.rotationSeconds + 10) * 1000,
+	);
+	await expect(match.time).toHaveText("20:00");
+	await page.clock.runFor(10000);
 	await expect(match.time).toHaveText("20:00");
 	await expect(end).toBeDisabled();
 	await expect(checkpoint).toBeDisabled();
@@ -248,8 +264,8 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 		page.getByRole("heading", { name: "Speltid", exact: true }),
 	).toBeVisible();
 	const expected = [
-		{ name: on, firstPeriod: 30 },
-		{ name: off, firstPeriod: roster.periodSeconds - 30 },
+		{ name: on, firstPeriod: 40 },
+		{ name: off, firstPeriod: roster.periodSeconds - 40 },
 	].map(({ name, firstPeriod }) => {
 		const secondPeriod =
 			(secondPeriodFirstLineup.includes(name) ? roster.rotationSeconds : 0) +
@@ -282,7 +298,7 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 		);
 	}
 	await expect(page.locator("#reportCoachChangeList")).toContainText(
-		"Period 1, 00:30: Tränaren gjorde ett manuellt byte utan schemalagd tid.",
+		"Period 1, 00:40: Tränaren gjorde ett manuellt byte utan schemalagd tid.",
 	);
 	const scheduledSwap = page
 		.locator("#reportSwaps tbody tr")
