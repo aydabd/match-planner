@@ -40,6 +40,8 @@ test(
 	"exact preview offers isolated fictional practice and real period transitions",
 	requirements,
 	async ({ page, context }) => {
+		await page.clock.install({ time: new Date("2026-09-05T08:59:00") });
+		await page.clock.pauseAt(new Date("2026-09-05T09:00:00"));
 		await page.goto("./");
 		const practice = page.getByRole("button", { name: "Starta fiktiv övning" });
 		if (new URL(page.url()).pathname === "/") {
@@ -109,7 +111,7 @@ test(
 			throw new Error("Invalid seeded preview recovery");
 		const savedWallMs = parsed.snapshot.checkpoint.savedWallMs;
 		await selectOrangeU11(page);
-		await page.clock.setFixedTime(new Date(savedWallMs + 1000));
+		await page.clock.setSystemTime(new Date(savedWallMs + 1000));
 		await practice.focus();
 		await page.keyboard.press("Enter");
 		await expect(
@@ -182,15 +184,20 @@ test(
 		await page.getByRole("button", { name: "Visa bytesförslag" }).click();
 		await expect(checkpoint).toBeEnabled();
 		await expect(apply).toBeHidden();
+		await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+		await page.clock.runFor(10000);
+		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
 		await advance.click();
-		await expect(page.getByTestId("elapsed")).toHaveText("00:30");
+		await expect(page.getByTestId("elapsed")).toHaveText("00:40");
 		await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
 		await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
-		await expect(page.locator("#last-event")).toContainText("00:30");
+		await expect(page.locator("#last-event")).toContainText("00:40");
 		await expect(page.locator("#last-event")).toContainText("Avvikelse");
 		await page.locator("#stop").click();
 		await expect(boundary).toBeDisabled();
 		await expect(checkpoint).toBeDisabled();
+		await page.clock.runFor(20000);
+		await expect(page.getByTestId("elapsed")).toHaveText("00:40");
 		await page.locator("#resume").click();
 		await checkpoint.click();
 		await expect(checkpoint).toBeDisabled();
@@ -218,7 +225,11 @@ test(
 		await expect(boundary).toBeDisabled();
 		await expect(advice).toContainText("Bekräfta periodpaus för bytesförslag");
 		await expect(apply).toBeHidden();
+		await page.clock.resume();
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+		await page.clock.pauseAt(
+			new Date((await page.evaluate(() => Date.now())) + 1000),
+		);
 		await page.locator("#end").click();
 		await expect(checkpoint).toBeDisabled();
 		await expect(apply).toBeVisible();
@@ -232,7 +243,13 @@ test(
 		await page.locator("#start").click();
 		await advance.click();
 		await expect(page.getByTestId("elapsed")).toHaveText("04:30");
-		await boundary.click();
+		await page.clock.fastForward(150000);
+		await expect(page.getByTestId("elapsed")).toHaveText("07:00");
+		await expect(checkpoint).toBeDisabled();
+		await page.clock.fastForward(120000);
+		await expect(page.getByTestId("elapsed")).toHaveText("08:00");
+		await expect(boundary).toBeDisabled();
+		await expect(advance).toBeDisabled();
 		await page.locator("#end").click();
 		for (let period = 3; period <= 8; period++) {
 			await page.locator("#start").click();
@@ -245,15 +262,16 @@ test(
 		await expect(page.locator("#report-matched")).toHaveText("1");
 		await expect(page.locator("#report-deviation")).toHaveText("1");
 		await expect(
-			page.getByRole("row", { name: "Spelare 1 00:30 31:30" }),
+			page.getByRole("row", { name: "Spelare 1 00:40 31:20" }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("row", { name: "Spelare 5 31:30 00:30" }),
+			page.getByRole("row", { name: "Spelare 5 31:20 00:40" }),
 		).toBeVisible();
 		await expect(
 			page.getByText("Fiktiv övning · inga data sparas på enheten"),
 		).toBeVisible();
 		await show(page, "Data");
+		await page.clock.resume();
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 		await show(page, "Statistik");
 		await page.getByLabel("Från (valfritt)").fill("2026-09-03");
@@ -282,13 +300,13 @@ test(
 		).toBeVisible();
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 		expect(await stored(page)).toEqual(baseline);
-		await page.clock.setFixedTime(new Date(savedWallMs + 2000));
+		await page.clock.setSystemTime(new Date(savedWallMs + 2000));
 		await page.getByRole("button", { name: "Avsluta övning" }).click();
 		await expect(practice).toBeVisible();
 		expect(await stored(page)).toEqual(baseline);
 		await selectOrangeU11(page);
 		await practice.click();
-		await page.clock.setFixedTime(new Date(savedWallMs + 3000));
+		await page.clock.setSystemTime(new Date(savedWallMs + 3000));
 		await page.reload();
 		await expect(practice).toBeVisible();
 		await expect(
@@ -394,5 +412,33 @@ test(
 				page.getByRole("button", { name: "Starta fiktiv övning" }),
 			).toHaveCount(0);
 		}
+	},
+);
+
+test(
+	"practice checkpoint focus moves to period-end after a delayed clock tick",
+	requirements,
+	async ({ page }) => {
+		test.skip(!process.env.BASKETBALL_PREVIEW_BASE_PATH, "Exact preview only");
+		await page.clock.install({ time: new Date("2026-09-05T08:59:00") });
+		await page.clock.pauseAt(new Date("2026-09-05T09:00:00"));
+		await page.goto("./");
+		await selectOrangeU11(page);
+		await page.getByRole("button", { name: "Starta fiktiv övning" }).click();
+		await page
+			.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+			.click();
+		await page.locator("#start").click();
+		await page.getByRole("button", { name: "Visa bytesförslag" }).click();
+		const checkpoint = page.getByRole("button", {
+			name: "Till nästa byteskontroll",
+		});
+		await expect(checkpoint).toBeEnabled();
+		await checkpoint.focus();
+		await expect(checkpoint).toBeFocused();
+		await page.clock.fastForward(250000);
+		await expect(page.getByTestId("elapsed")).toHaveText("04:00");
+		await expect(checkpoint).toBeDisabled();
+		await expect(page.locator("#end")).toBeFocused();
 	},
 );

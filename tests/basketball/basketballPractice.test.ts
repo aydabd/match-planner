@@ -11,7 +11,7 @@ import {
 import { previewLeadSeconds } from "../../src/sports/basketball/rotationSuggestion.js";
 
 it("advances only an observed running period and leaves decisions explicit", () => {
-	const clock = createPracticeClock(previewLeadSeconds);
+	const clock = createPracticeClock(previewLeadSeconds, () => 0);
 	const controller = createBasketballController(
 		[1, 2, 3, 4, 5, 6, 7, 8],
 		[1, 2, 3, 4],
@@ -51,6 +51,57 @@ it("advances only an observed running period and leaves decisions explicit", () 
 	}
 	controller.dispatch({ type: "start-period" });
 	expect(clock.advance(controller.read(), "rotation")).toBe(false);
+});
+
+it("combines continuous fictional time with jumps, pause and capped period transitions", () => {
+	let time = 5000;
+	const clock = createPracticeClock(previewLeadSeconds, () => time);
+	const controller = createBasketballController(
+		[1, 2, 3, 4, 5, 6, 7, 8],
+		[1, 2, 3, 4],
+		clock.now,
+		EASY_BASKET_ORANGE_U11.id,
+	);
+	time += 20000;
+	expect(controller.read().elapsedSeconds).toBe(0);
+	controller.dispatch({ type: "start-period" });
+	time += 10000;
+	expect(controller.read().elapsedSeconds).toBe(10);
+	expect(clock.advance(controller.read(), 30)).toBe(true);
+	expect(controller.read().elapsedSeconds).toBe(40);
+	controller.dispatch({ type: "set-lineup", lineup: [5, 2, 3, 4] });
+	controller.dispatch({ type: "stop-clock" });
+	time += 20000;
+	expect(controller.read().elapsedSeconds).toBe(40);
+	expect(clock.advance(controller.read(), 30)).toBe(false);
+	controller.dispatch({ type: "resume-clock" });
+	time += 5000;
+	expect(controller.read().elapsedSeconds).toBe(45);
+	expect(clock.advance(controller.read(), "rotation")).toBe(true);
+	expect(controller.read().elapsedSeconds).toBe(180);
+	expect(clock.advance(controller.read(), "boundary")).toBe(true);
+	time += 120000;
+	expect(controller.read()).toMatchObject({
+		phase: "active-period",
+		elapsedSeconds: 240,
+		players: [
+			{ id: 1, playedSeconds: 40 },
+			{ id: 2, playedSeconds: 240 },
+			{ id: 3, playedSeconds: 240 },
+			{ id: 4, playedSeconds: 240 },
+			{ id: 5, playedSeconds: 200 },
+			{ id: 6, playedSeconds: 0 },
+			{ id: 7, playedSeconds: 0 },
+			{ id: 8, playedSeconds: 0 },
+		],
+		substitutions: [{ elapsedSeconds: 40 }],
+	});
+	controller.dispatch({ type: "end-period" });
+	time += 10000;
+	expect(controller.read().elapsedSeconds).toBe(240);
+	controller.dispatch({ type: "start-period" });
+	time += 10000;
+	expect(controller.read().elapsedSeconds).toBe(250);
 });
 
 it("loads isolated sample records via validated actual match history and preserves coverage", async () => {
@@ -112,7 +163,7 @@ it("memory lease releases and refuses invalid or oversized writes", async () => 
 });
 
 it("produces the same observations as an ordinary clock and keeps actual manual decisions", () => {
-	const virtual = createPracticeClock(previewLeadSeconds);
+	const virtual = createPracticeClock(previewLeadSeconds, () => 0);
 	let time = 0;
 	const roster = [1, 2, 3, 4, 5, 6, 7, 8],
 		lineup = [1, 2, 3, 4];
