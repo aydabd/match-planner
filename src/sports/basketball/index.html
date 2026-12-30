@@ -104,11 +104,6 @@
         <div><span>Kvar i perioden</span><strong id="remaining" data-testid="remaining">—</strong></div>
         <progress id="period-progress" aria-label="Spelad tid i perioden" max="1" value="0"></progress>
       </div>
-      <div id="rotation-reminder" hidden>
-        <span id="rotation-reminder-message"></span>
-        <strong id="rotation-reminder-time" hidden></strong>
-      </div>
-      <p id="rotation-announcement" class="visually-hidden" role="status" aria-atomic="true"></p>
       <p id="status" role="status" tabindex="-1"></p>
       <div class="actions">
         <button id="start" type="button">Starta matchen</button>
@@ -142,6 +137,14 @@
           <button type="button" id="standard-sync-confirm">Bekräfta aktuellt läge</button>
         </div>
       </section>
+    </section>
+    <section id="rotation-card" aria-labelledby="checkpoint-title">
+      <h2 id="checkpoint-title">Byteskontroll</h2>
+      <div id="rotation-reminder" hidden>
+        <span id="rotation-reminder-message"></span>
+        <strong id="rotation-reminder-time" hidden></strong>
+      </div>
+      <p id="rotation-announcement" class="visually-hidden" role="status" aria-atomic="true"></p>
       <section aria-labelledby="rotation-title">
         <h3 id="rotation-title">Bytesförslag</h3>
         <button id="rotation-toggle" type="button" aria-pressed="false">Visa bytesförslag</button>
@@ -156,9 +159,50 @@
         </div>
       </section>
     </section>
-    <section aria-labelledby="lineup-title">
+    <section id="lineup-card" aria-labelledby="lineup-title">
       <h2 id="lineup-title">Laguppställning</h2>
       <p>Välj först en spelare på plan, sedan en på bänken. Du bestämmer bytet; tidpunkten registreras.</p>
+      <div class="lineup-panels">
+        <section class="court-panel" aria-labelledby="court-title" aria-describedby="court-description">
+          <h3 id="court-title">På plan</h3>
+          <p id="court-description"><span id="court-format"></span> Schematisk plan, inte skalenlig. <span id="court-purpose">Visar vilka som spelar, inte deras positioner.</span></p>
+          <div id="on-court">
+            <div id="court-enclosure" class="court-enclosure" data-plan="false">
+              <p id="attack-direction" hidden>Anfallsriktning ↑ · Planerad anfallsuppställning</p>
+              <div class="court-markings" id="court-markings">
+                <div class="court-lines" aria-hidden="true">
+                  <span class="key key-left"></span><span class="key key-right"></span>
+                </div>
+                <svg class="attack-lines" viewBox="0 0 300 260" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                  <path d="M113 0V94H187V0 M113 94A37 37 0 0 0 187 94 M35 0V35C35 187 265 187 265 35V0 M135 9H165" />
+                  <circle cx="150" cy="22" r="8" />
+                </svg>
+                <div id="plan-markers" class="plan-markers"></div>
+              </div>
+              <section id="unassigned-panel" aria-labelledby="unassigned-title">
+                <h4 id="unassigned-title">På plan utan placering</h4>
+                <div class="players" id="unassigned-players"></div>
+              </section>
+            </div>
+            <ul id="plan-list" aria-label="Bekräftade placeringar" hidden></ul>
+          </div>
+        </section>
+        <section class="bench-panel" aria-labelledby="bench-title">
+          <h3 id="bench-title">På bänk</h3>
+          <p id="selection" class="notice" role="status"></p>
+          <div class="players" id="bench"></div>
+          <button id="cancel-selection" type="button" hidden>Avbryt val</button>
+        </section>
+      </div>
+      <div id="standard-substitution" hidden>
+        <p id="standard-substitution-selection" role="status"></p>
+        <div class="actions"><button type="button" id="standard-remove">Ta vald spelare ur spel</button></div>
+        <label for="standard-opportunity">Bytesmöjlighet</label>
+        <select id="standard-opportunity"><option value="unknown">Ej bedömd</option><option value="confirmed">Bekräftad</option><option value="denied">Nekad</option></select>
+        <label><input id="standard-time-confirmed" type="checkbox" /> Bekräfta registrerad klocktid för bytet</label>
+        <button type="button" id="standard-apply-lineup">Registrera ändring</button>
+      </div>
+      <p id="last-event" class="notice" role="status"></p>
       <section aria-labelledby="plan-title">
         <h3 id="plan-title">Planerade placeringar</h3>
         <button id="plan-toggle" type="button" aria-pressed="false">Planera placeringar</button>
@@ -174,45 +218,6 @@
         </div>
         <p id="plan-status" role="status"></p>
       </section>
-      <section class="court-panel" aria-labelledby="court-title" aria-describedby="court-description">
-        <h3 id="court-title">På plan</h3>
-        <p id="court-description"><span id="court-format"></span> Schematisk plan, inte skalenlig. <span id="court-purpose">Visar vilka som spelar, inte deras positioner.</span></p>
-        <div id="on-court">
-          <div id="court-enclosure" class="court-enclosure" data-plan="false">
-            <p id="attack-direction" hidden>Anfallsriktning ↑ · Planerad anfallsuppställning</p>
-            <div class="court-markings" id="court-markings">
-              <div class="court-lines" aria-hidden="true">
-                <span class="key key-left"></span><span class="key key-right"></span>
-              </div>
-              <svg class="attack-lines" viewBox="0 0 300 260" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                <path d="M113 0V94H187V0 M113 94A37 37 0 0 0 187 94 M35 0V35C35 187 265 187 265 35V0 M135 9H165" />
-                <circle cx="150" cy="22" r="8" />
-              </svg>
-              <div id="plan-markers" class="plan-markers"></div>
-            </div>
-            <section id="unassigned-panel" aria-labelledby="unassigned-title">
-              <h4 id="unassigned-title">På plan utan placering</h4>
-              <div class="players" id="unassigned-players"></div>
-            </section>
-          </div>
-          <ul id="plan-list" aria-label="Bekräftade placeringar" hidden></ul>
-        </div>
-      </section>
-      <p id="selection" class="notice" role="status"></p>
-      <section class="bench-panel" aria-labelledby="bench-title">
-        <h3 id="bench-title">På bänk</h3>
-        <div class="players" id="bench"></div>
-        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
-      </section>
-      <div id="standard-substitution" hidden>
-        <p id="standard-substitution-selection" role="status"></p>
-        <div class="actions"><button type="button" id="standard-remove">Ta vald spelare ur spel</button></div>
-        <label for="standard-opportunity">Bytesmöjlighet</label>
-        <select id="standard-opportunity"><option value="unknown">Ej bedömd</option><option value="confirmed">Bekräftad</option><option value="denied">Nekad</option></select>
-        <label><input id="standard-time-confirmed" type="checkbox" /> Bekräfta registrerad klocktid för bytet</label>
-        <button type="button" id="standard-apply-lineup">Registrera ändring</button>
-      </div>
-      <p id="last-event" class="notice" role="status"></p>
     </section>
     </div>
     </div>

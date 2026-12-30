@@ -2010,7 +2010,7 @@ test("the compact match clock exposes one relevant action, clear cues and cumula
 	await expect(clock).toHaveAttribute("data-cue", "neutral");
 	await page.clock.fastForward(1000);
 	await expect(clock).toHaveAttribute("data-cue", "upcoming");
-	await expect(clock.locator("#rotation-status")).toContainText(
+	await expect(page.locator("#rotation-status")).toContainText(
 		"Preliminärt förslag inför periodpaus",
 	);
 	await expect(timer).toHaveText("03:00");
@@ -2220,6 +2220,9 @@ test("rotation lists retain full named identities and selection cancellation has
 		`${long} (6)`,
 	]);
 	await expect(apply).toBeHidden();
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
 	const first = await out.getByRole("listitem").first().elementHandle();
 	await page.clock.fastForward(1000);
 	expect(await first?.evaluate((node) => node.isConnected)).toBe(true);
@@ -2368,7 +2371,9 @@ test("visual byteskontroll follows real time and only announces checkpoint trans
 	});
 	const clock = page.locator("#clock-card");
 	const toggle = page.getByRole("button", { name: "Visa bytesförslag" });
-	const apply = page.getByRole("button", { name: "Bekräfta föreslagna byten" });
+	const apply = page.getByRole("button", {
+		name: "Bekräfta föreslagna byten",
+	});
 	await toggle.click();
 	await expect(reminder).toBeHidden();
 	await page.locator("#start").click();
@@ -2376,20 +2381,19 @@ test("visual byteskontroll follows real time and only announces checkpoint trans
 	await expect(reminder).toBeVisible();
 	await expect(cue).toHaveText("Nästa byteskontroll");
 	await expect(countdown).toHaveText("01:01");
+	const checkpoint = page.getByRole("region", {
+		name: "Byteskontroll",
+		exact: true,
+	});
+	const court = page.getByRole("region", { name: "På plan", exact: true });
+	const bench = page.getByRole("region", { name: "På bänk", exact: true });
+	await expect(checkpoint).toBeVisible();
+	await expect(checkpoint.locator("#rotation-reminder")).toBeVisible();
 	expect(
-		await reminder.evaluate((node) => {
-			const progress = document.querySelector("#period-progress");
-			const action = document.querySelector("#stop");
-			const bounds = node.getBoundingClientRect();
-			return (
-				progress !== null &&
-				action !== null &&
-				progress.getBoundingClientRect().bottom <= bounds.top &&
-				bounds.bottom <= action.getBoundingClientRect().top &&
-				document.documentElement.scrollWidth <= innerWidth
-			);
-		}),
-	).toBe(true);
+		await clock.evaluate((node) =>
+			node.nextElementSibling?.getAttribute("aria-labelledby"),
+		),
+	).toBe("checkpoint-title");
 	await expect(announcement).toBeEmpty();
 	expect(await mutations.evaluate((value) => value.count())).toBe(0);
 	const node = await reminder.elementHandle();
@@ -2398,8 +2402,66 @@ test("visual byteskontroll follows real time and only announces checkpoint trans
 	await expect(cue).toHaveText("Förbered byte");
 	await expect(countdown).toHaveText("01:00");
 	await expect(clock).toHaveAttribute("data-cue", "upcoming");
+	await expect(
+		checkpoint
+			.getByRole("list", { name: "Ut", exact: true })
+			.getByRole("listitem"),
+	).toHaveText(["Spelare 3", "Spelare 4"]);
+	await expect(
+		checkpoint
+			.getByRole("list", { name: "In", exact: true })
+			.getByRole("listitem"),
+	).toHaveText(["Spelare 5", "Spelare 6"]);
 	await expect(announcement).toContainText("Förbered byte");
 	expect(await mutations.evaluate((value) => value.count())).toBe(1);
+	const viewports =
+		test.info().project.name === "phone"
+			? [
+					{ width: 320, height: 640 },
+					{ width: 390, height: 844 },
+				]
+			: [
+					{ width: 820, height: 1180 },
+					{ width: 1100, height: 900 },
+				];
+	for (const viewport of viewports) {
+		await page.setViewportSize(viewport);
+		const clockBounds = await clock.boundingBox();
+		const checkpointBounds = await checkpoint.boundingBox();
+		const courtBounds = await court.boundingBox();
+		const benchBounds = await bench.boundingBox();
+		if (!clockBounds || !checkpointBounds || !courtBounds || !benchBounds)
+			throw new Error("Missing match-day region");
+		if (viewport.width >= 900) {
+			expect(clockBounds.x + clockBounds.width).toBeLessThan(
+				checkpointBounds.x,
+			);
+			expect(clockBounds.y).toBe(checkpointBounds.y);
+			expect(courtBounds.x + courtBounds.width).toBeLessThan(benchBounds.x);
+			expect(courtBounds.y).toBe(benchBounds.y);
+		} else {
+			expect(clockBounds.y + clockBounds.height).toBeLessThan(
+				checkpointBounds.y,
+			);
+			expect(courtBounds.y + courtBounds.height).toBeLessThan(benchBounds.y);
+		}
+		expect(checkpointBounds.y + checkpointBounds.height).toBeLessThan(
+			courtBounds.y,
+		);
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(viewport.width);
+		const clockSize = await page
+			.getByTestId("elapsed")
+			.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+		const countdownSize = await countdown.evaluate((node) =>
+			Number.parseFloat(getComputedStyle(node).fontSize),
+		);
+		expect(clockSize).toBeGreaterThan(countdownSize);
+	}
+	const cardBackground = await checkpoint.evaluate(
+		(node) => getComputedStyle(node).backgroundColor,
+	);
 	const upcomingStyle = await reminder.evaluate((node) => {
 		const style = getComputedStyle(node);
 		return {
@@ -2442,6 +2504,9 @@ test("visual byteskontroll follows real time and only announces checkpoint trans
 			border: style.borderInlineStartWidth,
 		};
 	});
+	expect(
+		await checkpoint.evaluate((node) => getComputedStyle(node).backgroundColor),
+	).not.toBe(cardBackground);
 	expect(dueStyle.background).not.toBe(upcomingStyle.background);
 	expect(Number.parseInt(dueStyle.border, 10)).toBeGreaterThan(
 		Number.parseInt(upcomingStyle.border, 10),
@@ -2456,6 +2521,9 @@ test("visual byteskontroll follows real time and only announces checkpoint trans
 	await toggle.click();
 	await expect(reminder).toBeHidden();
 	await expect(clock).toHaveAttribute("data-cue", "neutral");
+	expect(
+		await checkpoint.evaluate((node) => getComputedStyle(node).backgroundColor),
+	).toBe(cardBackground);
 	await toggle.click();
 	await expect(cue).toHaveText("Kontrollera byte – bekräfta periodpaus");
 	await expect(announcement).toBeEmpty();
