@@ -677,6 +677,13 @@ for (const [size, players, historyLabel, count, minutes] of [
 		await expect(
 			setup.teamSizes.getByRole("radio", { name: size }),
 		).toBeChecked();
+		if (size === "11v11") {
+			await expect(setup.periodMinutes).toHaveValue("40");
+			await expect(setup.elevenDuration).toHaveValue("");
+			await setup.elevenDuration.selectOption("15");
+			await expect(setup.periodMinutes).toHaveValue("40");
+			await setup.elevenDuration.selectOption("manual");
+		}
 		await setup.setMatchLength(1, 5);
 		await setup.startButton.click();
 		await match.startClock();

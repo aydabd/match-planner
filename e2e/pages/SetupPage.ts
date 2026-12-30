@@ -9,6 +9,7 @@ export class SetupPage {
 	readonly customFormationMessage: Locator;
 	readonly region: Locator;
 	readonly regionOverrideNote: Locator;
+	readonly elevenDuration: Locator;
 	readonly minutesBetweenSwaps: Locator;
 	readonly periods: Locator;
 	readonly periodMinutes: Locator;
@@ -47,6 +48,9 @@ export class SetupPage {
 		this.customFormationMessage = this.root.locator("#customFormationMessage");
 		this.region = this.root.getByLabel("Distrikt");
 		this.regionOverrideNote = this.root.locator("#regionOverrideNote");
+		this.elevenDuration = this.root.getByLabel(
+			"Åldersgrupp eller egen speltid",
+		);
 		this.minutesBetweenSwaps = this.root.getByLabel("Minuter mellan byten");
 		this.periods = this.root.getByLabel("Perioder");
 		this.periodMinutes = this.root.getByLabel("Minuter per period");

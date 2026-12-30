@@ -377,12 +377,10 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 		.getByRole("status")
 		.and(page.locator("#roster-notice"));
 	await expect(rosterStatus).toBeEmpty();
-	await expect(page.locator(".clock-primary")).toContainText(
-		"Registrerad officiell tid",
-	);
-	await expect(page.locator("#elapsed").locator("..")).toContainText(
-		"Registrerad officiell tid",
-	);
+	await expect(page.locator(".clock-primary")).toContainText("Registrerad tid");
+	await expect(
+		page.getByRole("timer", { name: "Senast registrerad officiell tid" }),
+	).toBeVisible();
 	const layout = await page.evaluate(() => {
 		const bounds = (selector: string) => {
 			const node = document.querySelector(selector);
@@ -3038,6 +3036,7 @@ for (const viewport of [
 		}
 		async function press(target: Locator) {
 			const bounds = await inView(target);
+			expect(bounds.height).toBeGreaterThanOrEqual(48);
 			await page.mouse.click(
 				bounds.x + bounds.width / 2,
 				bounds.y + bounds.height / 2,
@@ -3157,6 +3156,7 @@ test("an explicitly observed substitution shows its assessment in the narrow sid
 	await expect(apply).toBeInViewport({ ratio: 1 });
 	const bounds = await apply.boundingBox();
 	if (!bounds) throw new Error("Missing substitution action");
+	expect(bounds.height).toBeGreaterThanOrEqual(48);
 	await page.mouse.click(
 		bounds.x + bounds.width / 2,
 		bounds.y + bounds.height / 2,

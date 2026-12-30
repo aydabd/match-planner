@@ -4,6 +4,8 @@ import {
 	teamSizeOf,
 } from "../sports/football/formations.js";
 import {
+	ELEVEN_MATCH_LENGTHS,
+	type ElevenMatchAge,
 	policyFor,
 	REGIONS,
 	type RegionId,
@@ -21,7 +23,7 @@ import type { Player } from "./types.js";
 
 /**
  * The squad file: a team setup a coach saves and shares with another coach,
- * who loads it and can start a match at once. It holds the match plan
+ * who loads it. It holds the match plan
  * (periods), match details, goalkeepers, the region whose policy the squad
  * was built under (src/sports/football/policy.ts), the team's substitution rules and
  * the period fairness is measured over (#171), and an audit record. Every
@@ -406,18 +408,19 @@ export function parseRosterFile(
 	return roster;
 }
 
-/**
- * Which of the roster's own match-plan values differ from the region's
- * policy for its team size (src/sports/football/policy.ts) — a coach's deliberate
- * override, shown to keep it visibly distinct from the recommended default.
- * Nothing is stored to compute this: it is always derived, so it can never
- * drift from the truth the way a stored "isOverride" flag could.
- */
+/** Which match-plan values differ from their applicable policy, or null when unassessed. */
 export function policyOverrides(
 	roster: Pick<RosterFile, "formatId" | "region" | "periods" | "periodSeconds">,
-): ("periods" | "periodSeconds")[] {
+	elevenAge?: ElevenMatchAge,
+): ("periods" | "periodSeconds")[] | null {
 	const size = teamSizeOf(roster.formatId);
-	const plan = policyFor(roster.region).formats[size];
+	const plan =
+		size === "11v11"
+			? elevenAge
+				? ELEVEN_MATCH_LENGTHS[elevenAge]
+				: undefined
+			: policyFor(roster.region).formats[size];
+	if (!plan) return null;
 	const overrides: ("periods" | "periodSeconds")[] = [];
 	if (roster.periods !== plan.periods) overrides.push("periods");
 	if (roster.periodSeconds !== plan.periodMinutes * 60) {

@@ -278,6 +278,7 @@ function fairnessEditor(onChange: (period: FairnessPeriod) => void): {
 export interface SubstitutionSetup {
 	/** Show the draft's rules, fairness period and, with limited swaps, the proposal. */
 	render: (draft: RosterFile) => void;
+	read: () => MatchSetupChoices;
 }
 
 /**
@@ -499,5 +500,5 @@ export function createSubstitutionSetup(
 		proposal.replaceChildren(...nodes);
 	}
 
-	return { render };
+	return { render, read: () => setup };
 }

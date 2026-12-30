@@ -46,6 +46,10 @@
               <span class="field-help" id="customFormationMessage" role="status"></span>
             </div>
           </fieldset>
+          <div class="field" id="elevenDurationField" hidden>
+            <label class="field-label" for="elevenDurationSelect">Åldersgrupp eller egen speltid</label>
+            <select id="elevenDurationSelect" aria-describedby="regionOverrideNote" required></select>
+          </div>
           <div class="field-grid">
             <div class="field">
               <label class="field-label" for="regionSelect">Distrikt</label>
@@ -162,6 +166,7 @@
       </section>
 
       <div class="sticky-cta">
+        <p id="startMatchError" class="hint error" role="status" hidden></p>
         <button type="button" id="startMatchBtn" class="btn btn-cta">Starta match</button>
       </div>
       <details class="card disclosure">

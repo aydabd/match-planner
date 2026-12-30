@@ -99,8 +99,8 @@
     <section class="clock-panel" aria-labelledby="clock-title">
       <h2 id="clock-title">Matchklocka</h2>
       <div class="clock-grid">
-        <div class="clock-primary"><span>Registrerad officiell tid</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
-        <div class="clock-estimate"><span>Uppskattad matchtid</span><strong id="coach-elapsed" role="timer" aria-label="Uppskattad matchtid">—</strong><span id="coach-clock-note" role="status" hidden></span></div>
+        <div class="clock-primary"><span>Registrerad tid</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
+        <div class="clock-estimate"><span>Uppskattad tid</span><strong id="coach-elapsed" role="timer" aria-label="Uppskattad matchtid">—</strong><span id="coach-clock-note" role="status" hidden></span></div>
         <div><span>Halvlek</span><strong id="half">—</strong></div>
         <div><span>Registrerad tid kvar</span><strong id="remaining" data-testid="remaining">—</strong></div>
       </div>
@@ -122,7 +122,7 @@
       <div id="official-controls">
         <label for="official-time">Aktuell officiell tid (mm:ss)</label>
         <input id="official-time" type="text" value="00:00" autocomplete="off" spellcheck="false" aria-describedby="clock-note" />
-        <p id="clock-note" class="hint">Ange tidtagarens tid före varje händelse.</p>
+        <p id="clock-note" class="hint">Tidtagarens tid före händelser.</p>
       </div>
       <div class="actions clock-actions">
         <button id="start" type="button">Starta matchen</button>
@@ -143,7 +143,7 @@
             <p id="review-message"></p>
             <div id="review-countdown" hidden>
               <strong id="review-time" role="timer" aria-label="Tid till byteskontroll (registrerad tid)"></strong>
-              <span id="review-caption">Registrerad tid till kontroll</span>
+              <span id="review-caption">Registrerad tid</span>
             </div>
           </div>
           <p id="review-announcement" role="status" class="visually-hidden"></p>
@@ -154,8 +154,8 @@
             </dl>
             <p class="hint">Kontrollera reglerna. Registrera när bytet sker.</p>
             <div class="actions">
-              <button id="review-apply" type="button">Registrera föreslaget byte</button>
-              <button id="review-ignore" type="button">Hoppa över förslaget</button>
+              <button id="review-apply" type="button" aria-label="Registrera föreslaget byte">Registrera</button>
+              <button id="review-ignore" type="button" aria-label="Hoppa över förslaget">Hoppa över</button>
             </div>
             <p class="hint" id="review-reason">Mest mätt speltid bland utespelare, minst på bänken.</p>
           </div>

@@ -20,6 +20,7 @@ import type {
 	TeamSizeId,
 } from "../sports/football/formations.js";
 import {
+	ELEVEN_MATCH_LENGTHS,
 	POLICY,
 	type RuleId,
 	SUBSTITUTION_KINDS,
@@ -211,6 +212,25 @@ export const TEXT = {
 			`${players} av minst ${need}`,
 		squadFull: (max: number) => `Truppen är full (högst ${max} spelare).`,
 		startNeedsFormation: "Välj en giltig formation för att starta",
+		startNeedsDuration: "Välj åldersgrupp eller bekräfta egen speltid",
+		startConfirmationUnavailable:
+			"Matchstarten kunde inte bekräftas. Kontrollera webbläsarens lagring, ladda om Start och försök igen.",
+		elevenDurationChoices: [
+			["", "Välj åldersgrupp eller egen speltid"],
+			[
+				"15",
+				`15 år · ${ELEVEN_MATCH_LENGTHS["15"].periods} × ${ELEVEN_MATCH_LENGTHS["15"].periodMinutes} min`,
+			],
+			[
+				"16-19",
+				`16–19 år · ${ELEVEN_MATCH_LENGTHS["16-19"].periods} × ${ELEVEN_MATCH_LENGTHS["16-19"].periodMinutes} min`,
+			],
+			["manual", "Bekräfta faktisk speltid (t.ex. cup)"],
+		] as const,
+		elevenUnassessed:
+			"Speltiden är inte bedömd mot en åldersgrupp. Kontrollera tävlingens regler.",
+		elevenOverride:
+			"Avviker från SvFF:s normala speltid för vald åldersgrupp. Kontrollera tävlingens regler.",
 		startNeedsPlayers: (missing: number) =>
 			`Lägg till ${missing} spelare till för att starta`,
 		start: (players: number) => `Starta match med ${players} spelare`,
@@ -431,7 +451,7 @@ export const TEXT = {
 			},
 			matchLengths: {
 				title: "Matchtid i seriespel",
-				text: `SvFF anger ${POLICY.formats["5v5"].periods} x ${POLICY.formats["5v5"].periodMinutes} minuter i 5 mot 5, ${POLICY.formats["7v7"].periods} x ${POLICY.formats["7v7"].periodMinutes} i 7 mot 7, ${POLICY.formats["9v9"].periods} x ${POLICY.formats["9v9"].periodMinutes} i 9 mot 9 och ${POLICY.formats["11v11"].periods} x ${POLICY.formats["11v11"].periodMinutes} minuter för 15-åringar i 11 mot 11 (2 x 45 från 16 år). Vid sammandrag är tiden kortare i 5 mot 5 och 7 mot 7. Appen börjar med tiden för en enskild match i serien. Cuper har ofta egna regler, till exempel två gånger 12 minuter: ändra då Perioder och Minuter per period själv.`,
+				text: `SvFF anger ${POLICY.formats["5v5"].periods} x ${POLICY.formats["5v5"].periodMinutes} minuter i 5 mot 5, ${POLICY.formats["7v7"].periods} x ${POLICY.formats["7v7"].periodMinutes} i 7 mot 7, ${POLICY.formats["9v9"].periods} x ${POLICY.formats["9v9"].periodMinutes} i 9 mot 9 och ${POLICY.formats["11v11"].periods} x ${POLICY.formats["11v11"].periodMinutes} minuter för 15-åringar i 11 mot 11 (${ELEVEN_MATCH_LENGTHS["16-19"].periods} x ${ELEVEN_MATCH_LENGTHS["16-19"].periodMinutes} för 16–19 år). Vid sammandrag är tiden kortare i 5 mot 5 och 7 mot 7. Appen börjar med tiden för en enskild match i serien. I 11 mot 11 väljer du åldersgrupp eller bekräftar faktisk speltid. Cuper har ofta egna regler, till exempel två gånger 12 minuter: ändra då Perioder och Minuter per period själv.`,
 			},
 			freeSubstitutions: {
 				title: "Fria byten",

@@ -32,11 +32,12 @@ const TEAM_SCOPED_KEYS = [
 describe("appStorage", () => {
 	const { storage } = useMemoryStorage();
 
-	it("keeps football's persistent key inventory unchanged", () => {
+	it("keeps an explicit inventory of football storage keys", () => {
 		expect(STORAGE_KEYS).toEqual({
 			draft: "matchplanner:draft:v1",
 			session: "matchplanner:session:v1",
 			matchSetup: "matchplanner:matchSetup:v1",
+			matchStartIntent: "matchplanner:matchStartIntent:v1",
 			coachName: "matchplanner:coach:v1",
 			reports: "matchplanner:reports:v1",
 			matches: "matchplanner:matches:v1",

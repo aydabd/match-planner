@@ -1073,6 +1073,11 @@ input[aria-invalid="true"] {
 	.clock-actions #observe {
 		grid-column: auto;
 	}
+	.clock-actions button,
+	#review-proposal .actions button {
+		line-height: 1.2;
+		padding-block: 0.3rem;
+	}
 	#review-reminder {
 		padding: 0.5rem;
 	}
