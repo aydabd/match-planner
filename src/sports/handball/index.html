@@ -95,47 +95,16 @@
     <div id="match-panel" role="tabpanel" aria-labelledby="match-tab" hidden>
       <h2 class="view-title" id="match-title" tabindex="-1">Match</h2>
       <p class="setup-required" id="match-setup-required">Välj matchprofil och skapa lag under Start.</p>
+    <div class="match-leading">
     <section class="clock-panel" aria-labelledby="clock-title">
       <h2 id="clock-title">Matchklocka</h2>
       <div class="clock-grid">
-        <div class="clock-primary"><span>Uppskattad matchtid</span><strong id="coach-elapsed" role="timer" aria-label="Uppskattad matchtid">—</strong><span id="coach-clock-note" role="status" hidden></span></div>
-        <div><span>Registrerad officiell tid</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
+        <div class="clock-primary"><span>Registrerad officiell tid</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
+        <div class="clock-estimate"><span>Uppskattad matchtid</span><strong id="coach-elapsed" role="timer" aria-label="Uppskattad matchtid">—</strong><span id="coach-clock-note" role="status" hidden></span></div>
         <div><span>Halvlek</span><strong id="half">—</strong></div>
         <div><span>Registrerad tid kvar</span><strong id="remaining" data-testid="remaining">—</strong></div>
       </div>
       <progress id="clock-progress" aria-label="Registrerad tid i halvleken" max="1" value="0"></progress>
-      <section id="review-reminder" aria-labelledby="review-title">
-        <h3 id="review-title">Bytespåminnelser</h3>
-        <button id="review-toggle" type="button" aria-expanded="false" aria-controls="review-panel">Aktivera bytespåminnelser</button>
-        <div id="review-panel" hidden>
-          <div id="review-status">
-            <p id="review-message"></p>
-            <div id="review-countdown" hidden>
-              <strong id="review-time" role="timer" aria-label="Tid till byteskontroll (registrerad tid)"></strong>
-              <span id="review-caption">Registrerad tid till kontroll</span>
-            </div>
-          </div>
-          <p id="review-announcement" role="status" class="visually-hidden"></p>
-          <div id="review-proposal" hidden>
-            <dl id="review-pair" class="swap-pair" aria-label="Föreslaget byte">
-              <div><dt>Ut</dt><dd id="review-outgoing"></dd></div>
-              <div><dt>In</dt><dd id="review-incoming"></dd></div>
-            </dl>
-            <p class="hint" id="review-reason">Mest mätt speltid bland utespelare, minst på bänken.</p>
-            <p class="hint">Kontrollera att spelare kan byta. Registrera först när bytet faktiskt sker; tid och regler avgörs inte av förslaget.</p>
-            <div class="actions">
-              <button id="review-apply" type="button">Registrera föreslaget byte</button>
-              <button id="review-ignore" type="button">Hoppa över förslaget</button>
-            </div>
-          </div>
-          <button id="review-estimate-toggle" type="button" aria-pressed="false" hidden>Uppskattad nedräkning</button>
-          <div id="review-estimate-panel" hidden>
-            <p id="estimate-clock" role="timer" aria-label="Uppskattad nedräkning"></p>
-            <p id="estimate-warning" class="notice" role="status" hidden>Kontrollera officiell tid – kontrollen kan närma sig.</p>
-          </div>
-          <div class="field"><label for="review-interval">Kontrollintervall (minuter)</label><select id="review-interval"></select></div>
-        </div>
-      </section>
       <p id="status" role="status" tabindex="-1"></p>
       <p id="recovery-match-status" role="status"></p>
       <fieldset id="recovery-sync" hidden>
@@ -175,6 +144,39 @@
       <p id="education-tip" class="notice" role="status" hidden>Utbildningstimeout när domaren stoppar spelet.</p>
       <p id="error" class="notice" role="alert" tabindex="-1" hidden></p>
     </section>
+    <section id="review-reminder" aria-labelledby="review-title">
+        <h3 id="review-title">Bytespåminnelser</h3>
+        <button id="review-toggle" type="button" aria-expanded="false" aria-controls="review-panel">Aktivera bytespåminnelser</button>
+        <div id="review-panel" hidden>
+          <div id="review-status">
+            <p id="review-message"></p>
+            <div id="review-countdown" hidden>
+              <strong id="review-time" role="timer" aria-label="Tid till byteskontroll (registrerad tid)"></strong>
+              <span id="review-caption">Registrerad tid till kontroll</span>
+            </div>
+          </div>
+          <p id="review-announcement" role="status" class="visually-hidden"></p>
+          <div id="review-proposal" hidden>
+            <dl id="review-pair" class="swap-pair" aria-label="Föreslaget byte">
+              <div><dt>Ut</dt><dd id="review-outgoing"></dd></div>
+              <div><dt>In</dt><dd id="review-incoming"></dd></div>
+            </dl>
+            <p class="hint" id="review-reason">Mest mätt speltid bland utespelare, minst på bänken.</p>
+            <p class="hint">Kontrollera att spelare kan byta. Registrera först när bytet faktiskt sker; tid och regler avgörs inte av förslaget.</p>
+            <div class="actions">
+              <button id="review-apply" type="button">Registrera föreslaget byte</button>
+              <button id="review-ignore" type="button">Hoppa över förslaget</button>
+            </div>
+          </div>
+          <button id="review-estimate-toggle" type="button" aria-pressed="false" hidden>Uppskattad nedräkning</button>
+          <div id="review-estimate-panel" hidden>
+            <p id="estimate-clock" role="timer" aria-label="Uppskattad nedräkning"></p>
+            <p id="estimate-warning" class="notice" role="status" hidden>Kontrollera officiell tid – kontrollen kan närma sig.</p>
+          </div>
+          <div class="field"><label for="review-interval">Kontrollintervall (minuter)</label><select id="review-interval"></select></div>
+        </div>
+    </section>
+    </div>
     <section class="lineup-panel" aria-labelledby="lineup-title">
       <h2 id="lineup-title">Laguppställning</h2>
       <p id="roster-notice" role="status"></p>
@@ -200,6 +202,7 @@
       </div>
       <p id="selection" role="status"></p>
       <p id="attack-message" role="status"></p>
+      <div class="lineup-space">
       <div id="on-court">
       <figure class="court">
         <p id="attack-direction">Eget lag · Anfallsriktning mot andra målet <span aria-hidden="true" class="direction-arrow"></span></p>
@@ -235,10 +238,13 @@
         <ul id="attack-roles" aria-label="Planerade anfallsroller"></ul>
       </div>
       </div>
+      <div class="bench-panel">
       <h3>På bänk</h3>
       <div class="players" id="bench"></div>
       <div class="actions bench-actions">
         <button id="remove" type="button">Ta bort vald spelare</button>
+      </div>
+      </div>
       </div>
       <div class="field"><label for="keeper">Målvakt</label><select id="keeper"></select></div>
       <details>

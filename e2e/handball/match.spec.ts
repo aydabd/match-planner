@@ -376,7 +376,7 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 		.and(page.locator("#roster-notice"));
 	await expect(rosterStatus).toBeEmpty();
 	await expect(page.locator(".clock-primary")).toContainText(
-		"Uppskattad matchtid",
+		"Registrerad officiell tid",
 	);
 	await expect(page.locator("#elapsed").locator("..")).toContainText(
 		"Registrerad officiell tid",
@@ -390,10 +390,10 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 		const clock = bounds(".clock-panel");
 		const lineup = bounds(".lineup-panel");
 		return {
-			clockFirst: matchMedia("(min-width: 64rem)").matches
-				? clock.right <= lineup.left
-				: clock.bottom <= lineup.top,
-			courtBeforeBench: bounds("#court-surface").bottom <= bounds("#bench").top,
+			clockFirst: clock.bottom <= lineup.top,
+			courtBeforeBench: matchMedia("(min-width: 900px)").matches
+				? bounds("#court-surface").right <= bounds("#bench").left
+				: bounds("#court-surface").bottom <= bounds("#bench").top,
 			benchBeforeActions:
 				bounds("#bench").bottom <= bounds(".bench-actions").top,
 		};
@@ -1752,26 +1752,77 @@ test("the review card makes registered countdown and preparation visible beside 
 	await page.getByLabel("Kontrollintervall (minuter)").selectOption("2");
 	await expect(countdown).toHaveText("02:00");
 	await expect(countdown).toHaveCSS("font-variant-numeric", "tabular-nums");
-	expect(await progress.evaluate((node) => node.nextElementSibling?.id)).toBe(
-		"review-reminder",
-	);
-	const bounds = await countdown.boundingBox();
-	expect(bounds?.height).toBeGreaterThan(30);
-	const clockBounds = await page.locator(".clock-grid").boundingBox();
-	const progressBounds = await progress.boundingBox();
-	const cardBounds = await card.boundingBox();
-	if (!clockBounds || !progressBounds || !cardBounds)
-		throw new Error("Missing match clock or reminder bounds");
-	for (const gap of [
-		progressBounds.y - clockBounds.y - clockBounds.height,
-		cardBounds.y - progressBounds.y - progressBounds.height,
+	expect((await countdown.boundingBox())?.height).toBeGreaterThan(30);
+	const officialClock = page.getByRole("timer", {
+		name: "Senast registrerad officiell tid",
+	});
+	const estimatedClock = page.getByRole("timer", {
+		name: "Uppskattad matchtid",
+	});
+	await expect(officialClock).toBeVisible();
+	await expect(estimatedClock).toBeVisible();
+	await expect(progress).toBeVisible();
+	for (const viewport of [
+		{ width: 320, height: 640 },
+		{ width: 390, height: 844 },
+		{ width: 820, height: 1024 },
+		{ width: 900, height: 1024 },
+		{ width: 1280, height: 900 },
 	]) {
-		expect(gap).toBeGreaterThanOrEqual(0);
-		expect(gap).toBeLessThanOrEqual(24);
+		await page.setViewportSize(viewport);
+		const layout = await card.evaluate((node) => {
+			const clock = document.querySelector(".clock-panel");
+			const lineup = document.querySelector(".lineup-panel");
+			const official = document.querySelector("#elapsed");
+			const estimated = document.querySelector("#coach-elapsed");
+			const review = document.querySelector("#review-time");
+			const court = document.querySelector("#court-surface");
+			const bench = document.querySelector("#bench");
+			if (
+				!clock ||
+				!lineup ||
+				!official ||
+				!estimated ||
+				!review ||
+				!court ||
+				!bench
+			)
+				throw new Error("Missing match content");
+			const c = clock.getBoundingClientRect();
+			const r = node.getBoundingClientRect();
+			const l = lineup.getBoundingClientRect();
+			const pitch = court.getBoundingClientRect();
+			const b = bench.getBoundingClientRect();
+			const wide = matchMedia("(min-width: 900px)").matches;
+			const size = (element: Element) =>
+				Number.parseFloat(getComputedStyle(element).fontSize);
+			return {
+				separateCards: clock.parentElement === node.parentElement,
+				primaryClock:
+					size(official) > size(estimated) && size(official) > size(review),
+				cardsOrdered: wide
+					? c.right <= r.left &&
+						r.left - c.right <= 24 &&
+						Math.abs(c.top - r.top) <= 1
+					: c.bottom <= r.top && r.top - c.bottom <= 24,
+				lineupAfterCards: Math.max(c.bottom, r.bottom) <= l.top,
+				courtBenchAdjacent: wide
+					? pitch.right <= b.left && b.width >= 144
+					: pitch.bottom <= b.top,
+				layoutWidth: !wide || l.width >= Math.min(innerWidth - 32, 1040),
+			};
+		});
+		expect(layout).toEqual({
+			separateCards: true,
+			primaryClock: true,
+			cardsOrdered: true,
+			lineupAfterCards: true,
+			courtBenchAdjacent: true,
+			layoutWidth: true,
+		});
+		await expectReflow(page);
 	}
-	expect(Math.abs(cardBounds.width - progressBounds.width)).toBeLessThanOrEqual(
-		2,
-	);
+	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(card).toHaveCSS("animation-name", "none");
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	const waitingColor = await card.evaluate(
@@ -1817,6 +1868,11 @@ test("the review card makes registered countdown and preparation visible beside 
 			?.dispatchEvent(new Event("input", { bubbles: true })),
 	);
 	await expect(apply).toBeFocused();
+	await expect(apply).toHaveCSS("background-color", "rgb(35, 70, 109)");
+	await expect(page.locator("#review-pair").getByRole("term")).toHaveText([
+		"Ut",
+		"In",
+	]);
 	await expectReflow(page);
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	await click(page, "Stoppa klockan");
@@ -2202,13 +2258,17 @@ test("live clock distinguishes estimated and official time and shows relevant ma
 	await expect(clock).toHaveText("00:00");
 	await expect(progress).toHaveAttribute("value", "0");
 	await expect(progress).toHaveAttribute("max", "1200");
-	const clockSize = await page
+	const clockSize = await clock.evaluate((node) =>
+		Number.parseFloat(getComputedStyle(node).fontSize),
+	);
+	const estimatedSize = await page
 		.getByRole("timer", { name: "Uppskattad matchtid" })
 		.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
 	const remainingSize = await page
 		.getByTestId("remaining")
 		.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
 	expect(clockSize).toBeGreaterThan(remainingSize);
+	expect(clockSize).toBeGreaterThan(estimatedSize);
 	await start.click();
 	await expect(start).toBeHidden();
 	await expect(official).toBeFocused();

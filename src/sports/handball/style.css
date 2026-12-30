@@ -130,6 +130,18 @@ section {
 	background: var(--accent);
 	color: white;
 }
+.clock-estimate {
+	grid-column: 1 / -1;
+}
+.match-leading {
+	display: grid;
+	gap: 0.75rem;
+	margin-bottom: 0.75rem;
+}
+.match-leading > section {
+	margin: 0;
+	min-width: 0;
+}
 
 #clock-progress {
 	display: block;
@@ -152,7 +164,6 @@ section {
 	display: none;
 }
 #review-reminder {
-	margin-block: 0.75rem;
 	border: 2px solid #b5c6d6;
 	border-radius: 0.65rem;
 	padding: 0.75rem;
@@ -199,7 +210,7 @@ section {
 }
 #review-time {
 	display: block;
-	font-size: clamp(2.5rem, 9vw, 3.25rem);
+	font-size: clamp(2rem, 8vw, 2.75rem);
 	font-variant-numeric: tabular-nums;
 	line-height: 1.15;
 }
@@ -226,7 +237,7 @@ section {
 	white-space: nowrap;
 }
 .clock-grid .clock-primary strong {
-	font-size: clamp(2.5rem, 10vw, 3.75rem);
+	font-size: clamp(3rem, 12vw, 4rem);
 	line-height: 1.15;
 }
 .clock-grid #coach-clock-note[hidden] {
@@ -378,7 +389,8 @@ summary:focus-visible {
 .actions #start:not(:disabled),
 .actions #observe:not(:disabled),
 .actions #resume:not(:disabled),
-.actions #clock-report:not(:disabled) {
+.actions #clock-report:not(:disabled),
+.actions #review-apply:not(:disabled) {
 	color: white;
 	background: var(--accent);
 }
@@ -426,18 +438,25 @@ input[aria-invalid="true"] {
 		max-width: 46rem;
 		margin-inline: auto;
 	}
-	#match-panel:not([hidden]) {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-		align-items: start;
-		gap: 1rem;
-	}
-	#match-panel > .view-title {
-		grid-column: 1 / -1;
-	}
 	section {
 		margin: 0;
 		min-width: 0;
+	}
+}
+
+@media (min-width: 900px) {
+	main:has(#match-panel:not([hidden])) {
+		max-width: 68rem;
+	}
+	.match-leading {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+	}
+	.lineup-space {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+		align-items: start;
+		gap: 1rem;
 	}
 }
 
@@ -882,6 +901,14 @@ input[aria-invalid="true"] {
 	border: 1px solid var(--accent);
 	border-radius: 0.4rem;
 	padding: 0.5rem;
+}
+.swap-pair > div:first-child {
+	background: #fce4e1;
+	border-color: #9c2c20;
+}
+.swap-pair > div:last-child {
+	background: #e6f1e7;
+	border-color: #316043;
 }
 .swap-pair dt {
 	font-weight: 700;
