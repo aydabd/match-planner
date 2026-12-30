@@ -1,5 +1,6 @@
 import { HANDBALL_PROFILES } from "../src/sports/handball/policy.ts";
 import {
+	emptyGoalKickoffLimitation,
 	HANDBALL_COACH_EVIDENCE,
 	HANDBALL_POLICY_SOURCES,
 	handballSourceDocuments,
@@ -75,6 +76,28 @@ export function handballPolicyInventory(): PolicyInventory {
 					? "Only observed exit order before the final signal while the clock runs is assessed. Team timeouts and referee-authorized injury exceptions to exit order are not modeled."
 					: "Referee-authorized injury exceptions to exit order are not modeled.",
 		});
+		if (profile.kickoffGoalkeeper === "explicit-empty-allowed")
+			assertions.push({
+				...evidence,
+				documentId: tbbu.id,
+				kind: "rule",
+				scope: `${scope} / empty-goal kickoff applicability`,
+				scopeStatus: "unassessed",
+				checkedAt: tbbu.checked,
+				section: tbbu.sections.minimumStartingPlayers,
+				limitation: emptyGoalKickoffLimitation,
+			});
+		if (!profile.publicResults) {
+			const results = HANDBALL_POLICY_SOURCES.hfSydResults;
+			assertions.push({
+				...evidence,
+				documentId: results.id,
+				kind: "rule",
+				scope: `${scope} / local result registration and hall display`,
+				checkedAt: results.checked,
+				section: results.section,
+			});
+		}
 	}
 	for (const {
 		document,

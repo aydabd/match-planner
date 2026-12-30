@@ -47,17 +47,17 @@ describe("HF Syd U11 2026–27 policy", () => {
 		const { sources } = HF_SYD_U11_2026_27;
 		expect(sources.hfSyd).toMatchObject({
 			id: "hf-syd-series-2026-27",
-			checked: "2026-12-26",
+			checked: "2026-12-30",
 			url: "https://svenskhandboll.se/hf-syd/tavling/seriespel-2026-2027/information-seriespel",
 		});
 		expect(sources.tbbu).toMatchObject({
 			id: "shf-tbbu-2026-27",
-			checked: "2026-12-26",
+			checked: "2026-12-30",
 			url: "https://svenskhandboll.se/download/18.6db80a0119f17bc9b1e33482/1782936005569/2026-07-01%20TBBU%202026-2027%2C%20inklusive%20bilagor.pdf",
 		});
 		expect(sources.playingRules).toMatchObject({
 			id: "shf-playing-rules-2025-dec",
-			checked: "2026-12-26",
+			checked: "2026-12-30",
 			url: "https://svenskhandboll.se/download/18.6a7c26cc19b2be02af720577/1766047323416/Handbollens_Spelregler_2025%20ny%20dec.pdf",
 			section: "2:7–9, 4:1, 4:4",
 		});
@@ -67,7 +67,7 @@ describe("HF Syd U11 2026–27 policy", () => {
 describe("handball source document evidence", () => {
 	it("retains the exact authority relationships without guessing publication dates", () => {
 		const documents = handballSourceDocuments();
-		expect(documents).toHaveLength(7);
+		expect(documents).toHaveLength(9);
 		const evidence = [
 			[
 				HANDBALL_POLICY_SOURCES.hfSyd,
@@ -105,7 +105,7 @@ describe("handball source document evidence", () => {
 				kind: "index",
 				url: indexUrl,
 				publisher: document?.publisher,
-				checkedAt: "2026-12-26",
+				checkedAt: "2026-12-30",
 				edition: { kind: "undated", label: null },
 				publicationDate: null,
 				authorityIndexId: null,

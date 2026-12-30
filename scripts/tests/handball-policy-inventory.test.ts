@@ -19,21 +19,25 @@ test("projects all eight series profiles and their exact sections under distinct
 		),
 	);
 	const background = HANDBALL_POLICY_SOURCES.attackingBackground;
-	assert.equal(report.unassessedAssertions.length, 3);
+	assert.equal(report.unassessedAssertions.length, 7);
 	assert.deepEqual(
 		report.unassessedAssertions[0],
 		inventory.assertions.find(({ documentId }) => documentId === background.id),
 	);
 	assert.equal(report.unassessedAssertions[0]?.kind, "background");
 	assert.equal(report.unassessedAssertions[0]?.section, background.section);
-	assert.equal(inventory.assertions.length, 82);
+	assert.equal(inventory.assertions.length, 87);
 	for (const profile of HANDBALL_PROFILES) {
 		const claims = inventory.assertions.filter(
 			({ subjectId }) => subjectId === profile.id,
 		);
 		assert.equal(
 			claims.length,
-			profile.substitutions === "exit-order" ? 10 : 9,
+			profile.substitutions === "exit-order"
+				? 11
+				: profile.publicResults
+					? 9
+					: 10,
 		);
 		const { district, ageClass, season, court, competition } =
 			profile.applicability;
@@ -64,7 +68,12 @@ test("projects all eight series profiles and their exact sections under distinct
 			);
 		}
 		for (const claim of claims) {
-			assert.equal(claim.scopeStatus, "documented");
+			assert.equal(
+				claim.scopeStatus,
+				claim.scope.endsWith(" / empty-goal kickoff applicability")
+					? "unassessed"
+					: "documented",
+			);
 			assert.equal(claim.evidenceStatus, "section");
 			assert.deepEqual(claim.quotations, []);
 		}
@@ -123,4 +132,52 @@ test("coach guidance sources distinguish applicable recommendations from interna
 		assert.ok(claim.limitation);
 	}
 	assert.deepEqual(validatePolicyInventory(inventory).errors, []);
+});
+
+test("separates uncertain empty-goal kickoff applicability from the documented senior playing rules", () => {
+	const { assertions } = handballPolicyInventory();
+	for (const profile of HANDBALL_PROFILES) {
+		const claim = assertions.find(
+			({ subjectId, scope }) =>
+				subjectId === profile.id &&
+				scope.endsWith(" / empty-goal kickoff applicability"),
+		);
+		if (profile.kickoffGoalkeeper === "required") {
+			assert.equal(claim, undefined);
+			continue;
+		}
+		assert.ok(claim);
+		assert.equal(claim.documentId, "shf-tbbu-2026-27");
+		assert.equal(claim.section, "1:5 b");
+		assert.equal(claim.scopeStatus, "unassessed");
+		assert.match(
+			claim.limitation ?? "",
+			/matchstart utan målvakt är ej bedömd/,
+		);
+	}
+});
+
+test("links the local U11 result ban to the current district authority without applying it to older profiles", () => {
+	const { documents, assertions } = handballPolicyInventory();
+	const local = documents.find(({ id }) => id === "hf-syd-results");
+	assert.ok(local);
+	assert.equal(
+		local.url,
+		"https://svenskhandboll.se/hf-syd/tavling/bestammelser/matchprotokoll-och-resultatrapportering-spelad-match",
+	);
+	assert.equal(local.effectiveSeason, null);
+	assert.equal(local.checkedAt, "2026-12-30");
+	assert.equal(
+		documents.find(({ id }) => id === local.authorityIndexId)?.url,
+		"https://svenskhandboll.se/hf-syd/tavling/bestammelser",
+	);
+	const claims = assertions.filter(({ documentId }) => documentId === local.id);
+	assert.deepEqual(
+		claims.map(({ subjectId, section, scopeStatus }) => [
+			subjectId,
+			section,
+			scopeStatus,
+		]),
+		[["handball.hf-syd-u11-2026-27.v1", "Barn U10-U11", "documented"]],
+	);
 });

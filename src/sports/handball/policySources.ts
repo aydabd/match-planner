@@ -1,14 +1,25 @@
+const releaseReview = "2026-12-30";
+
+export const emptyGoalKickoffLimitation =
+	"Ungdomsseriens tillämpning vid matchstart utan målvakt är ej bedömd; stäm av med domaren och tävlingens bestämmelser.";
+
 /** Document metadata owned by the handball policy catalogue. */
 export const HANDBALL_POLICY_SOURCES = Object.freeze({
 	hfSyd: Object.freeze({
 		id: "hf-syd-series-2026-27",
-		checked: "2026-12-26",
+		checked: releaseReview,
 		url: "https://svenskhandboll.se/hf-syd/tavling/seriespel-2026-2027/information-seriespel",
 	} as const),
 	tbbu: Object.freeze({
 		id: "shf-tbbu-2026-27",
-		checked: "2026-12-26",
+		checked: releaseReview,
 		url: "https://svenskhandboll.se/download/18.6db80a0119f17bc9b1e33482/1782936005569/2026-07-01%20TBBU%202026-2027%2C%20inklusive%20bilagor.pdf",
+	} as const),
+	hfSydResults: Object.freeze({
+		id: "hf-syd-results",
+		checked: releaseReview,
+		url: "https://svenskhandboll.se/hf-syd/tavling/bestammelser/matchprotokoll-och-resultatrapportering-spelad-match",
+		section: "Barn U10-U11",
 	} as const),
 	attackingBackground: Object.freeze({
 		id: "ihf-handball-at-school",
@@ -19,7 +30,7 @@ export const HANDBALL_POLICY_SOURCES = Object.freeze({
 	playingRules: Object.freeze({
 		id: "shf-playing-rules-2025-dec",
 		edition: "December 2025",
-		checked: "2026-12-26",
+		checked: releaseReview,
 		url: "https://svenskhandboll.se/download/18.6a7c26cc19b2be02af720577/1766047323416/Handbollens_Spelregler_2025%20ny%20dec.pdf",
 	} as const),
 } as const);
@@ -133,7 +144,7 @@ export function handballSourceDocuments() {
 		edition: { kind: "undated", label: null },
 		publicationDate: null,
 		effectiveSeason: null,
-		checkedAt: "2026-12-26",
+		checkedAt: releaseReview,
 		authorityIndexId: null,
 	} as const;
 	const hfSydIndex = {
@@ -142,6 +153,13 @@ export function handballSourceDocuments() {
 		lineageId: "handball.hf-syd.series-index",
 		publisher: "Handbollförbundet Syd",
 		url: "https://svenskhandboll.se/hf-syd/tavling/seriespel-2026-2027",
+	} as const;
+	const hfSydRulesIndex = {
+		...indexEvidence,
+		id: "handball.hf-syd.rules-index",
+		lineageId: "handball.hf-syd.rules-index",
+		publisher: hfSydIndex.publisher,
+		url: "https://svenskhandboll.se/hf-syd/tavling/bestammelser",
 	} as const;
 	const tbbuIndex = {
 		...indexEvidence,
@@ -162,7 +180,7 @@ export function handballSourceDocuments() {
 		edition: { kind: "identified", label: "2026–27" },
 		effectiveSeason: "2026–27",
 	} as const;
-	const { hfSyd, tbbu, playingRules, attackingBackground } =
+	const { hfSyd, tbbu, playingRules, attackingBackground, hfSydResults } =
 		HANDBALL_POLICY_SOURCES;
 	return [
 		{
@@ -177,6 +195,7 @@ export function handballSourceDocuments() {
 			authorityIndexId: null,
 		},
 		hfSydIndex,
+		hfSydRulesIndex,
 		tbbuIndex,
 		playingRulesIndex,
 		{
@@ -188,6 +207,18 @@ export function handballSourceDocuments() {
 			url: hfSyd.url,
 			checkedAt: hfSyd.checked,
 			authorityIndexId: hfSydIndex.id,
+		},
+		{
+			...documentEvidence,
+			id: hfSydResults.id,
+			lineageId: "handball.hf-syd.results",
+			publisher: hfSydRulesIndex.publisher,
+			url: hfSydResults.url,
+			edition: { kind: "undated", label: null },
+			publicationDate: "2022-10-04",
+			effectiveSeason: null,
+			checkedAt: hfSydResults.checked,
+			authorityIndexId: hfSydRulesIndex.id,
 		},
 		{
 			...documentEvidence,

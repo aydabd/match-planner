@@ -2549,6 +2549,18 @@ test("Rules distinguish proposed and confirmed match rules without changing reco
 	await expect(rulesPanel.locator("#rules-profiles ul").first()).toContainText(
 		"Utbildningstimeout omkring 10:00",
 	);
+	await expect(rulesPanel.locator("#rules-profiles ul").first()).toContainText(
+		"1–2 minuter",
+	);
+	await expect(rulesPanel.locator("#rules-profiles ul").first()).toContainText(
+		"visas inte i hallen",
+	);
+	await expect(
+		rulesPanel.getByRole("link", { name: /Resultatrapportering/ }),
+	).toHaveAttribute(
+		"href",
+		"https://svenskhandboll.se/hf-syd/tavling/bestammelser/matchprotokoll-och-resultatrapportering-spelad-match",
+	);
 	await show(page, "Start");
 	await setupLineup(page);
 	await show(page, "Regler och råd");
@@ -2649,6 +2661,9 @@ test("older profile permits an empty goal and separates observed exit order from
 	);
 	await expect(page.locator("#rules-profiles ul").first()).toContainText(
 		"Byte kräver inte eget bollinnehav",
+	);
+	await expect(page.locator("#rules-profiles ul").first()).toContainText(
+		"matchstart utan målvakt är ej bedömd",
 	);
 	await expect(page.locator("#rules-profiles section").first()).toContainText(
 		"minst två i både anfall och försvar",
