@@ -1,0 +1,1 @@
+import{B as e}from"./page-DpaXev9U.js";function t(t,n){let r=t.textContent??``,i=null;function a(){i!==null&&clearTimeout(i),i=null,t.textContent=r,t.classList.remove(`confirming`)}t.addEventListener(`click`,()=>{i===null?(t.textContent=n.confirmLabel,t.classList.add(`confirming`),i=setTimeout(a,e.resetConfirmSeconds*1e3)):(a(),n.onConfirm())})}export{t};
