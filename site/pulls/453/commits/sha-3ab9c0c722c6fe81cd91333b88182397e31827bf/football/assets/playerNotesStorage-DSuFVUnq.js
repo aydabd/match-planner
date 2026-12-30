@@ -1,1 +1,0 @@
-import{n,r,t}from"./playerNotes-DOROTTAN.js";import{C as e,c,h as a,w as o,x as s}from"./page-C0_mDb16.js";function i(){let r=s(e(a.playerNotes,c()));if(!r)return t;try{return n(JSON.parse(r))}catch{return t}}function l(n){o(e(a.playerNotes,c()),r(n))}export{l as n,i as t};
