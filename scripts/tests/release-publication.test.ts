@@ -32,6 +32,7 @@ function fixture() {
 		version: "0.29.0",
 		commit,
 		versionBlobSha: blobSha,
+		versionBlobPath: "package.json",
 		artifactId: 17912518576,
 		artifactDigest: digest,
 		nowMs,
@@ -156,11 +157,11 @@ for (const [label, mutate] of [
 	[
 		"unknown sport",
 		(f) => {
-			f.expected.sport = "basketball";
+			f.expected.sport = "unknown";
 		},
 	],
 	[
-		"handball without separate release policy",
+		"handball without its own release identity",
 		(f) => {
 			f.expected.sport = "handball";
 		},
@@ -690,3 +691,70 @@ test("pre-tag does not accept a generic rerun, completed run or mismatched retai
 		preTag(fixture(), absent, Buffer.from('{"version":"0.30.0"}')),
 	);
 });
+
+function childFixture(sport: "basketball" | "handball") {
+	const f = fixture();
+	const contents = Buffer.from("0.29.0\n");
+	f.expected.sport = sport;
+	f.expected.workflowPath =
+		f.run.path = `.github/workflows/release-${sport}.yml`;
+	f.builder.name = `Check and build ${sport}`;
+	f.expected.versionBlobPath = `src/sports/${sport}/version.txt`;
+	f.expected.versionBlobSha = createHash("sha1")
+		.update(`blob ${contents.length}\0`)
+		.update(contents)
+		.digest("hex");
+	f.artifact.name = `release-bundle-${sport}-${commit}`;
+	f.ref.ref = `refs/tags/matchplanner-${sport}-v0.29.0`;
+	f.annotated.tag = `matchplanner-${sport}-v0.29.0`;
+	return { f, contents, absence: { ...absent, ref: f.ref.ref } };
+}
+
+for (const sport of ["basketball", "handball"] as const) {
+	test(`${sport} independently selects its exact builder, artifact, version and tag`, () => {
+		const { f, contents, absence } = childFixture(sport);
+		assert.deepEqual(validate(f, undefined, contents), { ...result, sport });
+		assert.deepEqual(preTag(f, absence, contents), { ...result, sport });
+		f.ref.object = { type: "tag", sha: tagSha };
+		assert.deepEqual(validate(f, f.annotated, contents), { ...result, sport });
+	});
+	test(`${sport} rejects mismatched release scope`, () => {
+		for (const mutate of [
+			(f: Fixture) => {
+				f.expected.workflowPath = f.run.path = path;
+			},
+			(f: Fixture) => {
+				f.builder.name = "Check and build";
+			},
+			(f: Fixture) => {
+				f.expected.versionBlobPath = "package.json";
+			},
+			(f: Fixture) => {
+				f.artifact.name = archive;
+			},
+			(f: Fixture) => {
+				f.ref.ref = tagRef;
+			},
+			(f: Fixture) => {
+				f.run.run_attempt++;
+			},
+			(f: Fixture) => {
+				f.artifact.workflow_run.id++;
+			},
+			(f: Fixture) => {
+				f.run.head_sha = "f".repeat(40);
+			},
+			(f: Fixture) => {
+				f.artifact.digest = `sha256:${"f".repeat(64)}`;
+			},
+		]) {
+			const { f, contents } = childFixture(sport);
+			mutate(f);
+			assert.throws(() => validate(f, undefined, contents));
+		}
+		const { f, contents } = childFixture(sport);
+		assert.throws(() => preTag(f, absent, contents));
+		f.expected.version = "0.30.0";
+		assert.throws(() => validate(f, undefined, contents));
+	});
+}

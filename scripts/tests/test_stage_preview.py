@@ -821,6 +821,7 @@ class ReleaseIntegrationTest(unittest.TestCase):
                         workflowId=10, workflowPath=".github/workflows/release.yml",
                         runId=11, runAttempt=1, sport="football", version=self.version,
                         commit=self.commit, artifactId=12, artifactDigest=digest,
+                        versionBlobPath="package.json",
                         versionBlobSha=hashlib.sha1(f"blob {len(blob)}\0".encode() + blob).hexdigest(),
                         nowMs=0)
         run = dict(id=11, run_attempt=1, workflow_id=10, path=expected["workflowPath"],

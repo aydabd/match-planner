@@ -67,7 +67,11 @@ publishes the already built football site through the shared
 the release PR and changelog; keep production release approval separate from
 development auto-merge. The current pipeline emits a separate artifact manifest;
 integration of the raw verifier into the protected publisher is still a separate
-reviewed task (see [architecture](ARCHITECTURE.md)).
+reviewed task (see [architecture](ARCHITECTURE.md)). The dormant
+[release metadata verifier](../scripts/release-publication.ts) defines explicit
+per-sport version paths, workflow/job identities and tag namespaces for the
+proposed publication contract. The child release workflows do not yet exist;
+these identities authorize neither a tag nor deployment.
 
 ## Pull-request previews
 

@@ -7,17 +7,38 @@ import {
 	record,
 	SHA,
 } from "./github-publication-metadata.ts";
+import { selectSportBuildMetadata } from "./sport-build-metadata.ts";
 import { stableVersion } from "./versions.ts";
 
-const WORKFLOW = ".github/workflows/release.yml";
-const BUILDER = "Check and build";
+const RELEASE_METADATA = {
+	football: {
+		workflow: ".github/workflows/release.yml",
+		builder: "Check and build",
+		tagPrefix: "matchplanner-v",
+	},
+	basketball: {
+		workflow: ".github/workflows/release-basketball.yml",
+		builder: "Check and build basketball",
+		tagPrefix: "matchplanner-basketball-v",
+	},
+	handball: {
+		workflow: ".github/workflows/release-handball.yml",
+		builder: "Check and build handball",
+		tagPrefix: "matchplanner-handball-v",
+	},
+} as const;
+
+export function selectSportReleaseMetadata(requested: string) {
+	const build = selectSportBuildMetadata(requested);
+	return { ...build, ...RELEASE_METADATA[build.sport] };
+}
 const MAX_RECORDS = 100;
 const MAX_VERSION_BLOB_BYTES = 64 * 1024;
 const HEX_DIGEST = /^[a-f0-9]{64}$/;
 const UTC_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
 /** A future trusted caller supplies these independently of the artifact and
- * provider response, including the approved commit's ordinary package.json
+ * provider response, including the approved commit's selected version file
  * Git blob identity and direct upload-step outputs. */
 export interface ReleasePublicationExpectation {
 	repositoryId: number;
@@ -29,6 +50,7 @@ export interface ReleasePublicationExpectation {
 	sport: string;
 	version: string;
 	commit: string;
+	versionBlobPath: string;
 	versionBlobSha: string;
 	artifactId: number;
 	artifactDigest: string;
@@ -83,15 +105,23 @@ function validateVersionBlob(
 		.digest("hex");
 	if (sha !== expected.versionBlobSha)
 		throw new Error("Approved version blob identity mismatch");
-	const packageJson = record(
-		JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(contents)),
-	);
-	if (packageJson.version !== expected.version)
+	const profile = selectSportReleaseMetadata(expected.sport);
+	const text = new TextDecoder("utf-8", {
+		fatal: true,
+		ignoreBOM: true,
+	}).decode(contents);
+	const version =
+		profile.versionFormat === "json"
+			? record(JSON.parse(text)).version
+			: text.endsWith("\n")
+				? text.slice(0, -1)
+				: text;
+	if (version !== expected.version)
 		throw new Error("Approved version mismatch");
 }
 
-function releaseTagName(version: string): string {
-	return `matchplanner-v${version}`;
+function releaseTagName(expected: ReleasePublicationExpectation): string {
+	return `${selectSportReleaseMetadata(expected.sport).tagPrefix}${expected.version}`;
 }
 
 function validateTag(
@@ -100,7 +130,7 @@ function validateTag(
 	tagValue: unknown,
 ) {
 	const ref = record(tagRefValue);
-	const tagName = releaseTagName(expected.version);
+	const tagName = releaseTagName(expected);
 	const object = record(ref.object);
 	if (ref.ref !== `refs/tags/${tagName}` || !exact(SHA, object.sha))
 		throw new Error("Release tag reference mismatch");
@@ -141,9 +171,9 @@ function validateReleaseArtifactMetadata(
 	artifactsValue: unknown,
 	versionBlobContents: Uint8Array,
 ) {
+	const profile = selectSportReleaseMetadata(expected.sport);
 	const slug = expected.repositoryFullName.split("/")[1];
 	if (
-		expected.sport !== "football" ||
 		!positiveInteger(expected.repositoryId) ||
 		!exact(
 			/^[A-Za-z0-9-]+\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/,
@@ -154,14 +184,15 @@ function validateReleaseArtifactMetadata(
 		!positiveInteger(expected.workflowId) ||
 		// GitHub documents the @main form; the caller must select one exact
 		// reviewed spelling, never normalize or accept an arbitrary suffix.
-		(expected.workflowPath !== WORKFLOW &&
-			expected.workflowPath !== `${WORKFLOW}@main`) ||
+		(expected.workflowPath !== profile.workflow &&
+			expected.workflowPath !== `${profile.workflow}@main`) ||
 		!positiveInteger(expected.runId) ||
 		expected.runAttempt !== 1 ||
 		!exact(SHA, expected.commit) ||
 		typeof expected.version !== "string" ||
 		expected.version.includes("+") ||
 		!stableVersion(expected.version) ||
+		expected.versionBlobPath !== profile.versionFile ||
 		!exact(SHA, expected.versionBlobSha) ||
 		!positiveInteger(expected.artifactId) ||
 		!exact(HEX_DIGEST, expected.artifactDigest) ||
@@ -169,7 +200,7 @@ function validateReleaseArtifactMetadata(
 		expected.nowMs < 0 ||
 		expected.nowMs > 8_640_000_000_000_000
 	)
-		throw new Error("Expected explicit approved Football release identity");
+		throw new Error("Expected explicit approved sport release identity");
 	const run = record(runValue);
 	if (
 		run.id !== expected.runId ||
@@ -187,7 +218,7 @@ function validateReleaseArtifactMetadata(
 		throw new Error("Release run identity mismatch");
 
 	const builders = completeList(jobsValue, "jobs").filter(
-		(job) => job.name === BUILDER,
+		(job) => job.name === profile.builder,
 	);
 	const build = builders[0];
 	if (
@@ -206,7 +237,7 @@ function validateReleaseArtifactMetadata(
 	const artifacts = completeList(artifactsValue, "artifacts");
 	const selected = artifacts.filter(
 		(artifact) =>
-			artifact.name === `release-bundle-football-${expected.commit}`,
+			artifact.name === `release-bundle-${profile.sport}-${expected.commit}`,
 	);
 	const artifact = selected[0];
 	if (selected.length !== 1 || !artifact)
@@ -232,7 +263,7 @@ function validateReleaseArtifactMetadata(
 	)
 		throw new Error("Release artifact source mismatch");
 	return {
-		sport: "football" as const,
+		sport: profile.sport,
 		version: expected.version,
 		commit: expected.commit,
 		repository: slug,
@@ -242,7 +273,7 @@ function validateReleaseArtifactMetadata(
 	};
 }
 
-/** Validate an approved Football bundle in the first, still-running release
+/** Validate an approved sport bundle in the first, still-running release
  * workflow. The caller must obtain the exact same-run GET, attempts/1/jobs and
  * complete artifact list; artifact records do not identify their producing
  * job or attempt. Tag/blob identity is not authorization. Before staging,
@@ -297,7 +328,7 @@ export function validatePreTagReleasePublication(
 		!Object.hasOwn(absence, "ref") ||
 		absence.status !== 404 ||
 		absence.repositoryFullName !== expected.repositoryFullName ||
-		absence.ref !== `refs/tags/${releaseTagName(expected.version)}`
+		absence.ref !== `refs/tags/${releaseTagName(expected)}`
 	)
 		throw new Error("Expected explicit absence of the approved release tag");
 	return artifact;
