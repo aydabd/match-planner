@@ -11,7 +11,10 @@ import type { previewLeadSeconds } from "./rotationSuggestion.js";
 
 export const PRACTICE_EXAMPLE_PROFILE = EASY_BASKET_ORANGE_U11;
 
-export function createPracticeClock(leadSeconds: typeof previewLeadSeconds) {
+export function createPracticeClock(
+	leadSeconds: typeof previewLeadSeconds,
+	monotonicNow: () => number,
+) {
 	function secondsUntilRotationCheckpoint(state: BasketballSession) {
 		if (state.phase !== "active-period" || !state.clockRunning)
 			return undefined;
@@ -21,9 +24,9 @@ export function createPracticeClock(leadSeconds: typeof previewLeadSeconds) {
 			state.period * profile.periodSeconds - state.elapsedSeconds - leadSeconds;
 		return seconds > 0 ? seconds : undefined;
 	}
-	let time = 0;
+	let offset = 0;
 	return {
-		now: () => time,
+		now: () => monotonicNow() + offset,
 		secondsUntilRotationCheckpoint,
 		advance(session: BasketballSession, step: 30 | "boundary" | "rotation") {
 			if (session.phase !== "active-period" || !session.clockRunning)
@@ -39,7 +42,7 @@ export function createPracticeClock(leadSeconds: typeof previewLeadSeconds) {
 						? remaining
 						: step;
 			if (seconds === undefined) return false;
-			time += Math.min(remaining, seconds) * 1000;
+			offset += Math.min(remaining, seconds) * 1000;
 			return true;
 		},
 	};

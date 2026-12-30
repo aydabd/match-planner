@@ -520,7 +520,9 @@ function mount() {
 			window.location.pathname === `${__BASKETBALL_PREVIEW_MOUNT__}index.html`)
 			? {
 					active: false,
-					clock: createPracticeClock(previewLeadSeconds),
+					clock: createPracticeClock(previewLeadSeconds, () =>
+						performance.now(),
+					),
 					history: createPracticeHistory(),
 				}
 			: null;
@@ -705,7 +707,7 @@ function mount() {
 	let standard: StandardMatch | undefined;
 	let standardDraft: readonly number[] | undefined;
 	let recoveryModeLocked = false;
-	let updateStandardPractice: (() => void) | undefined;
+	let updatePracticeControls: (() => void) | undefined;
 	const selectedStandard = () =>
 		STANDARD_BASKETBALL_PROFILES.find(
 			(profile) => profile.id === profileChoice.value,
@@ -1393,7 +1395,7 @@ function mount() {
 			paintLineup();
 			recovery.capture();
 			status.focus();
-			updateStandardPractice?.();
+			updatePracticeControls?.();
 		} catch {
 			setText(
 				status,
@@ -2250,7 +2252,7 @@ function mount() {
 		paintSetup();
 		paintLineup();
 		recovery.capture();
-		updateStandardPractice?.();
+		updatePracticeControls?.();
 		showTab(pages.match);
 	});
 	profileChoice.addEventListener("change", () => {
@@ -2341,12 +2343,12 @@ function mount() {
 				boundary.focus();
 			if (
 				disabled &&
-				(focus === advance || focus === boundary) &&
+				(focus === advance || focus === boundary || focus === checkpoint) &&
 				!end.disabled
 			)
 				end.focus();
 		};
-		updateStandardPractice = updatePractice;
+		updatePracticeControls = updatePractice;
 		advance.addEventListener("click", () => {
 			if (practice.active && standard) {
 				const state = standard.read().session;
@@ -2478,7 +2480,10 @@ function mount() {
 	paintClock();
 	window.setInterval(() => {
 		try {
-			if (!standard) paintClock();
+			if (!standard) {
+				paintClock();
+				if (__BASKETBALL_PREVIEW_MOUNT__) updatePracticeControls?.();
+			}
 		} catch {
 			showError();
 		}
