@@ -128,6 +128,7 @@ it("emits the existing built practice views only in a canonical preview", async 
 				`data-practice-page="${route.fileName.split("/")[1]}"`,
 			);
 			expect(route.source).not.toMatch(/(?:src|href)="\.\.\//);
+			expect(route.source).not.toContain('id="testBtn"');
 		}
 		const previewScripts = preview
 			.flatMap((file) => (file.type === "chunk" ? [file.code] : []))
@@ -138,6 +139,12 @@ it("emits the existing built practice views only in a canonical preview", async 
 		expect(
 			production.some((file) => file.fileName.startsWith("practice/")),
 		).toBe(false);
+		const matchPage = production.find(
+			(file) => file.fileName === "match/index.html",
+		);
+		if (matchPage?.type !== "asset" || typeof matchPage.source !== "string")
+			throw new Error("Expected generated match HTML");
+		expect(matchPage.source).not.toContain('id="testBtn"');
 		const scripts = production
 			.flatMap((file) => (file.type === "chunk" ? [file.code] : []))
 			.join("\n");

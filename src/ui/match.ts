@@ -115,7 +115,6 @@ interface Els {
 	matchMenu: HTMLDetailsElement;
 	startBtn: HTMLButtonElement;
 	pauseBtn: HTMLButtonElement;
-	testBtn: HTMLButtonElement;
 	newTeamBtn: HTMLButtonElement;
 	pitch: HTMLElement;
 	pitchRows: HTMLElement;
@@ -168,7 +167,6 @@ function getEls(): Els {
 		matchMenu: byId<HTMLDetailsElement>("matchMenu"),
 		startBtn: byId("startBtn"),
 		pauseBtn: byId("pauseBtn"),
-		testBtn: byId("testBtn"),
 		newTeamBtn: byId("newTeamBtn"),
 		pitch: byId("pitch"),
 		pitchRows: byId("pitchRows"),
@@ -2092,18 +2090,6 @@ export function createMatchView(
 		persist();
 	}
 
-	function testByte(): void {
-		if (!live) return;
-		live.clock = {
-			...live.clock,
-			rotationElapsed: Math.max(0, live.plan.rotationSeconds - 2),
-		};
-		startClock();
-		prepareSwapWarning();
-		refreshClock();
-		render();
-	}
-
 	/** Put the scheduler's next lineup on; the swap timer starts again. */
 	function putNextLineupOn(): void {
 		if (!live) return;
@@ -2370,7 +2356,6 @@ export function createMatchView(
 	/** Wire every button; runs once, when the view is created. */
 	function wire(): void {
 		if (practicing) {
-			els.testBtn.remove();
 			function createPracticeButton(
 				label: string,
 				seconds: (current: LiveMatch) => number | null,
@@ -2453,19 +2438,6 @@ export function createMatchView(
 		});
 		els.startBtn.addEventListener("click", startClock);
 		els.pauseBtn.addEventListener("click", pauseClock);
-		els.testBtn.addEventListener("click", () => {
-			if (practicing) return;
-			const focused = document.activeElement === els.testBtn;
-			els.matchMenu.open = false;
-			testByte();
-			if (!focused) return;
-			const swap = els.previewBody.hidden
-				? null
-				: els.previewBody.querySelector<HTMLButtonElement>("button");
-			if (swap) swap.focus();
-			else if (!els.pauseBtn.disabled) els.pauseBtn.focus();
-			else menuSummary?.focus();
-		});
 		els.newTeamBtn.addEventListener("click", advanceRotation);
 		els.nextPeriodBtn.addEventListener("click", beginNextPeriod);
 		els.breakKeeperSelect.addEventListener("change", () => {

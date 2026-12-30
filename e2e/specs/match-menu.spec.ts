@@ -39,56 +39,52 @@ test.describe("Match menu", () => {
 		await expect(summary).toBeFocused();
 	});
 
-	test("testing a swap at kickoff keeps focus on Pause when the same team continues", async ({
+	test("the ordinary match menu contains only genuine match actions", async ({
 		startedMatch: match,
 	}) => {
 		const menu = match.root.locator("#matchMenu");
-		await menu.locator("summary").press("Enter");
-		await menu
-			.getByRole("button", { name: "Testa ett byte (hoppa till slutet)" })
-			.press("Enter");
-		await expect(menu).not.toHaveAttribute("open");
-		await expect(match.swapRows).toHaveCount(0);
-		await expect(match.root.locator(".preview-none")).toHaveText(
-			"Samma lag fortsätter.",
-		);
+		const summary = menu.locator("summary");
+		await summary.press("Enter");
+		const panel = menu.locator(".menu-panel");
+		await expect(panel.getByRole("button")).toHaveText([
+			"Lägg till spelare som kom sent",
+			"Ändra trupp eller format",
+			"Avsluta matchen",
+			"Nollställ matchen",
+		]);
+		await expect(
+			panel.getByRole("link", { name: "Varför fungerar det så här?" }),
+		).toBeVisible();
+		await summary.press("Enter");
+		await match.startClockButton.press("Enter");
 		await expect(match.pauseButton).toBeFocused();
 		await expect(match.time).toHaveText("00:00");
-		await match.play(2 / 60);
-		await expect(match.pauseButton).toBeFocused();
-		await expect(match.time).toHaveText("00:02");
-		await expect(match.swapInNewTeamButton).toBeVisible();
+		await expect(match.swapStatus).toBeHidden();
 	});
 
-	test("testing a swap during play focuses its first action without restarting match time", async ({
+	test("a real timed swap can be confirmed while paused without restarting match time", async ({
 		startedMatch: match,
 	}) => {
 		await match.startClock();
-		await match.play(1 / 60);
-		await expect(match.time).toHaveText("00:01");
+		await match.play(1);
 		await expect(match.nextIn).toHaveText(SECOND_SWAP.comingIn);
 		await expect(match.nextOut).toHaveText(SECOND_SWAP.goingOut);
-
-		const menu = match.root.locator("#matchMenu");
-		await menu.locator("summary").press("Enter");
-		await menu
-			.getByRole("button", { name: "Testa ett byte (hoppa till slutet)" })
-			.press("Enter");
-		await expect(menu).not.toHaveAttribute("open");
+		await match.play(8.5);
+		await expect(match.time).toHaveText("09:30");
+		await expect(match.swapStatus).toHaveText("Byte om 00:30");
 		await expect(match.swapRows.locator(".swap-title")).toHaveText(
 			SECOND_SWAP.substitutions,
 		);
 		const firstSwap = match.swapRows.first().getByRole("button");
+		await firstSwap.focus();
+		await match.play(0.5);
 		await expect(firstSwap).toBeFocused();
-		await expect(match.time).toHaveText("00:01");
-		await match.play(2 / 60);
-		await expect(firstSwap).toBeFocused();
-		await expect(match.time).toHaveText("00:03");
+		await expect(match.time).toHaveText("10:00");
 		await expect(match.swapInNewTeamButton).toBeVisible();
 		await match.pauseButton.press("Enter");
 		await match.swapInNewTeamButton.press("Enter");
 		await expect(match.continueButton).toBeFocused();
-		await expect(match.time).toHaveText("00:03");
+		await expect(match.time).toHaveText("10:00");
 		await expect(match.pitchPlayers).toHaveText(SECOND_SWAP.pitch);
 		await expect(match.swapAnnouncement).toBeEmpty();
 	});
