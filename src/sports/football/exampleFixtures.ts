@@ -1,6 +1,11 @@
 import { type MatchFile, startersOf } from "../../core/matchFile.js";
 import type { TimelineEvent } from "../../core/timeline.js";
-import { getFormat } from "./formations.js";
+import {
+	buildFormat,
+	getFormat,
+	TEAM_SIZES,
+	type TeamSizeId,
+} from "./formations.js";
 
 /** A small deterministic random number generator, so failures can be replayed. */
 export function seeded(seed: number): () => number {
@@ -47,16 +52,18 @@ interface Options {
 	seed?: number;
 	periods?: number;
 	periodMinutes?: number;
+	formatId?: string;
+	rotationSeconds?: number;
 }
 
 /**
- * A valid 7v7 (2-3-1) match file with random lineups. Player ids differ from
+ * A valid fictional match file with random lineup observations. Player ids differ from
  * file to file, as they do between real squads, and lineups change several
  * times per period, so the statistics have something to add up.
  */
 export function makeMatchFile(options: Options = {}): MatchFile {
 	const random = seeded(options.seed ?? 1);
-	const format = getFormat("7v7");
+	const format = getFormat(options.formatId ?? "7v7");
 	const periods = options.periods ?? 2;
 	const periodSeconds = (options.periodMinutes ?? 10) * 60;
 	const names = options.names ?? NAMED_SQUAD;
@@ -111,7 +118,7 @@ export function makeMatchFile(options: Options = {}): MatchFile {
 			formatId: format.id,
 			periods,
 			periodSeconds,
-			rotationSeconds: 300,
+			rotationSeconds: options.rotationSeconds ?? 300,
 			substitutions: { kind: "free" },
 		},
 		squad: { players, startingIds: startersOf(timeline) },
@@ -121,10 +128,29 @@ export function makeMatchFile(options: Options = {}): MatchFile {
 	};
 }
 
+export function namedExampleSettings(size: TeamSizeId) {
+	const settings = TEAM_SIZES[size];
+	if (size === "7v7") return { formatId: "7v7", names: NAMED_SQUAD };
+	const formatId = buildFormat(size, settings.presets[0]).id;
+	return {
+		formatId,
+		names: [...NAMES, "Klara", "Leo", "Maja"].slice(0, settings.outfield + 3),
+		periods: settings.periods,
+		periodMinutes: settings.periodMinutes,
+		rotationSeconds: settings.defaultRotationSeconds,
+	};
+}
+
+type ExampleSettings = Pick<
+	Options,
+	"names" | "formatId" | "periods" | "periodMinutes" | "rotationSeconds"
+>;
+
 export function monthExampleMatches(
 	name: string,
 	count: number,
 	first = 1,
+	settings: ExampleSettings = {},
 ): MatchFile[] {
 	return Array.from({ length: count }, (_, i) => {
 		const seed = first + i;
@@ -132,12 +158,15 @@ export function monthExampleMatches(
 			matchId: `${name}-${seed}`,
 			seed,
 			names: NAMED_SQUAD,
+			...settings,
 			date: `2026-09-${String(seed).padStart(2, "0")}`,
 		});
 	});
 }
 
-export function seasonExampleMatches(): MatchFile[] {
+export function seasonExampleMatches(
+	settings: ExampleSettings = {},
+): MatchFile[] {
 	return Array.from({ length: 6 }, (_, i) =>
 		makeMatchFile({
 			matchId: `match-${i}`,
@@ -145,6 +174,7 @@ export function seasonExampleMatches(): MatchFile[] {
 			date: `2026-${String(3 + i).padStart(2, "0")}-14`,
 			opponent: `Lag ${i + 1}`,
 			names: NAMED_SQUAD,
+			...settings,
 		}),
 	);
 }

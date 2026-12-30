@@ -30,7 +30,7 @@ function setupPage(): void {
 		readItem(teamScoped(STORAGE_KEYS.draft, activeTeamId())) === null
 	) {
 		const fixture = selectedPracticeFixture(
-			new URLSearchParams(location.search).get("scenario"),
+			new URLSearchParams(location.search),
 		);
 		if (!fixture) {
 			clearPractice();
