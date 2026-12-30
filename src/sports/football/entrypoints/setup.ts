@@ -1,7 +1,10 @@
 import { deviceTeamRecords } from "../../../composition/deviceTeamRecords.js";
+import { rosterToJson } from "../../../core/storage.js";
+import { teamSizeOf } from "../formations.js";
 import "../../../ui/style.css";
 import { saveDraft } from "../../../ui/draftStorage.js";
 import { keepMatchFiles } from "../../../ui/matchFileStorage.js";
+import { parseSavedMatchSetup } from "../../../ui/matchSetupStorage.js";
 import { initPage, renderTeamSwitcher } from "../../../ui/page.js";
 import {
 	footballPageUrl,
@@ -15,14 +18,22 @@ import { createRosterView } from "../../../ui/roster.js";
 import { loadSession } from "../../../ui/sessionStorage.js";
 import { activeTeamId, renameTeam } from "../../../ui/teamStorage.js";
 import {
+	clearMatchStartIntent,
 	clearPractice,
+	issueMatchStartIntent,
 	readItem,
+	readMatchStartSnapshot,
 	STORAGE_KEYS,
 	teamScoped,
 } from "../appStorage.js";
 
 function setupPage(): void {
 	if (!initPage("start")) return;
+	const teamId = activeTeamId();
+	clearMatchStartIntent(teamId);
+	window.addEventListener("pageshow", (event) => {
+		if (event.persisted) clearMatchStartIntent(teamId);
+	});
 	const practicing =
 		import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceActive();
 	if (
@@ -62,8 +73,27 @@ function setupPage(): void {
 			// The squad is already saved as the draft (src/ui/draftStorage.ts) as
 			// the coach edits it; /match/ reads it from there to start the match,
 			// since only that page has the match screen's DOM.
-			onStartMatch: () => {
-				location.href = `${footballPageUrl("match")}?start=1`;
+			onStartMatch: async (roster, setup) => {
+				let start = "1";
+				if (teamSizeOf(roster.formatId) === "11v11") {
+					if (activeTeamId() !== teamId) return false;
+					const snapshot = readMatchStartSnapshot(teamId);
+					if (
+						snapshot === null ||
+						snapshot.draft !== rosterToJson(roster) ||
+						JSON.stringify(parseSavedMatchSetup(snapshot.setup)) !==
+							JSON.stringify(setup)
+					)
+						return false;
+					const confirmed = await issueMatchStartIntent(teamId, snapshot);
+					if (confirmed === null || activeTeamId() !== teamId) {
+						clearMatchStartIntent(teamId);
+						return false;
+					}
+					start = confirmed;
+				}
+				location.href = `${footballPageUrl("match")}?start=${start}`;
+				return true;
 			},
 		},
 		deviceTeamRecords,

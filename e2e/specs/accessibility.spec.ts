@@ -68,6 +68,7 @@ test("matchday controls follow the visible order and long names remain readable"
 	await page.setViewportSize({ width: 320, height: 800 });
 	await setup.open();
 	await setup.chooseTeamSize("11v11");
+	await setup.elevenDuration.selectOption("15");
 	await setup.enterCustomFormation("9-1");
 	const names = Array.from(
 		{ length: 12 },

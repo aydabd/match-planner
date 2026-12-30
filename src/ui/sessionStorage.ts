@@ -13,6 +13,7 @@ import type {
 	TempSwap,
 } from "../core/types.js";
 import {
+	clearMatchStartIntent,
 	readItem,
 	removeItem,
 	STORAGE_KEYS,
@@ -243,5 +244,7 @@ export function loadSession(): MatchSession | null {
 }
 
 export function clearSession(): void {
-	removeItem(teamScoped(STORAGE_KEYS.session, activeTeamId()));
+	const teamId = activeTeamId();
+	clearMatchStartIntent(teamId);
+	removeItem(teamScoped(STORAGE_KEYS.session, teamId));
 }

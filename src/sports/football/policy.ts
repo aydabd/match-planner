@@ -37,6 +37,12 @@ export const REGIONS = {
 
 export type RegionId = keyof typeof REGIONS;
 
+export const ELEVEN_MATCH_LENGTHS = {
+	"15": { periods: 2, periodMinutes: 40 },
+	"16-19": { periods: 2, periodMinutes: 45 },
+} as const;
+export type ElevenMatchAge = keyof typeof ELEVEN_MATCH_LENGTHS;
+
 /** The values the code applies. Rules below describe where each one comes from. */
 export const POLICY = {
 	/** Most different lines one player may stand in during a match. */
@@ -52,7 +58,7 @@ export const POLICY = {
 		"5v5": { ages: [8, 9], periods: 3, periodMinutes: 15 },
 		"7v7": { ages: [10, 12], periods: 3, periodMinutes: 20 },
 		"9v9": { ages: [13, 14], periods: 3, periodMinutes: 25 },
-		"11v11": { ages: [15, 19], periods: 2, periodMinutes: 40 },
+		"11v11": { ages: [15, 19], ...ELEVEN_MATCH_LENGTHS["15"] },
 	},
 	/** A swap this late (seconds) is flagged in the match report. */
 	lateSwapSeconds: 30,
