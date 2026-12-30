@@ -1013,3 +1013,117 @@ input[aria-invalid="true"] {
 	> :not(.view-title, .setup-required, [aria-label="Fiktiv övning"]) {
 	display: none;
 }
+
+@media (max-width: 39.99rem) {
+	main:has(#match-panel:not([hidden])) > .page-nav {
+		position: static;
+	}
+	.match-leading {
+		gap: 0.25rem;
+	}
+	.match-leading > section {
+		padding: 0.5rem;
+	}
+	.clock-panel h2 {
+		font-size: 1.1rem;
+		margin-bottom: 0.25rem;
+	}
+	.clock-grid > div {
+		padding: 0.2rem;
+	}
+	.clock-grid .clock-primary,
+	.clock-estimate {
+		grid-column: auto;
+	}
+	.clock-grid .clock-primary strong {
+		font-size: 2.25rem;
+	}
+	.clock-grid > div:nth-child(n + 3) {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 0.1rem 0.3rem;
+	}
+
+	#clock-progress {
+		margin-block: 0.2rem;
+	}
+	#status {
+		margin: 0.25rem 0;
+	}
+	#recovery-match-status:empty {
+		margin: 0;
+	}
+	#official-controls:not([hidden]) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	#clock-note {
+		grid-column: 1 / -1;
+		margin: 0;
+	}
+	.clock-actions {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.25rem;
+		margin-top: 0.25rem;
+	}
+	.clock-actions #observe {
+		grid-column: auto;
+	}
+	#review-reminder {
+		padding: 0.5rem;
+	}
+	#review-title {
+		margin: 0;
+	}
+	#review-status {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.25rem;
+	}
+	#review-message {
+		flex: 1 1 6rem;
+		font-size: 1rem;
+		margin: 0;
+	}
+	#review-countdown:not([hidden]) {
+		flex: 1 1 6rem;
+	}
+	#review-panel #last-event {
+		margin: 0.125rem 0;
+		padding: 0.125rem 0.25rem;
+	}
+	:is(#review-pair, #review-panel #last-event-pair) {
+		margin: 0.25rem 0;
+	}
+	:is(#review-pair, #review-panel #last-event-pair) > div {
+		padding: 0.25rem;
+	}
+	:is(#review-pair, #review-panel #last-event-pair) dt,
+	:is(#review-pair, #review-panel #last-event-pair) dd {
+		display: inline;
+	}
+	:is(#review-pair, #review-panel #last-event-pair) dt {
+		margin-inline-end: 0.3rem;
+	}
+
+	#review-proposal .hint {
+		margin: 0;
+	}
+	#review-proposal .actions {
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		margin-top: 0.15rem;
+	}
+}
+#review-title:focus-visible {
+	outline: 3px solid #163b72;
+	outline-offset: 3px;
+}
+#clock-options {
+	margin: 0 0 0.75rem;
+}

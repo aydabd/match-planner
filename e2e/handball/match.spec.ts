@@ -2087,7 +2087,7 @@ test("optional reviews use observed time, explicit ignore, manual changes and ob
 		"Registrerat byte. Halvlek 1 · 03:01. Ut: Spelare 3. In: Spelare 2. Observerad ordning och bollinnehav stämmer.",
 	);
 	await expect(
-		page.getByRole("button", { name: "Spelare 2 på plan", exact: true }),
+		page.getByRole("heading", { name: "Bytespåminnelser" }),
 	).toBeFocused();
 	await expect(page.getByTestId("elapsed")).toHaveText("03:01");
 	await expect(status).toContainText("02:00");
@@ -2980,4 +2980,198 @@ test("U17 and two-year U19 retain scoped rules, full official time, observations
 	).toBeVisible();
 	await expect(stats).toContainText("Lagtimeout mäts inte i appen.");
 	await expectReflow(page);
+});
+
+for (const viewport of [
+	{ width: 320, height: 640 },
+	{ width: 390, height: 844 },
+	{ width: 820, height: 1024 },
+]) {
+	test(`routine official substitution stays in the ${viewport.width}px sideline without scrolling`, {
+		tag: ["@critical", "@business"],
+		annotation: {
+			type: "requirement",
+			description:
+				"https://github.com/aydabd/match-planner/issues/305 (one-glance substitution)",
+		},
+	}, async ({ page }) => {
+		await page.setViewportSize(viewport);
+		await kickoff(page);
+		await click(page, "Aktivera bytespåminnelser");
+		await page.getByLabel("Kontrollintervall (minuter)").selectOption("2");
+
+		const official = page.getByLabel("Aktuell officiell tid (mm:ss)");
+		const observe = page.getByRole("button", {
+			name: "Registrera tid",
+			exact: true,
+		});
+		const apply = page.getByRole("button", {
+			name: "Registrera föreslaget byte",
+			exact: true,
+		});
+		const clock = page.getByRole("timer", {
+			name: "Senast registrerad officiell tid",
+		});
+		const countdown = page.getByRole("timer", {
+			name: "Tid till byteskontroll (registrerad tid)",
+		});
+		const pair = page.locator("#review-pair");
+		const cue = page.getByText(/^Kontrollera reglerna[. ]/);
+
+		async function inView(target: Locator) {
+			const bounds = await target.boundingBox();
+			if (!bounds) throw new Error("Missing sideline control");
+			const view = await page.evaluate(() => ({
+				width: innerWidth,
+				height: innerHeight,
+				top: Math.max(
+					0,
+					document.querySelector(".page-nav")?.getBoundingClientRect().bottom ??
+						0,
+				),
+			}));
+			expect(bounds.x).toBeGreaterThanOrEqual(0);
+			expect(bounds.y).toBeGreaterThanOrEqual(view.top - 1);
+			expect(bounds.x + bounds.width).toBeLessThanOrEqual(view.width);
+			expect(bounds.y + bounds.height).toBeLessThanOrEqual(view.height);
+			return bounds;
+		}
+		async function press(target: Locator) {
+			const bounds = await inView(target);
+			await page.mouse.click(
+				bounds.x + bounds.width / 2,
+				bounds.y + bounds.height / 2,
+			);
+		}
+
+		await page.locator(".match-leading").evaluate((node) => {
+			const nav = document.querySelector(".page-nav");
+			const inset =
+				nav && getComputedStyle(nav).position === "sticky"
+					? nav.getBoundingClientRect().height + 8
+					: 8;
+			scrollTo(0, scrollY + node.getBoundingClientRect().top - inset);
+		});
+		const scroll = await page.evaluate(() => scrollY);
+		await expect(clock).toHaveText("00:00");
+		await inView(official);
+		await official.fill("01:00");
+		await press(observe);
+		await expect(pair).toContainText("Spelare 2");
+		await expect(pair).toContainText("Spelare 8");
+		await expect(countdown).toHaveText("01:00");
+		for (const target of [clock, countdown, pair, official, observe])
+			await inView(target);
+		const cueBounds = await inView(cue);
+		const applyBounds = await inView(apply);
+		expect(cueBounds.y + cueBounds.height).toBeLessThanOrEqual(applyBounds.y);
+		expect(await page.evaluate(() => scrollY)).toBe(scroll);
+		await expectReflow(page);
+
+		await official.fill("02:00");
+		await press(observe);
+		await expect(countdown).toHaveText("00:00");
+		await inView(cue);
+		await press(apply);
+		await expect(clock).toHaveText("02:00");
+		const heading = page.getByRole("heading", { name: "Bytespåminnelser" });
+		await expect(heading).toBeFocused();
+		await inView(heading);
+		await expect(countdown).toHaveText("02:00");
+		await expect(page.locator("#last-event-assessment")).toContainText(
+			"Ej bedömt",
+		);
+		await expect(page.locator("#review-panel #last-event-summary")).toHaveText(
+			"Senaste enskilda byte · Halvlek 1 · 02:00",
+		);
+		await expect(page.locator("#review-panel #last-event-pair dd")).toHaveText([
+			"Spelare 2",
+			"Spelare 8",
+		]);
+		for (const target of [
+			page.locator("#last-event-summary"),
+			page.locator("#last-event-assessment"),
+			page.locator("#last-event-pair"),
+			countdown,
+			clock,
+		])
+			await inView(target);
+		await expect(page.locator("#last-event-announcement")).toContainText(
+			"Ej bedömt",
+		);
+		expect(await page.evaluate(() => scrollY)).toBe(scroll);
+		await official.fill("03:00");
+		await press(observe);
+		await expect(countdown).toHaveText("01:00");
+		await expect(
+			page
+				.locator("#lineup-title")
+				.locator("..")
+				.locator("#last-event-pair dd"),
+		).toHaveText(["Spelare 2", "Spelare 8"]);
+		for (const target of [
+			clock,
+			countdown,
+			pair,
+			official,
+			observe,
+			cue,
+			apply,
+		])
+			await inView(target);
+		expect(await page.evaluate(() => scrollY)).toBe(scroll);
+		await show(page, "Matchrapport");
+		await expect(page.locator("#substitution-count")).toHaveText("1");
+		await expect(page.getByTestId("measured")).toHaveText("03:00");
+	});
+}
+
+test("an explicitly observed substitution shows its assessment in the narrow sideline", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/305 (visible actual assessment)",
+	},
+}, async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await kickoff(page);
+	await click(page, "Aktivera bytespåminnelser");
+	await page.getByLabel("Kontrollintervall (minuter)").selectOption("2");
+	await time(page, "02:00");
+	await click(page, "Registrera tid");
+	await page
+		.getByText("Frivilliga observationer för nästa byte", { exact: true })
+		.click();
+	await page.getByLabel("Bollinnehav").selectOption("own");
+	await page.getByLabel("Utträdesordning").selectOption("true");
+	await page
+		.locator(".match-leading")
+		.evaluate((node) =>
+			scrollTo(0, scrollY + node.getBoundingClientRect().top - 8),
+		);
+	const scroll = await page.evaluate(() => scrollY);
+	const apply = page.getByRole("button", {
+		name: "Registrera föreslaget byte",
+	});
+	await expect(apply).toBeInViewport({ ratio: 1 });
+	const bounds = await apply.boundingBox();
+	if (!bounds) throw new Error("Missing substitution action");
+	await page.mouse.click(
+		bounds.x + bounds.width / 2,
+		bounds.y + bounds.height / 2,
+	);
+	const recorded = page.locator("#review-panel #last-event");
+	await expect(recorded.locator("#last-event-pair dd")).toHaveText([
+		"Spelare 2",
+		"Spelare 8",
+	]);
+	await expect(recorded.locator("#last-event-assessment")).toHaveText(
+		"Observerad ordning och bollinnehav stämmer",
+	);
+	await expect(recorded).toBeInViewport({ ratio: 1 });
+	await expect(
+		page.getByRole("heading", { name: "Bytespåminnelser" }),
+	).toBeFocused();
+	expect(await page.evaluate(() => scrollY)).toBe(scroll);
 });

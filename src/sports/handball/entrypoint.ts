@@ -1514,6 +1514,20 @@ function mount() {
 		estimateToggle.disabled = !view.canEdit || reviewSchedule === undefined;
 		renderEstimate();
 		const active = decision.status === "soon" || decision.status === "due";
+		const lastEvent = element("last-event");
+		const showRecorded =
+			reviewEnabled &&
+			decision.status === "waiting" &&
+			view.latestSubstitution !== undefined;
+		const destination = showRecorded
+			? element("review-status")
+			: element("last-event-announcement");
+		if (showRecorded) {
+			if (lastEvent.previousElementSibling !== destination)
+				destination.after(lastEvent);
+		} else if (lastEvent.nextElementSibling !== destination) {
+			destination.before(lastEvent);
+		}
 		if (reviewCard.dataset.reviewState !== decision.status) {
 			reviewCard.dataset.reviewState = decision.status;
 			clearReviewPulse();
@@ -2013,6 +2027,8 @@ function mount() {
 				if (named() && !newName.disabled) newName.focus();
 				else if (!count.disabled) count.focus();
 				else element("start-tab").focus();
+			} else if (focused === reviewApply) {
+				element("review-title").focus({ preventScroll: true });
 			} else if (focused === controls.stop || focused === controls.education) {
 				if (!controls.resume.disabled) controls.resume.focus();
 				else element("status").focus();
@@ -2309,7 +2325,6 @@ function mount() {
 				id === decision.outgoing ? decision.incoming : id,
 			),
 			state.goalkeeper,
-			decision.incoming,
 		);
 	});
 	reviewIgnore.addEventListener("click", () => {
@@ -2323,7 +2338,7 @@ function mount() {
 		reviewSchedule = ignoreReview(state, reviewSchedule);
 		estimateSyncedAt = undefined;
 		renderReview(currentView());
-		reviewInterval.focus();
+		element("review-title").focus({ preventScroll: true });
 	});
 	official.addEventListener("input", () => {
 		if (official.hasAttribute("aria-invalid")) showError();
