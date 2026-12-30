@@ -799,3 +799,74 @@ test("senior reminder is informational about official clock and opportunity obse
 	await btn(page, "Avsluta period").click();
 	await expect(cue).toHaveText("Kontrollera bytesmöjlighet");
 });
+
+for (const selectedProfile of [profile, fibaProfile])
+	test(
+		`coach estimate is optional and cannot become official time: ${selectedProfile}`,
+		requirement,
+		async ({ page }) => {
+			await page.clock.install({ time: new Date("2026-09-05T08:59:00") });
+			await page.clock.pauseAt(new Date("2026-09-05T09:00:00"));
+			await page.goto("./");
+			await page
+				.getByLabel("Matchprofil", { exact: true })
+				.selectOption(selectedProfile);
+			await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+			await btn(page, "Bekräfta trupp och fortsätt").click();
+			const toggle = page.getByLabel("Visa uppskattad tid (tränarstöd)", {
+				exact: true,
+			});
+			const estimate = page.locator("#standard-estimate");
+			await expect(toggle).not.toBeChecked();
+			await expect(estimate).toBeHidden();
+			await btn(page, "Starta matchen").click();
+			await observe(page, "600", "running", "unknown");
+			await toggle.check();
+			await expect(estimate).toHaveText("—");
+			await observe(page, "600", "running", "unknown");
+			await expect(estimate).toHaveText("10:00");
+			await page.clock.fastForward(60000);
+			await expect(estimate).toHaveText("09:00");
+			await expect(page.getByTestId("remaining")).toHaveText("10:00");
+			await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+			await expect(page.locator("#standard-clock-remaining")).toHaveValue(
+				"600",
+			);
+			await observe(page, "550", "stopped", "confirmed-lineup");
+			await expect(page.getByTestId("elapsed")).toHaveText("00:50");
+			await page.clock.fastForward(60000);
+			await expect(estimate).toHaveText("09:10");
+			await observe(page, "550", "running", "unknown");
+			await page.clock.fastForward(600000);
+			await expect(estimate).toHaveText("00:00");
+			await expect(btn(page, "Avsluta period")).toBeHidden();
+			await expect(page.getByTestId("remaining")).toHaveText("09:10");
+			await expect(page.getByTestId("elapsed")).toHaveText("00:50");
+			await observe(page, "560", "running", "unknown");
+			await expect(estimate).toHaveText("—");
+			await page.locator("#standard-clock-remaining").fill("560");
+			await btn(page, "Registrera klockkorrigering").click();
+			await expect(estimate).toHaveText("09:20");
+			await page.evaluate(() => {
+				Object.defineProperty(document, "hidden", {
+					configurable: true,
+					value: true,
+				});
+				document.dispatchEvent(new Event("visibilitychange"));
+				Object.defineProperty(document, "hidden", {
+					configurable: true,
+					value: false,
+				});
+				document.dispatchEvent(new Event("visibilitychange"));
+			});
+			await expect(estimate).toHaveText("—");
+			await page.clock.fastForward(60000);
+			await expect(estimate).toHaveText("—");
+			await observe(page, "560", "running", "unknown");
+			await expect(estimate).toHaveText("09:20");
+			await toggle.uncheck();
+			await expect(estimate).toBeHidden();
+			await toggle.check();
+			await expect(estimate).toHaveText("—");
+		},
+	);
