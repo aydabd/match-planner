@@ -818,7 +818,10 @@ function mount() {
 		}
 		if (__HANDBALL_PREVIEW_MOUNT__ && practiceNotice)
 			element(`${view}-panel`).prepend(practiceNotice);
-		if (view !== "match") estimateSyncedAt = undefined;
+		if (view !== "match") {
+			estimateSyncedAt = undefined;
+			clearReviewPulse();
+		}
 		renderEstimate();
 		if (view === "statistics" || view === "data") history.refresh();
 		const heading = view === "report" ? "report-view-title" : `${view}-title`;
@@ -1400,6 +1403,23 @@ function mount() {
 			coachTimer = undefined;
 		}
 	}
+	const reviewCard = element("review-reminder");
+	const reviewMotion = window.matchMedia(
+		"(prefers-reduced-motion: no-preference)",
+	);
+	function clearReviewPulse() {
+		delete reviewCard.dataset.reviewPulse;
+	}
+	reviewCard.addEventListener("animationend", (event) => {
+		if (
+			event.target === reviewCard &&
+			event.animationName === reviewCard.dataset.reviewPulse
+		)
+			clearReviewPulse();
+	});
+	reviewMotion.addEventListener("change", () => {
+		if (!reviewMotion.matches) clearReviewPulse();
+	});
 	const reviewToggle = element<HTMLButtonElement>("review-toggle");
 	const reviewInterval = element<HTMLSelectElement>("review-interval");
 	const reviewApply = element<HTMLButtonElement>("review-apply");
@@ -1430,9 +1450,12 @@ function mount() {
 			performance.now(),
 		);
 		estimateWarning.hidden = estimate.status !== "check-official";
+		estimateClock.dataset.estimateState = estimate.status;
 		estimateClock.hidden = estimate.status === "check-official";
 		if (estimate.status === "countdown") {
-			estimateClock.textContent = `≈ ${duration(estimate.remainingSeconds)} till kontroll (uppskattat)`;
+			const message = `≈ ${duration(estimate.remainingSeconds)} till kontroll (uppskattat)`;
+			if (estimateClock.textContent !== message)
+				estimateClock.textContent = message;
 			if (estimateTimer === undefined)
 				estimateTimer = window.setInterval(renderEstimate, 1000);
 			return;
@@ -1485,19 +1508,39 @@ function mount() {
 		estimateToggle.disabled = !view.canEdit || reviewSchedule === undefined;
 		renderEstimate();
 		const active = decision.status === "soon" || decision.status === "due";
-		element("review-reminder").dataset.urgent = String(active);
+		if (reviewCard.dataset.reviewState !== decision.status) {
+			reviewCard.dataset.reviewState = decision.status;
+			clearReviewPulse();
+			if (
+				active &&
+				reviewMotion.matches &&
+				!document.hidden &&
+				!element("match-panel").hidden
+			)
+				reviewCard.dataset.reviewPulse =
+					decision.status === "soon"
+						? "review-prepare-pulse"
+						: "review-due-pulse";
+		}
+		const countdown = element("review-countdown");
+		const remaining =
+			decision.status === "waiting" || active
+				? duration(decision.remainingSeconds)
+				: "";
+		countdown.hidden = remaining === "";
+		const timer = element("review-time");
+		if (timer.textContent !== remaining) timer.textContent = remaining;
 		element("review-proposal").hidden = !active;
 		reviewApply.disabled = reviewIgnore.disabled =
 			!active || !view.canEdit || !reviewTimeMatches();
 		let message: string;
 		if (decision.status === "waiting") {
-			message = `Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
+			message = "Nästa byteskontroll";
 		} else if (active) {
-			message = !reviewTimeMatches()
-				? "Registrera aktuell officiell tid före val."
-				: decision.status === "due"
-					? "Dags att överväga byte."
-					: `Kontroll om ${duration(decision.remainingSeconds)} (registrerad tid)`;
+			message =
+				decision.status === "due"
+					? "Dags att kontrollera byte"
+					: "Förbered byte";
 			const outgoingName = label(decision.outgoing);
 			const incomingName = label(decision.incoming);
 			const outgoingNode = element("review-outgoing");
@@ -1522,13 +1565,18 @@ function mount() {
 			};
 			message = messages[decision.status];
 		}
-		const status = element("review-status");
-		if (status.textContent !== message) status.textContent = message;
+		const status = element("review-message");
+		const visibleMessage =
+			active && !reviewTimeMatches()
+				? `${message}. Registrera aktuell officiell tid före val.`
+				: message;
+		if (status.textContent !== visibleMessage)
+			status.textContent = visibleMessage;
 		const announcement = element("review-announcement");
 		const announced = !reviewEnabled
 			? ""
 			: active
-				? `${!reviewTimeMatches() ? "Registrera aktuell officiell tid före val." : decision.status === "due" ? "Dags att överväga byte." : "Bytesförslag närmar sig."} Ut: ${label(decision.outgoing)}. In: ${label(decision.incoming)}.`
+				? `${message}. Ut: ${label(decision.outgoing)}. In: ${label(decision.incoming)}.`
 				: decision.status === "waiting"
 					? "Bytespåminnelse aktiverad."
 					: message;
@@ -2199,6 +2247,7 @@ function mount() {
 		saveRecovery();
 	});
 	document.addEventListener("visibilitychange", () => {
+		clearReviewPulse();
 		coachSyncedAt = undefined;
 		renderCoachClock();
 		estimateSyncedAt = undefined;
