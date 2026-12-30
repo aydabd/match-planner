@@ -11,11 +11,17 @@ import {
 } from "../core/storage.js";
 import type { Player } from "../core/types.js";
 import { getFormat, teamSizeOf } from "../sports/football/formations.js";
-import { REGIONS, type RegionId } from "../sports/football/policy.js";
+import {
+	ELEVEN_MATCH_LENGTHS,
+	type ElevenMatchAge,
+	REGIONS,
+	type RegionId,
+} from "../sports/football/policy.js";
 import { loadCoachName, saveCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { emptyDraft, loadDraft, saveDraft } from "./draftStorage.js";
 import { initFormationPicker } from "./formationPicker.js";
+import type { MatchSetupChoices } from "./matchSetupStorage.js";
 import { nextPracticeName, practiceActive } from "./practice.js";
 import { clearAllSavedData } from "./resetData.js";
 import { clearSession } from "./sessionStorage.js";
@@ -23,7 +29,10 @@ import { createSubstitutionSetup } from "./substitutionSetup.js";
 import { TEXT } from "./text.js";
 
 export interface RosterViewCallbacks {
-	onStartMatch: (roster: RosterFile) => void;
+	onStartMatch: (
+		roster: RosterFile,
+		setup: MatchSetupChoices,
+	) => Promise<boolean>;
 }
 
 /**
@@ -67,6 +76,14 @@ export function createRosterView(
 		document.getElementById(id) as T;
 	const regionSelect = byId<HTMLSelectElement>("regionSelect");
 	const regionOverrideNote = byId<HTMLElement>("regionOverrideNote");
+	const elevenDurationField = byId<HTMLElement>("elevenDurationField");
+	const elevenDurationSelect = byId<HTMLSelectElement>("elevenDurationSelect");
+	let elevenDuration: ElevenMatchAge | "manual" | "" = "";
+	elevenDurationSelect.replaceChildren(
+		...TEXT.setup.elevenDurationChoices.map(
+			([value, label]) => new Option(label, value),
+		),
+	);
 	const periodsInput = byId<HTMLInputElement>("periodsInput");
 	const periodMinutesInput = byId<HTMLInputElement>("periodMinutesInput");
 	const opponentInput = byId<HTMLInputElement>("opponentInput");
@@ -75,6 +92,7 @@ export function createRosterView(
 	const coachNameInput = byId<HTMLInputElement>("coachNameInput");
 	const startingKeeperField = byId<HTMLElement>("startingKeeperField");
 	const startingKeeperSelect = byId<HTMLSelectElement>("startingKeeperSelect");
+	const startMatchError = byId<HTMLElement>("startMatchError");
 
 	// The region list comes from sports/football/policy.ts, never written in the HTML.
 	regionSelect.replaceChildren(
@@ -135,22 +153,24 @@ export function createRosterView(
 
 	/** False while the coach is typing a custom formation that isn't valid yet. */
 	let formationValid = true;
+	let starting = false;
 	const formationPicker = initFormationPicker({
 		onChange: (formatId) => {
 			formationValid = formatId !== null;
 			if (formatId !== null && formatId !== draft.formatId) {
-				// A new team size brings its own match length; a new formation
-				// for the same team size keeps what the coach set.
-				const sizeChanged = teamSizeOf(formatId) !== teamSizeOf(draft.formatId);
-				const defaults = newRoster({ formatId });
-				draft = sizeChanged
-					? {
+				const newSize = teamSizeOf(formatId);
+				if (newSize !== teamSizeOf(draft.formatId)) {
+					elevenDuration = "";
+					if (newSize !== "11v11") {
+						const defaults = newRoster({ formatId });
+						draft = {
 							...draft,
-							formatId,
 							periods: defaults.periods,
 							periodSeconds: defaults.periodSeconds,
-						}
-					: { ...draft, formatId };
+						};
+					}
+				}
+				draft = { ...draft, formatId };
 				persist();
 			} else {
 				render();
@@ -168,14 +188,28 @@ export function createRosterView(
 	);
 
 	function render(): void {
+		startMatchError.hidden = true;
 		formationPicker.render(draft.formatId);
 		substitutionSetup.render(draft);
 		regionSelect.value = draft.region;
-		const overridden = policyOverrides(draft).length > 0;
-		regionOverrideNote.hidden = !overridden;
-		regionOverrideNote.textContent = overridden
-			? TEXT.setup.policyOverride
-			: "";
+		const eleven = teamSizeOf(draft.formatId) === "11v11";
+		elevenDurationField.hidden = !eleven;
+		elevenDurationSelect.value = elevenDuration;
+		const age =
+			elevenDuration === "manual" || elevenDuration === ""
+				? undefined
+				: elevenDuration;
+		const overrides = policyOverrides(draft, age);
+		const unassessed = overrides === null;
+		const overridden = overrides !== null && overrides.length > 0;
+		regionOverrideNote.hidden = !overridden && !unassessed;
+		regionOverrideNote.textContent = unassessed
+			? TEXT.setup.elevenUnassessed
+			: overridden
+				? eleven
+					? TEXT.setup.elevenOverride
+					: TEXT.setup.policyOverride
+				: "";
 		rotationInput.value = String(draft.rotationSeconds / 60);
 		periodsInput.value = String(draft.periods);
 		periodMinutesInput.value = String(Math.round(draft.periodSeconds / 60));
@@ -273,12 +307,16 @@ export function createRosterView(
 				return option;
 			}),
 		);
-		startBtn.disabled = !formationValid || missing > 0;
+		const needsDuration = eleven && elevenDuration === "";
+		startBtn.disabled =
+			starting || !formationValid || needsDuration || missing > 0;
 		startBtn.textContent = !formationValid
 			? TEXT.setup.startNeedsFormation
-			: missing > 0
-				? TEXT.setup.startNeedsPlayers(missing)
-				: TEXT.setup.start(draft.players.length);
+			: needsDuration
+				? TEXT.setup.startNeedsDuration
+				: missing > 0
+					? TEXT.setup.startNeedsPlayers(missing)
+					: TEXT.setup.start(draft.players.length);
 	}
 
 	function clearImportError(): void {
@@ -341,6 +379,23 @@ export function createRosterView(
 	regionSelect.addEventListener("change", () => {
 		if (!(regionSelect.value in REGIONS)) return;
 		draft = { ...draft, region: regionSelect.value as RegionId };
+		persist();
+	});
+
+	elevenDurationSelect.addEventListener("change", () => {
+		if (teamSizeOf(draft.formatId) !== "11v11") return;
+		const value = elevenDurationSelect.value;
+		if (value === "15" || value === "16-19") {
+			elevenDuration = value;
+			const plan = ELEVEN_MATCH_LENGTHS[elevenDuration];
+			draft = {
+				...draft,
+				periods: plan.periods,
+				periodSeconds: plan.periodMinutes * 60,
+			};
+		} else {
+			elevenDuration = value === "manual" ? "manual" : "";
+		}
 		persist();
 	});
 
@@ -426,6 +481,7 @@ export function createRosterView(
 
 	/** Take `roster` as the squad being set up. */
 	function takeSquad(roster: RosterFile): void {
+		elevenDuration = "";
 		draft = roster;
 		formationValid = true;
 		formationPicker.reset(draft.formatId);
@@ -525,6 +581,7 @@ export function createRosterView(
 			confirmLabel: TEXT.setup.confirmStartOver,
 			onConfirm: () => {
 				draft = emptyDraft();
+				elevenDuration = "";
 				formationValid = true;
 				formationPicker.reset(draft.formatId);
 				hideSquadPassword();
@@ -547,9 +604,15 @@ export function createRosterView(
 		},
 	);
 
-	startBtn.addEventListener("click", () => {
+	startBtn.addEventListener("click", async () => {
 		if (startBtn.disabled) return;
-		callbacks.onStartMatch(draft);
+		starting = true;
+		startBtn.disabled = true;
+		if (await callbacks.onStartMatch(draft, substitutionSetup.read())) return;
+		starting = false;
+		render();
+		startMatchError.textContent = TEXT.setup.startConfirmationUnavailable;
+		startMatchError.hidden = false;
 	});
 
 	render();

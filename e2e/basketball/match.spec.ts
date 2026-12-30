@@ -1875,6 +1875,81 @@ test(
 	},
 );
 
+test("narrow period-pause controls keep space for wider system fonts", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.evaluate(() => {
+		const sheet = document.querySelector<HTMLLinkElement>(
+			'link[rel="stylesheet"]',
+		)?.sheet;
+		if (!sheet) throw new Error("Missing application stylesheet");
+		sheet.insertRule(
+			':root { font-family: "DejaVu Sans", system-ui, sans-serif; }',
+			sheet.cssRules.length,
+		);
+	});
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await confirmRoster(page);
+	await page.locator("#rotation-toggle").click();
+	await page.locator("#start").click();
+	await page.clock.fastForward(240000);
+	await page.locator("#end").click();
+	await expect(page.locator("#rotation-out")).toContainText("Spelare 3");
+	await expect(page.locator("#rotation-in")).toContainText("Spelare 5");
+	const geometry = await page.evaluate(() => {
+		const selectors = [
+			"#elapsed",
+			"#remaining",
+			"#period",
+			"#start",
+			"#rotation-reminder",
+			"#rotation-toggle",
+			"#rotation-out",
+			"#rotation-in",
+			"#rotation-refresh",
+			"#rotation-apply",
+		];
+		return {
+			scroll: scrollY,
+			height: innerHeight,
+			boxes: selectors.map((selector) => {
+				const node = document.querySelector(selector);
+				if (!node) throw new Error(selector);
+				const { top, bottom, left, right, width, height } =
+					node.getBoundingClientRect();
+				return {
+					selector,
+					top,
+					bottom,
+					left,
+					right,
+					width,
+					height,
+					button: node instanceof HTMLButtonElement,
+					unobscured: node.contains(
+						document.elementFromPoint(left + width / 2, top + height / 2),
+					),
+				};
+			}),
+		};
+	});
+	expect(geometry.scroll).toBe(0);
+	for (const box of geometry.boxes) {
+		expect(box.top, box.selector).toBeGreaterThanOrEqual(0);
+		expect(box.left, box.selector).toBeGreaterThanOrEqual(0);
+		expect(box.right, box.selector).toBeLessThanOrEqual(320);
+		expect(box.width, box.selector).toBeGreaterThan(0);
+		expect(box.height, box.selector).toBeGreaterThan(0);
+		if (box.button) {
+			expect(box.width, box.selector).toBeGreaterThanOrEqual(48);
+			expect(box.height, box.selector).toBeGreaterThanOrEqual(48);
+		}
+		expect(box.bottom, box.selector).toBeLessThanOrEqual(geometry.height - 60);
+		expect(box.unobscured, box.selector).toBe(true);
+	}
+});
+
 test("keyboard opt-in during period pause keeps the next advice actions in forward focus order", async ({
 	page,
 }) => {

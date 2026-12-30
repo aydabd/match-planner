@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 
+import { randomId } from "../../core/randomId.ts";
 import {
 	practiceDocument,
 	practiceMount,
@@ -103,6 +104,8 @@ export const STORAGE_KEYS = {
 	session: "matchplanner:session:v1",
 	/** The next match's own substitution rules and the coach's changes to its proposal (#171). */
 	matchSetup: "matchplanner:matchSetup:v1",
+	/** Opaque one-shot handoff, never part of a roster, session or export. */
+	matchStartIntent: "matchplanner:matchStartIntent:v1",
 	/** The coach's name, recorded in files they save. */
 	coachName: "matchplanner:coach:v1",
 	/** Reports of the last finished matches, newest first. */
@@ -158,12 +161,16 @@ export function teamScoped(key: StorageKey, teamId: string): string {
  * adopting the id a Drive folder belongs to), leaving nothing under the
  * old id.
  */
-export function moveTeamScopedData(oldId: string, newId: string): void {
+export function moveTeamScopedData(oldId: string, newId: string): boolean {
+	const oldCleared = clearMatchStartIntent(oldId);
+	const newCleared = clearMatchStartIntent(newId);
+	if (!oldCleared || !newCleared) return false;
 	for (const key of TEAM_SCOPED_KEYS) {
 		const value = readItem(teamScoped(key, oldId));
 		if (value !== null) writeItem(teamScoped(key, newId), value);
 		removeItem(teamScoped(key, oldId));
 	}
+	return true;
 }
 
 /** Preview data survives navigation in this tab, never in the release's storage. */
@@ -181,6 +188,158 @@ function storedKey(key: string): string | null {
 
 function storage(): Storage {
 	return isPreview() ? sessionStorage : localStorage;
+}
+
+export interface MatchStartSnapshot {
+	readonly draft: string | null;
+	readonly setup: string | null;
+}
+
+/** Read the exact pair once. An unavailable store is different from an absent setup. */
+export function readMatchStartSnapshot(
+	teamId: string,
+): MatchStartSnapshot | null {
+	const draft = storedKey(teamScoped(STORAGE_KEYS.draft, teamId));
+	const setup = storedKey(teamScoped(STORAGE_KEYS.matchSetup, teamId));
+	if (draft === null || setup === null) return null;
+	try {
+		const saved = storage();
+		return { draft: saved.getItem(draft), setup: saved.getItem(setup) };
+	} catch {
+		return null;
+	}
+}
+
+function sameSnapshot(
+	current: MatchStartSnapshot | null,
+	expected: MatchStartSnapshot,
+): boolean {
+	return (
+		current !== null &&
+		current.draft === expected.draft &&
+		current.setup === expected.setup
+	);
+}
+
+function snapshotKey(key: string): string {
+	return `${key}:snapshot`;
+}
+
+async function snapshotDigest(
+	intent: string,
+	snapshot: MatchStartSnapshot,
+): Promise<string> {
+	const bytes = new TextEncoder().encode(
+		JSON.stringify([intent, snapshot.draft, snapshot.setup]),
+	);
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+	return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(
+		"",
+	);
+}
+
+/** Invalidate a pending kickoff across tabs, including before a draft/setup mutation. */
+export function clearMatchStartIntent(teamId: string): boolean {
+	const key = storedKey(teamScoped(STORAGE_KEYS.matchStartIntent, teamId));
+	if (key === null) return false;
+	let cleared = false;
+	try {
+		const saved = storage();
+		if (saved.getItem(key) !== null) saved.removeItem(key);
+		cleared = saved.getItem(key) === null;
+	} catch {
+		// Without clearing the shared marker, a changed draft cannot be saved safely.
+	}
+	try {
+		sessionStorage.removeItem(snapshotKey(key));
+	} catch {
+		// Clearing the shared marker already invalidates the pair.
+	}
+	return cleared;
+}
+
+/** The shared store holds only an opaque marker; the tab holds its salted
+ * integrity digest, not a second copy of the draft, setup or age. */
+export async function issueMatchStartIntent(
+	teamId: string,
+	expected: MatchStartSnapshot,
+): Promise<string | null> {
+	const key = storedKey(teamScoped(STORAGE_KEYS.matchStartIntent, teamId));
+	if (
+		key === null ||
+		!clearMatchStartIntent(teamId) ||
+		expected.draft === null ||
+		!sameSnapshot(readMatchStartSnapshot(teamId), expected)
+	)
+		return null;
+	try {
+		const intent = randomId();
+		const tab = `${intent}:${await snapshotDigest(intent, expected)}`;
+		const saved = storage();
+		if (
+			!sameSnapshot(readMatchStartSnapshot(teamId), expected) ||
+			saved.getItem(key) !== null
+		)
+			return null;
+		sessionStorage.setItem(snapshotKey(key), tab);
+		saved.setItem(key, intent);
+		if (
+			sameSnapshot(readMatchStartSnapshot(teamId), expected) &&
+			saved.getItem(key) === intent &&
+			sessionStorage.getItem(snapshotKey(key)) === tab
+		)
+			return intent;
+	} catch {
+		// A failed or partial write can never authorize a kickoff.
+	}
+	clearMatchStartIntent(teamId);
+	return null;
+}
+
+/** Consume before awaiting integrity verification; an old URL cannot authorize
+ * a new snapshot even when an older app changes storage without invalidation. */
+export async function consumeMatchStartIntent(
+	teamId: string,
+	candidate: string | null,
+	snapshot: MatchStartSnapshot | null,
+): Promise<boolean> {
+	const key = storedKey(teamScoped(STORAGE_KEYS.matchStartIntent, teamId));
+	if (key === null) return false;
+	try {
+		const saved = storage();
+		const tab = sessionStorage.getItem(snapshotKey(key));
+		const shared = saved.getItem(key);
+		// A different tab may have issued a newer intent; do not remove its marker.
+		try {
+			if (shared !== null && tab?.startsWith(`${shared}:`))
+				saved.removeItem(key);
+		} catch {
+			// Still attempt to invalidate this tab's snapshot below.
+		}
+		try {
+			sessionStorage.removeItem(snapshotKey(key));
+		} catch {
+			// Never grant unless both markers were removed.
+		}
+		if (
+			candidate === null ||
+			shared !== candidate ||
+			tab === null ||
+			!tab.startsWith(`${candidate}:`) ||
+			snapshot === null ||
+			snapshot.draft === null ||
+			sessionStorage.getItem(snapshotKey(key)) !== null ||
+			saved.getItem(key) !== null ||
+			!sameSnapshot(readMatchStartSnapshot(teamId), snapshot)
+		)
+			return false;
+		return (
+			tab === `${candidate}:${await snapshotDigest(candidate, snapshot)}` &&
+			sameSnapshot(readMatchStartSnapshot(teamId), snapshot)
+		);
+	} catch {
+		return false;
+	}
 }
 
 /** The saved value, or null if there is none or storage is unavailable. */
@@ -222,6 +381,7 @@ export function clearAppData(teamIds: readonly string[]): void {
 	removeItem(STORAGE_KEYS.teams);
 	removeItem(STORAGE_KEYS.deviceId);
 	for (const teamId of teamIds) {
+		clearMatchStartIntent(teamId);
 		for (const key of TEAM_SCOPED_KEYS) removeItem(teamScoped(key, teamId));
 	}
 }

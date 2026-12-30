@@ -1008,28 +1008,37 @@ summary:focus-visible {
 			#match-content:not([hidden])
 			#standard-clock-controls[hidden]
 	) {
-		padding: 0.5rem;
+		padding: 0.25rem;
 		& header {
 			padding: 0;
 		}
 		& .basketball-header-heading {
-			grid-template-columns: minmax(0, 1fr) 3rem;
+			grid-template-columns: minmax(0, 1fr) 2rem;
 			margin-bottom: 0;
 		}
 		& .basketball-header-copy {
-			padding: 0.2rem 0.6rem;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 0.1rem 0.35rem;
+			padding: 0.2rem 0.5rem;
+		}
+		& .basketball-header-copy .eyebrow {
+			margin: 0;
+			font-size: 0.85rem;
 		}
 		& .basketball-header-copy h1 {
-			font-size: 1.25rem;
+			font-size: 1rem;
 		}
 		& header > p {
-			font-size: 0.8rem;
-			line-height: 1.2;
-			margin-block: 0.2rem;
+			font-size: 0.75rem;
+			line-height: 1.15;
+			margin-block: 0.15rem;
 		}
 		& .tabs {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
-			padding-block: 0.25rem;
+			padding-block: 0.15rem;
+			gap: 0.15rem;
 		}
 		& .tabs button {
 			font-size: 0.85rem;
@@ -1038,18 +1047,20 @@ summary:focus-visible {
 		}
 		& > #recovery-status {
 			font-size: 0.85rem;
+			font-weight: 400;
 			line-height: 1.2;
-			margin-block: 0.25rem;
+			padding-inline-start: 0.4rem;
+			margin-block: 0.2rem;
 		}
 		#clock-card,
 		#rotation-card {
-			padding: 0.5rem;
-			margin-bottom: 0.5rem;
+			padding: 0.25rem;
+			margin-bottom: 0.25rem;
 		}
 		#clock-card {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-			gap: 0.25rem;
+			gap: 0.15rem;
 			align-items: center;
 		}
 		#clock-card > h2,
@@ -1066,7 +1077,7 @@ summary:focus-visible {
 		#clock-card .clock-grid {
 			grid-column: 1 / -1;
 			grid-template-columns: repeat(3, minmax(0, 1fr));
-			gap: 0.25rem;
+			gap: 0.15rem;
 		}
 		#clock-card .clock-grid > div {
 			grid-column: auto;
@@ -1078,9 +1089,24 @@ summary:focus-visible {
 		#clock-card .clock-grid span {
 			font-size: 0.75rem;
 		}
+		#clock-card #period-progress {
+			height: 0.35rem;
+		}
 		#clock-card #status,
 		#clock-card > .actions {
 			margin: 0;
+		}
+		#rotation-card button {
+			min-height: 48px;
+			padding: 0.2rem;
+			font-size: 0.85rem;
+			line-height: 1.15;
+		}
+		#clock-card > .actions button {
+			min-height: 48px;
+			padding: 0.2rem;
+			font-size: 0.85rem;
+			line-height: 1.15;
 		}
 		#rotation-card #rotation-reminder:not([hidden]) {
 			display: flex;
@@ -1088,10 +1114,11 @@ summary:focus-visible {
 			align-items: center;
 			justify-content: space-between;
 			gap: 0.25rem;
-			padding: 0.25rem 0.5rem;
-			font-size: 0.9rem;
-			line-height: 1.2;
-			margin: 0 0 0.25rem;
+			padding: 0.2rem 0.35rem;
+			font-size: 0.85rem;
+			font-weight: 500;
+			line-height: 1.15;
+			margin: 0 0 0.15rem;
 		}
 		#rotation-card #rotation-reminder-time {
 			font-size: 1.25rem;
@@ -1099,7 +1126,7 @@ summary:focus-visible {
 		#rotation-card > section:has(#rotation-details:not([hidden])) {
 			display: grid;
 			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-			gap: 0.25rem;
+			gap: 0.15rem;
 			align-items: center;
 		}
 		#rotation-card #rotation-details:not([hidden]) {
@@ -1115,14 +1142,9 @@ summary:focus-visible {
 			line-height: 1.2;
 		}
 		#rotation-card .rotation-lists > div {
-			padding: 0.25rem;
-			font-size: 0.9rem;
-			line-height: 1.25;
-		}
-		#rotation-card button {
-			min-height: 48px;
+			padding: 0.2rem;
 			font-size: 0.85rem;
-			line-height: 1.15;
+			line-height: 1.2;
 		}
 	}
 }

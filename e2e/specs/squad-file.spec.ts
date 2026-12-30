@@ -56,12 +56,13 @@ test.describe("Saving and loading a squad file", () => {
 		await other.context.close();
 	});
 
-	test("a whole team setup moves to another coach, who can start at once", async ({
+	test("a whole team setup moves to another coach, who confirms the imported duration", async ({
 		setup,
 		browser,
 	}) => {
 		await setup.open();
 		await setup.chooseTeamSize("11v11");
+		await setup.elevenDuration.selectOption("manual");
 		await setup.enterCustomFormation("4-2-1-2-1");
 		await setup.setMinutesBetweenSwaps(8);
 		await setup.setMatchLength(2, 35);
@@ -118,6 +119,11 @@ test.describe("Saving and loading a squad file", () => {
 			other.setup.startingKeeper.locator("option:checked"),
 		).toHaveText("Spelare 2");
 
+		await expect(other.setup.elevenDuration).toHaveValue("");
+		await expect(other.setup.startButton).toBeDisabled();
+		await expect(other.setup.regionOverrideNote).toContainText("inte bedömd");
+		await other.setup.elevenDuration.selectOption("manual");
+		await expect(other.setup.periodMinutes).toHaveValue("35");
 		await other.setup.startMatch();
 
 		await expect(other.match.formatLabel).toHaveText(

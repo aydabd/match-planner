@@ -69,7 +69,8 @@ export function showPracticeInvitation(): void {
 		for (const size of Object.keys(TEAM_SIZES)) {
 			const option = document.createElement("option");
 			option.value = size;
-			option.textContent = size;
+			option.textContent =
+				size === "11v11" ? "11v11 · fiktivt 15-årslag" : size;
 			format.append(option);
 		}
 		label.append(format);

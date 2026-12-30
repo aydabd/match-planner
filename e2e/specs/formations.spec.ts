@@ -53,6 +53,7 @@ test.describe("Choosing team size and formation", () => {
 		match,
 	}) => {
 		await setup.chooseTeamSize("11v11");
+		await setup.elevenDuration.selectOption("15");
 		await setup.chooseFormation("4-3-3");
 		await expect(setup.squadCount).toHaveText("0 av minst 10");
 
@@ -77,6 +78,7 @@ test.describe("Choosing team size and formation", () => {
 		match,
 	}) => {
 		await setup.chooseTeamSize("11v11");
+		await setup.elevenDuration.selectOption("15");
 		await setup.enterCustomFormation("4-2-1-2-1");
 		await expect(setup.customFormationMessage).toHaveText("4-2-1-2-1: 5 led.");
 
@@ -140,6 +142,7 @@ test.describe("Choosing team size and formation", () => {
 		match,
 	}) => {
 		await setup.chooseTeamSize("11v11");
+		await setup.elevenDuration.selectOption("15");
 		await setup.enterCustomFormation("5-3-2");
 		await setup.addPlayers(BIG_SQUAD);
 		await setup.startMatch();
@@ -161,6 +164,7 @@ for (const { size, count, marks } of [
 	}) => {
 		await setup.open();
 		await setup.chooseTeamSize(size);
+		if (size === "11v11") await setup.elevenDuration.selectOption("15");
 		await setup.addPlayers(BIG_SQUAD);
 		await setup.markGoalkeeper(BIG_SQUAD[11] as string);
 		await setup.startMatch();
