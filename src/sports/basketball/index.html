@@ -137,12 +137,19 @@
           <button type="button" id="standard-sync-confirm">Bekräfta aktuellt läge</button>
         </div>
       </section>
+    </section>
+    <section id="rotation-card" aria-labelledby="checkpoint-title">
+      <h2 id="checkpoint-title">Byteskontroll</h2>
+      <div id="rotation-reminder" hidden>
+        <span id="rotation-reminder-message"></span>
+        <strong id="rotation-reminder-time" hidden></strong>
+      </div>
+      <p id="rotation-announcement" class="visually-hidden" role="status" aria-atomic="true"></p>
       <section aria-labelledby="rotation-title">
         <h3 id="rotation-title">Bytesförslag</h3>
         <button id="rotation-toggle" type="button" aria-pressed="false">Visa bytesförslag</button>
         <div id="rotation-details" hidden>
           <p id="rotation-status"></p>
-          <p id="rotation-announcement" class="visually-hidden" role="status" aria-atomic="true"></p>
           <div id="rotation-lists" class="rotation-lists" hidden>
             <div><h4>Ut</h4><ul id="rotation-out" aria-label="Ut"></ul></div>
             <div><h4>In</h4><ul id="rotation-in" aria-label="In"></ul></div>
@@ -152,7 +159,7 @@
         </div>
       </section>
     </section>
-    <section aria-labelledby="lineup-title">
+    <section id="lineup-card" aria-labelledby="lineup-title">
       <h2 id="lineup-title">Laguppställning</h2>
       <p>Välj först en spelare på plan, sedan en på bänken. Du bestämmer bytet; tidpunkten registreras.</p>
       <section aria-labelledby="plan-title">
@@ -170,36 +177,38 @@
         </div>
         <p id="plan-status" role="status"></p>
       </section>
-      <section class="court-panel" aria-labelledby="court-title" aria-describedby="court-description">
-        <h3 id="court-title">På plan</h3>
-        <p id="court-description"><span id="court-format"></span> Schematisk plan, inte skalenlig. <span id="court-purpose">Visar vilka som spelar, inte deras positioner.</span></p>
-        <div id="on-court">
-          <div id="court-enclosure" class="court-enclosure" data-plan="false">
-            <p id="attack-direction" hidden>Anfallsriktning ↑ · Planerad anfallsuppställning</p>
-            <div class="court-markings" id="court-markings">
-              <div class="court-lines" aria-hidden="true">
-                <span class="key key-left"></span><span class="key key-right"></span>
+      <div class="lineup-panels">
+        <section class="court-panel" aria-labelledby="court-title" aria-describedby="court-description">
+          <h3 id="court-title">På plan</h3>
+          <p id="court-description"><span id="court-format"></span> Schematisk plan, inte skalenlig. <span id="court-purpose">Visar vilka som spelar, inte deras positioner.</span></p>
+          <div id="on-court">
+            <div id="court-enclosure" class="court-enclosure" data-plan="false">
+              <p id="attack-direction" hidden>Anfallsriktning ↑ · Planerad anfallsuppställning</p>
+              <div class="court-markings" id="court-markings">
+                <div class="court-lines" aria-hidden="true">
+                  <span class="key key-left"></span><span class="key key-right"></span>
+                </div>
+                <svg class="attack-lines" viewBox="0 0 300 260" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                  <path d="M113 0V94H187V0 M113 94A37 37 0 0 0 187 94 M35 0V35C35 187 265 187 265 35V0 M135 9H165" />
+                  <circle cx="150" cy="22" r="8" />
+                </svg>
+                <div id="plan-markers" class="plan-markers"></div>
               </div>
-              <svg class="attack-lines" viewBox="0 0 300 260" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                <path d="M113 0V94H187V0 M113 94A37 37 0 0 0 187 94 M35 0V35C35 187 265 187 265 35V0 M135 9H165" />
-                <circle cx="150" cy="22" r="8" />
-              </svg>
-              <div id="plan-markers" class="plan-markers"></div>
+              <section id="unassigned-panel" aria-labelledby="unassigned-title">
+                <h4 id="unassigned-title">På plan utan placering</h4>
+                <div class="players" id="unassigned-players"></div>
+              </section>
             </div>
-            <section id="unassigned-panel" aria-labelledby="unassigned-title">
-              <h4 id="unassigned-title">På plan utan placering</h4>
-              <div class="players" id="unassigned-players"></div>
-            </section>
+            <ul id="plan-list" aria-label="Bekräftade placeringar" hidden></ul>
           </div>
-          <ul id="plan-list" aria-label="Bekräftade placeringar" hidden></ul>
-        </div>
-      </section>
-      <p id="selection" class="notice" role="status"></p>
-      <section class="bench-panel" aria-labelledby="bench-title">
-        <h3 id="bench-title">På bänk</h3>
-        <div class="players" id="bench"></div>
-        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
-      </section>
+        </section>
+        <section class="bench-panel" aria-labelledby="bench-title">
+          <h3 id="bench-title">På bänk</h3>
+          <p id="selection" class="notice" role="status"></p>
+          <div class="players" id="bench"></div>
+          <button id="cancel-selection" type="button" hidden>Avbryt val</button>
+        </section>
+      </div>
       <div id="standard-substitution" hidden>
         <p id="standard-substitution-selection" role="status"></p>
         <div class="actions"><button type="button" id="standard-remove">Ta vald spelare ur spel</button></div>
@@ -326,7 +335,7 @@
     <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
       <h2>Om MatchPlanner</h2>
       <p>MatchPlanner hjälper tränare att planera truppen, följa matchen och reflektera över registrerat deltagande.</p>
-      <p>Stöd för Easy Basket U8–U12 och distriktets seniorprofil i Småland–Blekinge. Lokal matchnotering, inte ett officiellt matchprotokoll. Historik och statistik stöder Easy Basket; seniorprofilen stöder matchrapport och lokal återställning.</p>
+      <p>Stöd för Easy Basket och verifierade seniorformat. Se Matchprofil på Start för aktuellt stöd. Lokal matchnotering, inte ett officiellt matchprotokoll. Historik och statistik stöder Easy Basket; seniorformaten stöder matchrapport och lokal återställning.</p>
       <p>Basketversion <span id="product-version"></span></p>
     </section>
   </main>

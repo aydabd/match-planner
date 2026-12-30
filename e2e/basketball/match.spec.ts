@@ -2010,7 +2010,7 @@ test("the compact match clock exposes one relevant action, clear cues and cumula
 	await expect(clock).toHaveAttribute("data-cue", "neutral");
 	await page.clock.fastForward(1000);
 	await expect(clock).toHaveAttribute("data-cue", "upcoming");
-	await expect(clock.locator("#rotation-status")).toContainText(
+	await expect(page.locator("#rotation-status")).toContainText(
 		"Preliminärt förslag inför periodpaus",
 	);
 	await expect(timer).toHaveText("03:00");
@@ -2220,6 +2220,9 @@ test("rotation lists retain full named identities and selection cancellation has
 		`${long} (6)`,
 	]);
 	await expect(apply).toBeHidden();
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(320);
 	const first = await out.getByRole("listitem").first().elementHandle();
 	await page.clock.fastForward(1000);
 	expect(await first?.evaluate((node) => node.isConnected)).toBe(true);
@@ -2335,4 +2338,308 @@ test("Rules show selected profile rules before confirmation and separate develop
 	}
 	await show(page, "Match");
 	await expect(page.getByTestId("elapsed")).toHaveText("00:20");
+});
+
+test("visual byteskontroll follows real time and only announces checkpoint transitions", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#305 visual-first substitution reminder",
+		},
+	],
+}, async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await confirmRoster(page);
+	const reminder = page.locator("#rotation-reminder");
+	const cue = page.locator("#rotation-reminder-message");
+	const countdown = page.locator("#rotation-reminder-time");
+	const announcement = page.locator("#rotation-announcement");
+	const liveNode = await announcement.elementHandle();
+	const mutations = await announcement.evaluateHandle((node) => {
+		let count = 0;
+		const observer = new MutationObserver((records) => {
+			count += records.length;
+		});
+		observer.observe(node, {
+			childList: true,
+			subtree: true,
+			characterData: true,
+		});
+		return { count: () => count, stop: () => observer.disconnect() };
+	});
+	const clock = page.locator("#clock-card");
+	const toggle = page.getByRole("button", { name: "Visa bytesförslag" });
+	const apply = page.getByRole("button", {
+		name: "Bekräfta föreslagna byten",
+	});
+	await toggle.click();
+	await expect(reminder).toBeHidden();
+	await page.locator("#start").click();
+	await page.clock.fastForward(179000);
+	await expect(reminder).toBeVisible();
+	await expect(cue).toHaveText("Nästa byteskontroll");
+	await expect(countdown).toHaveText("01:01");
+	const checkpoint = page.getByRole("region", {
+		name: "Byteskontroll",
+		exact: true,
+	});
+	const court = page.getByRole("region", { name: "På plan", exact: true });
+	const bench = page.getByRole("region", { name: "På bänk", exact: true });
+	await expect(checkpoint).toBeVisible();
+	await expect(checkpoint.locator("#rotation-reminder")).toBeVisible();
+	expect(
+		await clock.evaluate((node) =>
+			node.nextElementSibling?.getAttribute("aria-labelledby"),
+		),
+	).toBe("checkpoint-title");
+	await expect(announcement).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(0);
+	const node = await reminder.elementHandle();
+	await page.locator("#stop").focus();
+	await page.clock.fastForward(1000);
+	await expect(cue).toHaveText("Förbered byte");
+	await expect(countdown).toHaveText("01:00");
+	await expect(clock).toHaveAttribute("data-cue", "upcoming");
+	await expect(
+		checkpoint
+			.getByRole("list", { name: "Ut", exact: true })
+			.getByRole("listitem"),
+	).toHaveText(["Spelare 3", "Spelare 4"]);
+	await expect(
+		checkpoint
+			.getByRole("list", { name: "In", exact: true })
+			.getByRole("listitem"),
+	).toHaveText(["Spelare 5", "Spelare 6"]);
+	await expect(announcement).toContainText("Förbered byte");
+	expect(await mutations.evaluate((value) => value.count())).toBe(1);
+	const viewports =
+		test.info().project.name === "phone"
+			? [
+					{ width: 320, height: 640 },
+					{ width: 390, height: 844 },
+				]
+			: [
+					{ width: 820, height: 1180 },
+					{ width: 1100, height: 900 },
+				];
+	for (const viewport of viewports) {
+		await page.setViewportSize(viewport);
+		const clockBounds = await clock.boundingBox();
+		const checkpointBounds = await checkpoint.boundingBox();
+		const courtBounds = await court.boundingBox();
+		const benchBounds = await bench.boundingBox();
+		if (!clockBounds || !checkpointBounds || !courtBounds || !benchBounds)
+			throw new Error("Missing match-day region");
+		if (viewport.width >= 900) {
+			expect(clockBounds.x + clockBounds.width).toBeLessThan(
+				checkpointBounds.x,
+			);
+			expect(clockBounds.y).toBe(checkpointBounds.y);
+			expect(courtBounds.x + courtBounds.width).toBeLessThan(benchBounds.x);
+			expect(courtBounds.y).toBe(benchBounds.y);
+		} else {
+			expect(clockBounds.y + clockBounds.height).toBeLessThan(
+				checkpointBounds.y,
+			);
+			expect(courtBounds.y + courtBounds.height).toBeLessThan(benchBounds.y);
+		}
+		expect(checkpointBounds.y + checkpointBounds.height).toBeLessThan(
+			courtBounds.y,
+		);
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(viewport.width);
+		const clockSize = await page
+			.getByTestId("elapsed")
+			.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+		const countdownSize = await countdown.evaluate((node) =>
+			Number.parseFloat(getComputedStyle(node).fontSize),
+		);
+		expect(clockSize).toBeGreaterThan(countdownSize);
+	}
+	const cardBackground = await checkpoint.evaluate(
+		(node) => getComputedStyle(node).backgroundColor,
+	);
+	const upcomingStyle = await reminder.evaluate((node) => {
+		const style = getComputedStyle(node);
+		return {
+			background: style.backgroundColor,
+			border: style.borderInlineStartWidth,
+		};
+	});
+	await expect(page.locator("#stop")).toBeFocused();
+	expect(
+		await reminder.evaluate((el) => el.getAnimations({ subtree: true }).length),
+	).toBe(0);
+	const announced = await announcement.textContent();
+	await page.clock.fastForward(1000);
+	await expect(countdown).toHaveText("00:59");
+	await expect(announcement).toHaveText(announced ?? "");
+	await show(page, "Matchrapport");
+	await show(page, "Match");
+	expect(await mutations.evaluate((value) => value.count())).toBe(1);
+	await page.locator("#stop").click();
+	await expect(cue).toHaveText("Pausad byteskontroll");
+	await expect(clock).toHaveAttribute("data-cue", "neutral");
+	await page.clock.fastForward(10000);
+	await expect(countdown).toHaveText("00:59");
+	await page.locator("#resume").click();
+	await expect(cue).toHaveText("Förbered byte");
+	await expect(announcement).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(2);
+	await page.clock.fastForward(58000);
+	await expect(countdown).toHaveText("00:01");
+	await expect(apply).toBeHidden();
+	await page.clock.fastForward(1000);
+	await expect(countdown).toHaveText("00:00");
+	await expect(cue).toHaveText("Kontrollera byte – bekräfta periodpaus");
+	await expect(announcement).toContainText("Kontrollera byte");
+	expect(await mutations.evaluate((value) => value.count())).toBe(3);
+	const dueStyle = await reminder.evaluate((node) => {
+		const style = getComputedStyle(node);
+		return {
+			background: style.backgroundColor,
+			border: style.borderInlineStartWidth,
+		};
+	});
+	expect(
+		await checkpoint.evaluate((node) => getComputedStyle(node).backgroundColor),
+	).not.toBe(cardBackground);
+	expect(dueStyle.background).not.toBe(upcomingStyle.background);
+	expect(Number.parseInt(dueStyle.border, 10)).toBeGreaterThan(
+		Number.parseInt(upcomingStyle.border, 10),
+	);
+	expect(
+		await reminder.evaluate((el) => el.getAnimations({ subtree: true }).length),
+	).toBe(0);
+	await page.clock.resume();
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await expect(apply).toBeHidden();
+	expect(await node?.evaluate((el) => el.isConnected)).toBe(true);
+	await toggle.click();
+	await expect(reminder).toBeHidden();
+	await expect(clock).toHaveAttribute("data-cue", "neutral");
+	expect(
+		await checkpoint.evaluate((node) => getComputedStyle(node).backgroundColor),
+	).toBe(cardBackground);
+	await toggle.click();
+	await expect(cue).toHaveText("Kontrollera byte – bekräfta periodpaus");
+	await expect(announcement).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(4);
+	await page.locator("#end").click();
+	await expect(cue).toHaveText("Kontrollera bytesförslag i periodpaus");
+	await expect(apply).toBeVisible();
+	await apply.click();
+	await expect(apply).toBeHidden();
+	await expect(reminder).toBeHidden();
+	await expect(page.getByTestId("elapsed")).toHaveText("04:00");
+	expect(await mutations.evaluate((value) => value.count())).toBe(6);
+	expect(await liveNode?.evaluate((node) => node.isConnected)).toBe(true);
+	await mutations.evaluate((value) => value.stop());
+	await mutations.dispose();
+});
+
+test("no-change and final-period reminders do not imply a substitution", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#305 visual-first substitution reminder",
+		},
+	],
+}, async ({ page }) => {
+	await page.getByLabel("Antal spelare", { exact: true }).fill("4");
+	await confirmRoster(page);
+	const reminder = page.locator("#rotation-reminder");
+	const cue = page.locator("#rotation-reminder-message");
+	const apply = page.getByRole("button", { name: "Bekräfta föreslagna byten" });
+	await page.getByRole("button", { name: "Visa bytesförslag" }).click();
+	for (let period = 1; period <= 8; period++) {
+		await page.locator("#start").click();
+		await page.clock.fastForward(180000);
+		if (period === 8) await expect(reminder).toBeHidden();
+		else {
+			await expect(cue).toHaveText("Inget byte föreslås");
+			await expect(page.locator("#rotation-reminder-time")).toHaveText("01:00");
+			await expect(page.locator("#clock-card")).toHaveAttribute(
+				"data-cue",
+				"neutral",
+			);
+			await expect(page.locator("#rotation-announcement")).toBeEmpty();
+		}
+		await page.clock.fastForward(60000);
+		await expect(apply).toBeHidden();
+		if (period === 8) await expect(reminder).toBeHidden();
+		await page.locator("#end").click();
+		if (period < 8) await expect(cue).toHaveText("Inget byte föreslås");
+		else await expect(reminder).toBeHidden();
+	}
+});
+
+test("the optional reminder pulse is finite and only starts on new checkpoints", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#305 visual-first substitution reminder",
+		},
+	],
+}, async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await confirmRoster(page);
+	await page.getByRole("button", { name: "Visa bytesförslag" }).click();
+	await page.locator("#start").click();
+	const reminder = page.locator("#rotation-reminder");
+	const style = () =>
+		reminder.evaluate((node) => {
+			const css = getComputedStyle(node);
+			return {
+				name: css.animationName,
+				duration: Number.parseFloat(css.animationDuration),
+				iterations: css.animationIterationCount,
+			};
+		});
+	expect((await style()).name).toBe("none");
+	await page.clock.fastForward(180000);
+	const headsUp = await style();
+	expect(headsUp.name).not.toBe("none");
+	expect(headsUp.duration).toBeGreaterThan(0);
+	expect(headsUp.duration).toBeLessThan(5);
+	expect(headsUp.iterations).toBe("1");
+	await show(page, "Matchrapport");
+	await show(page, "Match");
+	expect((await style()).name).toBe("none");
+	await page.locator("#stop").click();
+	expect((await style()).name).toBe("none");
+	await page.locator("#resume").click();
+	expect((await style()).name).toBe("none");
+	await page.clock.fastForward(60000);
+	const due = await style();
+	expect(due.name).not.toBe("none");
+	expect(due.duration).toBeGreaterThan(0);
+	expect(due.duration).toBeLessThan(5);
+	expect(due.iterations).toBe("1");
+	await reminder.evaluate(async (node) => {
+		await Promise.all(
+			node.getAnimations().map((animation) => animation.finished),
+		);
+	});
+	await expect.poll(async () => (await style()).name).toBe("none");
+	await show(page, "Matchrapport");
+	await show(page, "Match");
+	expect((await style()).name).toBe("none");
+	await page.getByRole("button", { name: "Visa bytesförslag" }).click();
+	expect((await style()).name).toBe("none");
+	await page.getByRole("button", { name: "Visa bytesförslag" }).click();
+	await page.locator("#end").click();
+	await page.locator("#start").click();
+	await show(page, "Matchrapport");
+	await page.clock.fastForward(180000);
+	await show(page, "Match");
+	await expect(page.locator("#rotation-reminder-time")).toHaveText("01:00");
+	await expect(page.locator("#rotation-announcement")).toBeEmpty();
+	expect((await style()).name).toBe("none");
 });

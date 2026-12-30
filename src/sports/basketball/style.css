@@ -142,10 +142,58 @@ main > section,
 	height: 0.65rem;
 	accent-color: var(--accent);
 }
-#clock-card[data-cue="upcoming"],
-#clock-card[data-cue="boundary"] {
-	border-color: #85400d;
-	background: #fff1d9;
+#rotation-reminder {
+	margin-top: 0.75rem;
+	padding: 0.65rem 0.8rem;
+	border: 1px solid #d6cec5;
+	border-radius: 0.5rem;
+	background: #fff;
+	font-weight: 650;
+}
+#rotation-reminder-time:not([hidden]) {
+	display: block;
+	font-size: clamp(1.7rem, 8vw, 2.5rem);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.15;
+}
+#clock-card[data-cue="upcoming"] + #rotation-card {
+	border-color: var(--accent);
+}
+#clock-card[data-cue="upcoming"] + #rotation-card #rotation-reminder {
+	border-color: var(--accent);
+	background: #fff7e8;
+}
+#rotation-card:has(> section[hidden]):has(> #rotation-reminder[hidden]) {
+	display: none;
+}
+#clock-card[data-cue="boundary"]
+	+ #rotation-card:has(#rotation-reminder:not([hidden])) {
+	border-color: #713509;
+	background: #ffe5c0;
+}
+#clock-card[data-cue="boundary"] + #rotation-card #rotation-reminder {
+	border-color: #331906;
+	border-inline-start-width: 5px;
+	background: #713509;
+	color: #fff;
+}
+@media (prefers-reduced-motion: no-preference) {
+	#rotation-reminder[data-arrival="upcoming"] {
+		animation: rotation-heads-up 1s ease-out 1;
+	}
+	#rotation-reminder[data-arrival="boundary"] {
+		animation: rotation-due 1s ease-out 1;
+	}
+}
+@keyframes rotation-heads-up {
+	50% {
+		box-shadow: 0 0 0 0.2rem #85400d33;
+	}
+}
+@keyframes rotation-due {
+	50% {
+		box-shadow: 0 0 0 0.3rem #71350944;
+	}
 }
 .actions,
 .players {
@@ -154,7 +202,7 @@ main > section,
 	gap: 0.5rem;
 	margin-top: 0.6rem;
 }
-#clock-card .actions {
+#clock-card > .actions {
 	grid-template-columns: minmax(0, 1fr);
 }
 button,
@@ -182,6 +230,18 @@ button:disabled {
 	background: #e8e4de;
 	border-color: #e8e4de;
 	cursor: default;
+}
+#cancel-selection {
+	margin-top: 0.5rem;
+}
+#rotation-toggle[aria-pressed="false"]:not(:disabled),
+#plan-toggle[aria-pressed="false"]:not(:disabled),
+#rotation-refresh:not(:disabled),
+#standard-correct:not(:disabled),
+#standard-incomplete:not(:disabled),
+#cancel-selection:not(:disabled) {
+	color: var(--accent);
+	background: white;
 }
 button[aria-pressed="true"] {
 	color: #242323;
@@ -249,7 +309,6 @@ ul {
 	border: 1px solid #a4774d;
 	border-radius: 0.6rem;
 	padding: 0.75rem;
-	margin-top: 1rem;
 }
 .court-panel h3 {
 	margin-top: 0;
@@ -348,17 +407,7 @@ ul {
 	[role="tabpanel"] {
 		grid-column: 1 / -1;
 	}
-	#match-content:not([hidden]) {
-		display: grid;
-		grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-		gap: 1rem;
-		align-items: start;
-	}
-	#match-notice {
-		grid-column: 1 / -1;
-	}
-	main > section,
-	#match-content > section {
+	main > section {
 		margin: 0;
 	}
 }
@@ -625,6 +674,32 @@ ul {
 	margin: 0;
 }
 
+.rotation-lists > div {
+	min-width: 0;
+	padding: 0.5rem;
+	border: 1px solid currentColor;
+	border-radius: 0.5rem;
+}
+.rotation-lists > div:first-child {
+	background: #fce7e5;
+	color: #7d2420;
+}
+.rotation-lists > div:last-child {
+	background: #e6f4ea;
+	color: #205831;
+}
+.rotation-lists h4 {
+	margin: 0 0 0.25rem;
+}
+.rotation-lists ul {
+	margin: 0;
+	padding-inline-start: 1rem;
+	font-weight: 650;
+}
+.rotation-lists li:last-child {
+	margin-bottom: 0;
+}
+
 #plan-draft {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -826,12 +901,6 @@ summary:focus-visible {
 	gap: 0.5rem;
 	overflow-wrap: anywhere;
 }
-.rotation-lists h4 {
-	margin: 0.25rem 0;
-}
-.rotation-lists ul {
-	margin-top: 0;
-}
 .visually-hidden {
 	position: absolute;
 	width: 1px;
@@ -849,9 +918,6 @@ summary:focus-visible {
 #on-court button[aria-pressed="true"]:focus-visible {
 	outline: 3px solid #163b72;
 	outline-offset: 3px;
-}
-#cancel-selection {
-	margin-top: 0.5rem;
 }
 #last-event[data-assessment="deviation"] {
 	background: #fff1d9;
@@ -897,6 +963,38 @@ summary:focus-visible {
 #standard-substitution input[type="checkbox"] {
 	width: 48px;
 	height: 48px;
+}
+
+.lineup-panels {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.75rem;
+	align-items: start;
+}
+@media (min-width: 900px) {
+	main:has(#panel-match:not([hidden])) {
+		max-width: 67.5rem;
+	}
+	#match-content:not([hidden]) {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem;
+		align-items: start;
+	}
+	#match-content > section {
+		min-width: 0;
+		margin-bottom: 0;
+	}
+	#match-notice,
+	#lineup-card,
+	#clock-card:has(+ #rotation-card > section[hidden]):has(
+		+ #rotation-card > #rotation-reminder[hidden]
+	) {
+		grid-column: 1 / -1;
+	}
+	.lineup-panels {
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	}
 }
 
 #setup-guidance summary {

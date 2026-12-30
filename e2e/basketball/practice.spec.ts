@@ -197,6 +197,10 @@ test(
 		await expect(page.getByTestId("elapsed")).toHaveText("03:00");
 		await expect(page.getByTestId("remaining")).toHaveText("01:00");
 		await expect(advice).toContainText("Preliminärt förslag inför periodpaus");
+		await expect(page.locator("#rotation-reminder-message")).toHaveText(
+			"Förbered byte",
+		);
+		await expect(page.locator("#rotation-reminder-time")).toHaveText("01:00");
 		await expect(
 			page.getByRole("list", { name: "In", exact: true }),
 		).toBeVisible();
