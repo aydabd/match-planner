@@ -72,7 +72,7 @@ export function finalizeHandballMatch(
 
 export type HandballMatchRecord = ReturnType<typeof finalizeHandballMatch>;
 
-function measuredSummary(records: readonly HandballMatchRecord[]) {
+export function measuredSummary(records: readonly HandballMatchRecord[]) {
 	if (records.length === 0) return null;
 	return {
 		matches: records.length,
@@ -311,10 +311,17 @@ export function readHandballHistoryRecord(
 		recoveryGaps === 0 &&
 		(playersWithTime < profile.minStartingPlayers ||
 			playedSeconds !== playersWithTime * measuredSeconds ||
-			goalkeeperSeconds !== measuredSeconds)
+			unknownGoalkeeperSeconds !== 0 ||
+			(goalkeeperSeconds !== measuredSeconds &&
+				(profile.kickoffGoalkeeper !== "explicit-empty-allowed" ||
+					goalkeeperSeconds !== 0)))
 	)
 		return invalidHistory();
 	if (
+		(profile.educationTimeout === "none" &&
+			(educationTimeouts !== 0 ||
+				educationDepartureEvents !== 0 ||
+				assessments["official-exception"] !== 0)) ||
 		goalkeeperChanges > lineupChanges ||
 		educationDepartureEvents > lineupChanges ||
 		(educationDepartureEvents > 0 &&

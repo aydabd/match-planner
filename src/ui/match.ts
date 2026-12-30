@@ -79,7 +79,7 @@ import { loadCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { aheadOfSquad, proposalFor, rulesForMatch } from "./matchProposal.js";
 import type { MatchSetupChoices } from "./matchSetupStorage.js";
-import { practiceActive, practiceRoute } from "./practice.js";
+import { nextPracticeName, practiceActive, practiceRoute } from "./practice.js";
 import {
 	clearSession,
 	type LimitedSession,
@@ -1800,8 +1800,11 @@ export function createMatchView(
 	 * come out exactly as if the page had stayed open.
 	 */
 	function tick(): void {
-		if (practicing || live?.running !== true || live.clock.phase !== "playing")
+		if (live?.running !== true || live.clock.phase !== "playing") return;
+		if (practicing && !practiceActive()) {
+			stopTimer();
 			return;
+		}
 		const passed = Math.floor((Date.now() - live.lastTickMs) / 1000);
 		if (passed < 0) {
 			// The device clock went backwards: start again from now and count
@@ -1850,11 +1853,12 @@ export function createMatchView(
 	}
 
 	/** Count `seconds` of play; returns how many were counted (a period end stops early). */
-	function countSeconds(seconds: number, options: { show: boolean }): number {
+	function countSeconds(
+		seconds: number,
+		options: { show: boolean; simulated?: boolean },
+	): number {
 		if (!live) return 0;
-		live.lastTickMs = practicing
-			? Date.now()
-			: live.lastTickMs + seconds * 1000;
+		if (!options.simulated) live.lastTickMs += seconds * 1000;
 		let matchEnded = false;
 		let counted = 0;
 		while (counted < seconds && live.clock.phase === "playing") {
@@ -2066,7 +2070,7 @@ export function createMatchView(
 		}
 		live.running = true;
 		live.lastTickMs = Date.now();
-		if (!practicing) live.timerHandle = setInterval(tick, 1000);
+		live.timerHandle = setInterval(tick, 1000);
 		refreshClock();
 		if (kickingOff) render();
 		else persist();
@@ -2352,9 +2356,6 @@ export function createMatchView(
 	/** Wire every button; runs once, when the view is created. */
 	function wire(): void {
 		if (practicing) {
-			els.addLateBtn.remove();
-			els.policyLink.remove();
-			els.backToSetupBtn.remove();
 			function createPracticeButton(
 				label: string,
 				seconds: (current: LiveMatch) => number | null,
@@ -2372,7 +2373,8 @@ export function createMatchView(
 					)
 						return;
 					const amount = seconds(live);
-					if (amount !== null) countSeconds(amount, { show: true });
+					if (amount !== null)
+						countSeconds(amount, { show: true, simulated: true });
 				});
 				return button;
 			}
@@ -2394,7 +2396,12 @@ export function createMatchView(
 						periodStatus(current.clock, current.plan).remainingSeconds,
 				),
 			];
-			els.clockCard.append(...practiceButtons);
+			const simulationControls = document.createElement("div");
+			simulationControls.className = "row-buttons";
+			simulationControls.setAttribute("role", "group");
+			simulationControls.setAttribute("aria-label", "Simulerad matchtid");
+			simulationControls.append(...practiceButtons);
+			els.clockCard.append(simulationControls);
 		}
 
 		els.kickoffHint.textContent = TEXT.match.startingLineupHint;
@@ -2465,7 +2472,6 @@ export function createMatchView(
 		});
 
 		els.addLateBtn.addEventListener("click", () => {
-			if (practicing) return;
 			const focused = document.activeElement === els.addLateBtn;
 			els.matchMenu.open = false;
 			els.lateArrivalPanel.classList.toggle("show");
@@ -2485,6 +2491,10 @@ export function createMatchView(
 			input.placeholder = TEXT.match.lateArrivalPlaceholder;
 			input.maxLength = LIMITS.playerNameLength;
 			input.required = true;
+			if (practicing && live) {
+				input.readOnly = true;
+				input.value = nextPracticeName(live.playerNames.values());
+			}
 			const btn = document.createElement("button");
 			btn.type = "submit";
 			btn.className = "btn btn-primary";
@@ -2493,8 +2503,10 @@ export function createMatchView(
 			form.appendChild(btn);
 			form.addEventListener("submit", (e) => {
 				e.preventDefault();
-				if (!live) return;
-				const name = input.value.trim();
+				if (!live || (practicing && !practiceActive())) return;
+				const name = practicing
+					? nextPracticeName(live.playerNames.values())
+					: input.value.trim();
 				if (!name) return;
 				// Unique even for two arrivals in the same millisecond.
 				const id = `late-${Date.now()}-${live.schedulerState.order.length}`;
@@ -2678,7 +2690,8 @@ export function createMatchView(
 			? 0
 			: Math.max(0, Math.floor((Date.now() - live.lastTickMs) / 1000));
 		live.running = true;
-		if (!practicing) live.timerHandle = setInterval(tick, 1000);
+		if (practicing) live.lastTickMs = Date.now();
+		live.timerHandle = setInterval(tick, 1000);
 		if (away >= 1) {
 			const counted = countSeconds(away, { show: false });
 			if (counted > 0) showCaughtUp(counted);

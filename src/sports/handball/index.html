@@ -24,6 +24,9 @@
       <button id="start-tab" type="button" role="tab" aria-selected="true" aria-controls="start-panel">Start</button>
       <button id="match-tab" type="button" role="tab" aria-selected="false" aria-controls="match-panel" tabindex="-1">Match</button>
       <button id="report-tab" type="button" role="tab" aria-selected="false" aria-controls="report-panel" tabindex="-1">Matchrapport</button>
+      <button id="statistics-tab" type="button" role="tab" aria-selected="false" aria-controls="statistics-panel" tabindex="-1">Statistik</button>
+      <button id="data-tab" type="button" role="tab" aria-selected="false" aria-controls="data-panel" tabindex="-1">Data</button>
+      <button id="rules-tab" type="button" role="tab" aria-selected="false" aria-controls="rules-panel" tabindex="-1">Regler och råd</button>
       <button id="about-tab" type="button" role="tab" aria-selected="false" aria-controls="about-panel" tabindex="-1">Om</button>
     </div>
     <div id="start-panel" role="tabpanel" aria-labelledby="start-tab">
@@ -33,9 +36,11 @@
           <section aria-labelledby="settings-title">
             <h3 id="settings-title" class="step-title"><span aria-hidden="true">1</span> Matchinställningar</h3>
             <label for="match-profile">Matchprofil</label>
-            <select id="match-profile" required aria-describedby="draft-format"></select>
+            <select id="match-profile" required aria-describedby="draft-format draft-guidance"></select>
             <p id="draft-format" class="hint"></p>
-            <p class="hint">Aktiv matchprofil: <span id="profile-title"></span> · <span id="profile-scope"></span> · <span id="format"></span></p>
+            <p id="draft-guidance" class="hint"></p>
+            <details id="profile-guidance" hidden><summary>Regler och råd för matchprofil</summary><div id="start-guidance" class="profile-guidance"></div></details>
+            <p class="hint" id="profile-summary" hidden><span id="profile-status-label"></span> <span id="profile-title"></span> · <span id="profile-scope"></span> · <span id="format"></span></p>
           </section>
           <section aria-labelledby="roster-title">
             <div class="step-head">
@@ -89,11 +94,13 @@
     </div>
     <div id="match-panel" role="tabpanel" aria-labelledby="match-tab" hidden>
       <h2 class="view-title" id="match-title" tabindex="-1">Match</h2>
+      <p class="setup-required" id="match-setup-required">Välj matchprofil och skapa lag under Start.</p>
+    <div class="match-leading">
     <section class="clock-panel" aria-labelledby="clock-title">
       <h2 id="clock-title">Matchklocka</h2>
       <div class="clock-grid">
-        <div class="clock-primary"><span>Uppskattad matchtid</span><strong id="coach-elapsed" role="timer" aria-label="Uppskattad matchtid">—</strong><span id="coach-clock-note" role="status" hidden></span></div>
-        <div><span>Registrerad officiell tid</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
+        <div class="clock-primary"><span>Registrerad officiell tid</span><strong id="elapsed" data-testid="elapsed" role="timer" aria-label="Senast registrerad officiell tid">—</strong></div>
+        <div class="clock-estimate"><span>Uppskattad matchtid</span><strong id="coach-elapsed" role="timer" aria-label="Uppskattad matchtid">—</strong><span id="coach-clock-note" role="status" hidden></span></div>
         <div><span>Halvlek</span><strong id="half">—</strong></div>
         <div><span>Registrerad tid kvar</span><strong id="remaining" data-testid="remaining">—</strong></div>
       </div>
@@ -105,7 +112,7 @@
         <p class="hint">Ange tidtagarens aktuella uppgifter och bekräfta vilka spelare som är på planen. Tid mellan observationerna räknas inte som speltid.</p>
         <label for="recovery-half">Bekräftad halvlek</label><select id="recovery-half"></select>
         <label for="recovery-phase">Bekräftad matchstatus</label><select id="recovery-phase"><option value="">Välj</option><option value="active-half">Pågående halvlek</option><option value="half-pause">Halvtid</option></select>
-        <label for="recovery-clock">Bekräftad klockstatus</label><select id="recovery-clock"><option value="">Välj</option><option value="running">Pågår</option><option value="stopped">Stoppad</option><option value="education-timeout">Utbildningstimeout</option></select>
+        <label for="recovery-clock">Bekräftad klockstatus</label><select id="recovery-clock"></select>
         <label for="recovery-time">Bekräftad officiell tid (mm:ss)</label><input id="recovery-time" type="text" autocomplete="off" />
         <fieldset><legend>Spelare på planen</legend><div id="recovery-lineup"></div></fieldset>
         <label for="recovery-keeper">Bekräftad målvakt</label><select id="recovery-keeper"></select>
@@ -133,20 +140,22 @@
           <button id="abandon" type="button">Avsluta ofullständig vid senast registrerad tid</button>
         </div>
       </details>
+      <p id="team-timeout-note" class="hint" hidden></p>
       <p id="education-tip" class="notice" role="status" hidden>Utbildningstimeout när domaren stoppar spelet.</p>
       <p id="error" class="notice" role="alert" tabindex="-1" hidden></p>
-      <div id="review-reminder">
-        <h3>Bytespåminnelser</h3>
+    </section>
+    <section id="review-reminder" aria-labelledby="review-title">
+        <h3 id="review-title">Bytespåminnelser</h3>
         <button id="review-toggle" type="button" aria-expanded="false" aria-controls="review-panel">Aktivera bytespåminnelser</button>
         <div id="review-panel" hidden>
-          <div class="field"><label for="review-interval">Kontrollintervall (minuter)</label><select id="review-interval"></select></div>
-          <p id="review-status"></p>
-          <p id="review-announcement" role="status" class="visually-hidden"></p>
-          <button id="review-estimate-toggle" type="button" aria-pressed="false" hidden>Uppskattad nedräkning</button>
-          <div id="review-estimate-panel" hidden>
-            <p id="estimate-clock" role="timer" aria-label="Uppskattad nedräkning"></p>
-            <p id="estimate-warning" class="notice" role="status" hidden>Kontrollera officiell tid – kontrollen kan närma sig.</p>
+          <div id="review-status">
+            <p id="review-message"></p>
+            <div id="review-countdown" hidden>
+              <strong id="review-time" role="timer" aria-label="Tid till byteskontroll (registrerad tid)"></strong>
+              <span id="review-caption">Registrerad tid till kontroll</span>
+            </div>
           </div>
+          <p id="review-announcement" role="status" class="visually-hidden"></p>
           <div id="review-proposal" hidden>
             <dl id="review-pair" class="swap-pair" aria-label="Föreslaget byte">
               <div><dt>Ut</dt><dd id="review-outgoing"></dd></div>
@@ -159,9 +168,15 @@
               <button id="review-ignore" type="button">Hoppa över förslaget</button>
             </div>
           </div>
+          <button id="review-estimate-toggle" type="button" aria-pressed="false" hidden>Uppskattad nedräkning</button>
+          <div id="review-estimate-panel" hidden>
+            <p id="estimate-clock" role="timer" aria-label="Uppskattad nedräkning"></p>
+            <p id="estimate-warning" class="notice" role="status" hidden>Kontrollera officiell tid – kontrollen kan närma sig.</p>
+          </div>
+          <div class="field"><label for="review-interval">Kontrollintervall (minuter)</label><select id="review-interval"></select></div>
         </div>
-      </div>
     </section>
+    </div>
     <section class="lineup-panel" aria-labelledby="lineup-title">
       <h2 id="lineup-title">Laguppställning</h2>
       <p id="roster-notice" role="status"></p>
@@ -176,10 +191,18 @@
           </div>
         </div>
       </section>
-      <p class="hint">Välj från bänken, eller tryck på en spelare på plan för att byta.</p>
+      <p class="hint">Lägg till från bänken. Välj en spelare på plan för att byta position eller spelare.</p>
       <p id="lineup-time" class="notice" role="status"></p>
       <h3 id="on-court-title">På plan</h3>
       <p class="keeper-status" id="keeper-status" role="status"></p>
+      <div class="actions">
+        <button id="attack-toggle" type="button" aria-expanded="false" aria-controls="attack-plan">Aktivera anfallsplan</button>
+        <button id="attack-suggest" type="button" hidden>Föreslå positioner</button>
+        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
+      </div>
+      <p id="selection" role="status"></p>
+      <p id="attack-message" role="status"></p>
+      <div class="lineup-space">
       <div id="on-court">
       <figure class="court">
         <p id="attack-direction">Eget lag · Anfallsriktning mot andra målet <span aria-hidden="true" class="direction-arrow"></span></p>
@@ -215,18 +238,19 @@
         <ul id="attack-roles" aria-label="Planerade anfallsroller"></ul>
       </div>
       </div>
+      <div class="bench-panel">
       <h3>På bänk</h3>
-      <p id="selection" role="status"></p>
       <div class="players" id="bench"></div>
       <div class="actions bench-actions">
-        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
         <button id="remove" type="button">Ta bort vald spelare</button>
+      </div>
+      </div>
       </div>
       <div class="field"><label for="keeper">Målvakt</label><select id="keeper"></select></div>
       <details>
         <summary>Frivilliga observationer för nästa byte</summary>
         <p>Registrera endast det du faktiskt observerat. Du behöver inte ange något för att byta.</p>
-        <div class="field">
+        <div class="field" id="possession-field">
           <label for="possession">Bollinnehav</label>
           <select id="possession"><option value="unknown">Okänt</option><option value="own">Eget lag</option><option value="opponent">Motståndare</option></select>
         </div>
@@ -234,28 +258,26 @@
           <label for="exit-order">Utträdesordning</label>
           <select id="exit-order"><option value="unknown">Okänd</option><option value="true">Ut före in</option><option value="false">In före ut</option></select>
         </div>
-        <div class="field">
+        <div class="field" id="exception-field">
           <label for="exception">Observerat undantag av domare</label>
           <select id="exception"><option value="unknown">Okänt</option><option value="true">Ja</option><option value="false">Nej</option></select>
         </div>
       </details>
       <p id="last-event" class="notice" role="status"></p>
-      <details class="secondary-controls" id="attack-options">
-        <summary>Frivillig anfallsplan</summary>
-      <button id="attack-toggle" type="button" aria-expanded="false" aria-controls="attack-plan">Aktivera anfallsplan</button>
       <div id="attack-plan" hidden>
+      <details class="secondary-controls" id="attack-options">
+        <summary>Fler positionsval</summary>
         <p class="hint">Avaktivering rensar rollerna. Låt unga spelare prova olika roller. <span id="attack-source-mount"></span>.</p>
-        <button id="attack-suggest" type="button">Föreslå positioner</button>
         <div class="field"><label for="attack-player">Spelare för anfallsroll</label><select id="attack-player"></select></div>
         <div class="field"><label for="attack-role">Anfallsroll</label><select id="attack-role"></select></div>
         <div class="actions"><button id="attack-apply" type="button">Tilldela roll</button><button id="attack-swap" type="button">Byt positioner</button><button id="attack-clear" type="button">Rensa spelarens roll</button></div>
-        <p id="attack-message" role="status"></p>
-      </div>
       </details>
+      </div>
     </section>
     </div>
     <div id="report-panel" role="tabpanel" aria-labelledby="report-tab" hidden>
       <h2 class="view-title" id="report-view-title" tabindex="-1">Matchrapport</h2>
+      <p class="setup-required" id="report-setup-required">Välj matchprofil och skapa lag under Start.</p>
     <section class="report-panel" aria-labelledby="report-title">
       <h2 id="report-title">Deltagande i matchen</h2>
       <p class="hint">Observerad tid. Korrigeringar kan göra mätningen ofullständig.</p>
@@ -270,16 +292,17 @@
       </table>
       <h3>Observerade byten</h3>
       <p>Registrerade enskilda byten: <strong id="substitution-count">—</strong></p>
-      <p class="hint">Bedömningen avser observerad utträdesordning och bollinnehav, inte hela regelverket.</p>
+      <p class="hint" id="substitution-scope"></p>
       <dl class="report-counts">
-        <div><dt>Ordning och bollinnehav stämmer</dt><dd id="rule-matched-count">—</dd></div>
-        <div><dt>Observerat undantag</dt><dd id="exception-count">—</dd></div>
-        <div><dt>Avvikelse</dt><dd id="deviation-count">—</dd></div>
+        <div><dt id="rule-matched-label"></dt><dd id="rule-matched-count">—</dd></div>
+        <div id="exception-result"><dt>Observerat undantag</dt><dd id="exception-count">—</dd></div>
+        <div><dt id="deviation-label"></dt><dd id="deviation-count">—</dd></div>
         <div><dt>Ej bedömt</dt><dd id="unassessed-count">—</dd></div>
         <div><dt>Andra lagändringar</dt><dd id="other-lineup-count">—</dd></div>
-        <div><dt>Registrerade utbildningstimeouter</dt><dd id="education-count">—</dd></div>
-        <div><dt>Händelser med spelare som lämnat planen under utbildningstimeout</dt><dd id="education-departure-count">—</dd></div>
+        <div id="education-result"><dt>Registrerade utbildningstimeouter</dt><dd id="education-count">—</dd></div>
+        <div id="education-departure-result"><dt>Händelser med spelare som lämnat planen under utbildningstimeout</dt><dd id="education-departure-count">—</dd></div>
       </dl>
+      <p id="report-team-timeout" class="hint" hidden></p>
       <details open>
         <summary>Registrerade händelser</summary>
         <p class="hint">Händelser använder spelarnummer.</p>
@@ -287,26 +310,88 @@
       </details>
     </section>
     </div>
+    <section id="statistics-panel" role="tabpanel" aria-labelledby="statistics-tab" hidden>
+      <h2 class="view-title" id="statistics-title" tabindex="-1">Statistik</h2>
+      <p id="history-stat-context">Öppna historik och välj lag, säsong och profil under Data.</p>
+      <div id="history-stat-controls" class="history-grid" hidden>
+        <label for="history-from">Från (valfritt)</label>
+        <input id="history-from" type="date" />
+        <label for="history-to">Till (valfritt)</label>
+        <input id="history-to" type="date" />
+      </div>
+      <div id="history-summary" aria-live="polite"></div>
+    </section>
+    <section id="data-panel" role="tabpanel" aria-labelledby="data-tab" hidden>
+      <h2 class="view-title" id="data-title" tabindex="-1">Data</h2>
+      <p>Frivillig lokal historik på enheten. Inga spelarnamn sparas här. Historiken är inte krypterad. Förhandsvisningar: använd endast fiktiva spelare.</p>
+      <p id="history-status" role="status" tabindex="-1">Historiken är stängd.</p>
+      <div class="actions">
+        <button type="button" id="history-open">Öppna lokal historik</button>
+        <button type="button" id="history-close" hidden>Stäng lokal historik</button>
+        <button type="button" id="history-delete-all" hidden>Radera all historik</button>
+      </div>
+      <div id="history-controls" hidden>
+        <section class="report-panel history-grid" aria-labelledby="history-context-title">
+          <h3 id="history-context-title">Lag och säsong</h3>
+          <label for="history-team">Lag</label>
+          <select id="history-team"></select>
+          <button type="button" id="history-create-team">Skapa arkivlag</button>
+          <button type="button" id="history-delete-team">Radera valt lag</button>
+          <label for="history-season">Säsong</label>
+          <select id="history-season"></select>
+          <button type="button" id="history-create-season">Skapa säsong</button>
+          <button type="button" id="history-delete-season">Radera vald säsong</button>
+          <label for="history-profile">Arkivprofil</label>
+          <select id="history-profile"></select>
+          <label for="history-new-profile">Ny arkivprofil</label>
+          <select id="history-new-profile"></select>
+          <button type="button" id="history-create-profile">Lägg till profil</button>
+          <button type="button" id="history-delete-profile">Radera vald profil</button>
+        </section>
+        <section class="report-panel history-grid" aria-labelledby="history-save-title">
+          <h3 id="history-save-title">Spara avslutad match</h3>
+          <p id="history-match-status"></p>
+          <label for="history-date">Matchdatum</label>
+          <input id="history-date" type="date" required />
+          <label for="history-coverage">Mätdata</label>
+          <select id="history-coverage">
+            <option value="">Välj mätdata</option>
+            <option value="observed">Hela matchen observerad</option>
+            <option value="incomplete">Ofullständig observation</option>
+          </select>
+          <button type="button" id="history-save">Spara avslutad match</button>
+        </section>
+        <section class="report-panel" aria-labelledby="history-records-title">
+          <h3 id="history-records-title">Sparade matcher</h3>
+          <ul id="history-records"></ul>
+        </section>
+      </div>
+    </section>
+    <div id="rules-panel" role="tabpanel" aria-labelledby="rules-tab" hidden>
+      <h2 class="view-title" id="rules-title" tabindex="-1">Regler och råd</h2>
+      <section aria-labelledby="rules-general-title">
+        <h3 id="rules-general-title">Handboll i alla åldrar</h3>
+        <p id="rules-purpose"></p>
+        <div id="rules-general"></div>
+      </section>
+      <section aria-labelledby="rules-profile-title">
+        <h3 id="rules-profile-title">Regler för din match</h3>
+        <div id="rules-profiles" class="profile-guidance"></div>
+      </section>
+      <section aria-labelledby="rules-measuring-title">
+        <h3 id="rules-measuring-title">Vad mäter vi?</h3>
+        <div id="rules-measurement"></div>
+      </section>
+    </div>
     <div id="about-panel" role="tabpanel" aria-labelledby="about-tab" hidden>
       <h2 class="view-title" id="about-title" tabindex="-1">Om matchplaneraren</h2>
-      <section aria-labelledby="about-profile-title">
-        <h3 id="about-profile-title">Regler för din match</h3>
-        <p id="about-profile-status"></p>
-        <div id="about-profile-rules" hidden>
-          <ul id="about-rules"></ul>
-          <h4>Rekommendation</h4>
-          <p id="about-participation"></p>
-          <p id="about-profile-sources"></p>
-        </div>
-      </section>
-      <section aria-labelledby="about-measuring-title">
-        <h3 id="about-measuring-title">Vad mäter vi?</h3>
-        <p>Registrerad officiell tid och observerade händelser räknas i rapporten. Uppskattad klocka och frivilliga bytespåminnelser är stöd, inte domarbeslut.</p>
-        <p>Ofullständig tid redovisas separat. Rapporten mäter inte alla regler, positioner, utveckling eller långsiktigt deltagande.</p>
-      </section>
-      <section aria-labelledby="about-coach-title">
-        <h3 id="about-coach-title">Utveckla laget</h3>
-        <div id="about-coach-sources"></div>
+      <section aria-labelledby="product-title">
+        <h3 id="product-title">MatchPlanner · Handboll</h3>
+        <p>MatchPlanner hjälper tränare att planera lag och följa upp faktisk speltid och observerade matchhändelser. Appen fungerar lokalt, utan konto, med frivillig sparning på enheten.</p>
+        <p id="product-support"></p>
+        <p>Rapporter ersätter inte domarens beslut och appen publicerar inga resultat. Spelarnamn sparas inte.</p>
+        <p id="product-version"></p>
+        <p><a href="https://github.com/aydabd/match-planner" target="_blank" rel="noopener noreferrer">Projektets källkod (ny flik)</a></p>
       </section>
     </div>
   </main>

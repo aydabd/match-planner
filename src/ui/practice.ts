@@ -2,12 +2,15 @@ import { newRoster } from "../core/storage.js";
 import {
 	beginPractice,
 	clearPractice,
-	practiceRoute as page,
 	practiceActive,
 	practiceInvitationAvailable,
+	practiceRoute as route,
 } from "../sports/football/appStorage.js";
 import { DEFAULT_FORMAT } from "../sports/football/formations.js";
-import type { PracticePage } from "../sports/football/practiceScope.js";
+import {
+	PRACTICE_PAGE_DIRS,
+	type PracticePage,
+} from "../sports/football/practiceScope.js";
 
 export {
 	guardPracticePage,
@@ -37,11 +40,11 @@ export function showPracticeInvitation(): void {
 	notice.textContent =
 		"Övningsläge använder bara fiktiva spelare och påverkar inte andra matcher.";
 	button.addEventListener("click", () => {
-		if (!page) {
-			location.href = `${base}practice/match/`;
+		if (!route) {
+			location.href = `${base}practice/start/`;
 			return;
 		}
-		if (beginPractice()) location.replace(`${base}practice/match/`);
+		if (beginPractice()) location.replace(`${base}practice/start/`);
 		else
 			notice.textContent =
 				"Övningsläget behöver tillgång till sessionens lagring.";
@@ -60,6 +63,17 @@ export function exitPractice(): void {
 }
 export function practiceUrl(page: PracticePage): string {
 	return `${base}practice/${page}/`;
+}
+export function footballPageUrl(page: PracticePage): string {
+	if (import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && route !== null)
+		return practiceUrl(page);
+	return `${base}${PRACTICE_PAGE_DIRS[page]}`;
+}
+export function nextPracticeName(names: Iterable<string>): string {
+	const used = new Set(names);
+	let number = 1;
+	while (used.has(`Spelare ${number}`)) number++;
+	return `Spelare ${number}`;
 }
 export function practiceRoster() {
 	return newRoster({

@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
 	applyStandardBasketballAction as apply,
-	createStandardBasketballSession as create,
+	createStandardBasketballSession,
 	MAX_STANDARD_BASKETBALL_TRANSITIONS,
 	type StandardBasketballSession,
 } from "../../src/sports/basketball/standardSession.js";
+
+const create = (roster: readonly number[], lineup: readonly number[]) =>
+	createStandardBasketballSession(
+		roster,
+		lineup,
+		"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	);
 
 const roster = [1, 2, 3, 4, 5, 6, 7];
 const lineup = [1, 2, 3, 4, 5];

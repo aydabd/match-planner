@@ -23,6 +23,12 @@ export function eligiblePlayers(state: Lineup): readonly number[] {
 export function isAttackRole(value: string): value is AttackRole {
 	return Object.keys(ATTACK_ROLES).includes(value);
 }
+function roleOf(plan: AttackPlan, player: number): AttackRole | undefined {
+	return Object.keys(plan.placements)
+		.filter(isAttackRole)
+		.find((role) => plan.placements[role] === player);
+}
+
 export function clearRole(plan: AttackPlan, player: number): AttackPlan {
 	const placements = { ...plan.placements };
 	for (const role of Object.keys(placements).filter(isAttackRole)) {
@@ -45,7 +51,12 @@ export function assignRole(
 		placements: { ...clearRole(plan, player).placements, [role]: player },
 	};
 }
-export function reconcilePlan(plan: AttackPlan, state: Lineup): AttackPlan {
+export function reconcilePlan(
+	plan: AttackPlan,
+	state: Lineup,
+	previous?: Lineup,
+	allowKnownEmpty = false,
+): AttackPlan {
 	const eligible = eligiblePlayers(state);
 	const placements = { ...plan.placements };
 	let changed = false;
@@ -56,11 +67,44 @@ export function reconcilePlan(plan: AttackPlan, state: Lineup): AttackPlan {
 			changed = true;
 		}
 	}
+	if (
+		plan.enabled &&
+		previous &&
+		(typeof previous.goalkeeper === "number" ||
+			(allowKnownEmpty && previous.goalkeeper === "empty")) &&
+		previous.goalkeeper === state.goalkeeper
+	) {
+		const outgoing = previous.lineup.filter((id) => !state.lineup.includes(id));
+		const incoming = state.lineup.filter((id) => !previous.lineup.includes(id));
+		const outgoingPlayer = outgoing[0];
+		const incomingPlayer = incoming[0];
+		const role =
+			outgoing.length === 1 && outgoingPlayer !== undefined
+				? roleOf(plan, outgoingPlayer)
+				: undefined;
+		if (
+			role &&
+			incoming.length === 1 &&
+			incomingPlayer !== undefined &&
+			eligible.includes(incomingPlayer)
+		) {
+			placements[role] = incomingPlayer;
+			changed = true;
+		}
+	}
 	return changed ? { ...plan, placements } : plan;
 }
 
-export function suggestRoles(plan: AttackPlan, state: Lineup): AttackPlan {
-	if (!plan.enabled || typeof state.goalkeeper !== "number")
+export function suggestRoles(
+	plan: AttackPlan,
+	state: Lineup,
+	allowKnownEmpty = false,
+): AttackPlan {
+	if (
+		!plan.enabled ||
+		(typeof state.goalkeeper !== "number" &&
+			!(allowKnownEmpty && state.goalkeeper === "empty"))
+	)
 		throw new Error("Select goalkeeper and activate plan first");
 	let next = plan;
 	const roles = Object.keys(ATTACK_ROLES).filter(isAttackRole);
@@ -79,9 +123,7 @@ export function swapRoles(
 	player: number,
 	target: AttackRole,
 ): AttackPlan {
-	const previous = Object.keys(plan.placements)
-		.filter(isAttackRole)
-		.find((role) => plan.placements[role] === player);
+	const previous = roleOf(plan, player);
 	const occupant = plan.placements[target];
 	if (
 		!plan.enabled ||
@@ -96,4 +138,30 @@ export function swapRoles(
 		...plan,
 		placements: { ...plan.placements, [previous]: occupant, [target]: player },
 	};
+}
+
+export function exchangePlayers(
+	plan: AttackPlan,
+	state: Lineup,
+	first: number,
+	second: number,
+): AttackPlan {
+	const eligible = eligiblePlayers(state);
+	if (
+		!plan.enabled ||
+		first === second ||
+		!eligible.includes(first) ||
+		!eligible.includes(second)
+	)
+		return plan;
+	const firstRole = roleOf(plan, first);
+	const secondRole = roleOf(plan, second);
+	if (firstRole) {
+		return secondRole
+			? swapRoles(plan, state, first, secondRole)
+			: assignRole(clearRole(plan, first), state, second, firstRole);
+	}
+	return secondRole
+		? assignRole(clearRole(plan, second), state, first, secondRole)
+		: plan;
 }

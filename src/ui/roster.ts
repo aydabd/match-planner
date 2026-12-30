@@ -16,6 +16,7 @@ import { loadCoachName, saveCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { emptyDraft, loadDraft, saveDraft } from "./draftStorage.js";
 import { initFormationPicker } from "./formationPicker.js";
+import { nextPracticeName, practiceActive } from "./practice.js";
 import { clearAllSavedData } from "./resetData.js";
 import { clearSession } from "./sessionStorage.js";
 import { createSubstitutionSetup } from "./substitutionSetup.js";
@@ -33,6 +34,8 @@ export function createRosterView(
 	callbacks: RosterViewCallbacks,
 	records: TeamRecords,
 ): void {
+	const practicing =
+		import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceActive();
 	let draft: RosterFile = loadDraft();
 	let nextIdCounter = 1;
 
@@ -101,6 +104,17 @@ export function createRosterView(
 	const importInput = document.getElementById(
 		"importInput",
 	) as HTMLInputElement;
+	if (practicing) {
+		for (const el of [
+			opponentInput,
+			venueInput,
+			coachNameInput,
+			exportBtn,
+			importInput,
+			byId<HTMLButtonElement>("clearAllDataBtn"),
+		])
+			el.disabled = true;
+	}
 	const importError = document.getElementById(
 		"importError",
 	) as HTMLParagraphElement;
@@ -183,9 +197,11 @@ export function createRosterView(
 			const input = document.createElement("input");
 			input.type = "text";
 			input.value = player.name;
+			input.readOnly = practicing;
 			input.maxLength = LIMITS.playerNameLength;
 			input.setAttribute("aria-label", TEXT.setup.playerNameLabel(idx + 1));
 			input.addEventListener("change", () => {
+				if (practicing) return;
 				const trimmed = input.value.trim();
 				if (trimmed) updatePlayer(player.id, trimmed);
 				else input.value = player.name;
@@ -235,6 +251,10 @@ export function createRosterView(
 
 		const squadFull = draft.players.length >= LIMITS.squadSize;
 		nameInput.disabled = squadFull;
+		if (practicing) {
+			nameInput.readOnly = true;
+			nameInput.value = nextPracticeName(draft.players.map((p) => p.name));
+		}
 		addPlayerBtn.disabled = squadFull;
 		squadFullMessage.textContent = squadFull
 			? TEXT.setup.squadFull(LIMITS.squadSize)
@@ -348,6 +368,7 @@ export function createRosterView(
 		[matchDateInput, "date"],
 	] as const) {
 		input.addEventListener("change", () => {
+			if (practicing && input !== matchDateInput) return;
 			draft = {
 				...draft,
 				match: { ...draft.match, [field]: input.value.trim() },
@@ -362,6 +383,7 @@ export function createRosterView(
 	});
 
 	coachNameInput.addEventListener("change", () => {
+		if (practicing) return;
 		coachNameInput.value = coachNameInput.value.trim();
 		saveCoachName(coachNameInput.value);
 	});
@@ -377,14 +399,17 @@ export function createRosterView(
 
 	addForm.addEventListener("submit", (e) => {
 		e.preventDefault();
-		const name = nameInput.value.trim();
+		const name = practicing
+			? nextPracticeName(draft.players.map((p) => p.name))
+			: nameInput.value.trim();
 		if (!name || draft.players.length >= LIMITS.squadSize) return;
 		addPlayer(name);
-		nameInput.value = "";
+		if (!practicing) nameInput.value = "";
 		nameInput.focus();
 	});
 
 	exportBtn.addEventListener("click", () => {
+		if (practicing) return;
 		const { fileName, json } = squadFile(draft, {
 			createdAt: new Date().toISOString(),
 			createdBy: loadCoachName(),
@@ -422,6 +447,7 @@ export function createRosterView(
 
 	/** Hämta trupp: the same content-based importer as the Data page, asked for a squad. */
 	importInput.addEventListener("change", async () => {
+		if (practicing) return;
 		const file = importInput.files?.[0];
 		importInput.value = "";
 		if (!file) return;
@@ -515,6 +541,7 @@ export function createRosterView(
 			confirmLabel: TEXT.setup.confirmClearAll,
 			onConfirm: () => {
 				const appUrl = new URL(import.meta.env.BASE_URL, window.location.href);
+				if (practicing) return;
 				void clearAllSavedData(appUrl).finally(() => window.location.reload());
 			},
 		},

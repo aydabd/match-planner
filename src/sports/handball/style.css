@@ -130,6 +130,18 @@ section {
 	background: var(--accent);
 	color: white;
 }
+.clock-estimate {
+	grid-column: 1 / -1;
+}
+.match-leading {
+	display: grid;
+	gap: 0.75rem;
+	margin-bottom: 0.75rem;
+}
+.match-leading > section {
+	margin: 0;
+	min-width: 0;
+}
 
 #clock-progress {
 	display: block;
@@ -152,11 +164,64 @@ section {
 	display: none;
 }
 #review-reminder {
-	margin-top: 0.75rem;
-	border-top: 1px solid #d6cec5;
-	padding-top: 0.4rem;
+	border: 2px solid #b5c6d6;
+	border-radius: 0.65rem;
+	padding: 0.75rem;
+	background: #f0f5fa;
+	color: #173a59;
 }
-#review-reminder[data-urgent="true"] #review-status,
+#review-title {
+	margin-top: 0;
+}
+#review-reminder[data-review-state="soon"] {
+	border-color: #a35400;
+	background: #fff3d4;
+	color: #633a00;
+}
+#review-reminder[data-review-state="due"] {
+	border-color: #9c2c20;
+	background: #fce4e1;
+	color: #701e17;
+}
+@media (prefers-reduced-motion: no-preference) {
+	#review-reminder[data-review-pulse="review-prepare-pulse"] {
+		animation: review-prepare-pulse 1.6s ease-in-out;
+	}
+	#review-reminder[data-review-pulse="review-due-pulse"] {
+		animation: review-due-pulse 1.6s ease-in-out;
+	}
+}
+@keyframes review-prepare-pulse {
+	50% {
+		box-shadow: 0 0 0 0.2rem #a3540038;
+	}
+}
+@keyframes review-due-pulse {
+	50% {
+		box-shadow: 0 0 0 0.25rem #9c2c2038;
+	}
+}
+#review-status {
+	text-align: center;
+}
+#review-message {
+	font-size: 1.15rem;
+	font-weight: 700;
+}
+#review-time {
+	display: block;
+	font-size: clamp(2rem, 8vw, 2.75rem);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.15;
+}
+#review-caption {
+	font-size: 0.85rem;
+}
+#estimate-clock[data-estimate-state="countdown"] {
+	font-size: 1.25rem;
+	font-variant-numeric: tabular-nums;
+	font-weight: 700;
+}
 #estimate-warning:not([hidden]) {
 	border-inline-start: 0.25rem solid #a35400;
 	padding: 0.45rem 0.65rem;
@@ -172,7 +237,7 @@ section {
 	white-space: nowrap;
 }
 .clock-grid .clock-primary strong {
-	font-size: clamp(2.5rem, 10vw, 3.75rem);
+	font-size: clamp(3rem, 12vw, 4rem);
 	line-height: 1.15;
 }
 .clock-grid #coach-clock-note[hidden] {
@@ -279,7 +344,7 @@ select {
 	background: white;
 	color: #242323;
 }
-.field {
+.field:not([hidden]) {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -324,7 +389,8 @@ summary:focus-visible {
 .actions #start:not(:disabled),
 .actions #observe:not(:disabled),
 .actions #resume:not(:disabled),
-.actions #clock-report:not(:disabled) {
+.actions #clock-report:not(:disabled),
+.actions #review-apply:not(:disabled) {
 	color: white;
 	background: var(--accent);
 }
@@ -372,18 +438,25 @@ input[aria-invalid="true"] {
 		max-width: 46rem;
 		margin-inline: auto;
 	}
-	#match-panel:not([hidden]) {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-		align-items: start;
-		gap: 1rem;
-	}
-	#match-panel > .view-title {
-		grid-column: 1 / -1;
-	}
 	section {
 		margin: 0;
 		min-width: 0;
+	}
+}
+
+@media (min-width: 900px) {
+	main:has(#match-panel:not([hidden])) {
+		max-width: 68rem;
+	}
+	.match-leading {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+	}
+	.lineup-space {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+		align-items: start;
+		gap: 1rem;
 	}
 }
 
@@ -423,10 +496,7 @@ input[aria-invalid="true"] {
 	top: 0;
 	z-index: 4;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(
-			0,
-			1fr
-		);
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 0.25rem;
 	padding: 0.35rem;
 	margin-bottom: 0.5rem;
@@ -738,6 +808,8 @@ input[aria-invalid="true"] {
 	color: #5b3b20;
 	border: 1px dashed #694324;
 	background: #fff8e9;
+}
+#court-players span.empty-role {
 	pointer-events: none;
 }
 /* This strip is outside the actual court and does not encode positions. */
@@ -830,6 +902,14 @@ input[aria-invalid="true"] {
 	border-radius: 0.4rem;
 	padding: 0.5rem;
 }
+.swap-pair > div:first-child {
+	background: #fce4e1;
+	border-color: #9c2c20;
+}
+.swap-pair > div:last-child {
+	background: #e6f1e7;
+	border-color: #316043;
+}
 .swap-pair dt {
 	font-weight: 700;
 	color: var(--accent);
@@ -881,14 +961,43 @@ input[aria-invalid="true"] {
 	flex-shrink: 0;
 }
 
-#about-panel a {
+:is(#about-panel, #rules-panel, #start-guidance) a {
 	display: inline-flex;
 	align-items: center;
 	min-height: 24px;
 	color: var(--accent);
 	overflow-wrap: anywhere;
 }
-#about-profile-sources {
+.profile-guidance .source-links {
 	display: grid;
 	gap: 0.4rem;
+}
+
+@media (min-width: 40rem) {
+	.page-nav {
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+	}
+}
+.history-grid:not([hidden]) {
+	display: grid;
+	gap: 0.5rem;
+	margin-block: 0.75rem;
+}
+:is(#statistics-panel, #data-panel) .history-grid input,
+:is(#statistics-panel, #data-panel) .history-grid select {
+	min-width: 0;
+	max-width: 100%;
+	width: 100%;
+}
+#history-records li {
+	margin-block: 0.5rem;
+}
+#data-panel #history-records button {
+	display: block;
+	margin-top: 0.25rem;
+}
+
+:is(#match-panel, #report-panel)[data-unselected]
+	> :not(.view-title, .setup-required, [aria-label="Fiktiv övning"]) {
+	display: none;
 }

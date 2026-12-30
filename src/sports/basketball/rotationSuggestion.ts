@@ -12,7 +12,7 @@ export type RotationProposal = Readonly<{
 type RotationSuggestion =
 	RotationProposal | Readonly<{ kind: "unavailable" | "no-change" }>;
 
-const previewLeadSeconds = 60;
+export const previewLeadSeconds = 60;
 
 function rankedRotation(state: BasketballSession, projectedSeconds: number) {
 	const profile = basketballProfile(state.profileId);

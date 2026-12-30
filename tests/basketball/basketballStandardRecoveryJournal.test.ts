@@ -1,15 +1,28 @@
 import { describe, expect, it } from "vitest";
 import {
 	applyStandardBasketballJournalAction as apply,
-	beginStandardBasketballJournal as begin,
+	beginStandardBasketballJournal,
 	encodeStandardBasketballJournal as encode,
 	MAX_STANDARD_BASKETBALL_JOURNAL_LENGTH,
-	parseStandardBasketballJournal as parse,
+	parseStandardBasketballJournal,
 } from "../../src/sports/basketball/standardRecoveryJournal.js";
 import {
 	MAX_STANDARD_BASKETBALL_TRANSITIONS,
 	type StandardBasketballAction,
 } from "../../src/sports/basketball/standardSession.js";
+
+const begin = (roster: readonly number[], lineup: readonly number[]) =>
+	beginStandardBasketballJournal(
+		roster,
+		lineup,
+		"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	);
+
+const parse = (raw: unknown) =>
+	parseStandardBasketballJournal(
+		raw,
+		"basketball.standard-senior-smaland-blekinge-2026-27.v1",
+	);
 
 const roster = [1, 2, 3, 4, 5, 6, 7];
 const lineup = [1, 2, 3, 4, 5];

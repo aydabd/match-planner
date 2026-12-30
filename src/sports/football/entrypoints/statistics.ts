@@ -14,13 +14,12 @@ if (initPage("statistics", "overview")) {
 		import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" &&
 		practiceRoute === "statistics"
 	) {
-		document.getElementById("historyDataLink")?.remove();
 		const lede = document.querySelector("#historyView .lede");
 		if (lede)
 			lede.textContent =
 				"Här visas bara de fiktiva matcher du slutfört i övningsläget.";
 		const back = document.getElementById("historyBackBtn");
-		if (back instanceof HTMLAnchorElement) back.href = practiceUrl("match");
+		if (back instanceof HTMLAnchorElement) back.href = practiceUrl("start");
 		if (practiceActive())
 			createStatisticsView(deviceTeamRecords, deviceMatchRecords).refresh();
 		else document.getElementById("historyView")?.setAttribute("hidden", "");

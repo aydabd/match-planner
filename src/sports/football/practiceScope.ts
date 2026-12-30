@@ -1,8 +1,21 @@
 import { resolveRecoveryScope } from "../../shared/recoveryScope.ts";
 
 const ORIGIN = "https://aydabd.github.io";
-export const PRACTICE_PAGES = ["match", "report", "statistics"] as const;
-export type PracticePage = (typeof PRACTICE_PAGES)[number];
+export const PRACTICE_PAGE_DIRS = {
+	start: "",
+	match: "match/",
+	report: "report/",
+	statistics: "statistics/",
+	seasonReport: "statistics/sasongsrapport/",
+	about: "about/",
+} as const;
+export type PracticePage = keyof typeof PRACTICE_PAGE_DIRS;
+export const PRACTICE_PAGES = Object.keys(PRACTICE_PAGE_DIRS) as PracticePage[];
+export function practicePageForDirectory(
+	path: string,
+): PracticePage | undefined {
+	return PRACTICE_PAGES.find((page) => PRACTICE_PAGE_DIRS[page] === path);
+}
 
 export function practiceMount(base: string): boolean {
 	return (
@@ -42,7 +55,8 @@ export function practiceDocument(
 	marker: string | null,
 ): PracticePage | "ordinary" | "denied" {
 	const page = practicePage(base, origin, path);
-	if (marker === null && page === null) return "ordinary";
+	if (marker === null && page === null && !path.startsWith(`${base}practice/`))
+		return "ordinary";
 	return page !== null && marker === page ? page : "denied";
 }
 

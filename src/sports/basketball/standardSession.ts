@@ -1,12 +1,7 @@
-// Standard format, FIBA 2026 v1.1 art. 4, 8, 9, 19, 45, 50 (effective 1 Oct 2026).
-// Competition applicability is not established by this internal domain.
-const standard = {
-	onCourt: 5,
-	maxRoster: 12,
-	regulationPeriods: 4,
-	quarterTicks: 6000,
-	overtimeTicks: 3000,
-} as const;
+import {
+	type StandardBasketballProfileId,
+	standardBasketballProfile,
+} from "./policy.js";
 
 type Clock = "running" | "stopped" | "unknown";
 type Coverage = "confirmed-lineup" | "unknown";
@@ -55,6 +50,7 @@ interface Substitution {
 
 /** Integer deciseconds, based only on explicit coach observations. */
 export interface StandardBasketballSession {
+	readonly profileId: StandardBasketballProfileId;
 	readonly phase: Phase;
 	readonly period: number;
 	readonly clock: Clock;
@@ -113,13 +109,22 @@ function validReferences(ids: readonly number[]) {
 	);
 }
 
-function quarterTicks(period: number) {
+export function standardQuarterTicks(
+	period: number,
+	profileId: StandardBasketballProfileId,
+) {
+	const standard = standardBasketballProfile(profileId);
 	return period <= standard.regulationPeriods
 		? standard.quarterTicks
 		: standard.overtimeTicks;
 }
 
-function validateLineup(roster: readonly number[], lineup: readonly number[]) {
+function validateLineup(
+	roster: readonly number[],
+	lineup: readonly number[],
+	profileId: StandardBasketballProfileId,
+) {
+	const standard = standardBasketballProfile(profileId);
 	if (
 		!validReferences(lineup) ||
 		lineup.length > standard.onCourt ||
@@ -132,7 +137,9 @@ function validateLineup(roster: readonly number[], lineup: readonly number[]) {
 export function createStandardBasketballSession(
 	roster: readonly number[],
 	lineup: readonly number[],
+	profileId: StandardBasketballProfileId,
 ): StandardBasketballSession {
+	const standard = standardBasketballProfile(profileId);
 	if (
 		!validReferences(roster) ||
 		roster.length < standard.onCourt ||
@@ -141,8 +148,9 @@ export function createStandardBasketballSession(
 	) {
 		throw new Error("Invalid standard basketball starting group");
 	}
-	validateLineup(roster, lineup);
+	validateLineup(roster, lineup, profileId);
 	return Object.freeze({
+		profileId: standard.id,
 		phase: "ready",
 		period: 0,
 		clock: "unknown",
@@ -184,13 +192,17 @@ function validClockObservation(
 	period: number,
 	elapsedTicks: number,
 	clock: Clock,
+	profileId: StandardBasketballProfileId,
 ) {
 	return (
 		Number.isSafeInteger(elapsedTicks) &&
 		elapsedTicks >= 0 &&
-		elapsedTicks <= quarterTicks(period) &&
+		elapsedTicks <= standardQuarterTicks(period, profileId) &&
 		(clock === "running" || clock === "stopped" || clock === "unknown") &&
-		!(clock === "running" && elapsedTicks === quarterTicks(period))
+		!(
+			clock === "running" &&
+			elapsedTicks === standardQuarterTicks(period, profileId)
+		)
 	);
 }
 
@@ -198,6 +210,7 @@ function reduceStandardBasketballAction(
 	state: StandardBasketballSession,
 	action: StandardBasketballAction,
 ): StandardBasketballSession {
+	const standard = standardBasketballProfile(state.profileId);
 	switch (action.type) {
 		case "start-period":
 			if (state.phase !== "ready" && state.phase !== "interval")
@@ -215,7 +228,12 @@ function reduceStandardBasketballAction(
 			const delta = elapsedTicks - state.periodElapsedTicks;
 			if (
 				state.phase !== "active" ||
-				!validClockObservation(state.period, elapsedTicks, clock) ||
+				!validClockObservation(
+					state.period,
+					elapsedTicks,
+					clock,
+					state.profileId,
+				) ||
 				delta < 0 ||
 				(coverage !== "confirmed-lineup" && coverage !== "unknown") ||
 				(delta > 0 &&
@@ -254,7 +272,10 @@ function reduceStandardBasketballAction(
 			if (
 				(state.phase !== "active" && state.phase !== "interval") ||
 				(action.at !== null &&
-					(!state.clockObserved || action.at !== state.periodElapsedTicks)) ||
+					(!state.clockObserved ||
+						action.at !== state.periodElapsedTicks ||
+						(state.clock === "running" &&
+							action.opportunity === "confirmed"))) ||
 				(action.opportunity !== "confirmed" &&
 					action.opportunity !== "denied" &&
 					action.opportunity !== "unknown")
@@ -263,6 +284,7 @@ function reduceStandardBasketballAction(
 			validateLineup(
 				state.players.map(({ id }) => id),
 				action.lineup,
+				state.profileId,
 			);
 			const outgoing = state.lineup.filter((id) => !action.lineup.includes(id));
 			const incoming = action.lineup.filter((id) => !state.lineup.includes(id));
@@ -290,7 +312,8 @@ function reduceStandardBasketballAction(
 			if (
 				state.phase !== "active" ||
 				state.clock !== "stopped" ||
-				state.periodElapsedTicks !== quarterTicks(state.period)
+				state.periodElapsedTicks !==
+					standardQuarterTicks(state.period, state.profileId)
 			)
 				throw new Error("Standard basketball period end not observed");
 			return {
@@ -307,9 +330,15 @@ function reduceStandardBasketballAction(
 			if (
 				(!ended && state.phase !== "active") ||
 				(!state.clockObserved && state.periodElapsedTicks === 0) ||
-				!validClockObservation(state.period, elapsedTicks, clock) ||
+				!validClockObservation(
+					state.period,
+					elapsedTicks,
+					clock,
+					state.profileId,
+				) ||
 				(ended &&
-					elapsedTicks === quarterTicks(state.period) &&
+					elapsedTicks ===
+						standardQuarterTicks(state.period, state.profileId) &&
 					clock !== "stopped")
 			)
 				throw new Error("Invalid standard basketball clock correction");
@@ -324,7 +353,8 @@ function reduceStandardBasketballAction(
 				// An authoritative correction to the most recently ended period
 				// reopens it before any later period starts.
 				phase:
-					ended && elapsedTicks < quarterTicks(state.period)
+					ended &&
+					elapsedTicks < standardQuarterTicks(state.period, state.profileId)
 						? "active"
 						: state.phase,
 				periodElapsedTicks: elapsedTicks,
@@ -346,16 +376,21 @@ function reduceStandardBasketballAction(
 		}
 		case "resynchronize": {
 			const { period, elapsedTicks, clock, lineup } = action;
+			const boundary =
+				(state.phase === "interval" || state.phase === "awaiting-end") &&
+				elapsedTicks === state.periodElapsedTicks &&
+				clock === "stopped";
 			if (
-				state.phase !== "active" ||
+				(state.phase !== "active" && !boundary) ||
 				period !== state.period ||
 				(clock !== "running" && clock !== "stopped") ||
-				!validClockObservation(period, elapsedTicks, clock)
+				!validClockObservation(period, elapsedTicks, clock, state.profileId)
 			)
 				throw new Error("Invalid standard basketball resynchronization");
 			validateLineup(
 				state.players.map(({ id }) => id),
 				lineup,
+				state.profileId,
 			);
 			const observedLineup = Object.freeze([...lineup]);
 			return {

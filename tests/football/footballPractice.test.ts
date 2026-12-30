@@ -3,6 +3,7 @@ import {
 	practiceDocument,
 	practiceMount,
 	practicePage,
+	practicePageForDirectory,
 	practiceStorageKey,
 } from "../../src/sports/football/practiceScope.js";
 
@@ -10,7 +11,7 @@ const origin = "https://aydabd.github.io";
 const base = `/match-planner/pulls/450/commits/sha-${"a".repeat(40)}/football/`;
 
 describe("football practice routing", () => {
-	it("allows only canonical preview mounts and three explicit practice pages", () => {
+	it("allows only canonical preview mounts and explicit practice pages", () => {
 		expect(practiceMount(base)).toBe(true);
 		expect(practiceMount(base.replace("450", "9007199254740992"))).toBe(false);
 		expect(practiceMount("/match-planner/")).toBe(false);
@@ -37,6 +38,11 @@ describe("football practice routing", () => {
 				`${base}practice/statistics/`,
 			),
 		).toBe("statistics");
+		expect(practicePage(base, origin, `${base}practice/start/`)).toBe("start");
+		expect(practicePage(base, origin, `${base}practice/about/`)).toBe("about");
+		expect(practicePage(base, origin, `${base}practice/seasonReport/`)).toBe(
+			"seasonReport",
+		);
 		expect(practicePage(base, origin, `${base}practice/data/`)).toBeNull();
 		expect(
 			practicePage(
@@ -48,6 +54,26 @@ describe("football practice routing", () => {
 		expect(
 			practicePage(base, "https://other.invalid", `${base}practice/match/`),
 		).toBeNull();
+	});
+	it("maps ordinary navigation only to supported practice pages", () => {
+		expect(practicePageForDirectory("")).toBe("start");
+		expect(practicePageForDirectory("match/")).toBe("match");
+		expect(practicePageForDirectory("report/")).toBe("report");
+		expect(practicePageForDirectory("statistics/")).toBe("statistics");
+		expect(practicePageForDirectory("statistics/sasongsrapport/")).toBe(
+			"seasonReport",
+		);
+		expect(practicePageForDirectory("about/")).toBe("about");
+		expect(practicePageForDirectory("data/")).toBeUndefined();
+		expect(
+			practicePageForDirectory("statistics/anteckningar/"),
+		).toBeUndefined();
+		expect(practicePageForDirectory("match")).toBeUndefined();
+		expect(practicePageForDirectory("/match/")).toBeUndefined();
+		expect(practicePageForDirectory("practice/match/")).toBeUndefined();
+		expect(practiceDocument(base, origin, `${base}practice/data/`, null)).toBe(
+			"denied",
+		);
 	});
 	it("isolates tokens and refuses stale or invalid tokens", () => {
 		const token = "01234567-89ab-4cde-8fab-0123456789ab";
@@ -87,8 +113,11 @@ it("emits the existing built practice views only in a canonical preview", async 
 			file.fileName.startsWith("practice/"),
 		);
 		expect(routes.map((file) => file.fileName).sort()).toEqual([
+			"practice/about/index.html",
 			"practice/match/index.html",
 			"practice/report/index.html",
+			"practice/seasonReport/index.html",
+			"practice/start/index.html",
 			"practice/statistics/index.html",
 		]);
 		for (const route of routes) {

@@ -33,4 +33,4 @@ jobs:
       check-history: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
       remote-config: ".github/lychee.toml"
       remote-extensions: "md,ts"
-      fixture-public-url: "https://www.rf.se/sample.pdf"
+      fixture-public-url: "https://assets.fiba.basketball/image/upload/documents-corporate-fiba-official-rules-2026-v1-1.pdf"
