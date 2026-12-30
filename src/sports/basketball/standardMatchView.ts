@@ -9,6 +9,56 @@ export function standardDuration(ticks: number) {
 	return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}${ticks % 10 ? `.${ticks % 10}` : ""}`;
 }
 
+export function createStandardCoachEstimate(now: () => number) {
+	let anchor:
+		| (Pick<
+				StandardBasketballSession,
+				"profileId" | "period" | "clock" | "periodElapsedTicks"
+		  > & { at: number })
+		| undefined;
+	return {
+		invalidate() {
+			anchor = undefined;
+		},
+		observe(state: StandardBasketballSession) {
+			anchor =
+				state.phase === "active" &&
+				state.clockObserved &&
+				state.clock !== "unknown"
+					? {
+							profileId: state.profileId,
+							period: state.period,
+							clock: state.clock,
+							periodElapsedTicks: state.periodElapsedTicks,
+							at: now(),
+						}
+					: undefined;
+		},
+		remaining(state: StandardBasketballSession, needsSync: boolean) {
+			if (
+				!anchor ||
+				needsSync ||
+				state.phase !== "active" ||
+				!state.clockObserved ||
+				state.profileId !== anchor.profileId ||
+				state.period !== anchor.period ||
+				state.clock !== anchor.clock ||
+				state.periodElapsedTicks !== anchor.periodElapsedTicks
+			)
+				return undefined;
+			const elapsed = now() - anchor.at;
+			if (!Number.isFinite(elapsed) || elapsed < 0) return undefined;
+			const ticks = state.clock === "running" ? Math.floor(elapsed / 100) : 0;
+			return Math.max(
+				0,
+				standardQuarterTicks(state.period, state.profileId) -
+					state.periodElapsedTicks -
+					ticks,
+			);
+		},
+	};
+}
+
 export const standardOpportunityLabels = {
 	confirmed: "Bekräftad bytesmöjlighet",
 	denied: "Nekad bytesmöjlighet",
