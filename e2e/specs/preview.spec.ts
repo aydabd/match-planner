@@ -44,7 +44,7 @@ test("preview keeps the release storage, other previews and offline data untouch
 	await setup.addPlayers(["Demo 1"]);
 	await page.reload();
 	await expect(
-		page.getByRole("textbox", { name: "Namn, spelare 1" }),
+		page.getByRole("textbox", { name: "Namn, spelare 1", exact: true }),
 	).toHaveValue("Demo 1");
 
 	await page.getByText("Om appen och sparad data", { exact: true }).click();
@@ -166,6 +166,22 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 			};
 		});
 	const ordinary = await ordinaryBytes();
+	const navLabels = await page.locator("#pageNav a").allTextContents();
+	const positions = () =>
+		page.evaluate(() => {
+			const y = (id: string) =>
+				document.querySelector(id)?.getBoundingClientRect().top ?? -1;
+			return [
+				y(".football-intro-banner"),
+				y("#pageNav"),
+				y("#teamSwitcher"),
+				y(".intro"),
+			];
+		});
+	const ordinaryPositions = await positions();
+	expect(ordinaryPositions).toEqual(
+		[...ordinaryPositions].sort((a, b) => a - b),
+	);
 	expect(ordinary.local).toHaveLength(2);
 	expect(
 		ordinary.session.some(([key]) => key.includes(STORAGE_KEYS.draft)),
@@ -182,8 +198,58 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 	await expect(match.root).toBeHidden();
 	await expect(scenario).toBeVisible();
 	await page.getByRole("button", { name: "Öva med fiktiva spelare" }).click();
+	await expect(page).toHaveURL(/\/practice\/start\//);
+	await expect(
+		page.getByRole("textbox", { name: "Namn, spelare 1", exact: true }),
+	).toHaveValue("Spelare 1");
+	await expect(
+		page.getByRole("textbox", { name: "Namn, spelare 1", exact: true }),
+	).toHaveJSProperty("readOnly", true);
+	await expect(page.locator("#teamSwitcherNewBtn")).toBeDisabled();
+	await expect(page.locator("#pageNav a")).toHaveText(navLabels);
+	const practicePositions = await positions();
+	expect(practicePositions).toEqual(
+		[...practicePositions].sort((a, b) => a - b),
+	);
+	const originalViewport = page.viewportSize();
+	if (!originalViewport) throw new Error("Missing viewport");
+	for (const width of [320, 390, 1280]) {
+		await page.setViewportSize({ width, height: originalViewport.height });
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(width);
+	}
+	await page.setViewportSize(originalViewport);
+	await expect(page.locator("#dataOpenBtn")).toHaveAttribute(
+		"aria-disabled",
+		"true",
+	);
+	await expect(page.locator("#dataOpenBtn")).toHaveCSS("cursor", "not-allowed");
+	await expect(page.locator("label.file-btn")).toHaveCSS(
+		"cursor",
+		"not-allowed",
+	);
+	await page.locator("#addPlayerBtn").click();
+	await expect(
+		page.getByRole("textbox", { name: "Namn, spelare 10" }),
+	).toHaveValue("Spelare 10");
+	await page.getByRole("link", { name: "Om", exact: true }).click();
+	await expect(page).toHaveURL(/\/practice\/about\//);
+	await expect(page.locator("#policyRules article").first()).toBeVisible();
+	await page.getByRole("link", { name: "Start", exact: true }).click();
+	await expect(
+		page.getByRole("textbox", { name: "Namn, spelare 1", exact: true }),
+	).toHaveValue("Spelare 1");
+	await expect(
+		page.getByRole("textbox", { name: "Namn, spelare 10" }),
+	).toHaveValue("Spelare 10");
+	await page.getByRole("button", { name: "Ta bort Spelare 10" }).click();
+	await page.reload();
+	await expect(
+		page.getByRole("textbox", { name: "Namn, spelare 10" }),
+	).toHaveCount(0);
+	await page.locator("#startMatchBtn").click();
 	await expect(match.root).toBeVisible();
-	await expect(scenario).toBeVisible();
 	await expect(page.getByText("Övningsläge – fiktiva spelare")).toBeVisible();
 	const advance = page.getByRole("button", { name: "+30 sekunder" });
 	const end = page.getByRole("button", { name: "Till periodslut" });
@@ -203,9 +269,12 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 	await match.swapTemporarily(on, off, "Till nästa byte");
 	await expect(match.pitchPlayer(off)).toBeVisible();
 	await expect(
-		page.getByRole("button", { name: "Lägg till spelare som kom sent" }),
-	).toHaveCount(0);
-	await expect(page.locator("#teamSwitcher")).toHaveCount(0);
+		page.getByRole("button", {
+			name: "Lägg till spelare som kom sent",
+			includeHidden: true,
+		}),
+	).toHaveCount(1);
+	await expect(page.locator("#teamSwitcherNewBtn")).toBeDisabled();
 	await page.clock.runFor(1000);
 	await expect(match.time).toHaveText("00:41");
 	await page.clock.setSystemTime(
@@ -258,6 +327,17 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 	await end.click();
 	await match.nextPeriodButton.click();
 	const thirdPeriodLineup = await match.pitchPlayers.allTextContents();
+	await advance.click();
+	await match.root.locator("#matchMenu summary").press("Enter");
+	await page
+		.getByRole("button", { name: "Lägg till spelare som kom sent" })
+		.press("Enter");
+	const late = match.root.getByLabel("Namn på spelaren som kom sent");
+	await expect(late).toHaveValue("Spelare 10");
+	await expect(late).toHaveJSProperty("readOnly", true);
+	await late.press("Enter");
+	await expect(match.benchPlayer("Spelare 10")).toBeVisible();
+	await expect(match.playtime("Spelare 10")).toHaveText("00:00");
 	await end.click();
 	await expect(page).toHaveURL(/\/practice\/report\//);
 	await expect(
@@ -297,6 +377,18 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 			formatTime(roster.periods * roster.periodSeconds - player.total),
 		);
 	}
+	const lateCells = page
+		.locator("#reportPlaytime")
+		.getByRole("row")
+		.filter({
+			has: page.getByRole("rowheader", {
+				name: "Spelare 10 · Kom sent",
+				exact: true,
+			}),
+		})
+		.getByRole("cell");
+	await expect(lateCells.first()).toHaveText("00:00");
+	await expect(lateCells.last()).toHaveText("19:30");
 	await expect(page.locator("#reportCoachChangeList")).toContainText(
 		"Period 1, 00:40: Tränaren gjorde ett manuellt byte utan schemalagd tid.",
 	);
@@ -338,9 +430,15 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 			})
 			.first(),
 	).toContainText("60 min");
+	await page.getByRole("link", { name: "Säsongsrapport", exact: true }).click();
+	await expect(page).toHaveURL(/\/practice\/seasonReport\//);
+	await expect(
+		page.locator("#historyResults .season-report-player").first(),
+	).toBeVisible();
+	await expect(page.locator("#seasonReportPassword")).toBeDisabled();
 	await page.getByRole("button", { name: "Avsluta övningsläge" }).click();
 	await expect(
-		page.getByRole("textbox", { name: "Namn, spelare 1" }),
+		page.getByRole("textbox", { name: "Namn, spelare 1", exact: true }),
 	).toHaveValue("Ordinarie demo");
 	expect(await ordinaryBytes()).toEqual(ordinary);
 	await page.goBack();
@@ -354,4 +452,97 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 			Object.keys(sessionStorage).filter((key) => key.includes(":practice")),
 		),
 	).toEqual([]);
+});
+
+test("ordinary and practice coaches see equal outcomes for the same fictional match", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/305 (practice journey parity)",
+	},
+}, async ({ page, setup, match, history }) => {
+	const names = Array.from({ length: 9 }, (_, i) => `Spelare ${i + 1}`);
+	async function coachJourney(mode: "ordinary" | "practice") {
+		await setup.open();
+		if (mode === "practice") {
+			const invite = page.getByRole("button", {
+				name: "Öva med fiktiva spelare",
+			});
+			await invite.click();
+			await invite.click();
+		} else {
+			await setup.addPlayers(names);
+			await setup.markGoalkeeper("Spelare 1");
+		}
+		await expect(setup.players).toHaveInputValues(names);
+		await setup.setMatchLength(1, 5);
+		await setup.minutesBetweenSwaps.fill("2");
+		await setup.minutesBetweenSwaps.blur();
+		await setup.startButton.click();
+		await match.startClock();
+		await page.clock.runFor(10000);
+		const advance = async () => {
+			if (mode === "practice")
+				await page.getByRole("button", { name: "+30 sekunder" }).click();
+			else await page.clock.fastForward(30000);
+		};
+		await advance();
+		await expect(match.time).toHaveText("00:40");
+		const initial = await match.pitchPlayers.allTextContents();
+		const on = initial[0];
+		const off = (await match.benchPlayers.allTextContents())[0];
+		if (!on || !off) throw new Error("Missing fictional players");
+		await match.swapTemporarily(on, off, "Till nästa byte");
+		await expect(match.pitchPlayer(off)).toBeVisible();
+		await advance();
+		await expect(match.time).toHaveText("01:10");
+		await match.root.locator("#matchMenu summary").press("Enter");
+		await page
+			.getByRole("button", { name: "Lägg till spelare som kom sent" })
+			.press("Enter");
+		const late = match.root.getByLabel("Namn på spelaren som kom sent");
+		if (mode === "ordinary") await late.fill("Spelare 10");
+		await expect(late).toHaveValue("Spelare 10");
+		await late.press("Enter");
+		await expect(match.benchPlayer("Spelare 10")).toBeVisible();
+		await expect(match.playtime("Spelare 10")).toHaveText("00:00");
+		if (mode === "practice")
+			await page.getByRole("button", { name: "Till periodslut" }).click();
+		else await page.clock.fastForward(230000);
+		await expect(
+			page.getByRole("heading", { name: "Speltid", exact: true }),
+		).toBeVisible();
+		const lateRow = page
+			.locator("#reportPlaytime")
+			.getByRole("row")
+			.filter({
+				has: page.getByRole("rowheader", {
+					name: "Spelare 10 · Kom sent",
+					exact: true,
+				}),
+			});
+		await expect(lateRow.getByRole("cell").first()).toHaveText("00:00");
+		await expect(lateRow.getByRole("cell").last()).toHaveText("03:50");
+		const reportRows = await page
+			.locator("#reportPlaytime tbody tr")
+			.allTextContents();
+		const changes = await page.locator("#reportCoachChangeList").textContent();
+		await page.getByRole("link", { name: "Statistik", exact: true }).click();
+		await expect(history.count).toHaveText("1 match över 1 månad.");
+		const stats = await Promise.all(
+			[...names, "Spelare 10"].map(async (name) => {
+				const row = history.row("Startat och speltid", name);
+				await expect(row).toBeVisible();
+				return row.getByRole("cell").allTextContents();
+			}),
+		);
+		return { initial, reportRows: reportRows.sort(), changes, stats };
+	}
+	const practice = await test.step("Practice synthetic coach journey", () =>
+		coachJourney("practice"));
+	await page.getByRole("button", { name: "Avsluta övningsläge" }).click();
+	const ordinary = await test.step("Ordinary synthetic coach journey", () =>
+		coachJourney("ordinary"));
+	expect(practice).toEqual(ordinary);
 });

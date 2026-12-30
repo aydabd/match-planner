@@ -23,7 +23,7 @@ if (initPage("report")) {
 	const params = new URLSearchParams(location.search);
 	const back = document.getElementById("reportBackBtn");
 	if (back instanceof HTMLAnchorElement && active)
-		back.href = practiceUrl("match");
+		back.href = practiceUrl(params.get("from") === "match" ? "match" : "start");
 	else if (
 		back instanceof HTMLAnchorElement &&
 		params.get("from") === "match"
@@ -46,7 +46,7 @@ if (initPage("report")) {
 		if (emptyState && (!practice || active)) {
 			if (active) {
 				const link = emptyState.querySelector("a");
-				if (link) link.href = practiceUrl("match");
+				if (link) link.href = practiceUrl("start");
 			}
 			const message = document.getElementById("reportEmptyMessage");
 			if (message && params.has("matchId")) {

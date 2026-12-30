@@ -79,7 +79,7 @@ import { loadCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { aheadOfSquad, proposalFor, rulesForMatch } from "./matchProposal.js";
 import type { MatchSetupChoices } from "./matchSetupStorage.js";
-import { practiceActive, practiceRoute } from "./practice.js";
+import { nextPracticeName, practiceActive, practiceRoute } from "./practice.js";
 import {
 	clearSession,
 	type LimitedSession,
@@ -2370,10 +2370,7 @@ export function createMatchView(
 	/** Wire every button; runs once, when the view is created. */
 	function wire(): void {
 		if (practicing) {
-			els.addLateBtn.remove();
 			els.testBtn.remove();
-			els.policyLink.remove();
-			els.backToSetupBtn.remove();
 			function createPracticeButton(
 				label: string,
 				seconds: (current: LiveMatch) => number | null,
@@ -2414,7 +2411,12 @@ export function createMatchView(
 						periodStatus(current.clock, current.plan).remainingSeconds,
 				),
 			];
-			els.clockCard.append(...practiceButtons);
+			const simulationControls = document.createElement("div");
+			simulationControls.className = "row-buttons";
+			simulationControls.setAttribute("role", "group");
+			simulationControls.setAttribute("aria-label", "Simulerad matchtid");
+			simulationControls.append(...practiceButtons);
+			els.clockCard.append(simulationControls);
 		}
 
 		els.kickoffHint.textContent = TEXT.match.startingLineupHint;
@@ -2498,7 +2500,6 @@ export function createMatchView(
 		});
 
 		els.addLateBtn.addEventListener("click", () => {
-			if (practicing) return;
 			const focused = document.activeElement === els.addLateBtn;
 			els.matchMenu.open = false;
 			els.lateArrivalPanel.classList.toggle("show");
@@ -2518,6 +2519,10 @@ export function createMatchView(
 			input.placeholder = TEXT.match.lateArrivalPlaceholder;
 			input.maxLength = LIMITS.playerNameLength;
 			input.required = true;
+			if (practicing && live) {
+				input.readOnly = true;
+				input.value = nextPracticeName(live.playerNames.values());
+			}
 			const btn = document.createElement("button");
 			btn.type = "submit";
 			btn.className = "btn btn-primary";
@@ -2526,8 +2531,10 @@ export function createMatchView(
 			form.appendChild(btn);
 			form.addEventListener("submit", (e) => {
 				e.preventDefault();
-				if (!live) return;
-				const name = input.value.trim();
+				if (!live || (practicing && !practiceActive())) return;
+				const name = practicing
+					? nextPracticeName(live.playerNames.values())
+					: input.value.trim();
 				if (!name) return;
 				// Unique even for two arrivals in the same millisecond.
 				const id = `late-${Date.now()}-${live.schedulerState.order.length}`;

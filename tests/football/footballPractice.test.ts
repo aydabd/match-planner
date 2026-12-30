@@ -10,7 +10,7 @@ const origin = "https://aydabd.github.io";
 const base = `/match-planner/pulls/450/commits/sha-${"a".repeat(40)}/football/`;
 
 describe("football practice routing", () => {
-	it("allows only canonical preview mounts and three explicit practice pages", () => {
+	it("allows only canonical preview mounts and explicit practice pages", () => {
 		expect(practiceMount(base)).toBe(true);
 		expect(practiceMount(base.replace("450", "9007199254740992"))).toBe(false);
 		expect(practiceMount("/match-planner/")).toBe(false);
@@ -37,6 +37,11 @@ describe("football practice routing", () => {
 				`${base}practice/statistics/`,
 			),
 		).toBe("statistics");
+		expect(practicePage(base, origin, `${base}practice/start/`)).toBe("start");
+		expect(practicePage(base, origin, `${base}practice/about/`)).toBe("about");
+		expect(practicePage(base, origin, `${base}practice/seasonReport/`)).toBe(
+			"seasonReport",
+		);
 		expect(practicePage(base, origin, `${base}practice/data/`)).toBeNull();
 		expect(
 			practicePage(
@@ -87,8 +92,11 @@ it("emits the existing built practice views only in a canonical preview", async 
 			file.fileName.startsWith("practice/"),
 		);
 		expect(routes.map((file) => file.fileName).sort()).toEqual([
+			"practice/about/index.html",
 			"practice/match/index.html",
 			"practice/report/index.html",
+			"practice/seasonReport/index.html",
+			"practice/start/index.html",
 			"practice/statistics/index.html",
 		]);
 		for (const route of routes) {

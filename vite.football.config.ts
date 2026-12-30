@@ -3,6 +3,7 @@ import { defineConfig, type Plugin } from "vite";
 import { footballBuild } from "./scripts/football-build.js";
 import { CONTENT_SECURITY_POLICY } from "./src/core/csp.js";
 import {
+	PRACTICE_PAGE_DIRS,
 	PRACTICE_PAGES,
 	practiceMount,
 } from "./src/sports/football/practiceScope.js";
@@ -80,7 +81,8 @@ function footballPracticePages(): Plugin {
 		enforce: "post",
 		generateBundle(_options, bundle) {
 			for (const page of PRACTICE_PAGES) {
-				const entry = bundle[`${page}/index.html`];
+				const sourceDirectory = PRACTICE_PAGE_DIRS[page];
+				const entry = bundle[`${sourceDirectory}index.html`];
 				if (
 					entry?.type !== "asset" ||
 					typeof entry.source !== "string" ||
@@ -94,24 +96,28 @@ function footballPracticePages(): Plugin {
 					source: entry.source
 						.replace("<html ", `<html data-practice-page="${page}" `)
 						.replace(
-							'href="../manifest.webmanifest"',
+							/href="(?:\.\.\/)*manifest\.webmanifest"/,
 							`href="${process.env.BASE_PATH}manifest.webmanifest"`,
 						)
 						.replace(
-							'href="../icon-192.svg"',
+							/href="(?:\.\.\/)*icon-192\.svg"/,
 							`href="${process.env.BASE_PATH}icon-192.svg"`,
 						)
 						.replace(
-							/href="\.\.\/"/g,
-							`href="${process.env.BASE_PATH}practice/match/"`,
+							/href="(?:\.\.\/)+"/g,
+							`href="${process.env.BASE_PATH}practice/start/"`,
 						)
 						.replace(
 							'href="../about/"',
-							`href="${process.env.BASE_PATH}practice/match/"`,
+							`href="${process.env.BASE_PATH}practice/about/"`,
 						)
 						.replace(
-							'href="../data/"',
-							`href="${process.env.BASE_PATH}practice/match/"`,
+							/href="(?:\.\.\/)?data\/"/,
+							'role="link" aria-disabled="true"',
+						)
+						.replace(
+							'href="statistics/"',
+							`href="${process.env.BASE_PATH}practice/statistics/"`,
 						),
 				});
 			}
