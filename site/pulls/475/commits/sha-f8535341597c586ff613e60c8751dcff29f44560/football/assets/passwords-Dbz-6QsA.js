@@ -1,0 +1,1 @@
+import{W as e}from"./page-1RItcEcq.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
