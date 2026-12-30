@@ -14,7 +14,7 @@ export class TeamSwitcher {
 
 	constructor(private readonly page: Page) {
 		this.select = page.getByLabel("Lag", { exact: true });
-		this.switchButton = page.getByRole("button", { name: "Byt" });
+		this.switchButton = page.getByRole("button", { name: "Byt", exact: true });
 		this.newTeamButton = page.getByRole("button", { name: "Nytt lag" });
 		this.newTeamNameInput = page.getByLabel("Namn på det nya laget");
 		this.createButton = page.getByRole("button", { name: "Skapa" });
