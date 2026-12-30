@@ -347,9 +347,8 @@ test("restored byteskontroll recomputes from confirmed match time without stale 
 		JSON.parse(Object.values(sessionStorage)[0]),
 	);
 	await page.reload();
-	const mutations = await page
-		.locator("#rotation-announcement")
-		.evaluateHandle((node) => {
+	const observeAnnouncement = () =>
+		page.locator("#rotation-announcement").evaluateHandle((node) => {
 			let count = 0;
 			const observer = new MutationObserver((records) => {
 				count += records.length;
@@ -361,6 +360,7 @@ test("restored byteskontroll recomputes from confirmed match time without stale 
 			});
 			return { count: () => count, stop: () => observer.disconnect() };
 		});
+	const mutations = await observeAnnouncement();
 	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
 	await expect(page.locator("#rotation-reminder-message")).toHaveText(
 		"Pausad byteskontroll",
@@ -391,4 +391,21 @@ test("restored byteskontroll recomputes from confirmed match time without stale 
 	expect(await mutations.evaluate((value) => value.count())).toBe(1);
 	await mutations.evaluate((value) => value.stop());
 	await mutations.dispose();
+	await page.locator("#end").click();
+	await expect(page.locator("#rotation-announcement")).toHaveText(
+		"Kontrollera bytesförslag i periodpaus. Ut: Spelare 3, Spelare 4. In: Spelare 5, Spelare 6.",
+	);
+	await page.reload();
+	const restoredAnnouncement = page.locator("#rotation-announcement");
+	const restoredMutations = await observeAnnouncement();
+	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(
+		page.getByRole("button", { name: "Bekräfta föreslagna byten" }),
+	).toBeVisible();
+	await expect(restoredAnnouncement).toBeEmpty();
+	await page.getByRole("button", { name: "Föreslå byten" }).click();
+	await expect(restoredAnnouncement).toBeEmpty();
+	expect(await restoredMutations.evaluate((value) => value.count())).toBe(0);
+	await restoredMutations.evaluate((value) => value.stop());
+	await restoredMutations.dispose();
 });

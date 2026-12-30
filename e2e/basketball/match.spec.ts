@@ -1795,15 +1795,57 @@ test("opt-in rotation advice respects the period boundary and records only coach
 	await page.clock.fastForward(10000);
 	await expect(page.getByTestId("remaining")).toHaveText("00:00");
 	await expect(apply).toBeHidden();
+	const announcement = page.locator("#rotation-announcement");
+	const mutations = await announcement.evaluateHandle((node) => {
+		let count = 0;
+		const observer = new MutationObserver((records) => {
+			count += records.length;
+		});
+		observer.observe(node, {
+			childList: true,
+			subtree: true,
+			characterData: true,
+		});
+		return { count: () => count, stop: () => observer.disconnect() };
+	});
 	await page.getByRole("button", { name: "Avsluta period" }).click();
 	await expect(apply).toBeVisible();
 	await expect(page.locator("#rotation-out").getByRole("listitem")).toHaveText([
 		"Spelare 3",
 		"Spelare 4",
 	]);
+	const firstAnnouncement =
+		"Kontrollera bytesförslag i periodpaus. Ut: Spelare 3, Spelare 4. In: Spelare 5, Spelare 6.";
+	await expect(announcement).toHaveText(firstAnnouncement);
+	expect(await mutations.evaluate((value) => value.count())).toBe(1);
+	await refresh.click();
+	await page.clock.fastForward(1000);
+	await expect(announcement).toHaveText(firstAnnouncement);
+	expect(await mutations.evaluate((value) => value.count())).toBe(1);
+	await show(page, "Matchrapport");
+	await expect(announcement).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(2);
+	await show(page, "Match");
+	await expect(announcement).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(2);
 	await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
 	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
 	await expect(apply).toBeHidden();
+	await page.getByRole("button", { name: "Spelare 5 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 4 på bänk" }).click();
+	await expect(apply).toBeHidden();
+	await expect(announcement).toBeEmpty();
+	await refresh.click();
+	await expect(apply).toBeVisible();
+	await expect(announcement).toHaveText(firstAnnouncement);
+	expect(await mutations.evaluate((value) => value.count())).toBe(3);
+	await refresh.click();
+	expect(await mutations.evaluate((value) => value.count())).toBe(3);
+	await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
+	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await expect(apply).toBeHidden();
+	await expect(announcement).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(4);
 	await refresh.click();
 	await expect(page.locator("#rotation-out").getByRole("listitem")).toHaveText([
 		"Spelare 3",
@@ -1811,6 +1853,22 @@ test("opt-in rotation advice respects the period boundary and records only coach
 	await expect(page.locator("#rotation-in").getByRole("listitem")).toHaveText([
 		"Spelare 6",
 	]);
+	const revisedAnnouncement =
+		"Kontrollera bytesförslag i periodpaus. Ut: Spelare 3. In: Spelare 6.";
+	await expect(announcement).toHaveText(revisedAnnouncement);
+	expect(await mutations.evaluate((value) => value.count())).toBe(5);
+	await refresh.click();
+	await expect(announcement).toHaveText(revisedAnnouncement);
+	expect(await mutations.evaluate((value) => value.count())).toBe(5);
+	await toggle.click();
+	await expect(announcement).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(6);
+	await toggle.click();
+	await expect(apply).toBeVisible();
+	await expect(announcement).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(6);
+	await mutations.evaluate((value) => value.stop());
+	await mutations.dispose();
 	await apply.click();
 	await expect(apply).toBeHidden();
 	await expect(page.getByTestId("elapsed")).toHaveText("04:00");
@@ -1834,13 +1892,12 @@ test("opt-in rotation advice respects the period boundary and records only coach
 	const events = page
 		.getByRole("list", { name: "Registrerade byten" })
 		.getByRole("listitem");
-	await expect(events).toHaveCount(2);
-	await expect(events.nth(0)).toHaveText(
+	await expect(events).toHaveText([
 		"04:00 · Period 1 · 4 ut, 5 in · Periodpaus",
-	);
-	await expect(events.nth(1)).toHaveText(
+		"04:00 · Period 1 · 5 ut, 4 in · Periodpaus",
+		"04:00 · Period 1 · 4 ut, 5 in · Periodpaus",
 		"04:00 · Period 1 · 3 ut, 6 in · Periodpaus",
-	);
+	]);
 	await expect(
 		page.getByRole("row", { name: "Spelare 3 04:00 04:00" }),
 	).toBeVisible();
@@ -2478,8 +2535,11 @@ test("visual byteskontroll follows real time and only announces checkpoint trans
 	await expect(countdown).toHaveText("00:59");
 	await expect(announcement).toHaveText(announced ?? "");
 	await show(page, "Matchrapport");
+	await expect(announcement).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(2);
 	await show(page, "Match");
-	expect(await mutations.evaluate((value) => value.count())).toBe(1);
+	await expect(announcement).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(2);
 	await page.locator("#stop").click();
 	await expect(cue).toHaveText("Pausad byteskontroll");
 	await expect(clock).toHaveAttribute("data-cue", "neutral");
