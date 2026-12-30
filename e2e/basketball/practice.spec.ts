@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { hasPreviewPracticeMarker } from "../../scripts/production-practice-markers.ts";
 import { parseBasketballSnapshot } from "../../src/sports/basketball/recoverySnapshot.js";
 import { canonicalBasketballFixture } from "./canonicalFixture.js";
 import { selectOrangeU11 } from "./profileFixture.js";
@@ -50,14 +51,16 @@ test(
 				(name) => name.endsWith(".js") || name.endsWith(".css"),
 			)) {
 				expect(
-					readFileSync(`dist-basketball/assets/${name}`, "utf8"),
-				).not.toMatch(
-					/Starta fiktiv övning|Ladda fiktiva exempelmatcher|Till periodslut|Till nästa byteskontroll|Fiktiva exempelmatcher|Avsluta övning/,
-				);
+					hasPreviewPracticeMarker(
+						readFileSync(`dist-basketball/assets/${name}`, "utf8"),
+					),
+				).toBe(false);
 			}
-			expect(readFileSync("dist-basketball/index.html", "utf8")).not.toContain(
-				"Starta fiktiv övning",
-			);
+			expect(
+				hasPreviewPracticeMarker(
+					readFileSync("dist-basketball/index.html", "utf8"),
+				),
+			).toBe(false);
 			return;
 		}
 		const actualMount = new URL(page.url()).pathname;

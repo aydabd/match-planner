@@ -49,3 +49,30 @@ update immediately, safe higher-version rollback and the separately approved
 publication/root cutover remain release gates. Never roll back to the broad
 legacy worker when sibling routes are present. No workflow or deployment is
 activated by this test.
+
+For a local all-sport rehearsal, use this existing gate through the candidate
+CLI from the tooling checkout (pinned Node, installed locked dependencies and
+pinned Chromium required in both the tooling and separate candidate checkout):
+
+```sh
+node scripts/release-candidate.ts /absolute/clean/candidate-checkout \
+  '<full-candidate-commit-sha>' /absolute/original-v0.28.0.zip \
+  /absolute/new-private-output rehearsal
+```
+
+Use only a trusted, isolated, credential-free candidate checkout under your
+control, with no concurrent writers. This local tool is not a sandbox: build
+code can access the same user’s files and PATH/HOME. The checkout must be
+clean with no hidden index flags, replacement refs, previous sport build
+output, or local Vite environment overrides. The command builds each sport once at its explicit
+production mount and preserves its own version. It writes the verified sites
+and canonical sidecars into the new private output. It rechecks verified HTML,
+CSS and JS bytes for the known preview-only practice markers (not a proof of
+absence of arbitrary minified/encoded code), then runs the existing gate
+once, including production-view checks for preview-only practice controls.
+The latter serve only the verified candidate bytes in a fresh browser context;
+they do not verify deployed URLs or service-worker behavior (the migration test
+covers that separately). A success receipt is emitted only after reverifying
+the original digests, clean source and historical ZIP. A failed run leaves
+private diagnostic output, not a promotable receipt. Rehearsal is never release
+authorization, GitHub artifact provenance or successful deployment.

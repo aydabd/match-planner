@@ -1,4 +1,10 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { devices, expect, type Page, test } from "@playwright/test";
+import { productionMount } from "../../scripts/release-candidate.ts";
+import { verifySportArtifactFile } from "../../scripts/sport-verify-artifact.ts";
+import { parseTeamsFile } from "../../src/core/teams.js";
 import { DataPage } from "../pages/DataPage.js";
 import { HistoryPage } from "../pages/HistoryPage.js";
 import { MatchPage } from "../pages/MatchPage.js";
@@ -77,6 +83,11 @@ test("legacy installed worker upgrades without losing coach data or capturing si
 		]);
 		await setup.open();
 		await team.createTeam("Migration test B");
+		await setup.open();
+		await expect(setup.root).toBeVisible();
+		await expect(team.select.locator("option:checked")).toHaveText(
+			"Migration test B",
+		);
 		await setup.addPlayers(SQUAD.map((name) => `${name} B`));
 		await setup.startMatch();
 		await match.startClock();
@@ -112,8 +123,14 @@ test("legacy installed worker upgrades without losing coach data or capturing si
 			await caches.open("fotbollsbyten-v1");
 		});
 		const oldStorage = await storageSnapshot(page);
-		const savedSession = oldStorage.find(([key]) =>
-			key.startsWith("matchplanner:session:v1:"),
+		const teams = parseTeamsFile(
+			JSON.parse(new Map(oldStorage).get("matchplanner:teams:v1") ?? "null"),
+		);
+		expect(
+			teams.teams.find((team) => team.id === teams.activeTeamId)?.name,
+		).toBe("Migration test B");
+		const savedSession = oldStorage.find(
+			([key]) => key === `matchplanner:session:v1:${teams.activeTeamId}`,
 		);
 		if (!savedSession) throw new Error("Missing old saved session");
 		const oldSession = JSON.parse(savedSession[1]) as Record<string, unknown>;
@@ -182,7 +199,7 @@ test("legacy installed worker upgrades without losing coach data or capturing si
 		])
 			expect(newSession[field]).toEqual(oldSession[field]);
 		for (const [key, value] of oldStorage.filter(
-			([key]) => !key.includes(":session:"),
+			([key]) => key !== savedSession[0],
 		))
 			expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(
 				value,
@@ -254,3 +271,158 @@ test("legacy installed worker upgrades without losing coach data or capturing si
 		}
 	}
 });
+
+const practiceButton = (page: Page, name: string) =>
+	page.getByRole("button", { name, exact: true, includeHidden: true });
+
+if (process.env.MP_REHEARSAL_ROOT !== undefined) {
+	test("verified production candidates expose no fictional practice controls", async ({
+		browser,
+	}) => {
+		const root = process.env.MP_REHEARSAL_ROOT;
+		const commit = process.env.MP_CANDIDATE_COMMIT;
+		const footballVersion = process.env.MP_CANDIDATE_VERSION;
+		const basketballVersion = process.env.MP_BASKETBALL_VERSION;
+		const handballVersion = process.env.MP_HANDBALL_VERSION;
+		if (
+			!root ||
+			!commit ||
+			!footballVersion ||
+			!basketballVersion ||
+			!handballVersion
+		)
+			throw new Error("Missing explicit production rehearsal inputs");
+		const probe = await browser.newPage();
+		try {
+			await probe.setContent(
+				"<section hidden><button>Ladda fiktiva exempelmatcher</button></section>",
+			);
+			expect(
+				await practiceButton(probe, "Ladda fiktiva exempelmatcher").count(),
+			).toBe(1);
+		} finally {
+			await probe.close();
+		}
+		const origin = "https://aydabd.github.io";
+		const candidates = [
+			{
+				sport: "football",
+				version: footballVersion,
+				basePath: productionMount("football"),
+			},
+			{
+				sport: "basketball",
+				version: basketballVersion,
+				basePath: productionMount("basketball"),
+			},
+			{
+				sport: "handball",
+				version: handballVersion,
+				basePath: productionMount("handball"),
+			},
+		] as const;
+		for (const candidate of candidates) {
+			const site = join(root, candidate.sport);
+			const manifest = verifySportArtifactFile(
+				site,
+				join(root, `${candidate.sport}.json`),
+				{ ...candidate, commit },
+			);
+			const files = new Map(
+				manifest.files.map(({ path, sha256 }) => {
+					const bytes = readFileSync(join(site, path));
+					if (createHash("sha256").update(bytes).digest("hex") !== sha256)
+						throw new Error("Candidate changed after verification");
+					return [path, bytes];
+				}),
+			);
+			const context = await browser.newContext({
+				...devices["Pixel 7"],
+				serviceWorkers: "block",
+				locale: "sv-SE",
+			});
+			try {
+				await context.route("**/*", async (route) => {
+					const url = new URL(route.request().url());
+					if (
+						url.origin !== origin ||
+						route.request().method() !== "GET" ||
+						!url.pathname.startsWith(candidate.basePath)
+					)
+						return route.abort();
+					let path = url.pathname.slice(candidate.basePath.length);
+					if (!path || path.endsWith("/")) path += "index.html";
+					const bytes = files.get(path);
+					if (!bytes) return route.fulfill({ status: 404 });
+					return route.fulfill({
+						body: bytes,
+						headers: {
+							"content-type":
+								(
+									{
+										html: "text/html",
+										js: "application/javascript",
+										css: "text/css",
+										svg: "image/svg+xml",
+										webp: "image/webp",
+										webmanifest: "application/manifest+json",
+									} as Record<string, string>
+								)[path.split(".").at(-1) ?? ""] ?? "application/octet-stream",
+						},
+					});
+				});
+				const page = await context.newPage();
+				const response = await page.goto(origin + candidate.basePath);
+				expect(response?.status()).toBe(200);
+				if (candidate.sport === "football") {
+					await expect(page.locator("[data-app-version]").first()).toHaveText(
+						candidate.version,
+					);
+					await expect(new SetupPage(page).startButton).toBeVisible();
+					await expect(
+						practiceButton(page, "Öva med fiktiva spelare"),
+					).toHaveCount(0);
+					await expect(page.locator("html[data-practice-page]")).toHaveCount(0);
+				} else {
+					await expect(
+						page.getByLabel("Matchprofil", { exact: true }),
+					).toBeVisible();
+					await expect(
+						practiceButton(page, "Starta fiktiv övning"),
+					).toHaveCount(0);
+					await page.getByRole("tab", { name: "Data", exact: true }).click();
+					await expect(
+						page.getByRole("tabpanel", { name: "Data", exact: true }),
+					).toBeVisible();
+					await expect(
+						practiceButton(page, "Ladda fiktiva exempelmatcher"),
+					).toHaveCount(0);
+					await page
+						.getByRole("tab", { name: "Statistik", exact: true })
+						.click();
+					await expect(
+						page.getByRole("tabpanel", { name: "Statistik", exact: true }),
+					).toBeVisible();
+					await expect(
+						practiceButton(page, "Ladda fiktiva exempelmatcher"),
+					).toHaveCount(0);
+					await page.getByRole("tab", { name: "Om", exact: true }).click();
+					await expect(page.locator("#product-version")).toHaveText(
+						candidate.sport === "handball"
+							? `Version ${candidate.version}`
+							: candidate.version,
+					);
+					await expect(
+						practiceButton(page, "Ladda fiktiva exempelmatcher"),
+					).toHaveCount(0);
+				}
+				const practice = await page.goto(
+					`${origin}${candidate.basePath}practice/start/`,
+				);
+				expect(practice?.status()).toBe(404);
+			} finally {
+				await context.close();
+			}
+		}
+	});
+}
