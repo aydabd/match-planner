@@ -1,45 +1,12 @@
 import { basketballMatchReport } from "./matchReport.js";
 import type { BasketballSession } from "./matchSession.js";
-import {
-	type BasketballProfile,
-	type BasketballProfileId,
-	basketballProfile,
-} from "./policy.js";
+import { basketballProfile } from "./policy.js";
 import type {
 	projectRotation,
 	RotationProposal,
 } from "./rotationSuggestion.js";
 
-const profileLabels: Record<BasketballProfileId, string> = {
-	"basketball.easy-basket-blue-u8-u9.v1": "Easy Basket Blå U8–U9",
-	"basketball.easy-basket-blue-u10.v1": "Easy Basket Blå U10",
-	"basketball.easy-basket-orange-u11.v1": "Easy Basket Orange U11",
-	"basketball.easy-basket-purple-u12.v1": "Easy Basket Lila U12",
-};
-
-const courtLabels = {
-	transverse: "Plan på tvären.",
-	reduced: "Mindre plan (på tvären eller i en mindre hall).",
-	full: "Fullstor plan.",
-} as const;
-
-export function basketballProfileView(profile: BasketballProfile) {
-	let scope = `Nationell standard, säsong ${profile.season}.`;
-	if (profile.id === "basketball.easy-basket-blue-u10.v1")
-		scope += ` Skånes U10 Cup anger ${profile.sources.skaneEasyBasket.quotation} och stöds inte här.`;
-	if (profile.id === "basketball.easy-basket-orange-u11.v1")
-		scope += " Skånes översikt anger samma matchformat.";
-	const courtFormat = profile.sources.easyBasketRules.courtFormat;
-	return {
-		title: profileLabels[profile.id],
-		format: `${profile.onCourt} mot ${profile.onCourt} · ${profile.periods} × ${profile.periodSeconds / 60} minuter`,
-		scope,
-		courtFormat,
-		courtLabel: courtLabels[courtFormat],
-	};
-}
-
-function duration(seconds: number) {
+export function duration(seconds: number) {
 	return `${Math.floor(seconds / 60)
 		.toString()
 		.padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
@@ -146,4 +113,29 @@ export function rotationListView(
 			incoming: proposal.incoming.map(label),
 		} as const;
 	return null;
+}
+
+export function rotationAnnouncementView(
+	reminder: string,
+	list: ReturnType<typeof rotationListView>,
+	proposal: RotationProposal | undefined,
+	previousKey: string | undefined,
+	stageAdvanced: boolean,
+) {
+	if (list?.kind === "confirmable" && proposal) {
+		const proposalKey = JSON.stringify([
+			proposal.base.substitutions.length,
+			proposal.outgoing,
+			proposal.incoming,
+		]);
+		if (proposalKey !== previousKey)
+			return {
+				proposalKey,
+				message: `${reminder}. Ut: ${list.outgoing.join(", ")}. In: ${list.incoming.join(", ")}.`,
+			};
+	}
+	return {
+		proposalKey: previousKey,
+		message: stageAdvanced ? reminder : undefined,
+	};
 }

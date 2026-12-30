@@ -5,6 +5,7 @@ import {
 	type HandballAction,
 	type HandballSession,
 	handballParticipation,
+	markHandballSessionRecovered,
 } from "../../src/sports/handball/matchSession.js";
 
 const u11 = "handball.hf-syd-u11-2026-27.v1";
@@ -673,7 +674,7 @@ describe("selected HF Syd full-court match profiles", () => {
 				roster,
 				starting,
 				1,
-				"handball.hf-syd-u15-2026-27.v1" as never,
+				"handball.hf-syd-u18-2026-27.v1" as never,
 			),
 		).toThrow("Unknown handball profile");
 	});
@@ -710,5 +711,168 @@ describe("live selected profile identity", () => {
 			apply(observed, { type: "advance-clock", elapsedSeconds: 1201 }),
 		).toThrow();
 		expect(handballParticipation(observed).profileId).toBe(u11);
+	});
+});
+
+describe("U15 and U16 senior substitution observations", () => {
+	const profile = "handball.hf-syd-u15-2026-27.v1" as const;
+	const begin = () =>
+		apply(createHandballSession(roster, starting, "empty", profile), {
+			type: "start-half",
+			elapsedSeconds: 0,
+		});
+	it("allows explicit empty goal, not an unknown starting goalkeeper, and conserves 50 minutes", () => {
+		expect(() =>
+			apply(createHandballSession(roster, starting, "unknown", profile), {
+				type: "start-half",
+				elapsedSeconds: 0,
+			}),
+		).toThrow();
+		const state = run(
+			begin(),
+			{ type: "end-half", elapsedSeconds: 1500 },
+			{ type: "start-half", elapsedSeconds: 0 },
+			{ type: "end-half", elapsedSeconds: 1500 },
+		);
+		expect(state.phase).toBe("complete");
+		expect(state.measuredSeconds).toBe(3000);
+		expect(sumPlayed(state)).toBe(21000);
+		expect(state.unknownGoalkeeperSeconds).toBe(0);
+		expect(
+			state.players.every((player) => player.goalkeeperSeconds === 0),
+		).toBe(true);
+	});
+	it("accepts five starters and sixteen roster members in U16, not four or seventeen", () => {
+		const profile = "handball.hf-syd-u16-2026-27.v1";
+		const ids = Array.from({ length: 16 }, (_, i) => i + 1);
+		expect(
+			apply(createHandballSession(ids, ids.slice(0, 5), "empty", profile), {
+				type: "start-half",
+				elapsedSeconds: 0,
+			}).phase,
+		).toBe("active-half");
+		expect(() =>
+			apply(createHandballSession(ids, ids.slice(0, 4), "empty", profile), {
+				type: "start-half",
+				elapsedSeconds: 0,
+			}),
+		).toThrow();
+		expect(() =>
+			createHandballSession([...ids, 17], ids.slice(0, 7), 1, profile),
+		).toThrow();
+	});
+	it.each([
+		["own", true, "rule-matched"],
+		["opponent", true, "rule-matched"],
+		["unknown", true, "rule-matched"],
+		["opponent", false, "deviation"],
+		["own", "unknown", "unassessed"],
+	] as const)(
+		"assesses only exit evidence %s %s",
+		(possession, replacedPlayerExited, assessment) => {
+			const state = apply(begin(), {
+				type: "set-lineup",
+				elapsedSeconds: 10,
+				lineup: [1, 2, 3, 4, 5, 6, 8],
+				goalkeeper: "empty",
+				observation: {
+					possession,
+					replacedPlayerExited,
+					officialException: true,
+				},
+			});
+			expect(state.events[state.events.length - 1]).toMatchObject({
+				type: "substitution",
+				substitutionAssessment: assessment,
+				observation: {
+					possession: "unknown",
+					replacedPlayerExited,
+					officialException: "unknown",
+				},
+			});
+		},
+	);
+	it("keeps generic stopped and final-signal changes unassessed", () => {
+		const stopped = run(
+			begin(),
+			{ type: "stop-clock", reason: "other", elapsedSeconds: 10 },
+			{
+				type: "set-lineup",
+				elapsedSeconds: 10,
+				lineup: [1, 2, 3, 4, 5, 6, 8],
+				goalkeeper: "empty",
+				observation: own,
+			},
+		);
+		expect(stopped.events[stopped.events.length - 1]).toMatchObject({
+			substitutionAssessment: "unassessed",
+		});
+		for (const observedTime of [1490, 1500]) {
+			const boundary = run(
+				begin(),
+				{ type: "advance-clock", elapsedSeconds: observedTime },
+				{
+					type: "set-lineup",
+					elapsedSeconds: 1500,
+					lineup: [1, 2, 3, 4, 5, 6, 8],
+					goalkeeper: "empty",
+					observation: own,
+				},
+			);
+			expect(boundary.events[boundary.events.length - 1]).toMatchObject({
+				substitutionAssessment: "unassessed",
+			});
+		}
+	});
+	it("records older halftime substitutions as unassessed without measuring time, preserving younger lineup semantics", () => {
+		const paused = apply(begin(), { type: "end-half", elapsedSeconds: 1500 });
+		const action = {
+			type: "set-lineup",
+			elapsedSeconds: 1500,
+			lineup: [1, 2, 3, 4, 5, 6, 8],
+			goalkeeper: "empty",
+			observation: own,
+		} as const;
+		const swapped = apply(paused, action);
+		expect(swapped.events[swapped.events.length - 1]).toMatchObject({
+			type: "substitution",
+			half: 1,
+			elapsedSeconds: 1500,
+			outgoing: 7,
+			incoming: 8,
+			substitutionAssessment: "unassessed",
+		});
+		expect(swapped.measuredSeconds).toBe(1500);
+		const younger = apply(
+			apply(started(), { type: "end-half", elapsedSeconds: 1200 }),
+			{ ...action, elapsedSeconds: 1200, goalkeeper: 1 },
+		);
+		expect(younger.events[younger.events.length - 1]).toMatchObject({
+			type: "lineup",
+			half: 1,
+			elapsedSeconds: 1200,
+		});
+		expect(younger.measuredSeconds).toBe(1200);
+	});
+	it("rejects education stops and forged recovery education", () => {
+		const state = begin();
+		expect(() =>
+			apply(state, {
+				type: "stop-clock",
+				elapsedSeconds: 750,
+				reason: "education",
+			}),
+		).toThrow();
+		expect(() =>
+			apply(markHandballSessionRecovered(state), {
+				type: "recover-sync",
+				half: 1,
+				phase: "active-half",
+				clock: "education-timeout",
+				elapsedSeconds: 750,
+				lineup: starting,
+				goalkeeper: "empty",
+			}),
+		).toThrow();
 	});
 });

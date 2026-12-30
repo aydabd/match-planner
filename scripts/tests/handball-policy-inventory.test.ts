@@ -5,7 +5,7 @@ import { HANDBALL_POLICY_SOURCES } from "../../src/sports/handball/policySources
 import { handballPolicyInventory } from "../handball-policy-inventory.ts";
 import { validatePolicyInventory } from "../policy-inventory.ts";
 
-test("projects all four series profiles and their exact sections under distinct scopes", () => {
+test("projects all eight series profiles and their exact sections under distinct scopes", () => {
 	const before = JSON.stringify(HANDBALL_PROFILES);
 	const inventory = handballPolicyInventory();
 	const report = validatePolicyInventory(inventory);
@@ -26,12 +26,15 @@ test("projects all four series profiles and their exact sections under distinct 
 	);
 	assert.equal(report.unassessedAssertions[0]?.kind, "background");
 	assert.equal(report.unassessedAssertions[0]?.section, background.section);
-	assert.equal(inventory.assertions.length, 42);
+	assert.equal(inventory.assertions.length, 82);
 	for (const profile of HANDBALL_PROFILES) {
 		const claims = inventory.assertions.filter(
 			({ subjectId }) => subjectId === profile.id,
 		);
-		assert.equal(claims.length, 9);
+		assert.equal(
+			claims.length,
+			profile.substitutions === "exit-order" ? 10 : 9,
+		);
 		const { district, ageClass, season, court, competition } =
 			profile.applicability;
 		const scope = `${district} ${ageClass} ${season} ${court} ${competition}`;
@@ -82,7 +85,11 @@ test("preserves age-specific guidance and does not expand rule evidence into app
 			guidance.section,
 			profile.applicability.ageClass === "U11"
 				? "SHF youth policy p. 3, 2:9"
-				: "SHF youth policy p. 4, 2:9",
+				: profile.applicability.ageClass === "U15"
+					? "SHF youth policy p. 4 (younger youth), 2:9"
+					: ["U16", "U17", "U19"].includes(profile.applicability.ageClass)
+						? "SHF youth policy p. 4 (older youth), 2:9"
+						: "SHF youth policy p. 4, 2:9",
 		);
 		const result = claims.find(({ scope }) =>
 			scope.endsWith(" / publicResults"),

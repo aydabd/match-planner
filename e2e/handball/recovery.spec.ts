@@ -1,8 +1,6 @@
-import { readdir, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-
 import { readHandballSnapshot } from "../../src/sports/handball/recoverySnapshot.js";
+import { canonicalHandballFixture } from "./canonicalFixture.js";
 
 function confirmedSnapshot(raw: string | null) {
 	if (raw === null) throw new Error("Missing recovery snapshot");
@@ -22,10 +20,11 @@ test("explicit numeric recovery resumes official observations without inventing 
 	tag: ["@critical", "@business"],
 	annotation: {
 		type: "requirement",
-		description: "#417 recovery identity acceptance",
+		description: "#379 #417 recovery identity acceptance",
 	},
 }, async ({ page }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	if (new URL(page.url()).pathname !== "/") {
 		await page.locator("#recovery-open").click();
 		await expect(page.locator("#recovery-status")).toContainText("denied");
@@ -38,9 +37,22 @@ test("explicit numeric recovery resumes official observations without inventing 
 			.getByRole("button", { name: `Spelare ${id} på bänk`, exact: true })
 			.click();
 	await page.locator("#keeper").selectOption("1");
+	await page.locator("#attack-toggle").click();
+	await page
+		.getByRole("button", { name: "Spelare 2 V6 på plan", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Spelare 3 M6 på plan", exact: true })
+		.click();
 	await page.locator("#start").click();
+	await page.locator("#review-toggle").click();
+	await page.locator("#review-interval").selectOption("1");
 	await page.locator("#official-time").fill("00:30");
 	await page.locator("#observe").click();
+	await expect(page.locator("#review-reminder")).toHaveAttribute(
+		"data-review-state",
+		"soon",
+	);
 	expect(
 		await page.evaluate(() =>
 			Object.keys(sessionStorage).filter((key) => key.includes(":recovery:")),
@@ -61,6 +73,10 @@ test("explicit numeric recovery resumes official observations without inventing 
 	if (!entry) throw new Error("Missing active recovery snapshot");
 	const [key, raw] = entry;
 	const matchId = confirmedMatchId(raw);
+	expect(confirmedSnapshot(raw).attackPlan.placements).toMatchObject({
+		V6: 3,
+		M6: 2,
+	});
 	await page.reload();
 	await page.locator("#recovery-open").click();
 	await expect(page.locator("#recovery-status")).toContainText(
@@ -68,7 +84,14 @@ test("explicit numeric recovery resumes official observations without inventing 
 	);
 	await page.locator("#recovery-resume").click();
 	await expect(page.locator("#recovery-sync")).toBeVisible();
+	await expect(page.locator("#review-countdown")).toBeHidden();
+	await expect(page.locator("#review-proposal")).toBeHidden();
+	await expect(page.locator("#review-announcement")).not.toContainText(
+		"Förbered byte",
+	);
 	await expect(page.locator("#elapsed")).toHaveText("00:30");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 3");
+	await expect(page.locator("#court-role-M6")).toContainText("Spelare 2");
 	expect(
 		confirmedMatchId(
 			await page.evaluate((key) => sessionStorage.getItem(key), key),
@@ -85,6 +108,8 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await page.locator("#recovery-sync-apply").click();
 	await expect(page.locator("#recovery-sync")).toBeHidden();
 	await expect(page.locator("#elapsed")).toHaveText("01:00");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 3");
+	await expect(page.locator("#court-role-M6")).toContainText("Spelare 2");
 	expect(
 		confirmedMatchId(
 			await page.evaluate((key) => sessionStorage.getItem(key), key),
@@ -145,6 +170,7 @@ test("recovery omits display names and declines an existing invalid record or co
 	},
 }, async ({ page, context }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	test.skip(
 		new URL(page.url()).pathname !== "/",
 		"Local nested paths intentionally deny recovery; root test covers session storage.",
@@ -211,6 +237,7 @@ test("returning via page lifecycle does not enable recovery for a coach who neve
 	page,
 }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	await page.locator("#count").fill("8");
 	await page.locator("#confirm-roster").click();
 	for (let id = 1; id <= 7; id++)
@@ -245,6 +272,7 @@ test("a failed pagehide save remains visible after a persisted return and offici
 	page,
 }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	test.skip(
 		new URL(page.url()).pathname !== "/",
 		"Local nested paths intentionally deny recovery.",
@@ -317,6 +345,7 @@ test("changing a saved ready roster requires pausing or deleting recovery first"
 	},
 }, async ({ page }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	test.skip(
 		new URL(page.url()).pathname !== "/",
 		"Local nested paths intentionally deny recovery.",
@@ -364,59 +393,10 @@ test("canonical production persists after closing the page and preview commits c
 		description: "#417 recovery identity acceptance",
 	},
 }, async ({ page, context }) => {
-	const origin = "https://aydabd.github.io";
-	const production = "/match-planner/handball/";
-	const previewA =
-		"/match-planner/pulls/2147483647/commits/sha-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/handball/";
-	const previewB =
-		"/match-planner/pulls/2147483647/commits/sha-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/handball/";
-	// Route these synthetic URLs only to the actual verified local Vite build.
-	// Every other HTTP request is aborted; this test never contacts production.
-	const directory = resolve("dist-handball");
-	const files = new Map<string, { body: Buffer; contentType: string }>();
-	files.set("index.html", {
-		body: await readFile(resolve(directory, "index.html")),
-		contentType: "text/html; charset=utf-8",
-	});
-	for (const asset of await readdir(resolve(directory, "assets"))) {
-		const contentType = asset.endsWith(".js")
-			? "text/javascript"
-			: asset.endsWith(".css")
-				? "text/css"
-				: /^header-shot-[A-Za-z0-9_-]{8}\.webp$/.test(asset)
-					? "image/webp"
-					: undefined;
-		if (!contentType)
-			throw new Error(`Unexpected type of handball build asset: ${asset}`);
-		files.set(`assets/${asset}`, {
-			body: await readFile(resolve(directory, "assets", asset)),
-			contentType,
-		});
-	}
-	await context.route("**/*", async (route) => {
-		const request = route.request();
-		const url = new URL(request.url());
-		const mount = [production, previewA, previewB].find((value) =>
-			url.pathname.startsWith(value),
-		);
-		const relativePath = mount ? url.pathname.slice(mount.length) : undefined;
-		const file =
-			relativePath === undefined
-				? undefined
-				: files.get(relativePath === "" ? "index.html" : relativePath);
-		if (
-			request.method() !== "GET" ||
-			url.origin !== origin ||
-			url.search ||
-			url.hash ||
-			!file
-		) {
-			await route.abort();
-			return;
-		}
-		await route.fulfill({ status: 200, ...file });
-	});
+	const { origin, production, previewA, previewB } =
+		await canonicalHandballFixture(context);
 	await page.goto(origin + production);
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	await expect
 		.poll(() =>
 			page
@@ -473,6 +453,7 @@ test("canonical production persists after closing the page and preview commits c
 	).toBe(saved[1]);
 
 	await reopened.goto(origin + previewA);
+	await reopened.locator("#match-profile").selectOption({ label: "U11" });
 	await reopened.locator("#count").fill("9");
 	await reopened.locator("#confirm-roster").click();
 	await reopened.locator("#start-tab").click();
@@ -494,6 +475,7 @@ test("canonical production persists after closing the page and preview commits c
 	await reopened.locator("#recovery-close").click();
 
 	await reopened.goto(origin + previewB);
+	await reopened.locator("#match-profile").selectOption({ label: "U11" });
 	await reopened.locator("#count").fill("10");
 	await reopened.locator("#confirm-roster").click();
 	await reopened.locator("#start-tab").click();
@@ -535,6 +517,7 @@ test("legacy snapshots remain legacy when recaptured", {
 	},
 }, async ({ page }) => {
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	test.skip(
 		new URL(page.url()).pathname !== "/",
 		"Local nested paths intentionally deny recovery.",
@@ -582,6 +565,7 @@ test("secure UUID unavailability is recorded explicitly without blocking a new r
 		});
 	});
 	await page.goto("./");
+	await page.locator("#match-profile").selectOption({ label: "U11" });
 	test.skip(
 		new URL(page.url()).pathname !== "/",
 		"Local nested paths intentionally deny recovery.",

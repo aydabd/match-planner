@@ -4,11 +4,12 @@ import {
 	createBasketballSession,
 } from "../../src/sports/basketball/matchSession.js";
 import {
-	basketballProfileView,
 	basketballView,
+	rotationAnnouncementView,
 	rotationListView,
 } from "../../src/sports/basketball/matchView.js";
 import { basketballProfile } from "../../src/sports/basketball/policy.js";
+import { basketballProfileView } from "../../src/sports/basketball/policyGuidance.js";
 import {
 	projectRotation,
 	suggestRotation,
@@ -262,7 +263,7 @@ it("projects actual period progress and explicit start actions without changing 
 	});
 });
 
-it("shows only the current legal-stage rotation list with distinct local labels", () => {
+it("shows and announces only changed current legal-stage rotation lists with distinct local labels", () => {
 	const ready = createBasketballSession(
 		[1, 2, 3, 4, 5, 6],
 		[1, 2, 3, 4],
@@ -293,15 +294,242 @@ it("shows only the current legal-stage rotation list with distinct local labels"
 	const pause = act(boundary, { type: "end-period" });
 	const proposal = suggestRotation(pause);
 	if (proposal.kind !== "proposal") throw new Error("Missing proposal");
-	expect(
-		rotationListView(pause, true, projectRotation(pause), proposal, name),
-	).toEqual({
+	const list = rotationListView(
+		pause,
+		true,
+		projectRotation(pause),
+		proposal,
+		name,
+	);
+	expect(list).toEqual({
 		kind: "confirmable",
 		outgoing: ["Demo (3)", "Demo (4)"],
 		incoming: ["Demo (5)", "Demo (6)"],
 	});
+	const boundaryReminder = "Kontrollera byte – bekräfta periodpaus";
+	expect(
+		rotationAnnouncementView(
+			boundaryReminder,
+			null,
+			undefined,
+			undefined,
+			true,
+		),
+	).toEqual({
+		proposalKey: undefined,
+		message: boundaryReminder,
+	});
+	const reminder = "Kontrollera bytesförslag i periodpaus";
+	const first = rotationAnnouncementView(
+		reminder,
+		list,
+		proposal,
+		undefined,
+		true,
+	);
+	expect(first).toEqual({
+		proposalKey: "[0,[3,4],[5,6]]",
+		message: `${reminder}. Ut: Demo (3), Demo (4). In: Demo (5), Demo (6).`,
+	});
+	const refreshed = suggestRotation(pause);
+	if (refreshed.kind !== "proposal")
+		throw new Error("Missing repeated proposal");
+	expect(
+		rotationAnnouncementView(
+			reminder,
+			list,
+			refreshed,
+			first.proposalKey,
+			false,
+		),
+	).toEqual({
+		proposalKey: first.proposalKey,
+		message: undefined,
+	});
+
 	const manual = act(pause, { type: "set-lineup", lineup: [1, 2, 3, 5] });
 	expect(
 		rotationListView(manual, true, projectRotation(manual), proposal, name),
 	).toBeNull();
+	const invalidated = rotationAnnouncementView(
+		"",
+		null,
+		undefined,
+		first.proposalKey,
+		false,
+	);
+	expect(invalidated).toEqual({
+		proposalKey: first.proposalKey,
+		message: undefined,
+	});
+	const revised = suggestRotation(manual);
+	if (revised.kind !== "proposal") throw new Error("Missing revised proposal");
+	const revisedList = rotationListView(
+		manual,
+		true,
+		projectRotation(manual),
+		revised,
+		name,
+	);
+	expect(
+		rotationAnnouncementView(
+			reminder,
+			revisedList,
+			revised,
+			invalidated.proposalKey,
+			false,
+		),
+	).toEqual({
+		proposalKey: "[1,[3],[6]]",
+		message: `${reminder}. Ut: Demo (3). In: Demo (6).`,
+	});
+	const returned = act(manual, { type: "set-lineup", lineup: [1, 2, 3, 4] });
+	const returnedProposal = suggestRotation(returned);
+	if (returnedProposal.kind !== "proposal")
+		throw new Error("Missing renewed proposal");
+	const returnedList = rotationListView(
+		returned,
+		true,
+		projectRotation(returned),
+		returnedProposal,
+		name,
+	);
+	const renewed = rotationAnnouncementView(
+		reminder,
+		returnedList,
+		returnedProposal,
+		invalidated.proposalKey,
+		false,
+	);
+	expect(renewed).toEqual({
+		proposalKey: "[2,[3,4],[5,6]]",
+		message: first.message,
+	});
+	const noOp = act(returned, { type: "set-lineup", lineup: [4, 3, 2, 1] });
+	expect(noOp).toBe(returned);
+	expect(
+		rotationAnnouncementView(
+			reminder,
+			returnedList,
+			returnedProposal,
+			renewed.proposalKey,
+			false,
+		),
+	).toEqual({
+		proposalKey: renewed.proposalKey,
+		message: undefined,
+	});
+});
+
+it("projects general guidance without assuming an age profile", async () => {
+	const { basketballPolicyGuidance } = await import(
+		"../../src/sports/basketball/policyGuidance.js"
+	);
+	const guidance = basketballPolicyGuidance({});
+	expect(guidance.confirmed).toBeUndefined();
+	expect(guidance.selected).toBeUndefined();
+	expect(guidance.generalPurpose).toContain("För alla åldrar");
+	expect(guidance.observationLimitation).toContain("välmående");
+	expect(guidance.general).toHaveLength(5);
+	for (const entry of guidance.general) {
+		expect(new URL(entry.source.url).protocol).toBe("https:");
+		expect(entry.source.id).toMatch(/^basketball\./);
+		expect(entry.source.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+	}
+	expect(
+		guidance.general.every(
+			(entry) => entry.scope.includes("Barn") || entry.scope.includes("U16"),
+		),
+	).toBe(true);
+	expect(guidance.general.map((entry) => entry.kind)).toContain("research");
+	expect(guidance.general.map((entry) => entry.kind)).toContain(
+		"recommendation",
+	);
+});
+
+it("resolves exact profile IDs and separately projects pending and confirmed guidance", async () => {
+	const { basketballPolicyGuidance } = await import(
+		"../../src/sports/basketball/policyGuidance.js"
+	);
+	const senior = "basketball.standard-senior-smaland-blekinge-2026-27.v1";
+	const easy = "basketball.easy-basket-orange-u11.v1";
+	const blue = "basketball.easy-basket-blue-u8-u9.v1";
+	const purple = "basketball.easy-basket-purple-u12.v1";
+	expect(basketballPolicyGuidance({ selectedId: easy }).selected).toMatchObject(
+		{
+			label: "Vald matchprofil (inte bekräftad)",
+			courtLabel: "Mindre plan (på tvären eller i en mindre hall).",
+			equipment: "Bollstorlek 5",
+			opening: "Inledande uppkast",
+		},
+	);
+	expect(basketballPolicyGuidance({ selectedId: blue }).selected).toMatchObject(
+		{
+			courtLabel: "Plan på tvären.",
+			equipment: "Bollstorlek 4 eller 5",
+			opening: "Lottning före matchstart, inget uppkast",
+		},
+	);
+	expect(
+		basketballPolicyGuidance({ selectedId: purple }).selected,
+	).toMatchObject({
+		courtLabel: "Fullstor plan.",
+		equipment: "Bollstorlek 5",
+		opening: "Inledande uppkast",
+	});
+	const different = basketballPolicyGuidance({
+		confirmedId: senior,
+		selectedId: easy,
+	});
+	expect(different.confirmed).toMatchObject({
+		label: "Bekräftad matchprofil",
+		profileId: senior,
+		format: "5 mot 5 · 4 × 10 minuter",
+		kind: "senior",
+	});
+	expect(different.selected).toMatchObject({
+		label: "Föreslagen matchprofil (inte bekräftad)",
+		profileId: easy,
+		kind: "easy",
+	});
+	expect(
+		different.confirmed?.entries.every((entry) => entry.kind === "rule"),
+	).toBe(true);
+	expect(different.selected?.entries.map((entry) => entry.source.id)).toContain(
+		"basketball.sbbf.easy-basket-rules.2025-04-11",
+	);
+	expect(
+		basketballPolicyGuidance({ confirmedId: easy, selectedId: senior })
+			.confirmed?.profileId,
+	).toBe(easy);
+	expect(
+		basketballPolicyGuidance({ confirmedId: easy, selectedId: easy }).selected,
+	).toBeUndefined();
+	expect(
+		basketballPolicyGuidance({ confirmedId: senior }).confirmed?.profileId,
+	).toBe(senior);
+	expect(
+		basketballPolicyGuidance({
+			selectedId: "basketball.easy-basket-blue-u10.v1",
+		}).selected?.entries,
+	).toHaveLength(4);
+});
+
+it.each([
+	"",
+	"basketball.easy-basket-orange-u11.v2",
+	"basketball.unknown",
+	null,
+	2,
+	{},
+])("rejects unsupported selected and confirmed identity %j", async (id) => {
+	const { basketballPolicyGuidance } = await import(
+		"../../src/sports/basketball/policyGuidance.js"
+	);
+	expect(() => basketballPolicyGuidance({ selectedId: id })).toThrow(
+		"Unsupported basketball profile",
+	);
+	expect(() => basketballPolicyGuidance({ confirmedId: id })).toThrow(
+		"Unsupported basketball profile",
+	);
 });

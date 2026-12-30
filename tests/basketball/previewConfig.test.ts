@@ -34,3 +34,15 @@ it.each([
 ])("rejects malformed or unsupported preview mount %j", (value) => {
 	expect(() => basketballBrowserTarget(value)).toThrow(/preview mount/i);
 });
+
+it("injects the published basketball version from its owning version file", async () => {
+	const { default: config } = await import("../../vite.basketball.config.js");
+	const { readFileSync } = await import("node:fs");
+	if (typeof config !== "object" || !("define" in config))
+		throw new Error("Missing basketball build definition");
+	expect(config.define?.__BASKETBALL_VERSION__).toBe(
+		JSON.stringify(
+			readFileSync("src/sports/basketball/version.txt", "utf8").trim(),
+		),
+	);
+});

@@ -1,12 +1,13 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { canonicalBasketballFixture } from "./canonicalFixture.js";
+import { selectOrangeU11 } from "./profileFixture.js";
 
 const START = new Date("2026-09-05T09:00:00");
 test.beforeEach(async ({ page }) => {
 	await page.clock.install({ time: new Date(START.getTime() - 60000) });
 	await page.clock.pauseAt(START);
 	await page.goto("./");
+	await selectOrangeU11(page);
 });
 
 test("explicit recovery preserves paused numeric match without storing drafts or names", async ({
@@ -34,9 +35,39 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 	await page
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();
+	await page
+		.getByRole("button", { name: "Planera placeringar", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Föreslå placeringar", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Bekräfta placeringar", exact: true })
+		.click();
+	await page
+		.getByRole("button", {
+			name: "Spelare 1: Alice Fiction Vänster vinge på plan",
+			exact: true,
+		})
+		.click();
+	await page
+		.getByRole("button", {
+			name: "Spelare 2: Bob Fiction Höger vinge på plan",
+			exact: true,
+		})
+		.click();
 	await page.locator("#start").click();
 	await page.clock.fastForward(15000);
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await page
+		.getByRole("button", {
+			name: "Spelare 1: Alice Fiction Höger vinge på plan",
+			exact: true,
+		})
+		.click();
+	await page
+		.getByRole("button", { name: "Spelare 5: E Fiction på bänk", exact: true })
+		.click();
 	const saved = await page.evaluate(() => Object.values(sessionStorage));
 	expect(saved).toHaveLength(1);
 	expect(saved[0]).not.toContain("Fiction");
@@ -45,7 +76,16 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:15");
 	await expect(
-		page.getByRole("button", { name: "Spelare 1 på plan" }),
+		page.getByRole("button", {
+			name: "Spelare 5 Höger vinge på plan",
+			exact: true,
+		}),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", {
+			name: "Spelare 2 Vänster vinge på plan",
+			exact: true,
+		}),
 	).toBeVisible();
 	await expect(page.getByText("Alice Fiction")).toHaveCount(0);
 });
@@ -139,52 +179,10 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	page,
 	context,
 }) => {
-	const origin = "https://aydabd.github.io";
-	const production = "/match-planner/basketball/";
-	const preview = `/match-planner/pulls/42/commits/sha-${"a".repeat(40)}/basketball/`;
-	const otherPreview = `/match-planner/pulls/42/commits/sha-${"b".repeat(40)}/basketball/`;
-	const headerAsset = readFileSync("dist-basketball/index.html", "utf8").match(
-		/<img class="basketball-header-shot" src="\.\/(assets\/header-shot-[A-Za-z0-9_-]+\.webp)"/,
-	)?.[1];
-	if (!headerAsset) throw new Error("Missing built basketball header asset");
-	expect(readFileSync(resolve("dist-basketball", headerAsset))).toEqual(
-		readFileSync("src/sports/basketball/header-shot.webp"),
-	);
-	// Serve exact already-built assets on the canonical origin. Every other request is aborted.
-	await context.route("**/*", async (route) => {
-		const url = new URL(route.request().url());
-		const mount = [production, preview, otherPreview].find((path) =>
-			url.pathname.startsWith(path),
-		);
-		if (url.origin !== origin || !mount) {
-			await route.abort();
-			return;
-		}
-		const asset = url.pathname.slice(mount.length);
-		if (asset === "") {
-			await route.fulfill({
-				path: resolve("dist-basketball/index.html"),
-				contentType: "text/html",
-			});
-			return;
-		}
-		if (asset === headerAsset) {
-			await route.fulfill({
-				path: resolve("dist-basketball", headerAsset),
-				contentType: "image/webp",
-			});
-			return;
-		}
-		if (!/^assets\/index-[A-Za-z0-9_-]+\.(js|css)$/.test(asset)) {
-			await route.abort();
-			return;
-		}
-		await route.fulfill({
-			path: resolve("dist-basketball", asset),
-			contentType: asset.endsWith(".css") ? "text/css" : "text/javascript",
-		});
-	});
+	const { origin, production, preview, otherPreview } =
+		await canonicalBasketballFixture(context);
 	await page.goto(`${origin}${production}`);
+	await selectOrangeU11(page);
 	await page
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();
@@ -240,6 +238,7 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		"Ingen sparad match",
 	);
 	await second.getByRole("button", { name: "Spara match lokalt" }).click();
+	await selectOrangeU11(second);
 	await second
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();
@@ -320,4 +319,93 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 	);
 	expect(newSnapshot.matchId).not.toBe(previewId);
+});
+
+test("restored byteskontroll recomputes from confirmed match time without stale announcements", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#305 visual-first substitution reminder",
+		},
+	],
+}, async ({ page }) => {
+	test.skip(
+		new URL(page.url()).pathname !== "/",
+		"Local nested mount is deliberately denied",
+	);
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await page.getByRole("button", { name: "Spara match lokalt" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	await page.getByRole("button", { name: "Visa bytesförslag" }).click();
+	await page.locator("#start").click();
+	await page.clock.fastForward(181000);
+	await page.locator("#stop").click();
+	const before = await page.evaluate(() =>
+		JSON.parse(Object.values(sessionStorage)[0]),
+	);
+	await page.reload();
+	const observeAnnouncement = () =>
+		page.locator("#rotation-announcement").evaluateHandle((node) => {
+			let count = 0;
+			const observer = new MutationObserver((records) => {
+				count += records.length;
+			});
+			observer.observe(node, {
+				childList: true,
+				subtree: true,
+				characterData: true,
+			});
+			return { count: () => count, stop: () => observer.disconnect() };
+		});
+	const mutations = await observeAnnouncement();
+	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(page.locator("#rotation-reminder-message")).toHaveText(
+		"Pausad byteskontroll",
+	);
+	await expect(page.locator("#rotation-reminder-time")).toHaveText("00:59");
+	await expect(page.locator("#rotation-announcement")).toBeEmpty();
+	await expect(page.locator("#clock-card")).toHaveAttribute(
+		"data-cue",
+		"neutral",
+	);
+	await page.locator("#resume").click();
+	await expect(page.locator("#rotation-reminder-message")).toHaveText(
+		"Förbered byte",
+	);
+	await expect(page.locator("#rotation-announcement")).toBeEmpty();
+	expect(await mutations.evaluate((value) => value.count())).toBe(0);
+	await page.clock.fastForward(59000);
+	await expect(page.locator("#rotation-reminder-message")).toHaveText(
+		"Kontrollera byte – bekräfta periodpaus",
+	);
+	await expect(page.locator("#rotation-announcement")).toContainText(
+		"Kontrollera byte",
+	);
+	const after = await page.evaluate(() =>
+		JSON.parse(Object.values(sessionStorage)[0]),
+	);
+	expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
+	expect(await mutations.evaluate((value) => value.count())).toBe(1);
+	await mutations.evaluate((value) => value.stop());
+	await mutations.dispose();
+	await page.locator("#end").click();
+	await expect(page.locator("#rotation-announcement")).toHaveText(
+		"Kontrollera bytesförslag i periodpaus. Ut: Spelare 3, Spelare 4. In: Spelare 5, Spelare 6.",
+	);
+	await page.reload();
+	const restoredAnnouncement = page.locator("#rotation-announcement");
+	const restoredMutations = await observeAnnouncement();
+	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(
+		page.getByRole("button", { name: "Bekräfta föreslagna byten" }),
+	).toBeVisible();
+	await expect(restoredAnnouncement).toBeEmpty();
+	await page.getByRole("button", { name: "Föreslå byten" }).click();
+	await expect(restoredAnnouncement).toBeEmpty();
+	expect(await restoredMutations.evaluate((value) => value.count())).toBe(0);
+	await restoredMutations.evaluate((value) => value.stop());
+	await restoredMutations.dispose();
 });
