@@ -1,5 +1,9 @@
 import { getHandballProfile, type HandballProfile } from "./policy.js";
-import { HANDBALL_COACH_EVIDENCE } from "./policySources.js";
+import {
+	emptyGoalKickoffLimitation,
+	HANDBALL_COACH_EVIDENCE,
+	HANDBALL_POLICY_SOURCES,
+} from "./policySources.js";
 
 export function duration(seconds: number) {
 	return `${Math.floor(seconds / 60)
@@ -35,13 +39,15 @@ export function profileRuleSummary(profile: HandballProfile) {
 }
 
 type ProfileSourceId =
-	HandballProfile["sources"][keyof HandballProfile["sources"]]["id"];
+	| HandballProfile["sources"][keyof HandballProfile["sources"]]["id"]
+	| typeof HANDBALL_POLICY_SOURCES.hfSydResults.id;
 
 type ProfileStatus =
 	"Vald matchprofil (ej bekräftad)" | "Bekräftad matchprofil";
 
 function profileSources(profile: HandballProfile) {
 	const { hfSyd, tbbu, playingRules } = profile.sources;
+	const { hfSydResults } = HANDBALL_POLICY_SOURCES;
 	const { season, ageClass } = profile.applicability;
 	return [
 		{
@@ -74,6 +80,20 @@ function profileSources(profile: HandballProfile) {
 			title: `Spelregler ${playingRules.edition}`,
 			category: "rule",
 		},
+		...(profile.publicResults
+			? []
+			: ([
+					{
+						id: hfSydResults.id,
+						url: hfSydResults.url,
+						checkedAt: hfSydResults.checked,
+						section: hfSydResults.section,
+						edition: "Utgåva ej angiven",
+						publisher: "HF Syd",
+						title: "Resultatrapportering",
+						category: "rule",
+					},
+				] as const)),
 	] as const;
 }
 
@@ -104,22 +124,28 @@ function profileGuidance(profile: HandballProfile, status: ProfileStatus) {
 			rule(
 				due === undefined
 					? `Ingen utbildningstimeout. ${teamTimeoutNote(profile)}`
-					: `Utbildningstimeout omkring ${duration(due)} per halvlek, vid nästa naturliga avbrott. Domaren ansvarar och spelarna stannar på planen. Ingen lagtimeout.`,
+					: `Utbildningstimeout omkring ${duration(due)} per halvlek, vid nästa naturliga avbrott. Domaren ansvarar; spelarna stannar på planen i 1–2 minuter. Ingen lagtimeout.`,
 				hfSyd.id,
 				tbbu.id,
 				...(due === undefined ? [playingRules.id] : []),
 			),
 			rule(
 				profile.kickoffGoalkeeper === "explicit-empty-allowed"
-					? "Spel med tomt mål är tillåtet; bekräfta målvakt eller tomt mål."
+					? `Reglerna tillåter tomt mål under spel. ${emptyGoalKickoffLimitation}`
 					: "Välj målvakt före matchstart.",
 				playingRules.id,
+				...(profile.kickoffGoalkeeper === "explicit-empty-allowed"
+					? [tbbu.id]
+					: []),
 			),
 			rule(
 				profile.publicResults
 					? "Resultat får visas enligt förbundets bestämmelser; appen publicerar inga resultat."
-					: "Resultat och tabeller visas inte offentligt.",
+					: "HF Syd: Resultat registreras inte och visas inte i hallen. Nationellt visas inte resultat eller tabeller på webbplatser eller i skrivna dokument.",
 				tbbu.id,
+				...(profile.publicResults
+					? []
+					: [HANDBALL_POLICY_SOURCES.hfSydResults.id]),
 			),
 		],
 		recommendation: {

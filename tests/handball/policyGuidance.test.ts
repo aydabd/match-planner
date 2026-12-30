@@ -146,3 +146,49 @@ it("keeps timeout sources precise for child and older profiles", () => {
 		"shf-playing-rules-2025-dec",
 	]);
 });
+
+it.each(["15", "16", "17", "19"] as const)(
+	"separates U%s empty-goal play from unassessed youth kickoff applicability",
+	(age) => {
+		const id = `handball.hf-syd-u${age}-2026-27.v1`;
+		const view = handballPolicyGuidance(id, id).profiles[0];
+		const guidance = view?.rules.find(({ text }) => text.includes("tomt mål"));
+		expect(guidance?.text).toContain("under spel");
+		expect(guidance?.text).toContain("matchstart utan målvakt är ej bedömd");
+		expect(guidance?.text).toContain("domaren");
+		expect(guidance?.text).toContain("tävlingens bestämmelser");
+		expect(guidance?.sourceIds).toEqual([
+			"shf-playing-rules-2025-dec",
+			"shf-tbbu-2026-27",
+		]);
+	},
+);
+
+it("distinguishes HF Syd child hall and registration rules from national publication rules", () => {
+	const u12 = "handball.hf-syd-u12-2026-27.v1";
+	const child = handballPolicyGuidance(u11, u11).profiles[0];
+	const youth = handballPolicyGuidance(u12, u12).profiles[0];
+	const results = child?.rules.find(({ text }) => text.includes("Resultat"));
+	expect(results?.text).toContain("registreras inte");
+	expect(results?.text).toContain("visas inte i hallen");
+	expect(results?.text).toContain("webbplatser eller i skrivna dokument");
+	expect(results?.sourceIds).toEqual(["shf-tbbu-2026-27", "hf-syd-results"]);
+	expect(
+		child?.sources.find(({ id }) => id === "hf-syd-results"),
+	).toMatchObject({
+		url: "https://svenskhandboll.se/hf-syd/tavling/bestammelser/matchprotokoll-och-resultatrapportering-spelad-match",
+		section: "Barn U10-U11",
+	});
+	expect(youth?.sources.some(({ id }) => id === "hf-syd-results")).toBe(false);
+	expect(
+		youth?.rules.find(({ text }) => text.includes("Resultat"))?.text,
+	).toContain("appen publicerar inga resultat");
+});
+
+it("presents the duration of a referee-led education timeout as guidance only", () => {
+	const child = handballPolicyGuidance(u11, u11).profiles[0];
+	expect(
+		child?.rules.find(({ text }) => text.startsWith("Utbildningstimeout"))
+			?.text,
+	).toContain("1–2 minuter");
+});
