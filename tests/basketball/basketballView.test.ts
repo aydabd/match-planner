@@ -5,6 +5,7 @@ import {
 } from "../../src/sports/basketball/matchSession.js";
 import {
 	basketballView,
+	rotationAnnouncementView,
 	rotationListView,
 } from "../../src/sports/basketball/matchView.js";
 import { basketballProfile } from "../../src/sports/basketball/policy.js";
@@ -262,7 +263,7 @@ it("projects actual period progress and explicit start actions without changing 
 	});
 });
 
-it("shows only the current legal-stage rotation list with distinct local labels", () => {
+it("shows and announces only changed current legal-stage rotation lists with distinct local labels", () => {
 	const ready = createBasketballSession(
 		[1, 2, 3, 4, 5, 6],
 		[1, 2, 3, 4],
@@ -293,17 +294,131 @@ it("shows only the current legal-stage rotation list with distinct local labels"
 	const pause = act(boundary, { type: "end-period" });
 	const proposal = suggestRotation(pause);
 	if (proposal.kind !== "proposal") throw new Error("Missing proposal");
-	expect(
-		rotationListView(pause, true, projectRotation(pause), proposal, name),
-	).toEqual({
+	const list = rotationListView(
+		pause,
+		true,
+		projectRotation(pause),
+		proposal,
+		name,
+	);
+	expect(list).toEqual({
 		kind: "confirmable",
 		outgoing: ["Demo (3)", "Demo (4)"],
 		incoming: ["Demo (5)", "Demo (6)"],
 	});
+	const boundaryReminder = "Kontrollera byte – bekräfta periodpaus";
+	expect(
+		rotationAnnouncementView(
+			boundaryReminder,
+			null,
+			undefined,
+			undefined,
+			true,
+		),
+	).toEqual({
+		proposalKey: undefined,
+		message: boundaryReminder,
+	});
+	const reminder = "Kontrollera bytesförslag i periodpaus";
+	const first = rotationAnnouncementView(
+		reminder,
+		list,
+		proposal,
+		undefined,
+		true,
+	);
+	expect(first).toEqual({
+		proposalKey: "[0,[3,4],[5,6]]",
+		message: `${reminder}. Ut: Demo (3), Demo (4). In: Demo (5), Demo (6).`,
+	});
+	const refreshed = suggestRotation(pause);
+	if (refreshed.kind !== "proposal")
+		throw new Error("Missing repeated proposal");
+	expect(
+		rotationAnnouncementView(
+			reminder,
+			list,
+			refreshed,
+			first.proposalKey,
+			false,
+		),
+	).toEqual({
+		proposalKey: first.proposalKey,
+		message: undefined,
+	});
+
 	const manual = act(pause, { type: "set-lineup", lineup: [1, 2, 3, 5] });
 	expect(
 		rotationListView(manual, true, projectRotation(manual), proposal, name),
 	).toBeNull();
+	const invalidated = rotationAnnouncementView(
+		"",
+		null,
+		undefined,
+		first.proposalKey,
+		false,
+	);
+	expect(invalidated).toEqual({
+		proposalKey: first.proposalKey,
+		message: undefined,
+	});
+	const revised = suggestRotation(manual);
+	if (revised.kind !== "proposal") throw new Error("Missing revised proposal");
+	const revisedList = rotationListView(
+		manual,
+		true,
+		projectRotation(manual),
+		revised,
+		name,
+	);
+	expect(
+		rotationAnnouncementView(
+			reminder,
+			revisedList,
+			revised,
+			invalidated.proposalKey,
+			false,
+		),
+	).toEqual({
+		proposalKey: "[1,[3],[6]]",
+		message: `${reminder}. Ut: Demo (3). In: Demo (6).`,
+	});
+	const returned = act(manual, { type: "set-lineup", lineup: [1, 2, 3, 4] });
+	const returnedProposal = suggestRotation(returned);
+	if (returnedProposal.kind !== "proposal")
+		throw new Error("Missing renewed proposal");
+	const returnedList = rotationListView(
+		returned,
+		true,
+		projectRotation(returned),
+		returnedProposal,
+		name,
+	);
+	const renewed = rotationAnnouncementView(
+		reminder,
+		returnedList,
+		returnedProposal,
+		invalidated.proposalKey,
+		false,
+	);
+	expect(renewed).toEqual({
+		proposalKey: "[2,[3,4],[5,6]]",
+		message: first.message,
+	});
+	const noOp = act(returned, { type: "set-lineup", lineup: [4, 3, 2, 1] });
+	expect(noOp).toBe(returned);
+	expect(
+		rotationAnnouncementView(
+			reminder,
+			returnedList,
+			returnedProposal,
+			renewed.proposalKey,
+			false,
+		),
+	).toEqual({
+		proposalKey: renewed.proposalKey,
+		message: undefined,
+	});
 });
 
 it("projects general guidance without assuming an age profile", async () => {

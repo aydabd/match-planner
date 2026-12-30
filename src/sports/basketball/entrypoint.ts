@@ -9,7 +9,12 @@ import { createBasketballHistoryFlow } from "./historyFlow.js";
 import { isBasketballIdentity } from "./matchIdentity.js";
 import type { BasketballAction, BasketballSession } from "./matchSession.js";
 import { parseBasketballHistory } from "./matchStatistics.js";
-import { basketballView, duration, rotationListView } from "./matchView.js";
+import {
+	basketballView,
+	duration,
+	rotationAnnouncementView,
+	rotationListView,
+} from "./matchView.js";
 import {
 	BASKETBALL_PROFILES,
 	type BasketballProfile,
@@ -553,7 +558,10 @@ function mount() {
 	const recoveryStatus = element("recovery-status");
 	const recoveryActions = element("recovery-actions");
 	function showTab(selectedPage: ReturnType<typeof page>) {
-		if (selectedPage !== pages.match) delete rotationReminder.dataset.arrival;
+		if (selectedPage !== pages.match) {
+			setText(rotationAnnouncement, "");
+			delete rotationReminder.dataset.arrival;
+		}
 		for (const { tab, panel } of tabs) {
 			const selected = tab === selectedPage.tab;
 			panel.hidden = !selected;
@@ -2046,17 +2054,34 @@ function mount() {
 		) {
 			rotationAnnouncement.dataset.period = String(state.period);
 			rotationAnnouncement.dataset.stage = "0";
+			delete rotationAnnouncement.dataset.proposalKey;
 			setText(rotationAnnouncement, "");
 		}
-		if (stage > Number(rotationAnnouncement.dataset.stage)) {
+		const stageAdvanced = stage > Number(rotationAnnouncement.dataset.stage);
+		const announcement = rotationAnnouncementView(
+			reminder,
+			list,
+			rotationProposal,
+			rotationAnnouncement.dataset.proposalKey,
+			stageAdvanced,
+		);
+		if (
+			announcement.proposalKey !== undefined &&
+			announcement.proposalKey !== rotationAnnouncement.dataset.proposalKey
+		)
+			rotationAnnouncement.dataset.proposalKey = announcement.proposalKey;
+		const visible = !pages.match.panel.hidden && !document.hidden;
+		if (announcement.message !== undefined || !stage || !announce)
+			setText(
+				rotationAnnouncement,
+				announce && visible ? (announcement.message ?? "") : "",
+			);
+		if (stageAdvanced) {
 			rotationAnnouncement.dataset.stage = String(stage);
-			const visible = !pages.match.panel.hidden && !document.hidden;
-			setText(rotationAnnouncement, announce && visible ? reminder : "");
 			if (announce && visible && stage < 3 && reminderMotion.matches)
 				rotationReminder.dataset.arrival = cue;
 			else delete rotationReminder.dataset.arrival;
 		} else if (!stage || !announce) {
-			setText(rotationAnnouncement, "");
 			delete rotationReminder.dataset.arrival;
 		}
 		if (!rotationEnabled) return;

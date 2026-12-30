@@ -114,3 +114,28 @@ export function rotationListView(
 		} as const;
 	return null;
 }
+
+export function rotationAnnouncementView(
+	reminder: string,
+	list: ReturnType<typeof rotationListView>,
+	proposal: RotationProposal | undefined,
+	previousKey: string | undefined,
+	stageAdvanced: boolean,
+) {
+	if (list?.kind === "confirmable" && proposal) {
+		const proposalKey = JSON.stringify([
+			proposal.base.substitutions.length,
+			proposal.outgoing,
+			proposal.incoming,
+		]);
+		if (proposalKey !== previousKey)
+			return {
+				proposalKey,
+				message: `${reminder}. Ut: ${list.outgoing.join(", ")}. In: ${list.incoming.join(", ")}.`,
+			};
+	}
+	return {
+		proposalKey: previousKey,
+		message: stageAdvanced ? reminder : undefined,
+	};
+}
