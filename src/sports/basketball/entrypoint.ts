@@ -69,7 +69,11 @@ import {
 	restoreStandardMatch,
 	type StandardMatch,
 } from "./standardMatch.js";
-import { standardDuration, standardMatchView } from "./standardMatchView.js";
+import {
+	createStandardCoachEstimate,
+	standardDuration,
+	standardMatchView,
+} from "./standardMatchView.js";
 import {
 	type StandardBasketballAction,
 	standardQuarterTicks,
@@ -706,6 +710,35 @@ function mount() {
 	let controller = newController(count.valueAsNumber, EASY_BASKET_ORANGE_U11);
 	let standard: StandardMatch | undefined;
 	let standardDraft: readonly number[] | undefined;
+	const standardEstimate = createStandardCoachEstimate(() => performance.now());
+	const estimateToggle = element<HTMLInputElement>("standard-estimate-toggle");
+	const estimateDisplay = element("standard-estimate-display");
+	estimateToggle.checked = false;
+	function paintStandardEstimate() {
+		estimateDisplay.hidden = !standard || !estimateToggle.checked;
+		if (estimateDisplay.hidden || !standard) return;
+		const ticks = standardEstimate.remaining(
+			standard.read().session,
+			standard.needsSync(),
+		);
+		setText(
+			element("standard-estimate"),
+			ticks === undefined ? "—" : standardDuration(Math.ceil(ticks / 10) * 10),
+		);
+	}
+	function invalidateStandardEstimate() {
+		standardEstimate.invalidate();
+		paintStandardEstimate();
+	}
+	function resetStandardEstimate() {
+		estimateToggle.checked = false;
+		invalidateStandardEstimate();
+	}
+	estimateToggle.addEventListener("change", invalidateStandardEstimate);
+	document.addEventListener("visibilitychange", () => {
+		if (document.hidden) invalidateStandardEstimate();
+	});
+	window.addEventListener("pagehide", invalidateStandardEstimate);
 	let recoveryModeLocked = false;
 	let updatePracticeControls: (() => void) | undefined;
 	const selectedStandard = () =>
@@ -828,6 +861,7 @@ function mount() {
 		wall: () => Date.now(),
 		restore: ({ controller: restored, snapshot }) => {
 			standard = undefined;
+			resetStandardEstimate();
 			standardDraft = undefined;
 			setText(
 				element("report-time-explanation"),
@@ -866,6 +900,7 @@ function mount() {
 		},
 		restoreStandard: (snapshot) => {
 			standard = restoreStandardMatch(snapshot.recording, snapshot.profileId);
+			resetStandardEstimate();
 			confirmed = true;
 			confirmedLabels = new Map();
 			draftNames = [];
@@ -1258,10 +1293,13 @@ function mount() {
 		setText(elapsed, view.elapsed);
 		setText(element("elapsed-label"), "Bekräftad mätt speltid");
 		setText(
+			element("remaining-label"),
+			"Senast registrerat på officiell klocka",
+		);
+		paintStandardEstimate();
+		setText(
 			remaining,
-			state.clockObserved || view.ready
-				? standardDuration(view.remaining)
-				: "—",
+			state.clockObserved ? standardDuration(view.remaining) : "—",
 		);
 		setText(period, view.period);
 		setText(status, view.status);
@@ -1386,6 +1424,16 @@ function mount() {
 		if (!standard) return;
 		try {
 			standard.dispatch(action);
+			if (
+				estimateToggle.checked &&
+				!document.hidden &&
+				(action.type === "observe-clock" ||
+					action.type === "correct-clock" ||
+					action.type === "resynchronize")
+			)
+				standardEstimate.observe(standard.read().session);
+			else if (action.type !== "record-lineup" || action.at === null)
+				standardEstimate.invalidate();
 			if (action.type === "record-lineup")
 				updatePlanLineup(standard.read().session.lineup);
 			paintPlan();
@@ -1397,6 +1445,7 @@ function mount() {
 			status.focus();
 			updatePracticeControls?.();
 		} catch {
+			invalidateStandardEstimate();
 			setText(
 				status,
 				"Observationen kunde inte registreras. Kontrollera tid och aktuellt matchläge.",
@@ -1409,7 +1458,10 @@ function mount() {
 	}
 	function currentStandardObservation() {
 		if (!standard) return undefined;
-		if (!standardRemaining.reportValidity()) return undefined;
+		if (!standardRemaining.reportValidity()) {
+			invalidateStandardEstimate();
+			return undefined;
+		}
 		const state = standard.read().session,
 			elapsedTicks =
 				standardQuarterTicks(state.period, state.profileId) -
@@ -1521,6 +1573,7 @@ function mount() {
 			state.clock === "running" &&
 			opportunity === "confirmed"
 		) {
+			invalidateStandardEstimate();
 			setText(
 				status,
 				"En bekräftad bytesmöjlighet kan inte registreras vid observerad pågående klocka. Registrera aktuell klockobservation eller välj ej bedömd.",
@@ -1546,6 +1599,7 @@ function mount() {
 		}
 		const state = controller.read();
 		setText(element("elapsed-label"), "Spelad tid");
+		setText(element("remaining-label"), "Kvar i perioden");
 		const view = basketballView(state, proposal());
 		setText(elapsed, confirmed ? view.elapsed : "—");
 		setText(remaining, confirmed ? view.remaining : "—");
@@ -2206,6 +2260,7 @@ function mount() {
 			showTab(pages.match);
 			return;
 		}
+		resetStandardEstimate();
 		if ("regulationPeriods" in profile) {
 			const roster = Array.from({ length: size }, (_, i) => i + 1);
 			standard = createStandardMatch(
@@ -2256,6 +2311,7 @@ function mount() {
 		showTab(pages.match);
 	});
 	profileChoice.addEventListener("change", () => {
+		resetStandardEstimate();
 		paintSetup();
 		paintClock();
 	});
@@ -2480,7 +2536,8 @@ function mount() {
 	paintClock();
 	window.setInterval(() => {
 		try {
-			if (!standard) {
+			if (standard) paintStandardEstimate();
+			else {
 				paintClock();
 				if (__BASKETBALL_PREVIEW_MOUNT__) updatePracticeControls?.();
 			}
