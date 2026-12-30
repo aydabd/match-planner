@@ -594,6 +594,17 @@ class VerifiedReleaseBundleTest(unittest.TestCase):
                 with self.verified(archive, "basketball"):
                     self.fail("Reserved marker or worker accepted")
 
+    def test_exact_matching_bundle_rejects_preview_only_bytes_or_paths(self):
+        for sport, path, body in (
+                ("football", "assets/hidden.html", "<button hidden>Öva med fiktiva spelare</button>"),
+                ("basketball", "assets/leak.JS", 'if(false) button.textContent="Ladda fiktiva exempelmatcher"'),
+                ("handball", "assets/leak.css", 'button::after{content:"Till periodslut"}'),
+                ("handball", "assets/Practice/index.html", "ordinary text")):
+            archive = self.bundle(sport, extra=[(path, body)])
+            with self.subTest(sport=sport, path=path), self.assertRaises(ValueError):
+                with self.verified(archive, sport):
+                    self.fail("Preview-only production bytes accepted")
+
 
 class ReleaseMountCompositionTest(unittest.TestCase):
     setUp = PreviewTest.setUp
@@ -674,6 +685,15 @@ class ReleaseMountCompositionTest(unittest.TestCase):
                 self.assertFalse(third.parent.exists())
             self.assertFalse(second.parent.exists())
         self.assertFalse(first.parent.exists())
+        self.assertEqual(self.snapshot(self.site), original)
+
+    def test_matching_preview_marker_bundle_never_mutates_seeded_snapshot(self):
+        self.put(self.site, "basketball/index.html", b"verified sibling")
+        original = self.snapshot(self.site)
+        archive = self.bundle("handball", extra=[("assets/hidden.js", 'if(false) button.textContent="Ladda fiktiva exempelmatcher"')])
+        with self.assertRaises(ValueError):
+            with self.compose(self.site, archive, "handball"):
+                self.fail("Invalid production bundle yielded candidate")
         self.assertEqual(self.snapshot(self.site), original)
 
     def test_bad_archive_and_identity_never_change_source(self):

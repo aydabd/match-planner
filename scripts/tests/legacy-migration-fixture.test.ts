@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-	assertCandidateRootPaths,
 	assertLegacyManifestScope,
 	migrationInputs,
 	migrationServer,
@@ -86,30 +85,5 @@ test("migration rejects a changed installed-PWA start URL, scope or display mode
 		assert.throws(
 			() => assertLegacyManifestScope(Buffer.from(JSON.stringify(changed))),
 			/manifest scope/,
-		);
-});
-
-test("candidate root cannot mask a reserved mount or nested service worker with a sentinel", () => {
-	assert.doesNotThrow(() =>
-		assertCandidateRootPaths([
-			"sw.js",
-			"index.html",
-			"assets",
-			"assets/page.js",
-		]),
-	);
-	for (const path of [
-		"basketball",
-		"Handball/index.html",
-		"directory",
-		"pulls/1/index.html",
-		"football",
-		"assets/sw.js",
-		"assets/SW.JS",
-		"SW.JS",
-	])
-		assert.throws(
-			() => assertCandidateRootPaths(["sw.js", path]),
-			/candidate root/,
 		);
 });

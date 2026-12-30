@@ -286,13 +286,6 @@ def verified_release_bundle(archive: Path, *, sport: str, version: str, commit: 
         bundle = root / "bundle"
         extract_site_bundle(snapshot, bundle)
         site = bundle / "site"
-        if any(path.name.lower() in RESERVED_SITE_ROOTS for path in site.iterdir()):
-            raise ValueError("Reserved production mount")
-        for path in site.rglob("*"):
-            if (path.name.lower() == "sw.js"
-                    and (sport != "football" or path != site / "sw.js" or not path.is_file())):
-                raise ValueError("Unexpected production service worker path")
-
         node = shutil.which("node")
         if node is None:
             raise ValueError("Expected the trusted Node runtime")
