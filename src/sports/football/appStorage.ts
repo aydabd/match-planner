@@ -1,11 +1,99 @@
 /// <reference types="vite/client" />
 
+import {
+	practiceDocument,
+	practiceMount,
+	practicePreviewOrigin,
+	practiceStorageKey,
+	validPracticeToken,
+} from "./practiceScope.ts";
+
+const base = import.meta.env?.BASE_URL ?? "";
+const practiceEnabled =
+	import.meta.env?.VITE_MATCHPLANNER_PREVIEW === "1" &&
+	typeof window !== "undefined" &&
+	practiceMount(base) &&
+	practicePreviewOrigin(location.origin);
+const documentMode =
+	import.meta.env?.VITE_MATCHPLANNER_PREVIEW === "1" &&
+	typeof document !== "undefined"
+		? practiceDocument(
+				base,
+				location.origin,
+				location.pathname,
+				document.documentElement.getAttribute("data-practice-page"),
+			)
+		: "ordinary";
+const page =
+	documentMode === "ordinary" || documentMode === "denied"
+		? null
+		: documentMode;
+export const practiceDenied = documentMode === "denied";
+const marker = `preview:${base}:practice-token`;
+function currentToken(): string | null {
+	try {
+		const token = sessionStorage.getItem(marker);
+		return validPracticeToken(token) ? token : null;
+	} catch {
+		return null;
+	}
+}
+const token = page ? currentToken() : null;
+export const practiceRoute = page;
+function practiceKey(key: string): string | null {
+	return practiceStorageKey(base, token, currentToken(), key);
+}
+export function practiceActive(): boolean {
+	return page !== null && token !== null && token === currentToken();
+}
+
+export function guardPracticePage(): void {
+	if (!page) return;
+	window.addEventListener("pageshow", (event) => {
+		if (event.persisted && currentToken() !== token) location.reload();
+	});
+}
+
 /**
  * The only module that touches the browser's localStorage. It lists every key
  * the app saves, so "clear all saved data" can never miss one, and it absorbs
  * storage errors (private browsing, quota, disabled storage): the app keeps
  * working for the current tab, it just won't remember across reloads.
  */
+
+export function practiceInvitationAvailable(): boolean {
+	return (
+		practiceEnabled &&
+		!practiceDenied &&
+		(page !== null ||
+			location.pathname === base ||
+			location.pathname === `${base}index.html`)
+	);
+}
+
+export function beginPractice(): boolean {
+	if (!page || currentToken() !== null) return false;
+	try {
+		const next = crypto.randomUUID();
+		if (!validPracticeToken(next)) return false;
+		sessionStorage.setItem(marker, next);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+export function clearPractice(): void {
+	if (!practiceActive()) return;
+	const prefix = practiceKey("");
+	if (!prefix) return;
+	const keys = Array.from({ length: sessionStorage.length }, (_, index) =>
+		sessionStorage.key(index),
+	);
+	sessionStorage.removeItem(marker);
+	for (const key of keys)
+		if (key?.startsWith(prefix)) sessionStorage.removeItem(key);
+}
 
 /** Every key the app saves. Bump the version suffix if a value's shape changes. */
 export const STORAGE_KEYS = {
@@ -83,7 +171,11 @@ export function isPreview(): boolean {
 	return import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1";
 }
 
-function storedKey(key: string): string {
+function storedKey(key: string): string | null {
+	if (import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceDenied)
+		return null;
+	if (import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceRoute)
+		return practiceKey(key);
 	return isPreview() ? `preview:${import.meta.env.BASE_URL}:${key}` : key;
 }
 
@@ -94,7 +186,8 @@ function storage(): Storage {
 /** The saved value, or null if there is none or storage is unavailable. */
 export function readItem(key: string): string | null {
 	try {
-		return storage().getItem(storedKey(key));
+		const scoped = storedKey(key);
+		return scoped === null ? null : storage().getItem(scoped);
 	} catch {
 		return null;
 	}
@@ -102,7 +195,8 @@ export function readItem(key: string): string | null {
 
 export function writeItem(key: string, value: string): void {
 	try {
-		storage().setItem(storedKey(key), value);
+		const scoped = storedKey(key);
+		if (scoped !== null) storage().setItem(scoped, value);
 	} catch {
 		// Not fatal: the in-memory state still works for this tab.
 	}
@@ -110,7 +204,8 @@ export function writeItem(key: string, value: string): void {
 
 export function removeItem(key: string): void {
 	try {
-		storage().removeItem(storedKey(key));
+		const scoped = storedKey(key);
+		if (scoped !== null) storage().removeItem(scoped);
 	} catch {
 		// Nothing saved, or storage unavailable: either way it is gone.
 	}

@@ -6,6 +6,7 @@ import { assessPlaytime } from "../core/playtimeAssessment.js";
 import type { StoredReport } from "../core/report.js";
 import { SOURCES } from "../sports/football/policy.js";
 import { loadMatchFiles } from "./matchFileStorage.js";
+import { practiceActive, practiceRoute } from "./practice.js";
 import { loadReports } from "./reportStorage.js";
 import {
 	reportAsText,
@@ -97,7 +98,13 @@ export function createReportList(callbacks: {
  */
 export function createReportView(records: TeamRecords): ReportView {
 	let shown: StoredReport | null = null;
+	const practicing =
+		import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" &&
+		practiceRoute === "report" &&
+		practiceActive();
+
 	const status = byId("reportShareStatus");
+	const matchFileSaveBtn = byId("matchFileSaveBtn") as HTMLButtonElement;
 
 	function show(stored: StoredReport): void {
 		shown = stored;
@@ -105,7 +112,7 @@ export function createReportView(records: TeamRecords): ReportView {
 		const matchFile = loadMatchFiles().find(
 			(f) => f.audit.matchId === stored.matchId,
 		);
-		(byId("matchFileSaveBtn") as HTMLButtonElement).disabled = !matchFile;
+		matchFileSaveBtn.disabled = !matchFile;
 		const { report } = stored;
 		const nameOf = (id: string) =>
 			report.players.find((p) => p.id === id)?.name ?? id;
@@ -138,7 +145,7 @@ export function createReportView(records: TeamRecords): ReportView {
 			source.href =
 				SOURCES[assessment.size === "7v7" ? "svff7v7" : "svff9v9"].url;
 			source.textContent = TEXT.report.playtimeRecommendationSource;
-			recommendation.append(" ", source);
+			recommendation.append(" ", practicing ? source.textContent : source);
 			if (assessment.below.length > 0) {
 				const below = document.createElement("ul");
 				for (const player of assessment.below) {
@@ -269,6 +276,10 @@ export function createReportView(records: TeamRecords): ReportView {
 					nameOf(d.outId),
 					d.rules,
 				);
+				if (practicing) {
+					item.append(what);
+					return item;
+				}
 				const area = document.createElement("textarea");
 				area.id = `deviationNote-${d.eventId}`;
 				area.maxLength = LIMITS.deviationNoteLength;
@@ -314,7 +325,7 @@ export function createReportView(records: TeamRecords): ReportView {
 	}
 
 	byId("reportCopyBtn").addEventListener("click", async () => {
-		if (!shown) return;
+		if (practicing || !shown) return;
 		try {
 			await navigator.clipboard.writeText(reportAsText(shown));
 			status.textContent = TEXT.report.copied;
@@ -334,7 +345,7 @@ export function createReportView(records: TeamRecords): ReportView {
 	}
 
 	byId("reportSaveBtn").addEventListener("click", () => {
-		if (!shown) return;
+		if (practicing || !shown) return;
 		download(
 			`matchrapport-${shown.match.date.slice(0, 10) || shown.savedAt.slice(0, 10)}.json`,
 			JSON.stringify(shown, null, 2),
@@ -342,12 +353,15 @@ export function createReportView(records: TeamRecords): ReportView {
 	});
 
 	// The match file for the shown report, if this device still keeps it.
-	byId("matchFileSaveBtn").addEventListener("click", () => {
+	matchFileSaveBtn.addEventListener("click", () => {
+		if (practicing) return;
 		const file = loadMatchFiles().find(
 			(f) => f.audit.matchId === shown?.matchId,
 		);
 		if (file) download(matchFileName(file), matchFileToJson(file));
 	});
 
+	if (practicing)
+		document.getElementById("reportShareTitle")?.closest("section")?.remove();
 	return { show };
 }

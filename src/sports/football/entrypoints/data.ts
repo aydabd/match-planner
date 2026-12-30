@@ -3,5 +3,4 @@ import "../../../ui/style.css";
 import { createDataView } from "../../../ui/dataView.js";
 import { initPage } from "../../../ui/page.js";
 
-initPage("data");
-createDataView(deviceMatchRecords);
+if (initPage("data")) createDataView(deviceMatchRecords);
