@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { parseMatchFile } from "../../src/core/matchFile.js";
+import { secondsPlayed } from "../../src/core/timeline.js";
 import {
 	makeMatchFile,
 	monthExampleMatches,
+	namedExampleSettings,
 	seasonExampleMatches,
 } from "../../src/sports/football/exampleFixtures.js";
+import { TEAM_SIZES } from "../../src/sports/football/formations.js";
 import {
 	practiceDocument,
 	practiceMount,
@@ -143,6 +146,8 @@ it("emits the existing built practice views only in a canonical preview", async 
 		expect(previewScripts).toContain("Till nästa byteskontroll");
 		expect(previewScripts).toContain("Fiktiv trupp med säsongshistorik");
 		expect(previewScripts).toContain("Cleo");
+		expect(previewScripts).toContain("Spelform (fiktiv trupp)");
+		expect(previewScripts).toContain("Klara");
 		expect(previewScripts).toContain("Numrerad trupp");
 		const production = await buildFiles("/match-planner/", "0");
 		expect(
@@ -158,7 +163,7 @@ it("emits the existing built practice views only in a canonical preview", async 
 			.flatMap((file) => (file.type === "chunk" ? [file.code] : []))
 			.join("\n");
 		expect(scripts).not.toMatch(
-			/Numrerad trupp|Fiktiv trupp med säsongshistorik|Cleo|Öva med fiktiva spelare|Övningsläge|Övningsscenario:|Till periodslut|Till nästa byteskontroll|practice-token|practice\/match\//,
+			/Spelform \(fiktiv trupp\)|\bKlara\b|Numrerad trupp|Fiktiv trupp med säsongshistorik|Cleo|Öva med fiktiva spelare|Övningsläge|Övningsscenario:|Till periodslut|Till nästa byteskontroll|practice-token|practice\/match\//,
 		);
 	} finally {
 		vi.unstubAllEnvs();
@@ -322,4 +327,81 @@ it("retains the original fixture defaults and explicit match settings", () => {
 	expect(custom.audit.matchId).toBe("match-2");
 	expect(custom.audit.createdAt).toBe("2026-09-06T12:00:00.000Z");
 	expect(custom.endedAt).toBe(300);
+});
+
+it("generates valid format-specific fictional histories without changing legacy 7v7", () => {
+	const cases = [
+		["5v5", 7, 360, 270],
+		["9v9", 11, 600, 450],
+		["11v11", 13, 640, 480],
+	] as const;
+	for (const [size, players, monthMinutes, seasonMinutes] of cases) {
+		const settings = namedExampleSettings(size);
+		const month = monthExampleMatches("Röda", 8, 1, settings).map(
+			parseMatchFile,
+		);
+		const season = seasonExampleMatches(settings).map(parseMatchFile);
+		for (const [history, minutes] of [
+			[month, monthMinutes],
+			[season, seasonMinutes],
+		] as const) {
+			expect(
+				history.reduce(
+					(total, match) =>
+						total +
+						(secondsPlayed(match.timeline, match.endedAt)[
+							match.squad.players[0]?.id ?? ""
+						]?.total ?? 0),
+					0,
+				) / 60,
+			).toBe(minutes);
+			for (const match of history) {
+				expect(match.setup.formatId.startsWith(`${size}:`)).toBe(true);
+				expect(match.setup.periods).toBe(TEAM_SIZES[size].periods);
+				expect(match.setup.periodSeconds).toBe(
+					TEAM_SIZES[size].periodMinutes * 60,
+				);
+				expect(match.setup.rotationSeconds).toBe(
+					TEAM_SIZES[size].defaultRotationSeconds,
+				);
+				expect(match.squad.players).toHaveLength(players);
+				expect(
+					new Set(match.squad.players.map((player) => player.name)).size,
+				).toBe(players);
+				expect(
+					match.squad.players.filter((player) => player.goalkeeper),
+				).toHaveLength(1);
+				for (const event of match.timeline) {
+					if (event.type !== "lineup") continue;
+					expect(event.keeperId).toBe(match.squad.players[0]?.id);
+					expect(Object.values(event.zones).flat()).toHaveLength(players - 3);
+					expect(new Set(Object.values(event.zones).flat()).size).toBe(
+						players - 3,
+					);
+				}
+			}
+		}
+	}
+	expect(
+		monthExampleMatches("Röda", 8, 1, namedExampleSettings("7v7")),
+	).toEqual(monthExampleMatches("Röda", 8));
+	expect(seasonExampleMatches(namedExampleSettings("7v7"))).toEqual(
+		seasonExampleMatches(),
+	);
+});
+
+it("requires an unambiguous supported format for named practice and keeps numbered practice separate", async () => {
+	const { selectedPracticeFixture } = await import("../../src/ui/practice.js");
+	const select = (query: string) =>
+		selectedPracticeFixture(new URLSearchParams(query));
+	expect(select("scenario=named")).toBeNull();
+	expect(select("scenario=season&size=3v3")).toBeNull();
+	expect(select("scenario=month&size=7v7:2-3-1")).toBeNull();
+	expect(select("scenario=numbered&size=9v9")).toBeNull();
+	expect(select("scenario=unknown&size=5v5")).toBeNull();
+	expect(select("scenario=named&scenario=month&size=5v5")).toBeNull();
+	expect(select("scenario=season&size=5v5&size=9v9")).toBeNull();
+	expect(select("scenario=numbered&scenario=numbered")).toBeNull();
+	expect(select("scenario=numbered")?.roster.players).toHaveLength(9);
+	expect(select("scenario=named&size=7v7")?.roster.formatId).toBe("7v7:2-3-1");
 });

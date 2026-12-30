@@ -805,6 +805,10 @@ function mount() {
 		"rules",
 		"about",
 	] as const;
+	function clearEventAnnouncement() {
+		const announcement = element("last-event-announcement");
+		if (announcement.textContent) announcement.textContent = "";
+	}
 	function selectView(
 		view: (typeof tabs)[number],
 		focus: "tab" | "heading" = "tab",
@@ -819,6 +823,7 @@ function mount() {
 		if (__HANDBALL_PREVIEW_MOUNT__ && practiceNotice)
 			element(`${view}-panel`).prepend(practiceNotice);
 		if (view !== "match") {
+			clearEventAnnouncement();
 			estimateSyncedAt = undefined;
 			clearReviewPulse();
 		}
@@ -1300,6 +1305,7 @@ function mount() {
 		selectView("match", "heading");
 	});
 	window.addEventListener("pagehide", () => {
+		clearEventAnnouncement();
 		savedOnPageHide = saving && lease ? { failure: saveRecovery() } : undefined;
 		releaseRecovery();
 	});
@@ -1704,7 +1710,44 @@ function mount() {
 					: `Tid för lagändring: ${duration(elapsed)}`
 				: "";
 	}
-	function render(focusId?: number) {
+	function renderLastEvent(
+		view: ReturnType<typeof handballView>,
+		announce: boolean,
+	) {
+		const actual = view.latestSubstitution;
+		const last = view.events.slice(-1)[0] ?? "";
+		const timestamp = actual
+			? `Halvlek ${actual.half} · ${actual.elapsed}`
+			: "";
+		const recorded = actual ? `Senaste enskilda byte · ${timestamp}` : last;
+		const outgoingName = actual ? label(actual.outgoing) : "";
+		const incomingName = actual ? label(actual.incoming) : "";
+		const event = element("last-event");
+		event.hidden = recorded === "";
+		event.dataset.deviation = String(actual?.deviation === true);
+		element("last-event-pair").hidden = actual === undefined;
+		for (const [id, value] of [
+			["last-event-summary", recorded],
+			["last-event-outgoing", outgoingName],
+			["last-event-incoming", incomingName],
+			["last-event-assessment", actual?.assessment ?? ""],
+		] as const) {
+			const node = element(id);
+			if (node.textContent !== value) node.textContent = value;
+		}
+		if (
+			announce &&
+			(!actual ||
+				state.events[state.events.length - 1]?.type === "substitution") &&
+			!document.hidden &&
+			!element("match-panel").hidden
+		) {
+			element("last-event-announcement").textContent = actual
+				? `Registrerat byte. ${timestamp}. Ut: ${outgoingName}. In: ${incomingName}. ${actual.assessment}.`
+				: recorded;
+		}
+	}
+	function render(focusId?: number, announceEvent = false) {
 		recoveryButtons();
 		renderRecoverySync();
 		const focused = document.activeElement;
@@ -1793,13 +1836,7 @@ function mount() {
 		element("education-departure-count").textContent = String(
 			view.educationDepartureEvents,
 		);
-		const actual = view.latestSubstitution;
-		const event = element("last-event");
-		const recorded = actual
-			? `Senaste enskilda byte · Halvlek ${actual.half} · ${actual.elapsed} · Ut: ${label(actual.outgoing)} · In: ${label(actual.incoming)} · ${actual.assessment}`
-			: (view.events.slice(-1)[0] ?? "");
-		if (event.textContent !== recorded) event.textContent = recorded;
-		event.dataset.deviation = String(actual?.deviation === true);
+		renderLastEvent(view, announceEvent);
 		const selection = element("selection");
 		const selected =
 			outgoing === undefined
@@ -2046,7 +2083,11 @@ function mount() {
 		official.value = duration(state.elapsedSeconds);
 		for (const select of [possession, exitOrder, exception])
 			select.value = "unknown";
-		render(focusId);
+		render(
+			focusId,
+			action.type !== "recover-sync" &&
+				state.events.length > previous.events.length,
+		);
 		saveRecovery();
 	}
 	let displayedSync: HandballSession | undefined;
@@ -2247,6 +2288,7 @@ function mount() {
 		saveRecovery();
 	});
 	document.addEventListener("visibilitychange", () => {
+		clearEventAnnouncement();
 		clearReviewPulse();
 		coachSyncedAt = undefined;
 		renderCoachClock();
