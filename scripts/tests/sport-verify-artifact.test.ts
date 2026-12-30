@@ -207,3 +207,72 @@ test("actual verifier CLI rejects missing or malformed identity and leaks no sid
 	assert.equal(bad.stderr, "Sport artifact manifest verification failed.\n");
 	assert.equal(readFileSync(f.manifest, "utf8"), sentinel);
 });
+
+test("canonical selected production bytes reject known preview-only markers", (t) => {
+	const f = fixture(t);
+	for (const [file, content] of [
+		["app.js", 'if(false) button.textContent="Ladda fiktiva exempelmatcher"'],
+		["app.CSS", 'button::after{content:"Till periodslut"}'],
+		["hidden.html", "<button hidden>Öva med fiktiva spelare</button>"],
+	] as const) {
+		writeFileSync(join(f.site, file), content);
+		const manifest = createSportArtifactManifest(f.site, identity);
+		writeFileSync(f.manifest, `${JSON.stringify(manifest)}\n`);
+		assert.throws(
+			() => verifySportArtifactFile(f.site, f.manifest, identity),
+			/preview-only.*marker/i,
+		);
+		rmSync(join(f.site, file));
+	}
+});
+
+test("canonical selected production rejects forbidden directories and nested worker paths", (t) => {
+	const f = fixture(t);
+	for (const path of [
+		"practice",
+		"Practice/start",
+		"assets/practice",
+		"basketball",
+		"Handball",
+		"directory",
+		"football",
+		"assets/sw.js",
+		"assets/SW.JS",
+	]) {
+		mkdirSync(join(f.site, path), { recursive: true });
+		const manifest = createSportArtifactManifest(f.site, identity);
+		writeFileSync(f.manifest, `${JSON.stringify(manifest)}\n`);
+		assert.throws(() => verifySportArtifactFile(f.site, f.manifest, identity));
+		rmSync(join(f.site, path.split("/")[0] ?? ""), { recursive: true });
+	}
+});
+
+test("selected production rejects conflicting worker or preview roots even with a valid sentinel", (t) => {
+	const f = fixture(t);
+	for (const path of ["pulls", "preview-version.json", "SW.JS"]) {
+		mkdirSync(join(f.site, path));
+		assert.throws(() => verifySportArtifactFile(f.site, f.manifest, identity));
+		rmSync(join(f.site, path), { recursive: true });
+	}
+	const child = {
+		...identity,
+		sport: "handball",
+		basePath: "/match-planner/handball/",
+	} as const;
+	assert.throws(() => verifySportArtifactFile(f.site, f.manifest, child));
+});
+
+test("production path policy does not reject unrelated names containing practice text", (t) => {
+	const f = fixture(t);
+	mkdirSync(join(f.site, "practice-notes"));
+	writeFileSync(
+		join(f.site, "practice-notes", "examples.js"),
+		"ordinary production content",
+	);
+	const manifest = createSportArtifactManifest(f.site, identity);
+	writeFileSync(f.manifest, `${JSON.stringify(manifest)}\n`);
+	assert.deepEqual(
+		verifySportArtifactFile(f.site, f.manifest, identity),
+		manifest,
+	);
+});

@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import {
 	lstatSync,
 	mkdtempSync,
-	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -13,7 +12,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
 	createSportArtifactManifest,
-	reservedRoot,
 	type SportArtifactManifest,
 } from "../../scripts/sport-artifact.ts";
 import { verifySportArtifactFile } from "../../scripts/sport-verify-artifact.ts";
@@ -78,18 +76,6 @@ export function assertLegacyManifestScope(content: Buffer | undefined) {
 		throw new Error("Unexpected legacy manifest scope");
 }
 
-/** Match the dormant release bundle's root ownership boundary. Include empty directories. */
-export function assertCandidateRootPaths(paths: readonly string[]) {
-	for (const path of paths) {
-		const segments = path.split(/[/\\]/);
-		if (
-			reservedRoot(segments[0]?.toLowerCase() ?? "") ||
-			(segments.at(-1)?.toLowerCase() === "sw.js" && path !== "sw.js")
-		)
-			throw new Error("Unexpected candidate root mount or worker");
-	}
-}
-
 function snapshot(root: string, manifest: SportArtifactManifest) {
 	return new Map(
 		manifest.files.map(({ path, bytes, sha256 }) => {
@@ -141,9 +127,6 @@ export function prepareMigration(env: Record<string, string | undefined>) {
 				commit: input.commit,
 				basePath: BASE,
 			},
-		);
-		assertCandidateRootPaths(
-			readdirSync(input.root, { recursive: true, encoding: "utf8" }),
 		);
 		const old = snapshot(oldRoot, oldManifest);
 		const candidate = snapshot(input.root, candidateManifest);
