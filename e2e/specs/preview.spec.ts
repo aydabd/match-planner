@@ -193,11 +193,11 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 	await expect(scenario).toContainText("Du styr själv och kan testa fritt.");
 	await page.getByRole("button", { name: "Öva med fiktiva spelare" }).click();
 	await expect(
-		page.getByRole("button", { name: "Öva med fiktiva spelare" }),
+		page.getByRole("button", { name: "Numrerad trupp" }),
 	).toBeVisible();
 	await expect(match.root).toBeHidden();
 	await expect(scenario).toBeVisible();
-	await page.getByRole("button", { name: "Öva med fiktiva spelare" }).click();
+	await page.getByRole("button", { name: "Numrerad trupp" }).click();
 	await expect(page).toHaveURL(/\/practice\/start\//);
 	await expect(
 		page.getByRole("textbox", { name: "Namn, spelare 1", exact: true }),
@@ -443,7 +443,7 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 	expect(await ordinaryBytes()).toEqual(ordinary);
 	await page.goBack();
 	await expect(
-		page.getByRole("button", { name: "Öva med fiktiva spelare" }),
+		page.getByRole("button", { name: "Numrerad trupp" }),
 	).toBeVisible();
 	await expect(page.getByText("Startat och speltid")).toHaveCount(0);
 	expect(await ordinaryBytes()).toEqual(ordinary);
@@ -470,7 +470,7 @@ test("ordinary and practice coaches see equal outcomes for the same fictional ma
 				name: "Öva med fiktiva spelare",
 			});
 			await invite.click();
-			await invite.click();
+			await page.getByRole("button", { name: "Numrerad trupp" }).click();
 		} else {
 			await setup.addPlayers(names);
 			await setup.markGoalkeeper("Spelare 1");
@@ -545,4 +545,70 @@ test("ordinary and practice coaches see equal outcomes for the same fictional ma
 	const ordinary = await test.step("Ordinary synthetic coach journey", () =>
 		coachJourney("ordinary"));
 	expect(practice).toEqual(ordinary);
+});
+
+test("named practice squad loads existing fictional match history once", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/305 (fictional fixture reuse)",
+	},
+}, async ({ page, setup, history, match }) => {
+	await setup.open();
+	await setup.addPlayers(["Ordinarie demo"]);
+	const first = page.getByRole("textbox", {
+		name: "Namn, spelare 1",
+		exact: true,
+	});
+	const enter = async (label: string) => {
+		await page.getByRole("button", { name: "Öva med fiktiva spelare" }).click();
+		await page.getByRole("button", { name: label }).click();
+		await expect(first).toHaveValue("Alva");
+		await expect(first).toHaveJSProperty("readOnly", true);
+	};
+	const exit = async () => {
+		await page.getByRole("button", { name: "Avsluta övningsläge" }).click();
+		await expect(first).toHaveValue("Ordinarie demo");
+	};
+	await enter("Fiktiv trupp Röda (7 mot 7)");
+	await page.getByRole("link", { name: "Statistik", exact: true }).click();
+	await expect(history.count).toHaveText(
+		"Inga matcher än. Spela en match eller läs in matchfiler.",
+	);
+	await exit();
+	await enter("Fiktiv trupp med 8 exempelmatcher");
+	await page.getByRole("link", { name: "Statistik", exact: true }).click();
+	await expect(history.count).toHaveText("8 matcher över 1 månad.");
+	await expect(
+		history.row("Startat och speltid", "Alva").getByRole("cell").nth(3),
+	).toHaveText("160 min");
+	await exit();
+	await enter("Fiktiv trupp med säsongshistorik");
+	await page.getByRole("link", { name: "Statistik", exact: true }).click();
+	await expect(history.count).toHaveText("6 matcher över 6 månader.");
+	const alva = history.row("Startat och speltid", "Alva");
+	await expect(alva.getByRole("cell").nth(0)).toHaveText("6");
+	await expect(alva.getByRole("cell").nth(3)).toHaveText("120 min");
+	await page.getByRole("link", { name: "Start", exact: true }).click();
+	await page.reload();
+	await expect(first).toHaveValue("Alva");
+	await setup.setMatchLength(1, 5);
+	await setup.startButton.click();
+	await match.startClock();
+	await expect(match.pitchPlayer("Alva")).toBeVisible();
+	await page.getByRole("button", { name: "Till periodslut" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Speltid", exact: true }),
+	).toBeVisible();
+	await page.getByRole("link", { name: "Statistik", exact: true }).click();
+	await expect(history.count).toHaveText(/^7 matcher över /);
+	await expect(alva.getByRole("cell").nth(3)).toHaveText("125 min");
+	await page.reload();
+	await expect(history.count).toHaveText(/^7 matcher över /);
+	await exit();
+	await page.getByRole("link", { name: "Statistik", exact: true }).click();
+	await expect(history.count).toHaveText(
+		"Inga matcher än. Spela en match eller läs in matchfiler.",
+	);
 });

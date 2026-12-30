@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { parseMatchFile } from "../../src/core/matchFile.js";
+import {
+	makeMatchFile,
+	monthExampleMatches,
+	seasonExampleMatches,
+} from "../../src/sports/football/exampleFixtures.js";
 import {
 	practiceDocument,
 	practiceMount,
@@ -135,6 +141,9 @@ it("emits the existing built practice views only in a canonical preview", async 
 			.join("\n");
 		expect(previewScripts).toContain("Övningsscenario:");
 		expect(previewScripts).toContain("Till nästa byteskontroll");
+		expect(previewScripts).toContain("Fiktiv trupp med säsongshistorik");
+		expect(previewScripts).toContain("Cleo");
+		expect(previewScripts).toContain("Numrerad trupp");
 		const production = await buildFiles("/match-planner/", "0");
 		expect(
 			production.some((file) => file.fileName.startsWith("practice/")),
@@ -149,7 +158,7 @@ it("emits the existing built practice views only in a canonical preview", async 
 			.flatMap((file) => (file.type === "chunk" ? [file.code] : []))
 			.join("\n");
 		expect(scripts).not.toMatch(
-			/Öva med fiktiva spelare|Övningsläge|Övningsscenario:|Till periodslut|Till nästa byteskontroll|practice-token|practice\/match\//,
+			/Numrerad trupp|Fiktiv trupp med säsongshistorik|Cleo|Öva med fiktiva spelare|Övningsläge|Övningsscenario:|Till periodslut|Till nästa byteskontroll|practice-token|practice\/match\//,
 		);
 	} finally {
 		vi.unstubAllEnvs();
@@ -265,4 +274,52 @@ it("requires explicit practice opt-in and clears only its own token namespace", 
 		vi.unstubAllGlobals();
 		vi.resetModules();
 	}
+});
+
+it("generates reusable valid named fictional matches for month and season history", () => {
+	const month = monthExampleMatches("Röda", 8);
+	const season = seasonExampleMatches();
+	expect(month.map((file) => file.audit.matchId)).toEqual(
+		Array.from({ length: 8 }, (_, i) => `Röda-${i + 1}`),
+	);
+	expect(season.map((file) => file.match.date)).toEqual([
+		"2026-03-14",
+		"2026-04-14",
+		"2026-05-14",
+		"2026-06-14",
+		"2026-07-14",
+		"2026-08-14",
+	]);
+	for (const file of [...month, ...season]) {
+		expect(
+			parseMatchFile(file).squad.players.map((player) => player.name),
+		).toEqual([
+			"Alva",
+			"Bo",
+			"Cleo",
+			"Dino",
+			"Ebba",
+			"Filip",
+			"Greta",
+			"Hugo",
+			"Ines",
+		]);
+	}
+});
+
+it("retains the original fixture defaults and explicit match settings", () => {
+	const standard = parseMatchFile(makeMatchFile());
+	expect(standard.audit.matchId).toBe("match-1");
+	expect(standard.endedAt).toBe(1200);
+	const custom = parseMatchFile(
+		makeMatchFile({
+			seed: 2,
+			periods: 1,
+			periodMinutes: 5,
+			createdAt: "2026-09-06T12:00:00.000Z",
+		}),
+	);
+	expect(custom.audit.matchId).toBe("match-2");
+	expect(custom.audit.createdAt).toBe("2026-09-06T12:00:00.000Z");
+	expect(custom.endedAt).toBe(300);
 });

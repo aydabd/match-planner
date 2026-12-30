@@ -1,19 +1,13 @@
 import { matchFileToJson } from "../../src/core/matchFile.js";
-import { makeMatchFile, NAMES } from "../../tests/support/matchFiles.js";
+import { seasonExampleMatches } from "../../src/sports/football/exampleFixtures.js";
 import { expect, test } from "../fixtures.js";
 import { SQUAD } from "../support/squads.js";
 
 /** Six matches, one a month from March to August. Alva is in goal in all. */
-const FILES = Array.from({ length: 6 }, (_, i) => {
-	const file = makeMatchFile({
-		matchId: `match-${i}`,
-		seed: 10 + i,
-		date: `2026-${String(3 + i).padStart(2, "0")}-14`,
-		opponent: `Lag ${i + 1}`,
-		names: NAMES.slice(0, 9),
-	});
-	return { name: `match-${i}.json`, contents: matchFileToJson(file) };
-});
+const FILES = seasonExampleMatches().map((file) => ({
+	name: `${file.audit.matchId}.json`,
+	contents: matchFileToJson(file),
+}));
 
 test.describe("Season history", () => {
 	test.beforeEach(async ({ setup }) => {
