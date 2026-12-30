@@ -1,0 +1,1 @@
+import{M as e,O as t,P as n,S as r,T as i,U as a,g as o,l,w as c}from"./page-Cwi_Ei_f.js";function s(){return t({formatId:a.id})}function u(){let t=r(c(o.draft,l()));if(t)try{return e(JSON.parse(t),{allowEmptySquad:!0})}catch{}return s()}function d(e){i(c(o.draft,l()),n(e))}export{u as n,d as r,s as t};

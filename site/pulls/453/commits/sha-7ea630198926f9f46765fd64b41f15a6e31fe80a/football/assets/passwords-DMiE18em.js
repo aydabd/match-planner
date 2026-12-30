@@ -1,0 +1,1 @@
+import{B as e}from"./page-Cwi_Ei_f.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
