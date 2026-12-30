@@ -1,6 +1,16 @@
 import { LIMITS } from "../core/limits.js";
 import { isPreview } from "../sports/football/appStorage.js";
 import headerShot from "../sports/football/header-shot.webp";
+import { practicePageForDirectory } from "../sports/football/practiceScope.js";
+import {
+	exitPractice,
+	guardPracticePage,
+	practiceActive,
+	practiceDenied,
+	practiceRoute,
+	practiceUrl,
+	showPracticeInvitation,
+} from "./practice.js";
 import {
 	activeTeamId,
 	createTeam,
@@ -94,13 +104,23 @@ function renderLinks<Id extends string>(
 	linkClass: string,
 	pages: readonly PageDef<Id>[],
 	current: Id,
+	practicing = false,
 ): void {
 	const nav = document.getElementById(id);
 	if (!nav) return;
 	nav.replaceChildren(
 		...pages.map((page) => {
 			const a = document.createElement("a");
-			a.href = `${import.meta.env.BASE_URL}${page.path}`;
+			const destination = practicing
+				? practicePageForDirectory(page.path)
+				: undefined;
+			if (practicing && !destination) {
+				a.setAttribute("role", "link");
+				a.setAttribute("aria-disabled", "true");
+			} else
+				a.href = destination
+					? practiceUrl(destination)
+					: `${import.meta.env.BASE_URL}${page.path}`;
 			a.textContent = page.label;
 			a.className = linkClass;
 			if (page.id === current) a.setAttribute("aria-current", "page");
@@ -128,6 +148,8 @@ export function renderTeamSwitcher(): void {
 	const select = document.createElement("select");
 	select.id = "teamSwitcherSelect";
 	select.setAttribute("aria-label", t.label);
+	const practicing =
+		import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceActive();
 	const current = activeTeamId();
 	for (const team of listTeams()) {
 		const option = document.createElement("option");
@@ -147,6 +169,7 @@ export function renderTeamSwitcher(): void {
 		switchBtn.disabled = select.value === current;
 	});
 	switchBtn.addEventListener("click", () => {
+		if (practicing) return;
 		switchTeam(select.value);
 		location.reload();
 	});
@@ -156,6 +179,8 @@ export function renderTeamSwitcher(): void {
 	newTeamBtn.className = "btn btn-ghost";
 	newTeamBtn.id = "teamSwitcherNewBtn";
 	newTeamBtn.textContent = t.newTeam;
+	newTeamBtn.disabled = practicing;
+	select.disabled = practicing;
 
 	const form = document.createElement("form");
 	form.className = "team-switcher-new-form";
@@ -186,6 +211,7 @@ export function renderTeamSwitcher(): void {
 	});
 	form.addEventListener("submit", (event) => {
 		event.preventDefault();
+		if (practicing) return;
 		const name = nameInput.value.trim();
 		if (name === "") return;
 		createTeam(name);
@@ -215,7 +241,15 @@ function registerServiceWorker(): void {
 export function initPage(
 	current: PageId,
 	statisticsPage?: StatisticsPageId,
-): void {
+): boolean {
+	if (import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceDenied) {
+		const notice = document.createElement("p");
+		notice.textContent =
+			"Övningssidan är inte tillgänglig på den här adressen.";
+		notice.setAttribute("role", "alert");
+		document.getElementById("app")?.replaceChildren(notice);
+		return false;
+	}
 	stampVersion();
 	stampCopyright();
 	if (isPreview()) {
@@ -228,12 +262,58 @@ export function initPage(
 		const notice = document.createElement("p");
 		notice.className = "hint";
 		notice.textContent = TEXT.previewNotice;
-		document.getElementById("app")?.prepend(notice);
+		if (!(import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceRoute))
+			document.getElementById("app")?.prepend(notice);
 	} else {
 		for (const el of document.querySelectorAll("[data-preview-only]"))
 			el.remove();
 	}
 	renderSportBanner();
+	if (import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceRoute) {
+		guardPracticePage();
+		const nav = document.getElementById("pageNav");
+		if (practiceActive()) {
+			renderLinks("pageNav", "page-nav-link", PAGES, current, true);
+			if (statisticsPage)
+				renderLinks(
+					"statisticsSubNav",
+					"page-subnav-link",
+					STATISTICS_PAGES,
+					statisticsPage,
+					true,
+				);
+			renderTeamSwitcher();
+			const exit = document.createElement("button");
+			exit.type = "button";
+			exit.className = "btn btn-secondary";
+			exit.textContent = "Avsluta övningsläge";
+			exit.addEventListener("click", exitPractice);
+
+			const notice = document.createElement("p");
+			notice.className = "hint";
+			notice.textContent = "Övningsläge – fiktiva spelare";
+			const limitations = document.createElement("p");
+			limitations.className = "hint";
+			limitations.textContent =
+				"Personuppgifter, filer och lagbyte är avstängda.";
+			const controls = document.createElement("div");
+			controls.className = "row-buttons";
+			controls.append(notice, exit, limitations);
+			nav?.parentElement?.append(controls);
+			for (const id of ["dataOpenBtn", "historyDataLink"]) {
+				const link = document.getElementById(id);
+				link?.removeAttribute("href");
+				link?.setAttribute("role", "link");
+				link?.setAttribute("aria-disabled", "true");
+			}
+		} else {
+			nav?.replaceChildren();
+			document.getElementById("app")?.replaceChildren();
+			showPracticeInvitation();
+			return false;
+		}
+		return true;
+	}
 	renderLinks("pageNav", "page-nav-link", PAGES, current);
 	// The secondary strip exists only in the three statistics pages' HTML (#119).
 	if (statisticsPage) {
@@ -246,4 +326,5 @@ export function initPage(
 	}
 	renderTeamSwitcher();
 	registerServiceWorker();
+	return true;
 }

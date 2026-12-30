@@ -8,6 +8,7 @@ import { encryptJson, securePackageToJson } from "../core/securePackage.js";
 import { byId, card, downloadJson, field } from "./domHelpers.js";
 import { loadSeasonData } from "./historyData.js";
 import { loadPlayerNotes } from "./playerNotesStorage.js";
+import { practiceActive } from "./practice.js";
 import { activeTeamId } from "./teamStorage.js";
 import { TEXT } from "./text.js";
 
@@ -15,6 +16,8 @@ function buildSeasonReportCard(
 	history: SeasonHistory,
 	levelCounts: Record<DevelopmentArea, number>,
 ): HTMLElement {
+	const practicing =
+		import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceActive();
 	const t = TEXT.history.seasonReport;
 	const section = card(t.title);
 	section.classList.add("season-report-card");
@@ -58,6 +61,7 @@ function buildSeasonReportCard(
 		for (const summary of player.developmentSummary) {
 			const textarea = document.createElement("textarea");
 			textarea.rows = 2;
+			textarea.readOnly = practicing;
 			const level = levelByArea.get(summary.area);
 			textarea.value =
 				(level ? t.developmentLevelPrefix(level.level, level.of) : "") +
@@ -78,6 +82,7 @@ function buildSeasonReportCard(
 
 	const passwordInput = document.createElement("input");
 	passwordInput.type = "password";
+	passwordInput.disabled = practicing;
 	passwordInput.autocomplete = "off";
 	section.append(field(t.passwordLabel, passwordInput, "seasonReportPassword"));
 
@@ -92,7 +97,9 @@ function buildSeasonReportCard(
 	exportButton.type = "button";
 	exportButton.className = "btn btn-secondary";
 	exportButton.textContent = t.exportButton;
+	exportButton.disabled = practicing;
 	exportButton.addEventListener("click", async () => {
+		if (practicing) return;
 		if (passwordInput.value === "") {
 			status.textContent = t.needPassword;
 			return;
@@ -127,7 +134,9 @@ function buildSeasonReportCard(
 	printButton.type = "button";
 	printButton.className = "btn btn-secondary";
 	printButton.textContent = t.printButton;
+	printButton.disabled = practicing;
 	printButton.addEventListener("click", () => {
+		if (practicing) return;
 		document.body.classList.add("printing-season-report");
 		window.print();
 		window.setTimeout(
