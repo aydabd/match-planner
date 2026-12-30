@@ -1,1 +1,0 @@
-import{D as e,E as t,F as n,I as r,R as i,_ as a,l,q as s,w as c}from"./page-CxTjfEvj.js";function o(){return n({formatId:s.id})}function u(){let e=c(t(a.draft,l()));if(e)try{return r(JSON.parse(e),{allowEmptySquad:!0})}catch{}return o()}function d(n){e(t(a.draft,l()),i(n))}export{u as n,d as r,o as t};
