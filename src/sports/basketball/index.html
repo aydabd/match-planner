@@ -162,6 +162,21 @@
     <section id="lineup-card" aria-labelledby="lineup-title">
       <h2 id="lineup-title">Laguppställning</h2>
       <p>Välj först en spelare på plan, sedan en på bänken. Du bestämmer bytet; tidpunkten registreras.</p>
+      <section aria-labelledby="plan-title">
+        <h3 id="plan-title">Planerade placeringar</h3>
+        <button id="plan-toggle" type="button" aria-pressed="false">Planera placeringar</button>
+        <div id="plan-details" hidden>
+          <p>Illustrativa anfallsplaceringar, inte faktiska positioner eller en taktisk rekommendation. Avaktivering rensar alla placeringar.</p>
+          <p id="plan-rule-source"></p>
+          <p id="standard-plan-note" hidden>Placeringarna gäller bara denna session och återställs inte från en sparad match.</p>
+          <form id="plan-form">
+            <button type="button" id="plan-suggest">Föreslå placeringar</button>
+            <fieldset id="plan-draft" aria-label="Ändra placeringar"></fieldset>
+            <button type="submit" id="plan-apply">Bekräfta placeringar</button>
+          </form>
+        </div>
+        <p id="plan-status" role="status"></p>
+      </section>
       <div class="lineup-panels">
         <section class="court-panel" aria-labelledby="court-title" aria-describedby="court-description">
           <h3 id="court-title">På plan</h3>
@@ -203,21 +218,6 @@
         <button type="button" id="standard-apply-lineup">Registrera ändring</button>
       </div>
       <p id="last-event" class="notice" role="status"></p>
-      <section aria-labelledby="plan-title">
-        <h3 id="plan-title">Planerade placeringar</h3>
-        <button id="plan-toggle" type="button" aria-pressed="false">Planera placeringar</button>
-        <div id="plan-details" hidden>
-          <p>Illustrativa anfallsplaceringar, inte faktiska positioner eller en taktisk rekommendation. Avaktivering rensar alla placeringar.</p>
-          <p id="plan-rule-source"></p>
-          <p id="standard-plan-note" hidden>Placeringarna gäller bara denna session och återställs inte från en sparad match.</p>
-          <form id="plan-form">
-            <button type="button" id="plan-suggest">Föreslå placeringar</button>
-            <fieldset id="plan-draft" aria-label="Ändra placeringar"></fieldset>
-            <button type="submit" id="plan-apply">Bekräfta placeringar</button>
-          </form>
-        </div>
-        <p id="plan-status" role="status"></p>
-      </section>
     </section>
     </div>
     </div>
