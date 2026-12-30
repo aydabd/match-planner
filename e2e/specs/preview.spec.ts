@@ -187,9 +187,7 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 		ordinary.session.some(([key]) => key.includes(STORAGE_KEYS.draft)),
 	).toBe(true);
 	const scenario = page.getByText(/^Övningsscenario:/);
-	await expect(scenario).toContainText(
-		`9 fiktiva spelare · ${DEFAULT_FORMAT.label}`,
-	);
+	await expect(scenario).toContainText("fiktiva spelare");
 	await expect(scenario).toContainText("Du styr själv och kan testa fritt.");
 	await page.getByRole("button", { name: "Öva med fiktiva spelare" }).click();
 	await expect(
@@ -205,6 +203,12 @@ test("fictional practice advances real periods and keeps ordinary records unchan
 	await expect(
 		page.getByRole("textbox", { name: "Namn, spelare 1", exact: true }),
 	).toHaveJSProperty("readOnly", true);
+	await expect(
+		setup.teamSizes.getByRole("radio", { name: "7v7" }),
+	).toBeChecked();
+	await expect(
+		page.getByRole("textbox", { name: /^Namn, spelare / }),
+	).toHaveCount(9);
 	await expect(page.locator("#teamSwitcherNewBtn")).toBeDisabled();
 	await expect(page.locator("#pageNav a")).toHaveText(navLabels);
 	const practicePositions = await positions();
@@ -561,8 +565,12 @@ test("named practice squad loads existing fictional match history once", {
 		name: "Namn, spelare 1",
 		exact: true,
 	});
-	const enter = async (label: string) => {
+	const enter = async (label: string, size = "7v7") => {
 		await page.getByRole("button", { name: "Öva med fiktiva spelare" }).click();
+		await expect(page.getByRole("button", { name: label })).toBeDisabled();
+		await page
+			.getByRole("combobox", { name: "Spelform (fiktiv trupp)" })
+			.selectOption(size);
 		await page.getByRole("button", { name: label }).click();
 		await expect(first).toHaveValue("Alva");
 		await expect(first).toHaveJSProperty("readOnly", true);
@@ -571,7 +579,7 @@ test("named practice squad loads existing fictional match history once", {
 		await page.getByRole("button", { name: "Avsluta övningsläge" }).click();
 		await expect(first).toHaveValue("Ordinarie demo");
 	};
-	await enter("Fiktiv trupp Röda (7 mot 7)");
+	await enter("Fiktiv trupp Röda");
 	await page.getByRole("link", { name: "Statistik", exact: true }).click();
 	await expect(history.count).toHaveText(
 		"Inga matcher än. Spela en match eller läs in matchfiler.",
@@ -612,3 +620,75 @@ test("named practice squad loads existing fictional match history once", {
 		"Inga matcher än. Spela en match eller läs in matchfiler.",
 	);
 });
+
+for (const [size, players, historyLabel, count, minutes] of [
+	[
+		"5v5",
+		7,
+		"Fiktiv trupp med 8 exempelmatcher",
+		"8 matcher över 1 månad.",
+		360,
+	],
+	[
+		"9v9",
+		11,
+		"Fiktiv trupp med säsongshistorik",
+		"6 matcher över 6 månader.",
+		450,
+	],
+	[
+		"11v11",
+		13,
+		"Fiktiv trupp med 8 exempelmatcher",
+		"8 matcher över 1 månad.",
+		640,
+	],
+] as const) {
+	test(`named ${size} practice uses its fictional roster and actual history`, {
+		tag: ["@business", "@critical"],
+		annotation: {
+			type: "requirement",
+			description:
+				"https://github.com/aydabd/match-planner/issues/305 (fictional fixture formats)",
+		},
+	}, async ({ page, setup, history, match }) => {
+		await setup.open();
+		await setup.addPlayers(["Ordinarie demo"]);
+		await page.getByRole("button", { name: "Öva med fiktiva spelare" }).click();
+		const choice = page.getByRole("button", { name: historyLabel });
+		await expect(choice).toBeDisabled();
+		await page
+			.getByRole("combobox", { name: "Spelform (fiktiv trupp)" })
+			.selectOption(size);
+		await choice.click();
+		await expect(
+			setup.teamSizes.getByRole("radio", { name: size }),
+		).toBeChecked();
+		await expect(
+			page.getByRole("textbox", { name: /^Namn, spelare / }),
+		).toHaveCount(players);
+		await page.getByRole("link", { name: "Statistik", exact: true }).click();
+		await expect(history.count).toHaveText(count);
+		await expect(
+			history.row("Startat och speltid", "Alva").getByRole("cell").nth(3),
+		).toHaveText(`${minutes} min`);
+		await page.getByRole("link", { name: "Start", exact: true }).click();
+		await page.reload();
+		await expect(
+			setup.teamSizes.getByRole("radio", { name: size }),
+		).toBeChecked();
+		await setup.setMatchLength(1, 5);
+		await setup.startButton.click();
+		await match.startClock();
+		await expect(match.pitchPlayer("Alva")).toBeVisible();
+		await page.getByRole("button", { name: "Till periodslut" }).click();
+		await page.getByRole("link", { name: "Statistik", exact: true }).click();
+		await expect(
+			history.row("Startat och speltid", "Alva").getByRole("cell").nth(3),
+		).toHaveText(`${minutes + 5} min`);
+		await page.getByRole("button", { name: "Avsluta övningsläge" }).click();
+		await expect(
+			page.getByRole("textbox", { name: "Namn, spelare 1", exact: true }),
+		).toHaveValue("Ordinarie demo");
+	});
+}
