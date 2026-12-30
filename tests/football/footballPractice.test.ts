@@ -3,6 +3,7 @@ import {
 	practiceDocument,
 	practiceMount,
 	practicePage,
+	practicePageForDirectory,
 	practiceStorageKey,
 } from "../../src/sports/football/practiceScope.js";
 
@@ -53,6 +54,26 @@ describe("football practice routing", () => {
 		expect(
 			practicePage(base, "https://other.invalid", `${base}practice/match/`),
 		).toBeNull();
+	});
+	it("maps ordinary navigation only to supported practice pages", () => {
+		expect(practicePageForDirectory("")).toBe("start");
+		expect(practicePageForDirectory("match/")).toBe("match");
+		expect(practicePageForDirectory("report/")).toBe("report");
+		expect(practicePageForDirectory("statistics/")).toBe("statistics");
+		expect(practicePageForDirectory("statistics/sasongsrapport/")).toBe(
+			"seasonReport",
+		);
+		expect(practicePageForDirectory("about/")).toBe("about");
+		expect(practicePageForDirectory("data/")).toBeUndefined();
+		expect(
+			practicePageForDirectory("statistics/anteckningar/"),
+		).toBeUndefined();
+		expect(practicePageForDirectory("match")).toBeUndefined();
+		expect(practicePageForDirectory("/match/")).toBeUndefined();
+		expect(practicePageForDirectory("practice/match/")).toBeUndefined();
+		expect(practiceDocument(base, origin, `${base}practice/data/`, null)).toBe(
+			"denied",
+		);
 	});
 	it("isolates tokens and refuses stale or invalid tokens", () => {
 		const token = "01234567-89ab-4cde-8fab-0123456789ab";
