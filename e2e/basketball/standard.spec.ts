@@ -338,6 +338,10 @@ test("selected competition guidance is shown before confirmation and remains acc
 	tag: ["@business", "@critical"],
 	annotation: [
 		{ type: "requirement", description: "#305 Start / Regler och råd / Om" },
+		{
+			type: "requirement",
+			description: "#314 actual senior substitution opportunity",
+		},
 	],
 }, async ({ page }) => {
 	await page.goto("./");
@@ -366,6 +370,9 @@ test("selected competition guidance is shown before confirmation and remains acc
 	);
 	await expect(page.locator("#rules-profile-content")).toContainText(
 		"12 spelare",
+	);
+	await expect(page.locator("#rules-profile-content")).toContainText(
+		"En stoppad klocka räcker inte för ett tillåtet byte",
 	);
 	await expect(page.locator("#rules-profile-content")).toContainText(
 		"5 minuter",

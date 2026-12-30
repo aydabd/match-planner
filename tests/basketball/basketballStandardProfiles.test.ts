@@ -87,6 +87,23 @@ it("separates selected general and confirmed local guidance", () => {
 	expect(guidance.selected?.scope).toContain("Bekräfta");
 });
 
+it.each([district, fiba] as const)(
+	"explains that a stopped senior clock is not sufficient for a legal substitution: %s",
+	(id) => {
+		const entries = basketballPolicyGuidance({ selectedId: id }).selected
+			?.entries;
+		expect(
+			entries?.find(
+				({ source }) =>
+					source.id === "basketball.fiba.official-rules.2026-v1-1",
+			),
+		).toMatchObject({
+			kind: "rule",
+			summary: expect.stringContaining("En stoppad klocka räcker inte"),
+		});
+	},
+);
+
 it("rejects unknown runtime identities and unsupported envelope identity", () => {
 	const invalid = "unsupported" as StandardBasketballProfileId;
 	expect(() => createStandardMatch(roster, lineup, invalid)).toThrow();

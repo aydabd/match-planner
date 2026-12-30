@@ -22,7 +22,24 @@ export function basketballPolicyInventory(): PolicyInventory {
 			const document = documents.find(({ url }) => url === source.url);
 			if (document?.kind !== "document")
 				throw new Error(`Missing basketball source metadata: ${profile.id}`);
-			const checkedAt = "checkedAt" in source ? source.checkedAt : null;
+			if ("claims" in source) {
+				for (const claim of source.claims) {
+					assertions.push({
+						subjectId: profile.id,
+						documentId: document.id,
+						kind: claim.kind,
+						scope: claim.scope,
+						scopeStatus: "documented",
+						evidenceStatus: "section",
+						checkedAt: source.checkedAt,
+						quotations: [],
+						section: claim.section,
+						limitation: null,
+					});
+				}
+				continue;
+			}
+			const checkedAt = source.checkedAt;
 			const quotations: string[] =
 				"quotation" in source ? [source.quotation] : [];
 			if ("courtQuotation" in source) quotations.push(source.courtQuotation);
@@ -32,21 +49,17 @@ export function basketballPolicyInventory(): PolicyInventory {
 				document === sourceDocuments.competitionRules
 					? COMPETITION_RULES_SECTION
 					: null;
-			const local = document === sourceDocuments.skaneOverview;
+			const local = source.kind === "description";
 			assertions.push({
 				subjectId: profile.id,
 				documentId: document.id,
-				kind: local
-					? "description"
-					: document === sourceDocuments.easyBasketProvisions
-						? "recommendation"
-						: "rule",
+				kind: source.kind,
 				scope: source.applicability,
 				scopeStatus: local ? "unassessed" : "documented",
 				evidenceStatus:
-					checkedAt !== null && quotations.length > 0
+					quotations.length > 0
 						? "quoted"
-						: checkedAt !== null && section !== null
+						: section !== null
 							? "section"
 							: "unverified",
 				checkedAt,

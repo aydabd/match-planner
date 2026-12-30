@@ -1103,6 +1103,7 @@ function mount() {
 			recommendation: "Rekommendation",
 			research: "Forskning",
 			background: "Erfarenhet",
+			description: "Information",
 		}[entry.kind];
 		item.append(evidenceLink(entry.title, entry.source.url));
 		const detail = document.createElement("p");
