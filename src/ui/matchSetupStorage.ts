@@ -4,6 +4,7 @@ import {
 	type SubstitutionRules,
 } from "../core/substitutionRules.js";
 import {
+	clearMatchStartIntent,
 	readItem,
 	STORAGE_KEYS,
 	teamScoped,
@@ -27,10 +28,11 @@ export interface MatchSetupChoices {
 const NONE: MatchSetupChoices = { rules: null, choices: {} };
 const CHOICES: readonly string[] = ["start", "bench", "sitOut"];
 
-/** The saved choices, or none when nothing valid is saved. */
-export function loadMatchSetup(): MatchSetupChoices {
-	const raw = readItem(teamScoped(STORAGE_KEYS.matchSetup, activeTeamId()));
-	if (!raw) return { ...NONE, choices: {} };
+/** Decode the captured setup; an absent optional setup means no overrides. */
+export function parseSavedMatchSetup(
+	raw: string | null,
+): MatchSetupChoices | null {
+	if (raw === null) return { ...NONE, choices: {} };
 	try {
 		const parsed = JSON.parse(raw) as Record<string, unknown>;
 		const rules =
@@ -41,19 +43,29 @@ export function loadMatchSetup(): MatchSetupChoices {
 			typeof choices !== "object" ||
 			choices === null ||
 			Array.isArray(choices) ||
-			!Object.values(choices).every((c) => CHOICES.includes(String(c)))
+			!Object.values(choices).every(
+				(c) => typeof c === "string" && CHOICES.includes(c),
+			)
 		) {
-			return { ...NONE, choices: {} };
+			return null;
 		}
 		return { rules, choices: choices as Record<string, PlayerChoice> };
 	} catch {
-		return { ...NONE, choices: {} };
+		return null;
 	}
 }
 
-export function saveMatchSetup(setup: MatchSetupChoices): void {
-	writeItem(
-		teamScoped(STORAGE_KEYS.matchSetup, activeTeamId()),
-		JSON.stringify(setup),
+/** The saved choices, or none when nothing valid is saved for editing. */
+export function loadMatchSetup(): MatchSetupChoices {
+	return (
+		parseSavedMatchSetup(
+			readItem(teamScoped(STORAGE_KEYS.matchSetup, activeTeamId())),
+		) ?? { ...NONE, choices: {} }
 	);
+}
+
+export function saveMatchSetup(setup: MatchSetupChoices): void {
+	const teamId = activeTeamId();
+	if (!clearMatchStartIntent(teamId)) return;
+	writeItem(teamScoped(STORAGE_KEYS.matchSetup, teamId), JSON.stringify(setup));
 }

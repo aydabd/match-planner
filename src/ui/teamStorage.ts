@@ -133,7 +133,7 @@ export function adoptTeamId(newId: string, name?: string): boolean {
 	} catch {
 		return false;
 	}
-	moveTeamScopedData(oldId, newId);
+	if (!moveTeamScopedData(oldId, newId)) return false;
 	saveTeamsFile(changed);
 	return true;
 }

@@ -460,15 +460,39 @@ describe("policyOverrides - which saved values differ from the region's policy",
 		expect(policyOverrides(roster)).toEqual([]);
 	});
 
+	it("does not assess an 11v11 length without an explicit age group", () => {
+		const roster = newRoster({
+			formatId: "11v11:4-4-2",
+			periods: 2,
+			periodSeconds: 45 * 60,
+		});
+		expect(policyOverrides(roster)).toBeNull();
+	});
+
+	it.each([
+		{ age: "15", minutes: 40, overrides: [] },
+		{ age: "16-19", minutes: 45, overrides: [] },
+		{ age: "15", minutes: 45, overrides: ["periodSeconds"] },
+		{ age: "16-19", minutes: 40, overrides: ["periodSeconds"] },
+	] as const)(
+		"assesses $minutes minutes only against selected age $age",
+		({ age, minutes, overrides }) => {
+			const roster = newRoster({
+				formatId: "11v11:4-4-2",
+				periods: 2,
+				periodSeconds: minutes * 60,
+			});
+			expect(policyOverrides(roster, age)).toEqual(overrides);
+		},
+	);
+
 	it("flags periods and periodSeconds that differ from the region's policy", () => {
 		const roster = newRoster({
 			formatId: "9v9:3-3-2",
 			periods: 2,
 			periodSeconds: 600,
 		});
-		expect(policyOverrides(roster).sort()).toEqual(
-			["periodSeconds", "periods"].sort(),
-		);
+		expect(policyOverrides(roster)).toEqual(["periods", "periodSeconds"]);
 	});
 });
 

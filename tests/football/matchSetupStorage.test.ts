@@ -5,6 +5,7 @@ import {
 } from "../../src/sports/football/appStorage.js";
 import {
 	loadMatchSetup,
+	parseSavedMatchSetup,
 	saveMatchSetup,
 } from "../../src/ui/matchSetupStorage.js";
 import { activeTeamId } from "../../src/ui/teamStorage.js";
@@ -40,8 +41,13 @@ describe("match setup choices", () => {
 			JSON.stringify({ rules: null, choices: { p1: "x" } }),
 		],
 		["choices as a list", JSON.stringify({ rules: null, choices: [] })],
+		[
+			"a coercible non-string choice",
+			JSON.stringify({ rules: null, choices: { p1: ["start"] } }),
+		],
 	])("ignores %s", (_, raw) => {
 		storage().setItem(key(), raw);
+		expect(parseSavedMatchSetup(raw)).toBeNull();
 		expect(loadMatchSetup()).toEqual({ rules: null, choices: {} });
 	});
 });
