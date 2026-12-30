@@ -171,6 +171,15 @@ test("fictional practice records official time and history without changing ordi
 	await click(page, "Spelare 7 H9 på plan");
 	await click(page, "Spelare 8 på bänk");
 	await expect(page.locator("#court-role-H9")).toContainText("Spelare 8");
+	await expect(page.locator("#last-event")).toHaveAttribute(
+		"data-deviation",
+		"true",
+	);
+	await expect(page.locator("#last-event")).toContainText("Avvikelse");
+	await expect(page.locator("#last-event-pair dd")).toHaveText([
+		"Spelare 7",
+		"Spelare 8",
+	]);
 	await click(page, "Aktivera bytespåminnelser");
 	await expect(checkpoint).toBeDisabled();
 	await page.getByLabel("Kontrollintervall (minuter)").selectOption("2");
