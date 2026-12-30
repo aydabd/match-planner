@@ -618,7 +618,7 @@ test("match remains local, preserves existing storage and is accessible", async 
 	await expect(page.getByRole("tabpanel", { name: "Start" })).toBeVisible();
 	await expect(
 		page.getByText(
-			"Lokal sparning är avstängd. Osparade ändringar försvinner vid omladdning. En tidigare sparad match kan finnas kvar.",
+			"Lokal sparning är avstängd. Osparade ändringar försvinner vid omladdning. Äldre sparning kan finnas.",
 			{ exact: true },
 		),
 	).toBeVisible();
@@ -1771,6 +1771,138 @@ test("coach reviews, edits and confirms a suggested placement without changing m
 	await expect(markers).toHaveCount(0);
 	await toggle.click();
 	await expect(position(1)).toHaveValue("");
+});
+
+test(
+	"routine period substitution remains in one viewport without scrolling",
+	{
+		tag: ["@business", "@critical"],
+		annotation: [
+			{
+				type: "requirement",
+				description: "#305 routine no-scroll substitution",
+			},
+		],
+	},
+	async ({ page }, testInfo) => {
+		for (const viewport of testInfo.project.name === "phone"
+			? [
+					{ width: 320, height: 640 },
+					{ width: 390, height: 844 },
+				]
+			: [{ width: 1100, height: 900 }]) {
+			await page.setViewportSize(viewport);
+			await page.reload();
+			await selectOrangeU11(page);
+			await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+			await confirmRoster(page);
+			expect(await page.evaluate(() => window.scrollY)).toBe(0);
+			await page.locator("#rotation-toggle").click();
+			const verify = async (selectors: string[]) => {
+				const geometry = await page.evaluate((ids) => {
+					const boxes = ids.map((selector) => {
+						const node = document.querySelector(selector);
+						if (!node) throw new Error(selector);
+						const { top, bottom, left, right, width, height } =
+							node.getBoundingClientRect();
+						const hit = document.elementFromPoint(
+							left + width / 2,
+							top + height / 2,
+						);
+						return {
+							selector,
+							top,
+							bottom,
+							left,
+							right,
+							width,
+							height,
+							unobscured: node.contains(hit),
+						};
+					});
+					return {
+						scroll: window.scrollY,
+						width: innerWidth,
+						height: innerHeight,
+						boxes,
+					};
+				}, selectors);
+				expect(geometry.scroll).toBe(0);
+				for (const box of geometry.boxes) {
+					expect(box.width, box.selector).toBeGreaterThan(0);
+					expect(box.height, box.selector).toBeGreaterThan(0);
+					expect(box.top, box.selector).toBeGreaterThanOrEqual(0);
+					expect(box.bottom, box.selector).toBeLessThanOrEqual(geometry.height);
+					expect(box.left, box.selector).toBeGreaterThanOrEqual(0);
+					expect(box.right, box.selector).toBeLessThanOrEqual(geometry.width);
+					expect(box.unobscured, box.selector).toBe(true);
+				}
+			};
+			const clock = ["#elapsed", "#remaining", "#period"];
+			await verify([...clock, "#start"]);
+			await page.locator("#start").click();
+			await page.clock.fastForward(230000);
+			await expect(page.locator("#rotation-reminder-message")).toHaveText(
+				"Förbered byte",
+			);
+			await verify([
+				...clock,
+				"#rotation-reminder",
+				"#rotation-out",
+				"#rotation-in",
+				"#stop",
+			]);
+			await page.clock.fastForward(10000);
+			await expect(page.locator("#remaining")).toHaveText("00:00");
+			await verify([...clock, "#rotation-reminder", "#end"]);
+			await page.locator("#end").click();
+			await expect(page.locator("#rotation-out")).toContainText("Spelare 3");
+			await expect(page.locator("#rotation-in")).toContainText("Spelare 5");
+			await verify([
+				...clock,
+				"#rotation-reminder",
+				"#rotation-out",
+				"#rotation-in",
+				"#rotation-apply",
+				"#start",
+			]);
+			await page.locator("#rotation-apply").click();
+			await verify([...clock, "#start"]);
+			await page.locator("#start").click();
+			await expect(page.locator("#period")).toHaveText("2 / 8");
+			await verify([...clock, "#stop"]);
+		}
+	},
+);
+
+test("keyboard opt-in during period pause keeps the next advice actions in forward focus order", async ({
+	page,
+}) => {
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await confirmRoster(page);
+	await page.locator("#start").click();
+	await page.clock.fastForward(240000);
+	await page.locator("#end").click();
+	const toggle = page.locator("#rotation-toggle");
+	const refresh = page.locator("#rotation-refresh");
+	const apply = page.locator("#rotation-apply");
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await expect(refresh).toBeHidden();
+	await toggle.focus();
+	await page.keyboard.press("Enter");
+	await expect(toggle).toBeFocused();
+	await expect(refresh).toBeVisible();
+	await page.keyboard.press("Tab");
+	await expect(refresh).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(apply).toBeFocused();
+	await page.keyboard.press("Shift+Tab");
+	await page.keyboard.press("Shift+Tab");
+	await expect(toggle).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(toggle).toBeFocused();
+	await expect(refresh).toBeHidden();
+	await expect(apply).toBeHidden();
 });
 
 test("opt-in rotation advice respects the period boundary and records only coach-approved actual changes", async ({

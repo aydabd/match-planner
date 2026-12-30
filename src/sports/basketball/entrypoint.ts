@@ -791,7 +791,7 @@ function mount() {
 	const recoveryCancel = element<HTMLButtonElement>("recovery-cancel");
 	const recoveryDiscard = element<HTMLButtonElement>("recovery-discard");
 	const recoveryMessages: Record<RecoveryStatus, string> = {
-		off: "Lokal sparning är avstängd. Osparade ändringar försvinner vid omladdning. En tidigare sparad match kan finnas kvar.",
+		off: "Lokal sparning är avstängd. Osparade ändringar försvinner vid omladdning. Äldre sparning kan finnas.",
 		opening: "Kontrollerar lokal sparning …",
 		"waiting-roster":
 			"Sparning aktiverad. Inget sparas utan ett bekräftat lag.",
@@ -2027,7 +2027,7 @@ function mount() {
 		if (!state.clockRunning)
 			return "Klockan är stoppad. Förhandsvisningen pausas.";
 		if (preview.kind === "projection")
-			return "Preliminärt förslag inför periodpaus. Bekräfta först i periodpaus.";
+			return "Preliminärt förslag inför periodpaus. Bekräfta i pausen.";
 		if (preview.kind === "no-change")
 			return "Preliminärt förslag inför periodpaus: inget byte föreslås.";
 		return "Nästa möjliga byte: periodpaus när periodtiden är slut.";
@@ -2150,7 +2150,7 @@ function mount() {
 					: state.phase === "ready"
 						? "Förslag visas i periodpaus."
 						: list?.kind === "confirmable"
-							? "Förslag baserat på registrerad speltid. Bekräfta eller välj själv."
+							? "Registrerad speltid. Bekräfta eller välj själv."
 							: rotationNoChange
 								? "Inget byte föreslås."
 								: "Du bestämmer. Begär ett nytt förslag vid behov.";

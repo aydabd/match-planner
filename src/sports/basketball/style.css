@@ -1001,3 +1001,128 @@ summary:focus-visible {
 	min-height: 44px;
 	cursor: pointer;
 }
+
+@media (width < 46rem) {
+	main:has(
+		#panel-match:not([hidden])
+			#match-content:not([hidden])
+			#standard-clock-controls[hidden]
+	) {
+		padding: 0.5rem;
+		& header {
+			padding: 0;
+		}
+		& .basketball-header-heading {
+			grid-template-columns: minmax(0, 1fr) 3rem;
+			margin-bottom: 0;
+		}
+		& .basketball-header-copy {
+			padding: 0.2rem 0.6rem;
+		}
+		& .basketball-header-copy h1 {
+			font-size: 1.25rem;
+		}
+		& header > p {
+			font-size: 0.8rem;
+			line-height: 1.2;
+			margin-block: 0.2rem;
+		}
+		& .tabs {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			padding-block: 0.25rem;
+		}
+		& .tabs button {
+			font-size: 0.85rem;
+			line-height: 1.15;
+			min-height: 48px;
+		}
+		& > #recovery-status {
+			font-size: 0.85rem;
+			line-height: 1.2;
+			margin-block: 0.25rem;
+		}
+		#clock-card,
+		#rotation-card {
+			padding: 0.5rem;
+			margin-bottom: 0.5rem;
+		}
+		#clock-card {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			gap: 0.25rem;
+			align-items: center;
+		}
+		#clock-card > h2,
+		#rotation-card > h2,
+		#rotation-card h3 {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			padding: 0;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+		#clock-card .clock-grid {
+			grid-column: 1 / -1;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 0.25rem;
+		}
+		#clock-card .clock-grid > div {
+			grid-column: auto;
+			padding: 0.25rem 0;
+		}
+		#clock-card .clock-grid strong {
+			font-size: clamp(1.3rem, 5vw, 2rem);
+		}
+		#clock-card .clock-grid span {
+			font-size: 0.75rem;
+		}
+		#clock-card #status,
+		#clock-card > .actions {
+			margin: 0;
+		}
+		#rotation-card #rotation-reminder:not([hidden]) {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.25rem;
+			padding: 0.25rem 0.5rem;
+			font-size: 0.9rem;
+			line-height: 1.2;
+			margin: 0 0 0.25rem;
+		}
+		#rotation-card #rotation-reminder-time {
+			font-size: 1.25rem;
+		}
+		#rotation-card > section:has(#rotation-details:not([hidden])) {
+			display: grid;
+			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+			gap: 0.25rem;
+			align-items: center;
+		}
+		#rotation-card #rotation-details:not([hidden]) {
+			display: contents;
+		}
+		#rotation-card #rotation-lists {
+			grid-column: 1 / -1;
+			margin: 0;
+		}
+		#rotation-card #rotation-status {
+			margin: 0;
+			font-size: 0.85rem;
+			line-height: 1.2;
+		}
+		#rotation-card .rotation-lists > div {
+			padding: 0.25rem;
+			font-size: 0.9rem;
+			line-height: 1.25;
+		}
+		#rotation-card button {
+			min-height: 48px;
+			font-size: 0.85rem;
+			line-height: 1.15;
+		}
+	}
+}
