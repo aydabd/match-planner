@@ -45,8 +45,14 @@ test("explicit numeric recovery resumes official observations without inventing 
 		.getByRole("button", { name: "Spelare 3 M6 på plan", exact: true })
 		.click();
 	await page.locator("#start").click();
+	await page.locator("#review-toggle").click();
+	await page.locator("#review-interval").selectOption("1");
 	await page.locator("#official-time").fill("00:30");
 	await page.locator("#observe").click();
+	await expect(page.locator("#review-reminder")).toHaveAttribute(
+		"data-review-state",
+		"soon",
+	);
 	expect(
 		await page.evaluate(() =>
 			Object.keys(sessionStorage).filter((key) => key.includes(":recovery:")),
@@ -78,6 +84,11 @@ test("explicit numeric recovery resumes official observations without inventing 
 	);
 	await page.locator("#recovery-resume").click();
 	await expect(page.locator("#recovery-sync")).toBeVisible();
+	await expect(page.locator("#review-countdown")).toBeHidden();
+	await expect(page.locator("#review-proposal")).toBeHidden();
+	await expect(page.locator("#review-announcement")).not.toContainText(
+		"Förbered byte",
+	);
 	await expect(page.locator("#elapsed")).toHaveText("00:30");
 	await expect(page.locator("#court-role-V6")).toContainText("Spelare 3");
 	await expect(page.locator("#court-role-M6")).toContainText("Spelare 2");

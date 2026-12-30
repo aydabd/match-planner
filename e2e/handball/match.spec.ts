@@ -376,7 +376,7 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 		.and(page.locator("#roster-notice"));
 	await expect(rosterStatus).toBeEmpty();
 	await expect(page.locator(".clock-primary")).toContainText(
-		"Uppskattad matchtid",
+		"Registrerad officiell tid",
 	);
 	await expect(page.locator("#elapsed").locator("..")).toContainText(
 		"Registrerad officiell tid",
@@ -390,10 +390,10 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 		const clock = bounds(".clock-panel");
 		const lineup = bounds(".lineup-panel");
 		return {
-			clockFirst: matchMedia("(min-width: 64rem)").matches
-				? clock.right <= lineup.left
-				: clock.bottom <= lineup.top,
-			courtBeforeBench: bounds("#court-surface").bottom <= bounds("#bench").top,
+			clockFirst: clock.bottom <= lineup.top,
+			courtBeforeBench: matchMedia("(min-width: 900px)").matches
+				? bounds("#court-surface").right <= bounds("#bench").left
+				: bounds("#court-surface").bottom <= bounds("#bench").top,
 			benchBeforeActions:
 				bounds("#bench").bottom <= bounds(".bench-actions").top,
 		};
@@ -1729,6 +1729,265 @@ test("visible starting draft wraps long names and shows legal vacancies", async 
 	await expect(page.locator("#start")).toBeEnabled();
 });
 
+test("the review card makes registered countdown and preparation visible beside the clock", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/305 (visual-first substitution reminder)",
+	},
+}, async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await kickoff(page);
+	const card = page.locator("#review-reminder");
+	const progress = page.getByRole("progressbar", {
+		name: "Registrerad tid i halvleken",
+	});
+	const countdown = page.getByRole("timer", {
+		name: "Tid till byteskontroll (registrerad tid)",
+	});
+	await expect(card).toBeVisible();
+	await expect(countdown).toBeHidden();
+	await click(page, "Aktivera bytespåminnelser");
+	await page.getByLabel("Kontrollintervall (minuter)").selectOption("2");
+	await expect(countdown).toHaveText("02:00");
+	await expect(countdown).toHaveCSS("font-variant-numeric", "tabular-nums");
+	expect((await countdown.boundingBox())?.height).toBeGreaterThan(30);
+	const officialClock = page.getByRole("timer", {
+		name: "Senast registrerad officiell tid",
+	});
+	const estimatedClock = page.getByRole("timer", {
+		name: "Uppskattad matchtid",
+	});
+	await expect(officialClock).toBeVisible();
+	await expect(estimatedClock).toBeVisible();
+	await expect(progress).toBeVisible();
+	for (const viewport of [
+		{ width: 320, height: 640 },
+		{ width: 390, height: 844 },
+		{ width: 820, height: 1024 },
+		{ width: 900, height: 1024 },
+		{ width: 1280, height: 900 },
+	]) {
+		await page.setViewportSize(viewport);
+		const layout = await card.evaluate((node) => {
+			const clock = document.querySelector(".clock-panel");
+			const lineup = document.querySelector(".lineup-panel");
+			const official = document.querySelector("#elapsed");
+			const estimated = document.querySelector("#coach-elapsed");
+			const review = document.querySelector("#review-time");
+			const court = document.querySelector("#court-surface");
+			const bench = document.querySelector("#bench");
+			if (
+				!clock ||
+				!lineup ||
+				!official ||
+				!estimated ||
+				!review ||
+				!court ||
+				!bench
+			)
+				throw new Error("Missing match content");
+			const c = clock.getBoundingClientRect();
+			const r = node.getBoundingClientRect();
+			const l = lineup.getBoundingClientRect();
+			const pitch = court.getBoundingClientRect();
+			const b = bench.getBoundingClientRect();
+			const wide = matchMedia("(min-width: 900px)").matches;
+			const size = (element: Element) =>
+				Number.parseFloat(getComputedStyle(element).fontSize);
+			return {
+				separateCards: clock.parentElement === node.parentElement,
+				primaryClock:
+					size(official) > size(estimated) && size(official) > size(review),
+				cardsOrdered: wide
+					? c.right <= r.left &&
+						r.left - c.right <= 24 &&
+						Math.abs(c.top - r.top) <= 1
+					: c.bottom <= r.top && r.top - c.bottom <= 24,
+				lineupAfterCards: Math.max(c.bottom, r.bottom) <= l.top,
+				courtBenchAdjacent: wide
+					? pitch.right <= b.left && b.width >= 144
+					: pitch.bottom <= b.top,
+				layoutWidth: !wide || l.width >= Math.min(innerWidth - 32, 1040),
+			};
+		});
+		expect(layout).toEqual({
+			separateCards: true,
+			primaryClock: true,
+			cardsOrdered: true,
+			lineupAfterCards: true,
+			courtBenchAdjacent: true,
+			layoutWidth: true,
+		});
+		await expectReflow(page);
+	}
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(card).toHaveCSS("animation-name", "none");
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	const waitingColor = await card.evaluate(
+		(node) => getComputedStyle(node).backgroundColor,
+	);
+	await expect(card).toHaveAttribute("data-review-state", "waiting");
+	await time(page, "01:00");
+	await click(page, "Registrera tid");
+	await expect(card).toContainText("Förbered byte");
+	await expect(countdown).toHaveText("01:00");
+	await expect(card).toHaveAttribute("data-review-state", "soon");
+	const soonColor = await card.evaluate(
+		(node) => getComputedStyle(node).backgroundColor,
+	);
+	expect(soonColor).not.toBe(waitingColor);
+	const announcement = page.locator("#review-announcement");
+	await expect(announcement).toContainText("Förbered byte");
+	await expect(card).toHaveCSS("animation-name", "review-prepare-pulse");
+	await expect(card).toHaveCSS("animation-iteration-count", "1");
+	await expect(card).toHaveCSS("animation-duration", "1.6s");
+	await time(page, "02:00");
+	await click(page, "Registrera tid");
+	await expect(card).toContainText("Dags att kontrollera byte");
+	await expect(countdown).toHaveText("00:00");
+	await expect(card).toHaveAttribute("data-review-state", "due");
+	expect(
+		await card.evaluate((node) => getComputedStyle(node).backgroundColor),
+	).not.toBe(soonColor);
+	await expect(card).toHaveCSS("animation-name", "review-due-pulse");
+	await expect(card).toHaveCSS("animation-iteration-count", "1");
+	await expect(announcement).toContainText("Dags att kontrollera byte");
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await expect(card).toHaveCSS("animation-name", "none");
+	await expect(page.locator("#review-pair")).toContainText("Spelare 2");
+	await expect(page.locator("#review-pair")).toContainText("Spelare 8");
+	const apply = page.getByRole("button", {
+		name: "Registrera föreslaget byte",
+	});
+	await apply.focus();
+	await page.evaluate(() =>
+		document
+			.querySelector("#official-time")
+			?.dispatchEvent(new Event("input", { bubbles: true })),
+	);
+	await expect(apply).toBeFocused();
+	await expect(apply).toHaveCSS("background-color", "rgb(35, 70, 109)");
+	await expect(page.locator("#review-pair").getByRole("term")).toHaveText([
+		"Ut",
+		"In",
+	]);
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await click(page, "Stoppa klockan");
+	await expect(countdown).toBeHidden();
+	await expect(apply).toBeHidden();
+	await expect(card).toContainText("Påminnelsen pausad under stopp.");
+	await show(page, "Matchrapport");
+	await expect(page.getByTestId("measured")).toHaveText("02:00");
+	await expect(page.locator("#substitution-count")).toHaveText("0");
+});
+
+test("returning to a match does not replay a reminder pulse without a new official checkpoint", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description: "#305 visual-first substitution reminder transition",
+	},
+}, async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await kickoff(page);
+	await click(page, "Aktivera bytespåminnelser");
+	await page.getByLabel("Kontrollintervall (minuter)").selectOption("2");
+	const card = page.locator("#review-reminder");
+	const running = () =>
+		card.evaluate((node) =>
+			node
+				.getAnimations()
+				.some((animation) => animation.playState === "running"),
+		);
+	const announcement = page.locator("#review-announcement");
+	const returnWithoutAnnouncement = async () => {
+		const count = await announcement.evaluate((node) => {
+			const observer = new MutationObserver(() => {});
+			observer.observe(node, {
+				childList: true,
+				characterData: true,
+				subtree: true,
+			});
+			const match = document.querySelector<HTMLButtonElement>("#match-tab");
+			if (!match) throw new Error("Missing match tab");
+			match.click();
+			const count = observer.takeRecords().length;
+			observer.disconnect();
+			return count;
+		});
+		expect(count).toBe(0);
+	};
+	await time(page, "01:00");
+	await click(page, "Registrera tid");
+	await expect(card).toHaveCSS("animation-name", "review-prepare-pulse");
+	await show(page, "Matchrapport");
+	await returnWithoutAnnouncement();
+	expect.soft(await running()).toBe(false);
+	await expect(card).toContainText("Förbered byte");
+	await time(page, "02:00");
+	await click(page, "Registrera tid");
+	await expect(card).toHaveCSS("animation-name", "review-due-pulse");
+	await page.waitForFunction(
+		() =>
+			!document
+				.querySelector("#review-reminder")
+				?.getAnimations()
+				.some((animation) => animation.playState === "running"),
+	);
+	await show(page, "Matchrapport");
+	await returnWithoutAnnouncement();
+	expect.soft(await running()).toBe(false);
+	await expect(card).toContainText("Dags att kontrollera byte");
+	await click(page, "Hoppa över förslaget");
+	await show(page, "Matchrapport");
+	await page.evaluate(() => {
+		const official = document.querySelector<HTMLInputElement>("#official-time");
+		const observe = document.querySelector<HTMLButtonElement>("#observe");
+		if (!official || !observe)
+			throw new Error("Missing official clock controls");
+		official.value = "03:00";
+		official.dispatchEvent(new Event("input", { bubbles: true }));
+		observe.click();
+	});
+	await returnWithoutAnnouncement();
+	await expect(card).toContainText("Förbered byte");
+	await expect(announcement).toContainText("Förbered byte");
+	expect.soft(await running()).toBe(false);
+});
+
+test("no bench or partial registered time cannot present an actionable reminder", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description: "#305 visual-first substitution reminder eligibility",
+	},
+}, async ({ page }) => {
+	await setupLineup(page, 7);
+	await page.locator("#start").click();
+	await click(page, "Aktivera bytespåminnelser");
+	await page.getByLabel("Kontrollintervall (minuter)").selectOption("2");
+	const card = page.locator("#review-reminder");
+	await expect(card).toContainText(
+		"Ingen rekommendation: inga spelare på bänken.",
+	);
+	await expect(page.locator("#review-countdown")).toBeHidden();
+	await expect(page.locator("#review-proposal")).toBeHidden();
+	await time(page, "01:00");
+	await click(page, "Registrera tid");
+	await time(page, "00:30");
+	await openDisclosure(page, "clock-options");
+	await click(page, "Korrigera klockan");
+	await expect(card).toContainText("Ingen rekommendation: delvis mätt tid.");
+	await expect(page.locator("#review-countdown")).toBeHidden();
+	await expect(page.locator("#review-proposal")).toBeHidden();
+	await show(page, "Matchrapport");
+	await expect(page.getByTestId("measured")).toHaveText("01:00");
+	await expect(page.locator("#quality")).toHaveText("Delvis mätt");
+});
+
 test("optional reviews use observed time, explicit ignore, manual changes and observed swap facts", async ({
 	page,
 }) => {
@@ -1749,23 +2008,29 @@ test("optional reviews use observed time, explicit ignore, manual changes and ob
 	await expect(page.locator("#review-pair")).toContainText("Spelare 2");
 	await expect(page.locator("#review-pair")).toContainText("Spelare 8");
 	await expect(page.locator("#review-reminder")).toHaveAttribute(
-		"data-urgent",
-		"true",
+		"data-review-state",
+		"soon",
 	);
-	const repeatedAnnouncement = await status.evaluate((node) => {
-		const observer = new MutationObserver(() => {});
-		observer.observe(node, {
-			childList: true,
-			characterData: true,
-			subtree: true,
+	const repeatedAnnouncement = await page
+		.locator("#review-announcement")
+		.evaluate((node) => {
+			const observer = new MutationObserver(() => {});
+			observer.observe(node, {
+				childList: true,
+				characterData: true,
+				subtree: true,
+			});
+			const official =
+				document.querySelector<HTMLInputElement>("#official-time");
+			if (!official) throw new Error("Missing official clock input");
+			for (const value of ["01:01", "01:00"]) {
+				official.value = value;
+				official.dispatchEvent(new Event("input", { bubbles: true }));
+			}
+			const count = observer.takeRecords().length;
+			observer.disconnect();
+			return count;
 		});
-		document
-			.querySelector("#official-time")
-			?.dispatchEvent(new Event("input", { bubbles: true }));
-		const count = observer.takeRecords().length;
-		observer.disconnect();
-		return count;
-	});
 	expect(repeatedAnnouncement).toBe(0);
 	await expect(page.locator("#review-reason")).toHaveText(
 		"Mest mätt speltid bland utespelare, minst på bänken.",
@@ -1899,6 +2164,11 @@ test("optional estimated countdown warns without recording official time or sugg
 		"Kontrollera officiell tid – kontrollen kan närma sig.",
 	);
 	await expect(warning).toBeVisible();
+	await expect(page.locator("#review-reminder")).toHaveAttribute(
+		"data-review-state",
+		"waiting",
+	);
+	await expect(page.locator("#review-time")).toHaveText("03:00");
 	await expect(
 		page.getByRole("button", { name: "Registrera föreslaget byte" }),
 	).toHaveCount(0);
@@ -1988,13 +2258,17 @@ test("live clock distinguishes estimated and official time and shows relevant ma
 	await expect(clock).toHaveText("00:00");
 	await expect(progress).toHaveAttribute("value", "0");
 	await expect(progress).toHaveAttribute("max", "1200");
-	const clockSize = await page
+	const clockSize = await clock.evaluate((node) =>
+		Number.parseFloat(getComputedStyle(node).fontSize),
+	);
+	const estimatedSize = await page
 		.getByRole("timer", { name: "Uppskattad matchtid" })
 		.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
 	const remainingSize = await page
 		.getByTestId("remaining")
 		.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
 	expect(clockSize).toBeGreaterThan(remainingSize);
+	expect(clockSize).toBeGreaterThan(estimatedSize);
 	await start.click();
 	await expect(start).toBeHidden();
 	await expect(official).toBeFocused();
