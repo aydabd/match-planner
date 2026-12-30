@@ -662,12 +662,10 @@ input[aria-invalid="true"] {
 #roster-notice:empty,
 #lineup-time:empty,
 #selection:empty,
-#last-event:empty,
 #attack-message:empty {
 	margin: 0;
 }
-#lineup-time:empty,
-#last-event:empty {
+#lineup-time:empty {
 	padding: 0;
 	border: 0;
 }
@@ -923,6 +921,20 @@ input[aria-invalid="true"] {
 }
 #bench button[data-incoming-choice="true"]:not(:disabled) {
 	box-shadow: inset 0 0 0 2px var(--accent);
+}
+#last-event {
+	margin: 0.5rem 0;
+	padding: 0.45rem 0.75rem;
+	border-radius: 0.4rem;
+	background: var(--accent-soft);
+	overflow-wrap: anywhere;
+}
+#last-event p {
+	margin: 0;
+}
+#last-event-assessment:empty,
+#last-event-pair[hidden] {
+	display: none;
 }
 #last-event[data-deviation="true"] {
 	border-color: #a35400;

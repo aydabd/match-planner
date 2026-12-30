@@ -202,6 +202,15 @@
       </div>
       <p id="selection" role="status"></p>
       <p id="attack-message" role="status"></p>
+      <div id="last-event" class="notice" hidden>
+        <p id="last-event-summary"></p>
+        <dl id="last-event-pair" class="swap-pair" aria-label="Registrerat byte" hidden>
+          <div><dt>Ut</dt><dd id="last-event-outgoing"></dd></div>
+          <div><dt>In</dt><dd id="last-event-incoming"></dd></div>
+        </dl>
+        <p id="last-event-assessment"></p>
+      </div>
+      <p id="last-event-announcement" role="status" class="visually-hidden"></p>
       <div class="lineup-space">
       <div id="on-court">
       <figure class="court">
@@ -263,7 +272,6 @@
           <select id="exception"><option value="unknown">Okänt</option><option value="true">Ja</option><option value="false">Nej</option></select>
         </div>
       </details>
-      <p id="last-event" class="notice" role="status"></p>
       <div id="attack-plan" hidden>
       <details class="secondary-controls" id="attack-options">
         <summary>Fler positionsval</summary>
