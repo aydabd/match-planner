@@ -1,0 +1,1 @@
+import{n,r,t}from"./playerNotes-B1GFWU7R.js";import{D as e,E as i,_ as a,l,w as s}from"./page-CxTjfEvj.js";function c(){let r=s(i(a.playerNotes,l()));if(!r)return t;try{return n(JSON.parse(r))}catch{return t}}function o(n){e(i(a.playerNotes,l()),r(n))}export{o as n,c as t};
