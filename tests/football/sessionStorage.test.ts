@@ -9,12 +9,21 @@ import {
 } from "../../src/sports/football/appStorage.js";
 import { getFormat } from "../../src/sports/football/formations.js";
 import {
+	captureSavedSession,
 	clearSession,
+	decodeSavedSession,
+	discardSavedSession,
+	hasSavedSession,
+	isCurrentSavedSession,
 	loadSession,
 	type MatchSession,
 	saveSession,
 } from "../../src/ui/sessionStorage.js";
-import { activeTeamId } from "../../src/ui/teamStorage.js";
+import {
+	activeTeamId,
+	createTeam,
+	switchTeam,
+} from "../../src/ui/teamStorage.js";
 import { BrokenStorage, useMemoryStorage } from "../support/memoryStorage.js";
 
 const key = () => teamScoped(STORAGE_KEYS.session, activeTeamId());
@@ -72,6 +81,82 @@ describe("match session storage", () => {
 
 	it("returns nothing when no match has been saved", () => {
 		expect(loadSession()).toBeNull();
+	});
+
+	it("rejects invalid current assignments without rewriting historical bytes", () => {
+		for (const currentAssignment of [
+			null,
+			{ zones: { mid: ["p1", "p1"] }, bench: [] },
+			{ zones: { mid: ["unknown"] }, bench: [] },
+		]) {
+			const raw = JSON.stringify(session({ currentAssignment }));
+			storage().setItem(key(), raw);
+			expect(loadSession()).toBeNull();
+			expect(hasSavedSession()).toBe(true);
+			expect(storage().getItem(key())).toBe(raw);
+		}
+	});
+
+	it("blocks corrupted historical accounting and duplicate order without discarding raw bytes", () => {
+		const invalid = [
+			{ ...session(), schedulerOrder: ["p1", "p1"] },
+			{
+				...session(),
+				schedulerPlayers: {
+					p1: { ...session().schedulerPlayers.p1, totalSeconds: "42" },
+				},
+			},
+		];
+		for (const value of invalid) {
+			const raw = JSON.stringify(value);
+			storage().setItem(key(), raw);
+			expect(loadSession()).toBeNull();
+			expect(storage().getItem(key())).toBe(raw);
+		}
+	});
+
+	it("discard refuses a replacement in the same team and succeeds only for the captured raw record", () => {
+		saveSession(session({ matchId: "original" }));
+		const captured = captureSavedSession();
+		if (captured.raw === null) throw new Error("Missing saved match");
+		saveSession(session({ matchId: "replacement" }));
+		const replacement = storage().getItem(key());
+		expect(discardSavedSession(captured)).toBe(false);
+		expect(storage().getItem(key())).toBe(replacement);
+		const current = captureSavedSession();
+		if (current.raw === null) throw new Error("Missing replacement");
+		expect(discardSavedSession(current)).toBe(true);
+		expect(storage().getItem(key())).toBeNull();
+	});
+
+	it("discard refuses a team switch and preserves both records", () => {
+		const originalTeam = activeTeamId();
+		saveSession(session({ matchId: "original" }));
+		const captured = captureSavedSession();
+		if (captured.raw === null) throw new Error("Missing original");
+		createTeam("Other team");
+		saveSession(session({ matchId: "other" }));
+		const otherRaw = storage().getItem(key());
+		expect(discardSavedSession(captured)).toBe(false);
+		expect(storage().getItem(key())).toBe(otherRaw);
+		switchTeam(originalTeam);
+		expect(storage().getItem(key())).toBe(captured.raw);
+	});
+
+	it("classifies captured bytes only and refuses an initial replacement or newly present record", () => {
+		const empty = captureSavedSession();
+		expect(isCurrentSavedSession(empty)).toBe(true);
+		saveSession(session({ currentAssignment: null }));
+		expect(isCurrentSavedSession(empty)).toBe(false);
+		const invalid = captureSavedSession();
+		saveSession(session({ matchId: "replacement" }));
+		const replacement = storage().getItem(key());
+		expect(decodeSavedSession(invalid.raw)).toBeNull();
+		expect(isCurrentSavedSession(invalid)).toBe(false);
+		expect(decodeSavedSession(captureSavedSession().raw)?.matchId).toBe(
+			"replacement",
+		);
+		expect(storage().getItem(key())).toBe(replacement);
 	});
 
 	it("restores a saved match exactly", () => {
@@ -179,6 +264,19 @@ describe("match session storage", () => {
 		});
 		saveSession(saved);
 		expect(loadSession()).toEqual({ ...saved, pendingSwap: null });
+	});
+
+	it("drops a proposal naming an unsupported actual zone without rewriting the saved record", () => {
+		const saved = session({
+			pendingSwap: {
+				plannedAt: 1800,
+				next: { zones: { unknown: ["p1"] }, bench: [] },
+			},
+		});
+		const raw = JSON.stringify(saved);
+		storage().setItem(key(), raw);
+		expect(loadSession()).toEqual({ ...saved, pendingSwap: null });
+		expect(storage().getItem(key())).toBe(raw);
 	});
 
 	it("restores a match with limited swaps and its plan", () => {

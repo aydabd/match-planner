@@ -1,6 +1,7 @@
 import { deviceMatchRecords } from "../../../composition/deviceMatchRecords.js";
 import { deviceTeamRecords } from "../../../composition/deviceTeamRecords.js";
 import "../../../ui/style.css";
+import { confirmWithSecondTap } from "../../../ui/confirmButton.js";
 import { parseSavedDraft } from "../../../ui/draftStorage.js";
 import { createMatchView } from "../../../ui/match.js";
 import {
@@ -14,8 +15,15 @@ import {
 	practiceRoute,
 	practiceUrl,
 } from "../../../ui/practice.js";
-import { clearSession, loadSession } from "../../../ui/sessionStorage.js";
+import {
+	captureSavedSession,
+	clearSession,
+	discardSavedSession,
+	isCurrentSavedSession,
+	loadSession,
+} from "../../../ui/sessionStorage.js";
 import { activeTeamId } from "../../../ui/teamStorage.js";
+import { TEXT } from "../../../ui/text.js";
 import {
 	consumeMatchStartIntent,
 	readMatchStartSnapshot,
@@ -32,7 +40,9 @@ async function matchPage(): Promise<void> {
 		practiceRoute === "match";
 	const active = practice && practiceActive();
 	const allowed = !practice || active;
-	const teamId = allowed ? activeTeamId() : null;
+	const selection = allowed ? captureSavedSession() : null;
+	const teamId = selection?.teamId ?? null;
+	const session = selection ? loadSession(selection) : null;
 	const snapshot = teamId === null ? null : readMatchStartSnapshot(teamId);
 	const draft =
 		allowed && start !== null ? parseSavedDraft(snapshot?.draft ?? null) : null;
@@ -47,16 +57,49 @@ async function matchPage(): Promise<void> {
 		teamId !== null &&
 		(await consumeMatchStartIntent(teamId, start, snapshot)) &&
 		activeTeamId() === teamId;
-	const hasSession = allowed && loadSession() !== null;
+	if (selection && !isCurrentSavedSession(selection)) {
+		location.reload();
+		return;
+	}
+	const blockedSession =
+		selection !== null && selection.raw !== null && session === null;
 	const startsNewMatch =
-		draft !== null && setup !== null && (eleven ? confirmed : start === "1");
+		selection?.raw === null &&
+		draft !== null &&
+		setup !== null &&
+		(eleven ? confirmed : start === "1");
 	if (start !== null && start !== "1") {
 		const url = new URL(location.href);
 		url.searchParams.delete("start");
 		history.replaceState(history.state, "", url);
 	}
 
-	if (hasSession || startsNewMatch) {
+	if (blockedSession) {
+		if (matchSection) matchSection.hidden = true;
+		if (emptyState) {
+			emptyState.hidden = false;
+			const heading = emptyState.querySelector("h1");
+			if (heading) heading.textContent = TEXT.match.invalidSavedTitle;
+			const copy = emptyState.querySelector(".lede");
+			if (copy) copy.textContent = TEXT.match.invalidSavedBody;
+			const link = emptyState.querySelector("a");
+			if (link) link.hidden = true;
+			const discard = document.createElement("button");
+			discard.type = "button";
+			discard.className = "btn btn-secondary";
+			discard.textContent = TEXT.match.deleteInvalidSaved;
+			emptyState.append(discard);
+			confirmWithSecondTap(discard, {
+				confirmLabel: TEXT.match.confirmDeleteInvalidSaved,
+				onConfirm: () => {
+					if (discardSavedSession(selection))
+						location.href = footballPageUrl("start");
+					else if (copy) copy.textContent = TEXT.match.invalidSavedChanged;
+				},
+			});
+			heading?.focus();
+		}
+	} else if (session || startsNewMatch) {
 		if (emptyState) emptyState.hidden = true;
 		if (matchSection) matchSection.hidden = false;
 
@@ -77,8 +120,10 @@ async function matchPage(): Promise<void> {
 		// The squad was just saved as the draft on Start (see src/sports/football/entrypoints/setup.ts); a
 		// resumed session (if one exists) always wins over starting fresh, so
 		// reloading /match/?start=1 never restarts an in-progress match.
-		if (!match.resume()) {
-			if (startsNewMatch) void match.start(draft, setup);
+		if (session && selection) {
+			if (!match.resume(session, selection)) location.reload();
+		} else if (startsNewMatch && selection) {
+			if (!(await match.start(draft, setup, selection))) location.reload();
 		}
 	} else {
 		if (matchSection) matchSection.hidden = true;

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { MatchSession } from "../../src/ui/sessionStorage.js";
 import { expect, test } from "../fixtures.js";
 import { SECOND_SWAP } from "../support/squads.js";
 
@@ -172,3 +173,280 @@ test.describe("Resuming after the page reloads", () => {
 		await expect(match.playtime("Filip")).toHaveText("10:20");
 	});
 });
+
+test("invalid recovered actual assignment blocks catch-up without rewriting history or starting fresh", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#392 invalid actual assignment preserves saved facts",
+		},
+	],
+}, async ({ startedMatch: match, page }) => {
+	await match.startClock();
+	await match.play(2);
+	const saved = await page.evaluate(() => {
+		const key = Object.keys(localStorage).find((key) =>
+			key.startsWith("matchplanner:session:v1:"),
+		);
+		if (!key) throw new Error("Missing saved match");
+		const session = JSON.parse(
+			localStorage.getItem(key) ?? "null",
+		) as MatchSession;
+		const current = session.currentAssignment;
+		const pitch = current && Object.values(current.zones).flat()[0];
+		if (!current || !pitch) throw new Error("Missing observed player");
+		current.bench.push(pitch);
+		session.lastTickMs = (session.lastTickMs ?? 0) - 180000;
+		const raw = JSON.stringify(session);
+		localStorage.setItem(key, raw);
+		return { key, raw };
+	});
+	await page.reload();
+	await expect(
+		page.getByRole("heading", { name: "Sparad match behöver åtgärdas" }),
+	).toBeVisible();
+	await expect(match.root).toBeHidden();
+	await page.clock.fastForward(180000);
+	expect(
+		await page.evaluate((key) => localStorage.getItem(key), saved.key),
+	).toBe(saved.raw);
+	const intentKey = await page.evaluate((key) => {
+		const intent = key.replace(":session:", ":matchStartIntent:");
+		localStorage.setItem(intent, "stale-marker");
+		sessionStorage.setItem(`${intent}:snapshot`, "different-tab-marker");
+		return intent;
+	}, saved.key);
+	await page.goto("./");
+	await expect(
+		page.getByRole("heading", { name: "Sparad match behöver åtgärdas" }),
+	).toBeVisible();
+	expect(
+		await page.evaluate(
+			(key) => [
+				localStorage.getItem(key),
+				sessionStorage.getItem(`${key}:snapshot`),
+			],
+			intentKey,
+		),
+	).toEqual([null, null]);
+	expect(
+		await page.evaluate((key) => localStorage.getItem(key), saved.key),
+	).toBe(saved.raw);
+	await page.getByRole("button", { name: "Radera sparad match" }).click();
+	expect(
+		await page.evaluate((key) => localStorage.getItem(key), saved.key),
+	).toBe(saved.raw);
+	await page.getByRole("button", { name: "Tryck igen för att radera" }).click();
+	await expect(page.getByRole("heading", { name: "Ny match" })).toBeVisible();
+	expect(
+		await page.evaluate((key) => localStorage.getItem(key), saved.key),
+	).toBeNull();
+});
+
+test("stale recovered rest metadata never creates a new lineup or adds unknown playtime", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#392 stale temporary return does not alter actual facts",
+		},
+	],
+}, async ({ startedMatch: match, page }) => {
+	await match.startClock();
+	await match.play(2);
+	await page.getByRole("button", { name: "Ändra nästa uppställning" }).click();
+	const editor = page.getByRole("group", { name: "Nästa uppställning" });
+	await editor.getByRole("button", { name: "Hugo", exact: true }).click();
+	await editor.getByRole("button", { name: "Greta", exact: true }).click();
+	await page.getByRole("button", { name: "Klar med ändringar" }).click();
+	const before = await page.evaluate(() => {
+		const key = Object.keys(localStorage).find((key) =>
+			key.startsWith("matchplanner:session:v1:"),
+		);
+		if (!key) throw new Error("Missing saved match");
+		const session = JSON.parse(
+			localStorage.getItem(key) ?? "null",
+		) as MatchSession;
+		const current = session.currentAssignment;
+		const zone =
+			current &&
+			Object.entries(current.zones).find(([, ids]) => ids.length > 0);
+		if (!current || !zone?.[1][0]) throw new Error("Missing observed player");
+		session.tempSwaps = [
+			{
+				zoneId: zone[0],
+				idx: 0,
+				outId: "unknown",
+				inId: zone[1][0],
+				remainingSeconds: 1,
+			},
+		];
+		session.lastTickMs = (session.lastTickMs ?? 0) - 60000;
+		localStorage.setItem(key, JSON.stringify(session));
+		return {
+			key,
+			timeline: session.timeline,
+			assignment: current,
+			tactics: session.tactics,
+			pending: session.pendingSwap,
+		};
+	});
+	await page.reload();
+	await expect(match.time).toHaveText("03:00");
+	await expect(match.playtime("Alva")).toHaveText("03:00");
+	const current = await page.evaluate(
+		(key) => JSON.parse(localStorage.getItem(key) ?? "null") as MatchSession,
+		before.key,
+	);
+	expect(current.currentAssignment).toEqual(before.assignment);
+	expect(current.timeline).toEqual(before.timeline);
+	expect(current.tactics).toEqual(before.tactics);
+	expect(current.pendingSwap).toEqual(before.pending);
+	expect(current.tempSwaps).toEqual([]);
+});
+
+test("a recovered running match without a known wall anchor pauses without retro-credit", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#392 unknown elapsed recovery retains recorded time",
+		},
+	],
+}, async ({ startedMatch: match, page }) => {
+	await match.startClock();
+	await match.play(2);
+	await page.evaluate(() => {
+		const key = Object.keys(localStorage).find((key) =>
+			key.startsWith("matchplanner:session:v1:"),
+		);
+		if (!key) throw new Error("Missing saved match");
+		const saved = JSON.parse(
+			localStorage.getItem(key) ?? "null",
+		) as MatchSession;
+		delete saved.lastTickMs;
+		localStorage.setItem(key, JSON.stringify(saved));
+	});
+	await page.reload();
+	await expect(match.time).toHaveText("02:00");
+	await expect(match.continueButton).toBeVisible();
+	await expect(page.locator("#clockNotice")).toContainText(
+		"Tiden sedan matchen sparades är okänd",
+	);
+	await match.play(1);
+	await expect(match.time).toHaveText("02:00");
+	await match.continueButton.click();
+	await expect(page.locator("#clockNotice")).toBeEmpty();
+	await match.play(1);
+	await expect(match.time).toHaveText("03:00");
+});
+
+test("blocked recovery discard refuses an exact-record replacement after the first confirmation tap", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description:
+				"#392 explicit discard only deletes displayed team and raw record",
+		},
+	],
+}, async ({ startedMatch: match, page }) => {
+	await match.startClock();
+	await match.play(1);
+	const key = await page.evaluate(() => {
+		const key = Object.keys(localStorage).find((key) =>
+			key.startsWith("matchplanner:session:v1:"),
+		);
+		if (!key) throw new Error("Missing saved match");
+		const saved = JSON.parse(
+			localStorage.getItem(key) ?? "null",
+		) as MatchSession;
+		saved.currentAssignment = null;
+		localStorage.setItem(key, JSON.stringify(saved));
+		return key;
+	});
+	await page.reload();
+	await page.getByRole("button", { name: "Radera sparad match" }).click();
+	const replacement = await page.evaluate((key) => {
+		const saved = JSON.parse(
+			localStorage.getItem(key) ?? "null",
+		) as MatchSession;
+		saved.matchId = "replacement";
+		const raw = JSON.stringify(saved);
+		localStorage.setItem(key, raw);
+		return raw;
+	}, key);
+	await page.getByRole("button", { name: "Tryck igen för att radera" }).click();
+	await expect(
+		page.getByText("Sparningen har ändrats. Ingen match raderades.", {
+			exact: false,
+		}),
+	).toBeVisible();
+	expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(
+		replacement,
+	);
+	await expect(match.root).toBeHidden();
+});
+
+for (const replacementValid of [true, false]) {
+	test(`initial record replacement ${replacementValid ? "valid" : "invalid"} is reclassified without overwrite`, {
+		tag: ["@business", "@critical"],
+		annotation: [
+			{
+				type: "requirement",
+				description:
+					"#392 initial recovery classification binds exact captured bytes",
+			},
+		],
+	}, async ({ startedMatch: match, page }) => {
+		await match.startClock();
+		await match.play(1);
+		await match.pauseButton.click();
+		const records = await page.evaluate((validReplacement) => {
+			const key = Object.keys(localStorage).find((key) =>
+				key.startsWith("matchplanner:session:v1:"),
+			);
+			if (!key) throw new Error("Missing saved match");
+			const valid = JSON.parse(
+				localStorage.getItem(key) ?? "null",
+			) as MatchSession;
+			const invalid = { ...valid, currentAssignment: null };
+			const prior = JSON.stringify(validReplacement ? invalid : valid);
+			const replacement = JSON.stringify(validReplacement ? valid : invalid);
+			localStorage.setItem(key, prior);
+			return { key, prior, replacement, matchId: valid.matchId };
+		}, replacementValid);
+		await page.addInitScript(({ key, prior, replacement }) => {
+			const get = Storage.prototype.getItem;
+			const set = Storage.prototype.setItem;
+			Storage.prototype.getItem = function (name) {
+				const value = get.call(this, name);
+				if (this === localStorage && name === key && value === prior)
+					set.call(this, name, replacement);
+				return value;
+			};
+		}, records);
+		await page.reload();
+		if (replacementValid) {
+			await expect(match.root).toBeVisible();
+			await expect(match.time).toHaveText("01:00");
+			await expect(match.continueButton).toBeVisible();
+			const saved = await page.evaluate(
+				(key) =>
+					JSON.parse(localStorage.getItem(key) ?? "null") as MatchSession,
+				records.key,
+			);
+			expect(saved.matchId).toBe(records.matchId);
+			expect(saved.currentAssignment).not.toBeNull();
+		} else {
+			await expect(
+				page.getByRole("heading", { name: "Sparad match behöver åtgärdas" }),
+			).toBeVisible();
+			await expect(match.root).toBeHidden();
+			expect(
+				await page.evaluate((key) => localStorage.getItem(key), records.key),
+			).toBe(records.replacement);
+		}
+	});
+}

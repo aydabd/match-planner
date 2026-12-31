@@ -15,7 +15,7 @@ import {
 } from "../../../ui/practice.js";
 import { createReportList } from "../../../ui/report.js";
 import { createRosterView } from "../../../ui/roster.js";
-import { loadSession } from "../../../ui/sessionStorage.js";
+import { hasSavedSession } from "../../../ui/sessionStorage.js";
 import { activeTeamId, renameTeam } from "../../../ui/teamStorage.js";
 import {
 	clearMatchStartIntent,
@@ -31,8 +31,15 @@ function setupPage(): void {
 	if (!initPage("start")) return;
 	const teamId = activeTeamId();
 	clearMatchStartIntent(teamId);
+	if (hasSavedSession()) {
+		location.href = footballPageUrl("match");
+		return;
+	}
 	window.addEventListener("pageshow", (event) => {
-		if (event.persisted) clearMatchStartIntent(teamId);
+		if (event.persisted) {
+			clearMatchStartIntent(teamId);
+			if (hasSavedSession()) location.href = footballPageUrl("match");
+		}
 	});
 	const practicing =
 		import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceActive();
@@ -74,6 +81,10 @@ function setupPage(): void {
 			// the coach edits it; /match/ reads it from there to start the match,
 			// since only that page has the match screen's DOM.
 			onStartMatch: async (roster, setup) => {
+				if (hasSavedSession()) {
+					location.href = footballPageUrl("match");
+					return false;
+				}
 				let start = "1";
 				if (teamSizeOf(roster.formatId) === "11v11") {
 					if (activeTeamId() !== teamId) return false;
@@ -98,12 +109,6 @@ function setupPage(): void {
 		},
 		deviceTeamRecords,
 	);
-
-	// If a match is already in progress, go straight there instead of showing
-	// setup - matches the pre-#93 behavior of resuming automatically.
-	if (loadSession()) {
-		location.href = footballPageUrl("match");
-	}
 }
 
 setupPage();
