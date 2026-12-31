@@ -1,0 +1,1 @@
+import{J as e}from"./page-KQka4_Kp.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
