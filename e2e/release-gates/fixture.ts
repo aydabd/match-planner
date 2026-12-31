@@ -1,29 +1,13 @@
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-	lstatSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 import {
-	createSportArtifactManifest,
-	type SportArtifactManifest,
-} from "../../scripts/sport-artifact.ts";
+	LEGACY_IDENTITY,
+	readLegacyArchiveInventory,
+	snapshotArtifactFiles,
+} from "../../scripts/legacy-release.ts";
 import { verifySportArtifactFile } from "../../scripts/sport-verify-artifact.ts";
 import { compareVersions, stableVersion } from "../../scripts/versions.ts";
 
-const LEGACY_VERSION = "0.28.0";
-const LEGACY_COMMIT = "24014236a6dbff68d1067f2bee66591a9b686bb6";
-const LEGACY_SHA =
-	"ebecfc6ab416f1484835022621875dda67641a4de8bc110441d93a4bced095cd";
-const BASE = "/match-planner/";
-const hash = (bytes: Buffer) =>
-	createHash("sha256").update(bytes).digest("hex");
+const BASE = LEGACY_IDENTITY.basePath;
 
 export function migrationInputs(env: Record<string, string | undefined>) {
 	const {
@@ -46,21 +30,10 @@ export function migrationInputs(env: Record<string, string | undefined>) {
 	if (
 		!stableVersion(version) ||
 		version.includes("+") ||
-		compareVersions(version, LEGACY_VERSION) <= 0
+		compareVersions(version, LEGACY_IDENTITY.version) <= 0
 	)
 		throw new Error("Expected higher stable candidate version");
 	return { archive, root, manifest, version, commit, mode };
-}
-
-/** Exact historical raw bytes, never a rebuild or retrospective release sidecar. */
-export function readLegacyArchive(path: string) {
-	const stat = lstatSync(path);
-	if (!stat.isFile() || stat.size !== 105702)
-		throw new Error("Invalid legacy archive");
-	const bytes = readFileSync(path);
-	if (bytes.length !== 105702 || hash(bytes) !== LEGACY_SHA)
-		throw new Error("Invalid legacy archive digest");
-	return bytes;
 }
 
 /** Preserve the installed legacy root until a separate cutover is approved. */
@@ -76,66 +49,24 @@ export function assertLegacyManifestScope(content: Buffer | undefined) {
 		throw new Error("Unexpected legacy manifest scope");
 }
 
-function snapshot(root: string, manifest: SportArtifactManifest) {
-	return new Map(
-		manifest.files.map(({ path, bytes, sha256 }) => {
-			const content = readFileSync(join(root, path));
-			if (content.length !== bytes || hash(content) !== sha256)
-				throw new Error("Fixture bytes changed after verification");
-			return [path, content];
-		}),
-	);
-}
-
 /** Copy verified files into memory; the server does not read arbitrary paths. */
 export function prepareMigration(env: Record<string, string | undefined>) {
 	const input = migrationInputs(env);
-	const bytes = readLegacyArchive(input.archive);
-	const temp = mkdtempSync(join(tmpdir(), "legacy-migration-"));
-	try {
-		const archive = join(temp, "legacy.zip");
-		const oldRoot = join(temp, "old");
-		writeFileSync(archive, bytes, { flag: "wx" });
-		const extraction = spawnSync(
-			"python3",
-			[
-				"-c",
-				"import importlib.util,sys,pathlib; sys.dont_write_bytecode=True; s=importlib.util.spec_from_file_location('stage',sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); m.extract(pathlib.Path(sys.argv[2]),pathlib.Path(sys.argv[3]),preview=False)",
-				resolve("scripts/stage-preview.py"),
-				archive,
-				oldRoot,
-			],
-			{ timeout: 30_000 },
-		);
-		if (extraction.status !== 0)
-			throw new Error("Legacy archive extraction failed");
-		// Retrospective inventory only; historical archive SHA is the trust anchor.
-		const oldManifest = createSportArtifactManifest(oldRoot, {
+	const { files: old } = readLegacyArchiveInventory(input.archive);
+	const candidateManifest = verifySportArtifactFile(
+		input.root,
+		input.manifest,
+		{
 			sport: "football",
-			version: LEGACY_VERSION,
-			commit: LEGACY_COMMIT,
-			basePath: BASE,
-		});
-		if (oldManifest.files.length !== 36)
-			throw new Error("Wrong legacy inventory");
-		const candidateManifest = verifySportArtifactFile(
-			input.root,
-			input.manifest,
-			{
-				sport: "football",
-				version: input.version,
-				commit: input.commit,
-				basePath: BASE,
-			},
-		);
-		const old = snapshot(oldRoot, oldManifest);
-		const candidate = snapshot(input.root, candidateManifest);
-		assertLegacyManifestScope(old.get("manifest.webmanifest"));
-		assertLegacyManifestScope(candidate.get("manifest.webmanifest"));
-		return { ...input, old, candidate };
-	} finally {
-		rmSync(temp, { recursive: true, force: true });
-	}
+			version: input.version,
+			commit: input.commit,
+			basePath: LEGACY_IDENTITY.basePath,
+		},
+	);
+	const candidate = snapshotArtifactFiles(input.root, candidateManifest);
+	assertLegacyManifestScope(old.get("manifest.webmanifest"));
+	assertLegacyManifestScope(candidate.get("manifest.webmanifest"));
+	return { ...input, old, candidate };
 }
 
 const MIME: Record<string, string> = {

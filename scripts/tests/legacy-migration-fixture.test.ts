@@ -7,8 +7,8 @@ import {
 	assertLegacyManifestScope,
 	migrationInputs,
 	migrationServer,
-	readLegacyArchive,
 } from "../../e2e/release-gates/fixture.ts";
+import { readLegacyArchive } from "../legacy-release.ts";
 
 test("legacy migration requires all explicit paths and a higher stable candidate version", () => {
 	assert.throws(() => migrationInputs({}), /explicit/);

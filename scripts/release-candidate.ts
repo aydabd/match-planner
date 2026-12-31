@@ -7,10 +7,8 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import {
-	migrationInputs,
-	readLegacyArchive,
-} from "../e2e/release-gates/fixture.ts";
+import { migrationInputs } from "../e2e/release-gates/fixture.ts";
+import { readLegacyArchive } from "./legacy-release.ts";
 import {
 	type SportArtifactIdentity,
 	type SportArtifactManifest,
