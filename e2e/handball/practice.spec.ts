@@ -144,7 +144,7 @@ test("fictional practice records official time and history without changing ordi
 	await click(page, "Skapa lag");
 	await page.locator("#availability-bulk").click();
 	for (let id = 1; id <= 7; id++)
-		await click(page, `Spelare ${id} utanför plan`);
+		await click(page, `Spelare ${id} Tillgänglig utanför plan`);
 	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
 	await click(page, "Aktivera anfallsplan");
 	await expect(page.locator("#court-players button")).toHaveCount(7);
@@ -171,7 +171,7 @@ test("fictional practice records official time and history without changing ordi
 	await page.getByLabel("Utträdesordning").selectOption("true");
 	await page.getByLabel("Observerat undantag av domare").selectOption("false");
 	await click(page, "Spelare 7 H9 på plan");
-	await click(page, "Spelare 8 utanför plan");
+	await click(page, "Spelare 8 Tillgänglig utanför plan");
 	await expect(page.locator("#court-role-H9")).toContainText("Spelare 8");
 	await expect(page.locator("#last-event")).toHaveAttribute(
 		"data-deviation",
@@ -200,7 +200,10 @@ test("fictional practice records official time and history without changing ordi
 	await expect(proposal).toBeEnabled();
 	await expect(proposal).toBeFocused();
 	await expect(
-		page.getByRole("button", { name: "Spelare 7 utanför plan", exact: true }),
+		page.getByRole("button", {
+			name: "Spelare 7 Tillgänglig utanför plan",
+			exact: true,
+		}),
 	).toBeVisible();
 	await expect(
 		page.getByRole("button", { name: "Spelare 8 H9 på plan", exact: true }),

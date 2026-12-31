@@ -2212,8 +2212,8 @@ function mount() {
 					AVAILABILITY_LABELS[
 						state.recoveryPending ? "unknown" : player.availability
 					];
-				button.setAttribute("aria-description", availability);
-				if (!onCourt) {
+				if (onCourt) button.setAttribute("aria-description", availability);
+				else {
 					const badge = document.createElement("small");
 					badge.textContent = availability;
 					badge.className = "availability-badge";
@@ -2222,7 +2222,7 @@ function mount() {
 			}
 			button.setAttribute(
 				"aria-label",
-				`${label(id)} ${onCourt ? "på plan" : "utanför plan"}`,
+				`${button.textContent} ${onCourt ? "på plan" : "utanför plan"}`,
 			);
 			if (onCourt) button.setAttribute("aria-pressed", String(outgoing === id));
 			else if (outgoing !== undefined) button.dataset.incomingChoice = "true";

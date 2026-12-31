@@ -72,7 +72,7 @@ test("official match history preserves coverage, scoped filters and exact retrie
 	await click(page, "Skapa lag");
 	await page.locator("#availability-bulk").click();
 	for (let id = 1; id <= 7; id++)
-		await click(page, `Spelare ${id} utanför plan`);
+		await click(page, `Spelare ${id} Tillgänglig utanför plan`);
 	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
 	await page.locator("#start").click();
 	await page.locator("#official-time").fill("20:00");

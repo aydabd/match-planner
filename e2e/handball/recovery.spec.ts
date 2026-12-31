@@ -45,7 +45,10 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await page.locator("#availability-bulk").click();
 	for (let id = 1; id <= 7; id++)
 		await page
-			.getByRole("button", { name: `Spelare ${id} utanför plan`, exact: true })
+			.getByRole("button", {
+				name: `Spelare ${id} Tillgänglig utanför plan`,
+				exact: true,
+			})
 			.click();
 	await page.locator("#keeper").selectOption("1");
 	await page.locator("#attack-toggle").click();
@@ -288,7 +291,10 @@ test("returning via page lifecycle does not enable recovery for a coach who neve
 	await page.locator("#availability-bulk").click();
 	for (let id = 1; id <= 7; id++)
 		await page
-			.getByRole("button", { name: `Spelare ${id} utanför plan`, exact: true })
+			.getByRole("button", {
+				name: `Spelare ${id} Tillgänglig utanför plan`,
+				exact: true,
+			})
 			.click();
 	await page.locator("#keeper").selectOption("1");
 	await page.locator("#start").click();
@@ -328,7 +334,10 @@ test("a failed pagehide save remains visible after a persisted return and offici
 	await page.locator("#availability-bulk").click();
 	for (let id = 1; id <= 7; id++)
 		await page
-			.getByRole("button", { name: `Spelare ${id} utanför plan`, exact: true })
+			.getByRole("button", {
+				name: `Spelare ${id} Tillgänglig utanför plan`,
+				exact: true,
+			})
 			.click();
 	await page.locator("#keeper").selectOption("1");
 	await page.locator("#start").click();
@@ -424,7 +433,10 @@ test("changing a saved ready roster requires pausing or deleting recovery first"
 	).toBe(saved[1]);
 	for (let id = 1; id <= 7; id++)
 		await page
-			.getByRole("button", { name: `Spelare ${id} utanför plan`, exact: true })
+			.getByRole("button", {
+				name: `Spelare ${id} Okänd utanför plan`,
+				exact: true,
+			})
 			.click();
 	await page.locator("#keeper").selectOption("1");
 	await page.locator("#attack-toggle").click();
@@ -669,7 +681,10 @@ async function savedReadyTactics(page: Page) {
 	await page.locator("#confirm-roster").click();
 	for (let id = 1; id <= 7; id++)
 		await page
-			.getByRole("button", { name: `Spelare ${id} utanför plan`, exact: true })
+			.getByRole("button", {
+				name: `Spelare ${id} Okänd utanför plan`,
+				exact: true,
+			})
 			.click();
 	await page.locator("#keeper").selectOption("1");
 	await page.locator("#attack-toggle").click();
