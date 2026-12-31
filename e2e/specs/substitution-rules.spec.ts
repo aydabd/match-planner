@@ -290,3 +290,27 @@ test("a live position change in a limited-substitution match does not spend a su
 	);
 	await expect(page.locator("#matchFileSaveBtn")).toBeEnabled();
 });
+
+test("duplicate names in a limited proposal let the coach choose each player independently", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "https://github.com/aydabd/match-planner/issues/377",
+	},
+}, async ({ setup }) => {
+	await setup.open();
+	await setup.addPlayers(
+		SQUAD.map((name) => (name === "Alva" || name === "Lo" ? "Alex" : name)),
+	);
+	await setup.markGoalkeeper("Maja");
+	await setup.chooseTeamRules("Ersättare");
+	await expect(setup.playerRole("Alex (1)")).toHaveCount(1);
+	await expect(setup.playerRole("Alex (12)")).toHaveCount(1);
+	await setup.playerRole("Alex (12)").selectOption({ label: "Startar" });
+	await setup.playerRole("Alex (1)").selectOption({ label: "Sitter över" });
+	await expect(setup.playerRole("Alex (12)")).toHaveValue("start");
+	await expect(setup.playerRole("Alex (1)")).toHaveValue("sitOut");
+	await setup.open();
+	await expect(setup.playerRole("Alex (12)")).toHaveValue("start");
+	await expect(setup.playerRole("Alex (1)")).toHaveValue("sitOut");
+});

@@ -10,6 +10,7 @@ import {
 	rulesForPreset,
 	type SubstitutionRules,
 } from "../core/substitutionRules.js";
+import { rosterLabels } from "../sports/football/rosterLabels.js";
 import { aheadOfSquad, proposalFor, rulesForMatch } from "./matchProposal.js";
 import {
 	loadMatchSetup,
@@ -413,8 +414,8 @@ export function createSubstitutionSetup(
 		values: Record<string, number>,
 	): void {
 		const plan = proposalFor(next, setup, values) as LimitedPlan;
-		const name = (id: string) =>
-			next.players.find((p) => p.id === id)?.name ?? id;
+		const labels = rosterLabels(next.players);
+		const name = (id: string) => labels.get(id) ?? id;
 		const nodes: HTMLElement[] = [
 			el("h3", undefined, TEXT.rules.proposalTitle),
 			el("p", "field-help", TEXT.rules.proposalHelp(next.fairness)),
