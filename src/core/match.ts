@@ -1,3 +1,6 @@
+import { outfieldCount } from "./format.js";
+import type { PlannedSwap } from "./limitedPlan.js";
+import type { MatchPhase } from "./matchClock.js";
 import {
 	canAssignZone,
 	generateRotation,
@@ -355,75 +358,169 @@ export function resetPlayers(state: SchedulerState): void {
 	}
 }
 
-/**
- * Put another player in goal during play. The old keeper becomes an outfield
- * player: if the new keeper came off the pitch, the old keeper takes that
- * seat when the zone rule allows, otherwise the least-played bench player
- * who may play there does and the old keeper goes to the bench. If nobody
- * may take the seat, nothing changes and false is returned: the team never
- * silently plays one short. Nobody ends up in two places.
- */
+interface KeeperAssignment {
+	keeperId: string | null;
+	assignment: MutableAssignment;
+}
+
+export function actualKeeperCandidateAllowed(
+	state: SchedulerState,
+	current: MutableAssignment,
+	id: string,
+	sittingOut: readonly unknown[] = [],
+): boolean {
+	return (
+		actualAssignmentValid(state, current, sittingOut) &&
+		eligible(state, id) &&
+		!sittingOut.includes(id) &&
+		(id === state.keeperId ||
+			current.bench.includes(id) ||
+			Object.values(current.zones).some((zone) => zone.includes(id)))
+	);
+}
+
+/** A deliberate keeper exchange may move the old keeper, never infer a third cover. */
+export function prospectiveKeeperChange(
+	state: SchedulerState,
+	current: MutableAssignment,
+	newKeeperId: string,
+	sittingOut: readonly unknown[] = [],
+): KeeperAssignment | null {
+	const old = state.keeperId;
+	if (
+		newKeeperId === old ||
+		!actualKeeperCandidateAllowed(state, current, newKeeperId, sittingOut)
+	)
+		return null;
+	const assignment = cloneAssignment(current);
+	const bench = assignment.bench.indexOf(newKeeperId);
+	if (bench !== -1) {
+		assignment.bench.splice(bench, 1);
+		if (old !== null) assignment.bench.push(old);
+	} else {
+		const seat = Object.entries(assignment.zones).find(([, ids]) =>
+			ids.includes(newKeeperId),
+		);
+		if (!seat || old === null) return null;
+		const [zone, players] = seat;
+		const oldKeeper = state.players[old];
+		if (!oldKeeper || !canAssignZone(oldKeeper, zone, state.format))
+			return null;
+		players[players.indexOf(newKeeperId)] = old;
+	}
+	return actualAssignmentValid(
+		{ ...state, keeperId: newKeeperId },
+		assignment,
+		sittingOut,
+	)
+		? { keeperId: newKeeperId, assignment }
+		: null;
+}
+
 export function changeKeeper(
 	state: SchedulerState,
 	assignment: MutableAssignment,
 	newKeeperId: string,
+	sittingOut: readonly unknown[] = [],
 ): boolean {
-	const oldKeeperId = state.keeperId;
-	const newKeeper = state.players[newKeeperId];
-	if (newKeeperId === oldKeeperId || !newKeeper || newKeeper.unavailable) {
-		return false;
-	}
-
-	const benchIdx = assignment.bench.indexOf(newKeeperId);
-	if (benchIdx !== -1) {
-		assignment.bench.splice(benchIdx, 1);
-		if (oldKeeperId !== null) assignment.bench.push(oldKeeperId);
-		state.keeperId = newKeeperId;
-		return true;
-	}
-
-	for (const [zoneId, zonePlayers] of Object.entries(assignment.zones)) {
-		const seat = zonePlayers.indexOf(newKeeperId);
-		if (seat === -1) continue;
-		const oldKeeper =
-			oldKeeperId !== null ? state.players[oldKeeperId] : undefined;
-		if (oldKeeper && canAssignZone(oldKeeper, zoneId, state.format)) {
-			zonePlayers[seat] = oldKeeper.id;
-			state.keeperId = newKeeperId;
-			return true;
-		}
-		const cover = assignment.bench
-			.filter((id) => {
-				const player = state.players[id];
-				return (
-					player !== undefined &&
-					!player.unavailable &&
-					canAssignZone(player, zoneId, state.format)
-				);
-			})
-			.sort(
-				(a, b) =>
-					(state.players[a]?.totalSeconds ?? 0) -
-					(state.players[b]?.totalSeconds ?? 0),
-			)[0];
-		if (cover === undefined) return false;
-		zonePlayers[seat] = cover;
-		assignment.bench = assignment.bench.filter((id) => id !== cover);
-		if (oldKeeperId !== null) assignment.bench.push(oldKeeperId);
-		state.keeperId = newKeeperId;
-		return true;
-	}
-	return false;
+	const candidate = prospectiveKeeperChange(
+		state,
+		assignment,
+		newKeeperId,
+		sittingOut,
+	);
+	if (!candidate) return false;
+	state.keeperId = candidate.keeperId;
+	assignment.zones = candidate.assignment.zones;
+	assignment.bench = candidate.assignment.bench;
+	return true;
 }
 
-/**
- * Choose who is in goal before the next lineup is built (at a period
- * break), so the old keeper simply joins the rotation. Refuses a player who
- * is unknown or out of the match.
- */
-export function assignKeeper(state: SchedulerState, keeperId: string): boolean {
-	const player = state.players[keeperId];
-	if (!player || player.unavailable) return false;
-	state.keeperId = keeperId;
-	return true;
+type FreePeriodCandidate =
+	| ({ kind: "ready" | "retain-current" } & KeeperAssignment)
+	| { kind: "invalid" };
+/** The unchanged valid sparse group is only an explicit continuation option, not a fallback. */
+export function prospectiveFreePeriod(
+	state: SchedulerState,
+	current: MutableAssignment,
+	keeperId: string | null,
+): FreePeriodCandidate {
+	if (
+		!actualAssignmentValid(state, current) ||
+		(state.keeperId === null
+			? keeperId !== null
+			: keeperId === null ||
+				!actualKeeperCandidateAllowed(state, current, keeperId))
+	)
+		return { kind: "invalid" };
+	const candidate = { ...state, keeperId };
+	try {
+		const assignment = cloneAssignment(generateRotation(candidate));
+		return actualAssignmentValid(candidate, assignment)
+			? { kind: "ready", keeperId, assignment }
+			: { kind: "invalid" };
+	} catch (error) {
+		if (!(error instanceof SchedulingError)) throw error;
+		return keeperId === state.keeperId &&
+			Object.values(current.zones).flat().length < outfieldCount(state.format)
+			? {
+					kind: "retain-current",
+					keeperId,
+					assignment: cloneAssignment(current),
+				}
+			: { kind: "invalid" };
+	}
+}
+
+export function keeperSelectionAllowed(
+	phase: MatchPhase,
+	keeperId: string | null,
+	free: boolean,
+): boolean {
+	return (
+		phase !== "finished" &&
+		(keeperId !== null || (phase === "beforeKickoff" && free))
+	);
+}
+
+/** All exact planned break swaps must be valid; a stale later pair rejects the whole group. */
+export function prospectiveBreakAssignment(
+	state: SchedulerState,
+	current: MutableAssignment,
+	swaps: readonly PlannedSwap[],
+	sittingOut: readonly unknown[] = [],
+): MutableAssignment | null {
+	if (
+		!actualAssignmentValid(state, current, sittingOut) ||
+		!Array.isArray(swaps)
+	)
+		return null;
+	const candidate = cloneAssignment(current);
+	const participants = new Set<string>();
+	for (const swap of swaps) {
+		if (
+			!swap ||
+			typeof swap.zoneId !== "string" ||
+			typeof swap.outId !== "string" ||
+			typeof swap.inId !== "string" ||
+			!state.format.zones.some((zone) => zone.id === swap.zoneId) ||
+			participants.has(swap.outId) ||
+			participants.has(swap.inId)
+		)
+			return null;
+		const zone = candidate.zones[swap.zoneId];
+		if (!Array.isArray(zone)) return null;
+		const pitch = zone.indexOf(swap.outId);
+		const bench = candidate.bench.indexOf(swap.inId);
+		if (
+			pitch < 0 ||
+			bench < 0 ||
+			swapWithBench(candidate, swap.zoneId, pitch, bench, null) === undefined ||
+			!actualAssignmentValid(state, candidate, sittingOut)
+		)
+			return null;
+		participants.add(swap.inId);
+		participants.add(swap.outId);
+	}
+	return candidate;
 }

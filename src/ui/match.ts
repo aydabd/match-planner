@@ -4,20 +4,24 @@ import {
 	everOnPitch,
 	type LimitedRules,
 	type Occasion,
+	type PlannedSwap,
 	replan,
 } from "../core/limitedPlan.js";
 import { LIMITS } from "../core/limits.js";
 import {
 	actualAssignmentValid,
 	actualChainAssignment,
-	assignKeeper,
+	actualKeeperCandidateAllowed,
 	canCompleteActualRotation,
-	changeKeeper,
 	cloneAssignment,
 	exchangeAssignmentPlayers,
 	formatTime,
 	generateRotationSafe,
+	keeperSelectionAllowed,
 	lineupChanges,
+	prospectiveBreakAssignment,
+	prospectiveFreePeriod,
+	prospectiveKeeperChange,
 	reconcileTempSwaps,
 	resetPlayers,
 	swapPitchPositions,
@@ -114,6 +118,7 @@ interface Els {
 	periodLabel: HTMLElement;
 	periodTime: HTMLElement;
 	nextPeriodBtn: HTMLButtonElement;
+	sparsePeriodBtn: HTMLButtonElement;
 	breakKeeperField: HTMLElement;
 	breakKeeperSelect: HTMLSelectElement;
 	keeperPanel: HTMLElement;
@@ -175,6 +180,7 @@ function getEls(): Els {
 		periodLabel: byId("periodLabel"),
 		periodTime: byId("periodTime"),
 		nextPeriodBtn: byId("nextPeriodBtn"),
+		sparsePeriodBtn: byId("sparsePeriodBtn"),
 		breakKeeperField: byId("breakKeeperField"),
 		breakKeeperSelect: byId("breakKeeperSelect"),
 		keeperPanel: byId("keeperPanel"),
@@ -347,12 +353,15 @@ export function createMatchView(
 			: null;
 	}
 
-	/** Plan what is left of a match with limited swaps, from where it stands now. */
-	function replanLimited(): void {
+	function prospectiveLimitedPlan(
+		state: SchedulerState,
+		assignment: MutableAssignment,
+		clock: MatchClock,
+		timeline: readonly TimelineEvent[],
+	) {
 		const rules = limitedRules();
-		if (!live?.limited || !rules) return;
-		const state = live.schedulerState;
-		const result = replan(
+		if (!live?.limited || !rules) return null;
+		return replan(
 			{
 				format: live.format,
 				periods: live.plan.periods,
@@ -360,27 +369,54 @@ export function createMatchView(
 				rules,
 			},
 			{
-				now: now(),
-				atBreak: live.clock.phase === "periodBreak",
-				zones: live.currentAssignment.zones,
+				now: matchSecond(clock, live.plan),
+				atBreak: clock.phase === "periodBreak",
+				zones: assignment.zones,
 				keeperId: state.keeperId,
-				bench: live.currentAssignment.bench.filter(
-					(id) => !state.players[id]?.unavailable,
-				),
+				bench: assignment.bench.filter((id) => !state.players[id]?.unavailable),
 				played: Object.fromEntries(
 					state.order.map((id) => [id, state.players[id]?.totalSeconds ?? 0]),
 				),
-				timeline: live.timeline,
+				timeline,
 				ahead: live.limited.ahead,
 			},
 		);
-		live.limited.occasions = result.occasions;
-		live.limited.warnings = result.warnings;
+	}
+	/** Plan what is left of a match with limited swaps, from where it stands now. */
+	function replanLimited(): void {
+		if (!live?.limited) return;
+		const result = prospectiveLimitedPlan(
+			live.schedulerState,
+			live.currentAssignment,
+			live.clock,
+			live.timeline,
+		);
+		if (result) Object.assign(live.limited, result);
 	}
 
 	/** The next planned occasion during play, if any. */
 	function nextInPlayOccasion(): Occasion | undefined {
 		return live?.limited?.occasions.find((o) => !o.atBreak);
+	}
+
+	function swapEvent(
+		id: string,
+		swap: PlannedSwap,
+		at: number,
+		plannedAt: number,
+		period: number,
+	): TimelineEvent {
+		return {
+			type: "substitution",
+			id,
+			at,
+			plannedAt,
+			period,
+			inId: swap.inId,
+			outId: swap.outId,
+			zoneId: swap.zoneId,
+			moves: [],
+		};
 	}
 
 	/**
@@ -396,17 +432,15 @@ export function createMatchView(
 		plannedAt: number,
 	): DeviationRule[] {
 		if (!live) return [];
-		live.timeline.push({
-			type: "substitution",
-			id,
-			at: now(),
-			plannedAt,
-			period: live.clock.period,
-			inId,
-			zoneId,
-			moves: [],
-			outId,
-		});
+		live.timeline.push(
+			swapEvent(
+				id,
+				{ inId, outId, zoneId },
+				now(),
+				plannedAt,
+				live.clock.period,
+			),
+		);
 		return (
 			substitutionUsage(live.timeline, live.substitutions).deviations.find(
 				(d) => d.eventId === id,
@@ -504,29 +538,6 @@ export function createMatchView(
 		if (els.previewBody.dataset.plan === key) return;
 		els.previewBody.dataset.plan = key;
 		els.previewBody.replaceChildren(...nodes);
-	}
-
-	/** The planned swaps of the break the match is in, made before the next period. */
-	function makeBreakSwaps(ids: readonly string[]): void {
-		if (!live?.limited) return;
-		const at = now();
-		const occasion = live.limited.occasions.find(
-			(o) => o.atBreak && o.at === at,
-		);
-		const assignment = live.currentAssignment;
-		const swaps = occasion?.swaps ?? [];
-		if (swaps.length > ids.length)
-			throw new Error("Missing substitution identifiers");
-		for (const [index, swap] of swaps.entries()) {
-			const id = ids[index];
-			if (id === undefined) throw new Error("Missing substitution identifier");
-			const seat = assignment.zones[swap.zoneId]?.indexOf(swap.outId) ?? -1;
-			const benchSeat = assignment.bench.indexOf(swap.inId);
-			if (seat === -1 || benchSeat === -1) continue;
-			swapWithBench(assignment, swap.zoneId, seat, benchSeat, null);
-			recordSwap(id, swap.inId, swap.outId, swap.zoneId, at);
-		}
-		noteLineup();
 	}
 
 	function persist(): void {
@@ -1032,12 +1043,14 @@ export function createMatchView(
 					: live.selected?.zoneId === entry.zoneId &&
 							live.selected.idx === entry.idx,
 			);
-		if (keeperControl)
+		if (keeperControl) {
+			keeperControl.button.disabled = !canOpenKeeperPanel();
 			setAttribute(
 				keeperControl.button,
 				"aria-expanded",
 				String(keeperPanelOpen),
 			);
+		}
 	}
 
 	// ---------------- goalkeeper ----------------
@@ -1050,9 +1063,16 @@ export function createMatchView(
 	 */
 	function keeperCandidates(): string[] {
 		if (!live) return [];
-		const state = live.schedulerState;
+		const { schedulerState: state, currentAssignment, limited } = live;
 		const available = state.order.filter(
-			(id) => id !== state.keeperId && !state.players[id]?.unavailable,
+			(id) =>
+				id !== state.keeperId &&
+				actualKeeperCandidateAllowed(
+					state,
+					currentAssignment,
+					id,
+					limited?.sittingOut,
+				),
 		);
 		const goalkeepers = available.filter((id) =>
 			live?.goalkeepers.includes(id),
@@ -1090,16 +1110,22 @@ export function createMatchView(
 	function canSelectVacantKeeper(): boolean {
 		return (
 			live !== null &&
-			live.clock.phase === "beforeKickoff" &&
-			live.limited === null &&
-			live.substitutions.kind === "free"
+			keeperSelectionAllowed(
+				live.clock.phase,
+				null,
+				live.limited === null && live.substitutions.kind === "free",
+			)
 		);
 	}
 
 	function canOpenKeeperPanel(): boolean {
 		return (
 			live !== null &&
-			(live.schedulerState.keeperId !== null || canSelectVacantKeeper())
+			keeperSelectionAllowed(
+				live.clock.phase,
+				live.schedulerState.keeperId,
+				live.limited === null && live.substitutions.kind === "free",
+			)
 		);
 	}
 
@@ -1152,19 +1178,68 @@ export function createMatchView(
 		if (wasFocused) keeperControl?.button.focus();
 	}
 
+	let sparsePeriodKey: string | null = null;
+	function currentSparseKey(): string | null {
+		if (
+			!live ||
+			live.limited ||
+			live.clock.phase !== "periodBreak" ||
+			(live.nextKeeperId ?? live.schedulerState.keeperId) !==
+				live.schedulerState.keeperId
+		)
+			return null;
+		return JSON.stringify([
+			live.matchId,
+			live.clock.period,
+			live.schedulerState.keeperId,
+			live.currentAssignment,
+			live.schedulerState.order,
+			Object.values(live.schedulerState.players).map((player) => [
+				player.id,
+				player.unavailable,
+			]),
+		]);
+	}
+	function paintSparsePeriod(): void {
+		if (sparsePeriodKey !== null && sparsePeriodKey !== currentSparseKey()) {
+			sparsePeriodKey = null;
+			if (els.clockNotice.textContent === TEXT.match.periodSparseOffer)
+				els.clockNotice.textContent = TEXT.match.periodBlocked;
+		}
+		els.sparsePeriodBtn.hidden = sparsePeriodKey === null;
+		els.sparsePeriodBtn.disabled = sparsePeriodKey === null;
+	}
 	/** During a break: keep the keeper, or pick who plays in goal next period. */
 	function renderBreakKeeper(): void {
+		paintSparsePeriod();
 		if (!live) return;
 		const keeperId = live.schedulerState.keeperId;
 		const show = live.clock.phase === "periodBreak" && keeperId !== null;
 		els.breakKeeperField.hidden = !show;
 		if (!show || keeperId === null) return;
-		const options = [keeperId, ...keeperCandidates()];
+		const { schedulerState, currentAssignment, limited } = live;
+		const options = [keeperId, ...keeperCandidates()].filter((id) =>
+			actualKeeperCandidateAllowed(
+				schedulerState,
+				currentAssignment,
+				id,
+				limited?.sittingOut,
+			),
+		);
 		const selected = live.nextKeeperId ?? keeperId;
-		const key = JSON.stringify([live.matchId, options, labelRevision]);
+		const key = JSON.stringify([
+			live.matchId,
+			options,
+			selected,
+			labelRevision,
+		]);
 		if (els.breakKeeperSelect.dataset.key === key) return;
 		els.breakKeeperSelect.dataset.key = key;
 		fillKeeperOptions(els.breakKeeperSelect, options, selected);
+		if (!options.includes(selected)) {
+			els.breakKeeperSelect.prepend(new Option(TEXT.match.chooseKeeper, ""));
+			els.breakKeeperSelect.value = "";
+		}
 	}
 
 	function renderBench(): void {
@@ -1929,6 +2004,10 @@ export function createMatchView(
 		els.tempSwapHint.hidden =
 			beforeKickoff || live.limited !== null || tacticalEnabled;
 		renderLimitedStatus();
+		if (keeperPanelOpen && !canOpenKeeperPanel()) {
+			keeperPanelOpen = false;
+			renderKeeperPanel();
+		}
 		renderPitch();
 		renderBreakKeeper();
 		renderBench();
@@ -2449,6 +2528,7 @@ export function createMatchView(
 			(active === els.startBtn && els.startBtn.disabled) ||
 			(active === els.pauseBtn && els.pauseBtn.disabled) ||
 			(active === els.nextPeriodBtn && els.nextPeriodBtn.disabled) ||
+			(active === els.sparsePeriodBtn && els.sparsePeriodBtn.disabled) ||
 			(active === els.newTeamBtn && !showBulkSwap)
 		) {
 			if (!els.nextPeriodBtn.disabled) els.nextPeriodBtn.focus();
@@ -2496,35 +2576,6 @@ export function createMatchView(
 		persist();
 	}
 
-	/** Put the scheduler's next lineup on; the swap timer starts again. */
-	function putNextLineupOn(): void {
-		if (!live) return;
-		let next: RotationAssignment;
-		try {
-			next = generateRotation(live.schedulerState);
-		} catch (error) {
-			if (!(error instanceof SchedulingError)) throw error;
-			next = live.currentAssignment;
-		}
-		if (
-			!actualAssignmentValid(
-				live.schedulerState,
-				next,
-				live.limited?.sittingOut,
-			)
-		) {
-			ensureActual();
-			return;
-		}
-		live.rotationIndex += 1;
-		live.currentAssignment = cloneAssignment(next);
-		live.selected = null;
-		live.pendingBenchIdx = null;
-		live.pendingSwap = null;
-		live.clock = lineupChanged(live.clock);
-		noteLineup();
-	}
-
 	// ---------------- swaps and the timeline ----------------
 
 	/** Seconds since kickoff: the time stamp for timeline events. */
@@ -2546,40 +2597,48 @@ export function createMatchView(
 		);
 	}
 
-	/**
-	 * Change who is in goal and record it. During play the lineup adjusts
-	 * (changeKeeper) and is recorded right away; right before a new lineup
-	 * (period break) only the keeper is chosen (assignKeeper) - the outfield
-	 * zones still hold the finished period's assignment, so recording a
-	 * lineup snapshot here would list the new keeper in an outfield zone
-	 * too, whenever they were on the pitch rather than the bench
-	 * (recordLineup can't tell that seat is about to be vacated).
-	 * putNextLineupOn(), called right after this in beginNextPeriod, builds
-	 * and records the real next lineup instead. Returns false if the change
-	 * was refused.
-	 */
-	function switchKeeper(
-		toId: string,
-		options: { beforeNextLineup?: boolean } = {},
-	): boolean {
-		if (!live) return false;
+	/** Change the exact keeper/lineup pair only after both are valid. */
+	function switchKeeper(toId: string): boolean {
+		if (!live || !canOpenKeeperPanel()) return false;
 		const fromId = live.schedulerState.keeperId;
-		if (fromId === null && !canSelectVacantKeeper()) return false;
-		const changed = options.beforeNextLineup
-			? assignKeeper(live.schedulerState, toId)
-			: changeKeeper(live.schedulerState, live.currentAssignment, toId);
-		if (!changed || live.schedulerState.keeperId === fromId) return false;
+		const candidate = prospectiveKeeperChange(
+			live.schedulerState,
+			live.currentAssignment,
+			toId,
+			live.limited?.sittingOut,
+		);
+		if (!candidate) return false;
+		const state = { ...live.schedulerState, keeperId: candidate.keeperId };
+		const timeline = [...live.timeline];
 		if (fromId !== null)
-			live.timeline.push({
+			timeline.push({
 				type: "keeperChange",
 				at: now(),
 				period: live.clock.period,
 				fromId,
 				toId,
 			});
-		live.pendingSwap = null;
-		if (!options.beforeNextLineup) noteLineup();
-		replanLimited();
+		if (live.clock.phase !== "beforeKickoff")
+			recordLineup(timeline, now(), candidate.assignment, candidate.keeperId);
+		let plan: ReturnType<typeof prospectiveLimitedPlan>;
+		try {
+			plan = prospectiveLimitedPlan(
+				state,
+				candidate.assignment,
+				live.clock,
+				timeline,
+			);
+		} catch {
+			return false;
+		}
+		if (live.limited && !plan) return false;
+		live.schedulerState.keeperId = candidate.keeperId;
+		live.currentAssignment = candidate.assignment;
+		live.timeline = timeline;
+		invalidatePendingSwap();
+		reconcileRests();
+		refreshTacticalValidity();
+		if (live.limited && plan) Object.assign(live.limited, plan);
 		return true;
 	}
 
@@ -2783,50 +2842,185 @@ export function createMatchView(
 		setTimeout(swap, 380);
 	}
 
-	/** After a break: next period, next lineup, clock running. */
-	function beginNextPeriod(): void {
+	function refusePeriod(sparse = false): void {
+		if (caughtUpTimer !== null) clearTimeout(caughtUpTimer);
+		caughtUpTimer = null;
+		const sparseFocused = document.activeElement === els.sparsePeriodBtn;
+		sparsePeriodKey = sparse ? currentSparseKey() : null;
+		paintSparsePeriod();
+		els.clockNotice.textContent =
+			sparsePeriodKey === null
+				? TEXT.match.periodBlocked
+				: TEXT.match.periodSparseOffer;
+		if (
+			sparsePeriodKey !== null &&
+			document.activeElement === els.nextPeriodBtn
+		)
+			els.sparsePeriodBtn.focus();
+		else if (
+			sparseFocused &&
+			sparsePeriodKey === null &&
+			!els.nextPeriodBtn.disabled
+		)
+			els.nextPeriodBtn.focus();
+	}
+
+	/** After a break: validate the whole pairing and observation batch before starting time. */
+	function beginNextPeriod(keepCurrent = false): void {
 		if (live?.clock.phase !== "periodBreak") return;
-		const chosen = els.breakKeeperSelect.value;
-		const keeperChanges =
-			live.schedulerState.keeperId !== null &&
-			chosen !== "" &&
-			chosen !== live.schedulerState.keeperId;
-		// Reserve identifiers before any keeper/lineup mutation. A keeper
-		// change replans the break; at most the roster can be brought on.
-		const plannedSwaps =
-			live.limited?.occasions.find((o) => o.atBreak && o.at === now())?.swaps ??
-			[];
-		const ids = live.limited
-			? (keeperChanges ? live.schedulerState.order : plannedSwaps).map(() =>
-					newId(),
-				)
-			: [];
-		if (keeperChanges) {
-			// With free swaps the next lineup is built after this, so just
-			// choose the keeper; with limited swaps the lineup stays.
-			switchKeeper(chosen, { beforeNextLineup: live.limited === null });
+		const previousKeeper = live.schedulerState.keeperId;
+		const chosen = live.nextKeeperId ?? previousKeeper;
+		const clock = startNextPeriod(live.clock, live.plan);
+		if (
+			clock.phase !== "playing" ||
+			!validActual() ||
+			(previousKeeper === null && chosen !== null) ||
+			(previousKeeper !== null &&
+				(chosen === null ||
+					chosen !== els.breakKeeperSelect.value ||
+					!actualKeeperCandidateAllowed(
+						live.schedulerState,
+						live.currentAssignment,
+						chosen,
+						live.limited?.sittingOut,
+					)))
+		) {
+			refusePeriod();
+			return;
 		}
+		if (
+			keepCurrent &&
+			(sparsePeriodKey === null || sparsePeriodKey !== currentSparseKey())
+		) {
+			refusePeriod();
+			return;
+		}
+		const state = { ...live.schedulerState, keeperId: chosen };
+		const timeline = [...live.timeline];
+		const at = now();
+		let assignment = cloneAssignment(live.currentAssignment);
+		let plan: ReturnType<typeof prospectiveLimitedPlan> = null;
+		try {
+			const keeperChanges = chosen !== previousKeeper;
+			if (keeperChanges && chosen !== null)
+				timeline.push({
+					type: "keeperChange",
+					at,
+					period: live.clock.period,
+					fromId: previousKeeper,
+					toId: chosen,
+				});
+			if (live.limited) {
+				if (keepCurrent) {
+					refusePeriod();
+					return;
+				}
+				let occasions = live.limited.occasions;
+				if (keeperChanges) {
+					const pair =
+						chosen !== null
+							? prospectiveKeeperChange(
+									live.schedulerState,
+									live.currentAssignment,
+									chosen,
+									live.limited.sittingOut,
+								)
+							: null;
+					if (!pair) {
+						refusePeriod();
+						return;
+					}
+					assignment = pair.assignment;
+					const projected = [...timeline];
+					recordLineup(projected, at, assignment, pair.keeperId);
+					const revised = prospectiveLimitedPlan(
+						state,
+						assignment,
+						live.clock,
+						projected,
+					);
+					if (!revised) {
+						refusePeriod();
+						return;
+					}
+					occasions = revised.occasions;
+				}
+				const atBreak = occasions.filter((o) => o.atBreak && o.at === at);
+				if (
+					atBreak.length > 1 ||
+					(atBreak[0] && !Array.isArray(atBreak[0].swaps))
+				) {
+					refusePeriod();
+					return;
+				}
+				const swaps = atBreak[0]?.swaps ?? [];
+				const next = prospectiveBreakAssignment(
+					state,
+					assignment,
+					swaps,
+					live.limited.sittingOut,
+				);
+				if (!next) {
+					refusePeriod();
+					return;
+				}
+				assignment = next;
+				for (const swap of swaps)
+					timeline.push(swapEvent(newId(), swap, at, at, live.clock.period));
+				recordLineup(timeline, at, assignment, chosen);
+			} else {
+				const candidate = prospectiveFreePeriod(
+					live.schedulerState,
+					live.currentAssignment,
+					chosen,
+				);
+				if (
+					candidate.kind === "invalid" ||
+					(keepCurrent && candidate.kind !== "retain-current")
+				) {
+					refusePeriod();
+					return;
+				}
+				if (candidate.kind === "retain-current" && !keepCurrent) {
+					refusePeriod(true);
+					return;
+				}
+				assignment = candidate.assignment;
+			}
+			timeline.push({
+				type: "periodStart",
+				at: matchSecond(clock, live.plan),
+				period: clock.period,
+			});
+			if (!live.limited) recordLineup(timeline, at, assignment, chosen);
+			plan = prospectiveLimitedPlan(state, assignment, clock, timeline);
+			if (live.limited && !plan) {
+				refusePeriod();
+				return;
+			}
+		} catch {
+			refusePeriod();
+			return;
+		}
+		live.schedulerState.keeperId = chosen;
+		live.currentAssignment = assignment;
+		live.timeline = timeline;
+		live.clock = clock;
+		live.rotationIndex += 1;
 		live.nextKeeperId = null;
-		// The break's swaps are made before the period starts: they are not
-		// an occasion during play (rule "limitedSubstitutions").
-		if (live.limited) makeBreakSwaps(ids);
-		live.clock = startNextPeriod(live.clock, live.plan);
-		live.timeline.push({
-			type: "periodStart",
-			at: now(),
-			period: live.clock.period,
-		});
-		if (live.limited) {
-			live.rotationIndex += 1;
-			live.clock = lineupChanged(live.clock);
-			live.pendingSwap = null;
-			replanLimited();
-		} else {
-			putNextLineupOn();
-		}
+		live.selected = null;
+		live.pendingBenchIdx = null;
+		invalidatePendingSwap();
+		reconcileRests();
+		refreshTacticalValidity();
+		if (live.limited && plan) Object.assign(live.limited, plan);
+		const sparseFocused = document.activeElement === els.sparsePeriodBtn;
+		sparsePeriodKey = null;
+		paintSparsePeriod();
+		els.clockNotice.textContent = "";
 		startClock();
-		refreshClock();
-		render();
+		render(false);
+		if (sparseFocused && !els.pauseBtn.disabled) els.pauseBtn.focus();
 	}
 
 	// ---------------- public API ----------------
@@ -2947,9 +3141,18 @@ export function createMatchView(
 		els.startBtn.addEventListener("click", startClock);
 		els.pauseBtn.addEventListener("click", pauseClock);
 		els.newTeamBtn.addEventListener("click", advanceRotation);
-		els.nextPeriodBtn.addEventListener("click", beginNextPeriod);
+		els.nextPeriodBtn.addEventListener("click", () => beginNextPeriod());
+		els.sparsePeriodBtn.textContent = TEXT.match.periodSparseContinue;
+		els.sparsePeriodBtn.addEventListener("click", () => beginNextPeriod(true));
 		els.breakKeeperSelect.addEventListener("change", () => {
 			if (live) live.nextKeeperId = els.breakKeeperSelect.value;
+			sparsePeriodKey = null;
+			paintSparsePeriod();
+			if (
+				els.clockNotice.textContent === TEXT.match.periodBlocked ||
+				els.clockNotice.textContent === TEXT.match.periodSparseOffer
+			)
+				els.clockNotice.textContent = "";
 		});
 		els.keeperPanelSelect.addEventListener("change", () => {
 			els.keeperPanelConfirm.disabled = els.keeperPanelSelect.value === "";
@@ -3097,6 +3300,7 @@ export function createMatchView(
 	): boolean {
 		if (!isCurrentSavedSession(selection)) return false;
 		live = next;
+		sparsePeriodKey = null;
 		tacticalEnabled = false;
 		tacticalDraft = null;
 		tacticalMessage = "";
