@@ -8,8 +8,11 @@ import { MAX_HANDBALL_JOURNAL_ACTIONS } from "../../src/sports/handball/recovery
 import {
 	encodeHandballSnapshot,
 	type HandballRecoverySnapshot,
+	handballSnapshotFits,
+	handballSnapshotIdentity,
 	MAX_HANDBALL_SNAPSHOT_BYTES,
 	readHandballSnapshot,
+	sameHandballRecoveryIdentity,
 } from "../../src/sports/handball/recoverySnapshot.js";
 
 const start = { type: "start-half", elapsedSeconds: 0 } as const;
@@ -161,7 +164,7 @@ it("requires bounded compact canonical JSON and explicit versions", () => {
 	expect(readHandballSnapshot(undefined as unknown as string)).toEqual({
 		status: "invalid",
 	});
-	expect(read({ version: 3 })).toEqual({ status: "unsupported" });
+	expect(read({ version: 4 })).toEqual({ status: "unsupported" });
 	expect(read({ version: "1" })).toEqual({ status: "invalid" });
 	expect(read({ journal: { ...snapshot.journal, version: 2 } })).toEqual({
 		status: "unsupported",
@@ -296,4 +299,160 @@ it("rejects duplicate identity fields in a v2 snapshot", () => {
 			raw.replace('"matchId":null', '"matchId":null,"matchId":null'),
 		),
 	).toEqual({ status: "invalid" });
+});
+
+const { version: _legacyVersion, ...core } = snapshot;
+const v3 = {
+	version: 3,
+	identity: { version: 2, matchId: "00000000-0000-4000-8000-000000000003" },
+	...core,
+	tacticalHistory: {
+		coverage: "complete",
+		revisions: [
+			{
+				sequence: 1,
+				prior: 0,
+				actionIndex: 1,
+				provenance: "planned",
+				before: { V6: 7 },
+				after: { V9: 7 },
+			},
+		],
+	},
+} as const;
+
+it("restores v3 plan audit with earlier roster positions and unchanged actual journal", () => {
+	const raw = JSON.stringify(v3);
+	const replay = readHandballSnapshot(raw);
+	expect(replay).toEqual({
+		status: "valid",
+		snapshot: v3,
+		session: pending(),
+		tactical: { status: "valid", history: v3.tacticalHistory },
+	});
+	if (replay.status !== "valid") throw new Error("Missing snapshot");
+	expect(encodeHandballSnapshot(replay.snapshot, replay.session)).toBe(raw);
+});
+
+it.each([null, { coverage: "complete", revisions: [{ sequence: 99 }] }])(
+	"preserves damaged optional v3 audit separately from official recovery %j",
+	(tacticalHistory) => {
+		const value = { ...v3, tacticalHistory };
+		const replay = readHandballSnapshot(JSON.stringify(value));
+		expect(replay).toEqual({
+			status: "valid",
+			snapshot: value,
+			session: pending(),
+			tactical: { status: "damaged" },
+		});
+		if (replay.status !== "valid") throw new Error("Missing snapshot");
+		expect(encodeHandballSnapshot(replay.snapshot, replay.session)).toBe(
+			JSON.stringify(value),
+		);
+	},
+);
+
+it("preserves absent v3 audit until a deliberate unknown-prefix restart", () => {
+	const { tacticalHistory: _audit, ...missing } = v3;
+	const replay = readHandballSnapshot(JSON.stringify(missing));
+	expect(replay).toEqual({
+		status: "valid",
+		snapshot: missing,
+		session: pending(),
+		tactical: { status: "damaged" },
+	});
+	if (replay.status !== "valid") throw new Error("Missing snapshot");
+	const restart = {
+		...missing,
+		tacticalHistory: { coverage: "unknown-prefix", revisions: [] },
+	};
+	expect(readHandballSnapshot(JSON.stringify(restart))).toMatchObject({
+		status: "valid",
+		session: pending(),
+		tactical: { status: "valid", history: restart.tacticalHistory },
+	});
+	expect(encodeHandballSnapshot(replay.snapshot, replay.session)).toBe(
+		JSON.stringify(missing),
+	);
+});
+
+it.each([
+	{ extra: 1 },
+	{ journal: null },
+	{ identity: { version: 1, matchId: null } },
+	{ review: null },
+	{ attackPlan: null },
+])("rejects malformed v3 core %j", (extra) => {
+	expect(readHandballSnapshot(JSON.stringify({ ...v3, ...extra }))).toEqual({
+		status: "invalid",
+	});
+});
+
+it("checks a candidate envelope against the exact byte budget before accepting a new tactical edit", () => {
+	expect(handballSnapshotFits("a".repeat(MAX_HANDBALL_SNAPSHOT_BYTES))).toBe(
+		true,
+	);
+	expect(
+		handballSnapshotFits("a".repeat(MAX_HANDBALL_SNAPSHOT_BYTES + 1)),
+	).toBe(false);
+	expect(
+		handballSnapshotFits(
+			"å".repeat(Math.floor(MAX_HANDBALL_SNAPSHOT_BYTES / 2) + 1),
+		),
+	).toBe(false);
+});
+
+it("compares only verified non-null match identity across recovery envelope versions", () => {
+	const decoded = readHandballSnapshot(JSON.stringify(v3));
+	if (decoded.status !== "valid") throw new Error("Missing version 3 snapshot");
+	const current = { version: 2, matchId: v3.identity.matchId } as const;
+	expect(handballSnapshotIdentity(decoded.snapshot)).toEqual(current);
+	expect(sameHandballRecoveryIdentity(current, decoded.snapshot)).toBe(true);
+	expect(
+		sameHandballRecoveryIdentity(
+			{ version: 2, matchId: "00000000-0000-4000-8000-000000000004" },
+			decoded.snapshot,
+		),
+	).toBe(false);
+	expect(
+		sameHandballRecoveryIdentity(
+			{ version: 2, matchId: null },
+			{ ...snapshot, version: 2, matchId: null },
+		),
+	).toBe(false);
+	expect(sameHandballRecoveryIdentity({ version: 1 }, snapshot)).toBe(false);
+	expect(handballSnapshotIdentity(snapshot)).toEqual({ version: 1 });
+	expect(
+		handballSnapshotIdentity({ ...snapshot, version: 2, matchId: null }),
+	).toEqual({ version: 2, matchId: null });
+});
+
+it("retains a bounded damaged audit until growth would exceed the exact envelope budget", () => {
+	const ready = {
+		...v3,
+		journal: { ...v3.journal, actions: [] },
+		attackPlan: { enabled: true, placements: { V6: 2 } },
+		tacticalHistory: "",
+	};
+	const emptyRaw = JSON.stringify(ready);
+	const nearCap = {
+		...ready,
+		tacticalHistory: "x".repeat(MAX_HANDBALL_SNAPSHOT_BYTES - emptyRaw.length),
+	};
+	const raw = encodeHandballSnapshot(nearCap, setup());
+	expect(raw.length).toBe(MAX_HANDBALL_SNAPSHOT_BYTES);
+	const decoded = readHandballSnapshot(raw);
+	expect(decoded).toMatchObject({
+		status: "valid",
+		tactical: { status: "damaged" },
+		session: setup(),
+	});
+	const live = applyHandballAction(setup(), start);
+	expect(() =>
+		encodeHandballSnapshot(
+			{ ...nearCap, journal: { ...nearCap.journal, actions: [start] } },
+			live,
+		),
+	).toThrow();
+	expect(raw).toBe(JSON.stringify(nearCap));
 });

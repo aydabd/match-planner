@@ -6,6 +6,7 @@ import {
 import type { RecoveryLease } from "../../shared/recoveryStorage.js";
 import {
 	ATTACK_ROLES,
+	type AttackPlan,
 	type AttackRole,
 	assignRole,
 	clearRole,
@@ -66,8 +67,12 @@ import {
 } from "./recoveryJournal.js";
 import {
 	encodeHandballSnapshot,
+	type HandballRecoverySnapshot,
+	handballSnapshotFits,
+	handballSnapshotIdentity,
 	MAX_HANDBALL_SNAPSHOT_BYTES,
 	readHandballSnapshot,
+	sameHandballRecoveryIdentity,
 } from "./recoverySnapshot.js";
 import {
 	createReviewSchedule,
@@ -84,14 +89,114 @@ import {
 	rosterNames,
 } from "./rosterLabels.js";
 
+import { TACTICAL_TEXT, tacticalReport } from "./tacticalMessages.js";
+import {
+	commitTacticalRevision,
+	newTacticalHistory,
+	reverseTacticalRevision,
+	type TacticalHistory,
+} from "./tacticalRevisions.js";
+
 function attackingPlanControls(
 	element: <T extends HTMLElement>(id: string) => T,
 	getState: () => HandballSession,
 	canEdit: () => boolean,
 	label: (id: number) => string,
 	placementsChanged: () => void,
+	getActionIndex: () => number | undefined,
+	fits: (plan: AttackPlan, history: TacticalHistory) => boolean,
 ) {
 	let plan = createPlan(false);
+	let history: TacticalHistory | undefined = newTacticalHistory("complete");
+	let legacy = false;
+	let damagedField: { tacticalHistory?: unknown } = {};
+	const reverse = element<HTMLButtonElement>("tactical-reverse");
+	const restart = element<HTMLButtonElement>("tactical-restart");
+	reverse.textContent = TACTICAL_TEXT.reverse;
+	restart.textContent = TACTICAL_TEXT.restart;
+	const title = document.createElement("h3");
+	title.id = "tactical-title";
+	title.textContent = TACTICAL_TEXT.title;
+	element("tactical-title").replaceWith(title);
+	element("tactical-count-label").textContent = TACTICAL_TEXT.count;
+	element("tactical-explanation").textContent = TACTICAL_TEXT.explanation;
+	function canRecord() {
+		return canEdit() && history !== undefined && getActionIndex() !== undefined;
+	}
+	function accept(next: AttackPlan, success: string): boolean {
+		const actionIndex = getActionIndex();
+		if (!history || actionIndex === undefined || !canEdit()) return false;
+		const result = commitTacticalRevision(
+			history,
+			plan,
+			getState(),
+			actionIndex,
+			{ base: plan, prior: history.revisions.length, actionIndex, next },
+		);
+		if (result.kind === "accepted" && !fits(result.plan, result.history)) {
+			message.textContent = TACTICAL_TEXT.storageFull;
+			return false;
+		}
+		if (result.kind === "accepted") {
+			history = result.history;
+			plan = result.plan;
+			legacy = false;
+		}
+		message.textContent =
+			result.kind === "full"
+				? TACTICAL_TEXT.full
+				: result.kind === "rejected"
+					? TACTICAL_TEXT.rejected
+					: success;
+		return result.kind === "accepted";
+	}
+	function reversal() {
+		const actionIndex = getActionIndex();
+		return history && actionIndex !== undefined && canEdit()
+			? reverseTacticalRevision(history, plan, getState(), actionIndex)
+			: undefined;
+	}
+	function renderHistory() {
+		const report = tacticalReport(history, label);
+		element("tactical-count").textContent = report.count;
+		element("tactical-coverage").textContent = report.coverage;
+		element("tactical-revisions").replaceChildren(
+			...report.revisions.map((text) => {
+				const li = document.createElement("li");
+				li.textContent = text;
+				return li;
+			}),
+		);
+		restart.hidden = history !== undefined;
+		restart.disabled = getActionIndex() === undefined;
+		reverse.disabled = reversal()?.kind !== "accepted";
+	}
+	restart.addEventListener("click", () => {
+		if (history || getActionIndex() === undefined) return;
+		const next = newTacticalHistory("unknown-prefix");
+		if (!fits(plan, next)) {
+			message.textContent = TACTICAL_TEXT.storageFull;
+			return;
+		}
+		history = next;
+		damagedField = {};
+		legacy = false;
+		message.textContent = TACTICAL_TEXT.unknown;
+		placementsChanged();
+	});
+	reverse.addEventListener("click", () => {
+		const result = reversal();
+		if (result?.kind !== "accepted") return;
+		if (!fits(result.plan, result.history)) {
+			message.textContent = TACTICAL_TEXT.storageFull;
+			return;
+		}
+		plan = result.plan;
+		history = result.history;
+		legacy = false;
+		message.textContent = TACTICAL_TEXT.reversed;
+		placementsChanged();
+	});
 	let signature = "";
 	const toggle = element<HTMLButtonElement>("attack-toggle");
 	const panel = element("attack-plan");
@@ -123,6 +228,7 @@ function attackingPlanControls(
 	function render() {
 		const state = getState();
 		const editable = canEdit();
+		const tacticalEditable = canRecord();
 		const eligible = eligiblePlayers(state);
 		const nextSignature = JSON.stringify([
 			state.lineup,
@@ -144,13 +250,14 @@ function attackingPlanControls(
 		toggle.setAttribute("aria-expanded", String(plan.enabled));
 		panel.hidden = !plan.enabled;
 		toggle.disabled = !editable;
-		player.disabled = role.disabled = !editable;
-		assign.disabled = !editable || player.value === "" || role.value === "";
-		clear.disabled = !editable || player.value === "";
+		player.disabled = role.disabled = !tacticalEditable;
+		assign.disabled =
+			!tacticalEditable || player.value === "" || role.value === "";
+		clear.disabled = !tacticalEditable || player.value === "";
 		const assigned = new Set(Object.values(plan.placements));
 		suggest.hidden = !plan.enabled;
 		suggest.disabled =
-			!editable ||
+			!tacticalEditable ||
 			!plan.enabled ||
 			!hasObservedStartingKeeper(
 				getHandballProfile(state.profileId),
@@ -159,7 +266,7 @@ function attackingPlanControls(
 			assigned.size >= roles.length ||
 			eligible.every((id) => assigned.has(id));
 		swap.disabled =
-			!editable ||
+			!tacticalEditable ||
 			!assigned.has(Number(player.value)) ||
 			!isAttackRole(role.value) ||
 			plan.placements[role.value] === undefined ||
@@ -170,7 +277,7 @@ function attackingPlanControls(
 				const li = document.createElement("li");
 				const placement = plan.placements[id];
 				li.id = `court-role-${id}`;
-				li.textContent = `${ATTACK_ROLES[id].label}: ${placement === undefined ? "Ej tilldelad" : label(placement)}`;
+				li.textContent = `${ATTACK_ROLES[id].label}: ${placement === undefined ? TACTICAL_TEXT.unassigned : label(placement)}`;
 				return li;
 			}),
 		);
@@ -178,6 +285,15 @@ function attackingPlanControls(
 		element("attack-unassigned").hidden = unassigned.length === 0;
 		element("attack-unassigned").textContent =
 			`Utan tilldelad position: ${unassigned.map(label).join(", ")}`;
+		renderHistory();
+		const editStatus = element("tactical-edit-status");
+		editStatus.textContent =
+			history === undefined
+				? TACTICAL_TEXT.damaged
+				: getActionIndex() === undefined && plan.enabled
+					? TACTICAL_TEXT.noAnchor
+					: "";
+		editStatus.hidden = editStatus.textContent === "";
 	}
 	toggle.addEventListener("click", () => {
 		if (!canEdit()) return;
@@ -205,15 +321,17 @@ function attackingPlanControls(
 	});
 	assign.addEventListener("click", () => {
 		if (
-			!canEdit() ||
+			!canRecord() ||
 			!plan.enabled ||
 			!isAttackRole(role.value) ||
 			!player.value
 		)
 			return;
 		try {
-			plan = assignRole(plan, getState(), Number(player.value), role.value);
-			message.textContent = "Anfallsrollen tilldelad.";
+			accept(
+				assignRole(plan, getState(), Number(player.value), role.value),
+				"Anfallsrollen tilldelad.",
+			);
 		} catch {
 			message.textContent =
 				"Rollen är upptagen eller spelaren är inte tillgänglig. Rensa en upptagen roll först.";
@@ -221,28 +339,54 @@ function attackingPlanControls(
 		placementsChanged();
 	});
 	suggest.addEventListener("click", () => {
-		if (!canEdit() || !plan.enabled || suggest.disabled) return;
-		plan = suggestRoles(plan, getState(), allowKnownEmpty());
-		message.textContent = "Föreslagna anfallsroller. Ändra dem vid behov.";
+		if (!canRecord() || !plan.enabled || suggest.disabled) return;
+		accept(
+			suggestRoles(plan, getState(), allowKnownEmpty()),
+			"Föreslagna anfallsroller. Ändra dem vid behov.",
+		);
 		placementsChanged();
 	});
 	swap.addEventListener("click", () => {
-		if (!canEdit() || swap.disabled || !isAttackRole(role.value)) return;
-		plan = swapRoles(plan, getState(), Number(player.value), role.value);
-		message.textContent = "Anfallsrollerna byttes.";
+		if (!canRecord() || swap.disabled || !isAttackRole(role.value)) return;
+		accept(
+			swapRoles(plan, getState(), Number(player.value), role.value),
+			"Anfallsrollerna byttes.",
+		);
 		placementsChanged();
 	});
 	clear.addEventListener("click", () => {
-		if (!canEdit() || !plan.enabled || !player.value) return;
-		plan = clearRole(plan, Number(player.value));
-		message.textContent = "Spelarens anfallsroll rensad.";
+		if (!canRecord() || !plan.enabled || !player.value) return;
+		accept(
+			clearRole(plan, Number(player.value)),
+			"Spelarens anfallsroll rensad.",
+		);
 		placementsChanged();
 	});
 	return {
 		getPlan: () => plan,
-		restore(value: typeof plan) {
+		restore(
+			value: typeof plan,
+			restored: TacticalHistory | undefined,
+			field?: { tacticalHistory?: unknown },
+		) {
 			plan = value;
+			history = restored;
+			legacy = field === undefined;
+			damagedField = field ?? {};
 			signature = "";
+		},
+		auditDamaged: () => history === undefined,
+		recoveryAudit(): { tacticalHistory?: unknown } | undefined {
+			return legacy
+				? undefined
+				: history
+					? { tacticalHistory: history }
+					: damagedField;
+		},
+		discardHistory() {
+			history = newTacticalHistory("unknown-prefix");
+			legacy = false;
+			damagedField = {};
 		},
 		render,
 		layout() {
@@ -254,35 +398,38 @@ function attackingPlanControls(
 		acceptStartingProposal() {
 			plan = suggestRoles(createPlan(true), getState());
 		},
-		exchange(first: number, second: number): boolean {
-			if (!canEdit()) return false;
+		handleExchange(first: number, second: number): boolean {
+			if (!canRecord()) return false;
 			const next = exchangePlayers(plan, getState(), first, second);
 			if (next === plan) return false;
-			plan = next;
-			message.textContent = "Anfallsrollerna byttes.";
+			accept(next, "Anfallsrollerna byttes.");
 			return true;
 		},
 		canMove(playerId: number) {
 			return (
-				canEdit() &&
+				canRecord() &&
 				plan.enabled &&
 				eligiblePlayers(getState()).includes(playerId)
 			);
 		},
 		move(playerId: number, target: AttackRole) {
 			if (
-				!canEdit() ||
+				!canRecord() ||
 				!plan.enabled ||
 				!eligiblePlayers(getState()).includes(playerId) ||
 				plan.placements[target] !== undefined
 			)
 				return false;
-			plan = assignRole(plan, getState(), playerId, target);
-			message.textContent = "Anfallsrollen tilldelad.";
-			return true;
+			return accept(
+				assignRole(plan, getState(), playerId, target),
+				"Anfallsrollen tilldelad.",
+			);
 		},
 		reset() {
 			plan = createPlan(false);
+			history = newTacticalHistory("complete");
+			legacy = false;
+			damagedField = {};
 			signature = "";
 			player.value = role.value = "";
 			message.textContent = "";
@@ -1103,6 +1250,8 @@ function mount() {
 	let recoveryInterruption: string | undefined;
 	let savedOnPageHide: { failure: string | undefined } | undefined;
 	let recovered: ReturnType<typeof readHandballSnapshot> | undefined;
+	let recoveredRaw: string | undefined;
+	let lastSavedRaw: string | undefined;
 	function recordAction(action: Parameters<typeof appendHandballJournal>[1]) {
 		if (!journal) return;
 		if (journal.actions.length >= MAX_HANDBALL_JOURNAL_ACTIONS)
@@ -1134,28 +1283,45 @@ function mount() {
 			!lease || (!saving && recovered === undefined);
 		element<HTMLButtonElement>("recovery-close").hidden = !lease;
 	}
+	function recoverySnapshot(
+		plan: AttackPlan,
+		audit: { tacticalHistory?: unknown } | undefined,
+	): HandballRecoverySnapshot {
+		if (!journal || !confirmed) throw new Error("Unrecorded session");
+		return {
+			...(audit === undefined ? identity : { version: 3 as const, identity }),
+			confirmed: true,
+			journal,
+			attackPlan: plan,
+			review: {
+				enabled: reviewEnabled,
+				intervalMinutes: reviewSchedule
+					? reviewSchedule.intervalSeconds / 60
+					: null,
+				estimateEnabled,
+			},
+			...audit,
+		};
+	}
 	function saveRecovery(focus = false) {
 		if (!saving || !lease) return;
 		try {
-			if (!journal || !confirmed) throw new Error("Unrecorded session");
-			const raw = encodeHandballSnapshot(
-				{
-					...identity,
-					confirmed: true,
-					journal,
-					attackPlan: attack.getPlan(),
-					review: {
-						enabled: reviewEnabled,
-						intervalMinutes: reviewSchedule
-							? reviewSchedule.intervalSeconds / 60
-							: null,
-						estimateEnabled,
-					},
-				},
-				state,
+			const snapshot = recoverySnapshot(
+				attack.getPlan(),
+				attack.recoveryAudit(),
 			);
+			if (
+				attack.auditDamaged() &&
+				!handballSnapshotFits(JSON.stringify(snapshot))
+			) {
+				const failure = TACTICAL_TEXT.auditCapacityBlocked;
+				recoveryMessage(failure, focus);
+				return failure;
+			}
+			const raw = encodeHandballSnapshot(snapshot, state);
 			const result = lease.write(raw);
 			if (result.kind === "written") {
+				lastSavedRaw = raw;
 				recoveryMessage("Match sparad på enheten.", focus);
 				return undefined;
 			}
@@ -1176,6 +1342,7 @@ function mount() {
 		lease = undefined;
 		saving = false;
 		recovered = undefined;
+		recoveredRaw = undefined;
 		if (previous) void previous.release();
 		recoveryButtons();
 	}
@@ -1209,6 +1376,7 @@ function mount() {
 		const record = lease.read();
 		if (record.kind === "record") {
 			recovered = readHandballSnapshot(record.raw);
+			recoveredRaw = recovered.status === "valid" ? record.raw : undefined;
 			recoveryMessage(
 				recovered.status === "valid"
 					? "En sparad match finns. Om du återupptar den ersätts matchen som visas nu. Återuppta eller radera den sparade matchen."
@@ -1246,9 +1414,21 @@ function mount() {
 			recoveryMessage(`Kunde inte radera sparad match (${result.kind}).`, true);
 			return;
 		}
+		if (
+			saving ||
+			(confirmed &&
+				recovered?.status === "valid" &&
+				(sameHandballRecoveryIdentity(identity, recovered.snapshot) ||
+					(recoveredRaw !== undefined && recoveredRaw === lastSavedRaw)))
+		) {
+			attack.discardHistory();
+			lastSavedRaw = undefined;
+		}
 		saving = false;
 		recovered = undefined;
+		recoveredRaw = undefined;
 		recoveryInterruption = undefined;
+		render();
 		recoveryMessage("Sparad match raderad. Lokal sparning är avstängd.", true);
 		recoveryButtons();
 	});
@@ -1265,10 +1445,9 @@ function mount() {
 		const { snapshot, session } = recovered;
 		state = markHandballSessionRecovered(session);
 		journal = snapshot.journal;
-		identity =
-			snapshot.version === 1
-				? { version: 1 }
-				: { version: 2, matchId: snapshot.matchId };
+		identity = handballSnapshotIdentity(snapshot);
+		lastSavedRaw = recoveredRaw;
+		recoveredRaw = undefined;
 		if (state !== session) recordAction({ type: "mark-recovered" });
 		profileChoice.value = state.profileId;
 		setRosterBounds(getHandballProfile(state.profileId));
@@ -1279,7 +1458,18 @@ function mount() {
 		draft = [];
 		newName.value = "";
 		renderNameFields();
-		attack.restore(snapshot.attackPlan);
+		if ("tactical" in recovered) {
+			attack.restore(
+				snapshot.attackPlan,
+				recovered.tactical.status === "valid"
+					? recovered.tactical.history
+					: undefined,
+				snapshot.version === 3 && "tacticalHistory" in snapshot
+					? { tacticalHistory: snapshot.tacticalHistory }
+					: {},
+			);
+		} else
+			attack.restore(snapshot.attackPlan, newTacticalHistory("unknown-prefix"));
 		proposal = undefined;
 		proposalRoster = undefined;
 		outgoing = undefined;
@@ -1344,6 +1534,13 @@ function mount() {
 			render();
 			saveRecovery();
 		},
+		() => journal?.actions.length,
+		(plan, history) =>
+			journal !== undefined &&
+			confirmed &&
+			handballSnapshotFits(
+				JSON.stringify(recoverySnapshot(plan, { tacticalHistory: history })),
+			),
 	);
 	const proposalKeeper = element<HTMLSelectElement>("proposal-keeper");
 	const proposeStart = element<HTMLButtonElement>("propose-start");
@@ -1873,7 +2070,7 @@ function mount() {
 					state.lineup.length >= profile.onCourt);
 			button.addEventListener("click", () => {
 				if (onCourt) {
-					if (outgoing !== undefined && attack.exchange(outgoing, id)) {
+					if (outgoing !== undefined && attack.handleExchange(outgoing, id)) {
 						outgoing = undefined;
 						render(id);
 						saveRecovery();
@@ -2432,6 +2629,7 @@ function mount() {
 			const profile = getHandballProfile(profileChoice.value);
 			const nextNames = proposedNames();
 			state = newSession(rosterSize(), profile.id);
+			lastSavedRaw = undefined;
 			journal = beginHandballJournal(state);
 			let matchId: string | null = null;
 			try {
