@@ -101,8 +101,9 @@ function versionBytes(value: unknown, sha: string) {
 /**
  * Retrieve only exact source observations through an independently trusted,
  * bounded GitHub GET callback. No response-supplied URLs are followed. The
- * caller must establish authentication and actual checkout/run receipts
- * separately. These observations cannot authorize publication.
+ * caller must establish authentication, actual PR-check association and
+ * release checkout/run receipts separately. These observations cannot
+ * authorize publication.
  */
 export function prepareReleaseSource(
 	expected: ReleaseSourceObservationExpectation,
@@ -124,11 +125,6 @@ export function prepareReleaseSource(
 	const source = commitIdentity(
 		get(`${repo}/git/commits/${expected.commit}`),
 		expected.commit,
-		expected.tree,
-	);
-	const testedSource = commitIdentity(
-		get(`${repo}/git/commits/${expected.testedCommit}`),
-		expected.testedCommit,
 		expected.tree,
 	);
 	const runtimeCommit = commitIdentity(
@@ -180,7 +176,6 @@ export function prepareReleaseSource(
 	const observations = {
 		pull,
 		source,
-		testedSource,
 		sourceWorkflow,
 		runtime: { commit: runtimeCommit.sha, tree: runtimeCommit.tree, workflow },
 		versionBlob,

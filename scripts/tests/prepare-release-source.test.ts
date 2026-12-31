@@ -43,7 +43,6 @@ function fixture(sport = "football") {
 		pullId: 123,
 		pullNumber: 456,
 		pullHead: sha("3"),
-		testedCommit: sha("4"),
 		workflowPath: profile.workflow,
 		workflowBlobSha: sha("5"),
 		runtimeCommit: sha("6"),
@@ -63,7 +62,6 @@ function fixture(sport = "football") {
 		head: { sha: expected.pullHead, repo: { ...repository } },
 	};
 	const source = { sha: expected.commit, tree: { sha: expected.tree } };
-	const tested = { sha: expected.testedCommit, tree: { sha: expected.tree } };
 	const runtime = {
 		sha: expected.runtimeCommit,
 		tree: { sha: expected.runtimeTree },
@@ -97,7 +95,6 @@ function fixture(sport = "football") {
 		[repo, repoRecord],
 		[`${repo}/pulls/${expected.pullNumber}`, pull],
 		[`${repo}/git/commits/${expected.commit}`, source],
-		[`${repo}/git/commits/${expected.testedCommit}`, tested],
 		[`${repo}/git/commits/${expected.runtimeCommit}`, runtime],
 		[`${repo}/git/trees/${expected.tree}?recursive=1`, sourceTree],
 		[`${repo}/git/trees/${expected.runtimeTree}?recursive=1`, runtimeTree],
@@ -116,7 +113,6 @@ function fixture(sport = "football") {
 		repoRecord,
 		pull,
 		source,
-		tested,
 		runtime,
 		sourceTree,
 		runtimeTree,
@@ -152,6 +148,7 @@ for (const sport of ["football", "basketball", "handball"]) {
 		);
 		assert.equal(result.observations.pagesParent, f.expected.pagesParent);
 		assert.equal(Object.hasOwn(result.observations, "checks"), false);
+		assert.equal(Object.hasOwn(result.observations, "testedSource"), false);
 	});
 }
 
@@ -253,6 +250,7 @@ test("rejects invalid expectation before making any GET", () => {
 		{ versionBlobPath: "elsewhere" },
 		{ versionBlobSha: "unknown" },
 		{ pullNumber: 0 },
+		{ testedCommit: null },
 	]) {
 		const f = fixture();
 		Object.assign(f.expected, change);
@@ -278,12 +276,6 @@ for (const [label, mutate] of [
 		"different merged tree",
 		(f) => {
 			f.source.tree.sha = sha("9");
-		},
-	],
-	[
-		"different tested tree",
-		(f) => {
-			f.tested.tree.sha = sha("9");
 		},
 	],
 	[
