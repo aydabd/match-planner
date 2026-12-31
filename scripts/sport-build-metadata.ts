@@ -33,3 +33,16 @@ export function selectSportBuildMetadata(requested: string | undefined) {
 			throw new Error("Unsupported sport build");
 	}
 }
+
+export function productionMount(
+	sport: ReturnType<typeof selectSportBuildMetadata>["sport"],
+): string {
+	switch (sport) {
+		case "football":
+			return "/match-planner/";
+		case "basketball":
+			return "/match-planner/basketball/";
+		case "handball":
+			return "/match-planner/handball/";
+	}
+}

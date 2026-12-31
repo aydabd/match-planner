@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { devices, expect, type Page, test } from "@playwright/test";
-import { productionMount } from "../../scripts/release-candidate.ts";
+import { productionMount } from "../../scripts/sport-build-metadata.ts";
 import { verifySportArtifactFile } from "../../scripts/sport-verify-artifact.ts";
 import { parseTeamsFile } from "../../src/core/teams.js";
 import { DataPage } from "../pages/DataPage.js";
