@@ -33,7 +33,7 @@ export function selectSportReleaseMetadata(requested: string) {
 	return { ...build, ...RELEASE_METADATA[build.sport] };
 }
 const MAX_RECORDS = 100;
-const MAX_VERSION_BLOB_BYTES = 64 * 1024;
+export const MAX_VERSION_BLOB_BYTES = 64 * 1024;
 const HEX_DIGEST = /^[a-f0-9]{64}$/;
 const UTC_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
@@ -103,20 +103,30 @@ export function matchingRepository(
 	);
 }
 
-export function validateVersionBlob(
-	expected: Pick<
-		ReleasePublicationExpectation,
-		"sport" | "version" | "versionBlobPath" | "versionBlobSha"
-	>,
-	contents: Uint8Array,
-) {
+type VersionExpectation = Pick<
+	ReleasePublicationExpectation,
+	"sport" | "version" | "versionBlobPath" | "versionBlobSha"
+>;
+
+export function validateVersionIdentity(expected: VersionExpectation) {
 	const profile = selectSportReleaseMetadata(expected.sport);
 	if (
 		!exact(SHA, expected.versionBlobSha) ||
 		expected.versionBlobPath !== profile.versionFile ||
 		typeof expected.version !== "string" ||
 		expected.version.includes("+") ||
-		!stableVersion(expected.version) ||
+		!stableVersion(expected.version)
+	)
+		throw new Error("Expected explicit approved version identity");
+	return profile;
+}
+
+export function validateVersionBlob(
+	expected: VersionExpectation,
+	contents: Uint8Array,
+) {
+	const profile = validateVersionIdentity(expected);
+	if (
 		!(contents instanceof Uint8Array) ||
 		contents.length === 0 ||
 		contents.length > MAX_VERSION_BLOB_BYTES
