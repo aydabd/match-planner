@@ -594,6 +594,17 @@ class VerifiedReleaseBundleTest(unittest.TestCase):
                 with self.verified(archive, "basketball"):
                     self.fail("Reserved marker or worker accepted")
 
+    def test_exact_matching_bundle_rejects_preview_only_bytes_or_paths(self):
+        for sport, path, body in (
+                ("football", "assets/hidden.html", "<button hidden>Öva med fiktiva spelare</button>"),
+                ("basketball", "assets/leak.JS", 'if(false) button.textContent="Ladda fiktiva exempelmatcher"'),
+                ("handball", "assets/leak.css", 'button::after{content:"Till periodslut"}'),
+                ("handball", "assets/Practice/index.html", "ordinary text")):
+            archive = self.bundle(sport, extra=[(path, body)])
+            with self.subTest(sport=sport, path=path), self.assertRaises(ValueError):
+                with self.verified(archive, sport):
+                    self.fail("Preview-only production bytes accepted")
+
 
 class ReleaseMountCompositionTest(unittest.TestCase):
     setUp = PreviewTest.setUp
@@ -676,6 +687,15 @@ class ReleaseMountCompositionTest(unittest.TestCase):
         self.assertFalse(first.parent.exists())
         self.assertEqual(self.snapshot(self.site), original)
 
+    def test_matching_preview_marker_bundle_never_mutates_seeded_snapshot(self):
+        self.put(self.site, "basketball/index.html", b"verified sibling")
+        original = self.snapshot(self.site)
+        archive = self.bundle("handball", extra=[("assets/hidden.js", 'if(false) button.textContent="Ladda fiktiva exempelmatcher"')])
+        with self.assertRaises(ValueError):
+            with self.compose(self.site, archive, "handball"):
+                self.fail("Invalid production bundle yielded candidate")
+        self.assertEqual(self.snapshot(self.site), original)
+
     def test_bad_archive_and_identity_never_change_source(self):
         original = self.snapshot(self.site)
         archive = self.bundle("handball")
@@ -738,6 +758,36 @@ class ReleaseMountCompositionTest(unittest.TestCase):
                         self.fail("Unsafe source yielded a candidate")
                 self.assertEqual(self.snapshot(source), original)
                 self.assertEqual(outside.read_bytes(), b"outside")
+
+    def test_preserved_copy_tampering_fails_before_candidate_yield(self):
+        self.put(self.site, "handball/index.html", b"verified sibling")
+        self.put(self.site, "pulls/12/index.html", b"held preview").chmod(0o644)
+        self.put(self.site, "directory/index.html", b"directory")
+        original = self.snapshot(self.site)
+        archive = self.bundle("football")
+        real_copytree = shutil.copytree
+        for mutation in ("sibling bytes", "preview mode", "directory missing", "extra preserved root"):
+            destinations = []
+            def corrupt_copy(source, destination, *args, **kwargs):
+                result = real_copytree(source, destination, *args, **kwargs)
+                destination = Path(destination)
+                if destination.name == "handball" and mutation == "sibling bytes":
+                    (destination / "index.html").write_bytes(b"corrupt")
+                if destination.name == "pulls" and mutation == "preview mode":
+                    (destination / "12/index.html").chmod(0o600)
+                if destination.name == "directory" and mutation == "directory missing":
+                    (destination / "index.html").unlink()
+                if destination.name == "directory" and mutation == "extra preserved root":
+                    (destination.parent / "basketball").mkdir()
+                    (destination.parent / "basketball/index.html").write_text("extra")
+                destinations.append(destination)
+                return result
+            with self.subTest(mutation=mutation), patch.object(stage_preview.shutil, "copytree", side_effect=corrupt_copy):
+                with self.assertRaises(ValueError):
+                    with self.compose(self.site, archive, "football"):
+                        self.fail("Preserved mutation yielded candidate")
+                self.assertEqual(self.snapshot(self.site), original)
+                self.assertTrue(all(not path.exists() for path in destinations))
 
     def test_copy_failure_removes_private_candidate_without_mutating_source(self):
         self.put(self.site, "pulls/12/index.html", b"preview")
@@ -835,20 +885,23 @@ class ReleaseIntegrationTest(unittest.TestCase):
                         workflow_run=dict(id=11, repository_id=repo["id"],
                                           head_repository_id=repo["id"], head_branch="main",
                                           head_sha=self.commit))
-        tag = dict(ref="refs/tags/matchplanner-v" + self.version,
-                   object=dict(type="commit", sha=self.commit))
+        tag_absence = dict(status=404, repositoryFullName=slug,
+                           ref="refs/tags/matchplanner-v" + self.version)
         return dict(expected=expected, run=run, jobs=dict(total_count=1, jobs=[job]),
-                    artifacts=dict(total_count=1, artifacts=[artifact]), tag=tag, versionBlob=version_blob)
+                    artifacts=dict(total_count=1, artifacts=[artifact]), tagAbsence=tag_absence, versionBlob=version_blob)
 
     @contextmanager
     def candidate(self, marker, archive, provider):
         prior = self.call("prior", site=str(self.site), marker=str(marker), **provider)
         selected = prior["selected"]
+        with ZipFile(archive) as zipped:
+            expected_manifest_digest = json.loads(zipped.read("manifest.json"))["digest"]
         with stage_preview.compose_release_site(
                 self.site, archive, sport=selected["sport"], version=selected["version"],
                 commit=selected["commit"], repository=selected["repository"],
                 archive_sha256=selected["archiveSha256"], archive_size=selected["archiveSize"],
         ) as (site, digest):
+            self.assertEqual(digest, expected_manifest_digest)
             record = dict(version=selected["version"], commit=selected["commit"],
                           manifestDigest=digest, workflowId=provider["expected"]["workflowId"],
                           runId=provider["expected"]["runId"], runAttempt=provider["expected"]["runAttempt"],
@@ -863,7 +916,60 @@ class ReleaseIntegrationTest(unittest.TestCase):
         self.version, self.commit = "2.0.0", "b" * 40
         archive = self.bundle("football", extra=[("assets/new.js", "next")])
         provider = self.provider(archive)
-        saved = self.root / "saved"
+        repo = self.root / "local-git-fixture"
+        repo.mkdir()
+        git_env = dict(PATH=os.environ["PATH"], HOME=str(self.root), GIT_CONFIG_NOSYSTEM="1",
+                       GIT_CONFIG_GLOBAL="/dev/null", GIT_AUTHOR_NAME="Fixture",
+                       GIT_AUTHOR_EMAIL="fixture@example.invalid", GIT_COMMITTER_NAME="Fixture",
+                       GIT_COMMITTER_EMAIL="fixture@example.invalid")
+
+        def git(*args, check=True):
+            return subprocess.run(["git", "-C", str(repo), *args], env=git_env,
+                                  check=check, capture_output=True, timeout=30)
+
+        def sha(*args):
+            return git(*args).stdout.decode("ascii").strip()
+
+        def tree():
+            git("add", "-A", "--", "site", "release.json")
+            return sha("write-tree")
+
+        def child(tree_sha, parent, message):
+            commit = sha("commit-tree", tree_sha, "-p", parent, "-m", message)
+            self.assertEqual(sha("rev-list", "--parents", "-n", "1", commit), f"{commit} {parent}")
+            return commit
+
+        def cas(ref, current, expected, proposed):
+            self.assertEqual(sha("rev-parse", ref), current)
+            result = git("update-ref", ref, proposed, expected, check=False)
+            self.assertEqual(result.returncode == 0, current == expected)
+            self.assertEqual(sha("rev-parse", ref), proposed if current == expected else current)
+
+        def saved_snapshot(commit, destination):
+            destination.mkdir()
+            subprocess.run(["tar", "-xf", "-", "-C", str(destination)],
+                           input=git("archive", "--format=tar", commit, "site", "release.json").stdout,
+                           check=True, capture_output=True, timeout=30)
+            return destination / "site", destination / "release.json"
+
+        def race(parent, parent_tree, proposed, name):
+            ref = f"refs/heads/{name}"
+            git("update-ref", ref, parent, "0" * 40)
+            competing = child(parent_tree, parent, f"concurrent {name} fixture")
+            cas(ref, parent, parent, competing)
+            cas(ref, competing, parent, proposed)
+
+        git("init", "-q", "--initial-branch=state", "--template=")
+        shutil.copytree(self.site, repo / "site")
+        (repo / "release.json").write_bytes(marker_bytes)
+        parent_tree = tree()
+        parent = sha("commit-tree", parent_tree, "-m", "verified parent fixture")
+        state_ref = "refs/heads/state"
+        git("update-ref", state_ref, parent, "0" * 40)
+        original_site, original_marker = self.site, marker
+        self.site, marker = saved_snapshot(parent, self.root / "approved-parent")
+        self.assertEqual(self.snapshot(self.site), original)
+        self.assertEqual(marker.read_bytes(), marker_bytes)
         with self.candidate(marker, archive, provider) as (site, planned, record):
             self.assertEqual(planned["kind"], "stage")
             self.assertEqual(json.loads(planned["marker"])["pendingSport"], "football")
@@ -871,30 +977,52 @@ class ReleaseIntegrationTest(unittest.TestCase):
             self.assertEqual((site / "assets/new.js").read_text(), "next")
             for mount in ("basketball", "handball", "pulls", "directory"):
                 self.assertEqual(self.snapshot(site / mount), self.snapshot(self.site / mount))
-            shutil.copytree(site, saved)
-            saved_marker = self.root / "saved-release.json"
-            saved_marker.write_text(planned["marker"])
+            shutil.rmtree(repo / "site")
+            shutil.copytree(site, repo / "site")
+            (repo / "release.json").write_text(planned["marker"])
+            pending_tree = tree()
+            pending = child(pending_tree, parent, "pending fixture")
+            race(parent, parent_tree, pending, "stage-race")
+            cas(state_ref, parent, parent, pending)
+            self.assertEqual(git("show", f"{pending}:release.json").stdout,
+                             planned["marker"].encode())
+            for mount in ("basketball", "handball", "pulls", "directory"):
+                self.assertEqual(sha("rev-parse", f"{parent}:site/{mount}"),
+                                 sha("rev-parse", f"{pending}:site/{mount}"))
         self.assertFalse(site.parent.exists())
         self.assertEqual(self.snapshot(self.site), original)
         self.assertEqual(marker.read_bytes(), marker_bytes)
-        # Simulated failed deployment: recover from immutable saved bytes only.
+        # Simulated failed deployment: recover from immutable local Git pending bytes only.
         archive.unlink()
-        recovery = dict(site=str(saved), marker=str(saved_marker), selected=record)
+        saved_site, saved_marker = saved_snapshot(pending, self.root / "saved")
+        recovery = dict(site=str(saved_site), marker=str(saved_marker), selected=record)
         self.assertEqual(self.call("recover", **recovery), {"kind": "retry"})
         with self.assertRaisesRegex(ValueError, "identity mismatch"):
             self.call("recover", **(recovery | {"selected": record | {"runId": 999}}))
-        sibling = saved / "handball/index.html"
+        sibling = saved_site / "handball/index.html"
         content = sibling.read_bytes()
         sibling.write_bytes(b"tampered")
         with self.assertRaisesRegex(ValueError, "digest mismatch"):
             self.call("recover", **recovery)
         sibling.write_bytes(content)
-        # Hypothetical caller decision only; no Pages deployment is proven here.
-        saved_marker.write_text(self.call("confirm", **recovery))
+        self.assertEqual(sha("rev-parse", state_ref), pending)
+        # Only model the pure confirmation decision after a hypothetical, separately
+        # proven deployment. This fixture never calls or claims a Pages deployment.
+        confirmed_marker = self.call("confirm", **recovery)
+        (repo / "release.json").write_text(confirmed_marker)
+        confirmed_tree = tree()
+        confirmed = child(confirmed_tree, pending, "hypothetical confirmation fixture")
+        self.assertEqual(sha("diff-tree", "--no-commit-id", "--name-only", "-r", confirmed), "release.json")
+        self.assertEqual(sha("rev-parse", f"{pending}:site"), sha("rev-parse", f"{confirmed}:site"))
+        race(pending, pending_tree, confirmed, "confirmation-race")
+        cas(state_ref, pending, pending, confirmed)
+        saved_marker.write_text(confirmed_marker)
         self.assertEqual(self.call("recover", **recovery), {"kind": "noop"})
         self.assertEqual(json.loads(saved_marker.read_text())["pendingSport"], None)
         self.assertEqual(self.snapshot(self.site), original)
         self.assertEqual(marker.read_bytes(), marker_bytes)
+        self.assertEqual(self.snapshot(original_site), original)
+        self.assertEqual(original_marker.read_bytes(), marker_bytes)
 
     def test_invalid_inputs_never_publish_or_change_saved_snapshot(self):
         marker = self.seed()
@@ -915,7 +1043,8 @@ class ReleaseIntegrationTest(unittest.TestCase):
             self.assertEqual(marker.read_bytes(), marker_before)
             self.assertEqual(set(self.root.iterdir()), paths_before)
         reject(provider | {"run": provider["run"] | {"head_sha": "c" * 40}}, "run identity")
-        reject(provider | {"tag": provider["tag"] | {"ref": "refs/tags/wrong"}}, "tag reference")
+        reject(provider | {"tagAbsence": provider["tagAbsence"] | {"ref": "refs/tags/wrong"}}, "absence")
+        reject(provider | {"tagAbsence": provider["tagAbsence"] | {"status": 200}}, "absence")
         artifact = provider["artifacts"]["artifacts"][0]
         reject(provider | {"artifacts": {"total_count": 1, "artifacts": [
             artifact | {"size_in_bytes": artifact["size_in_bytes"] + 1}]}}, "ordinary file")

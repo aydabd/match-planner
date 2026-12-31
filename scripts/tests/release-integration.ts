@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import {
 	type ReleasePublicationExpectation,
-	validateReleasePublication,
+	validatePreTagReleasePublication,
 } from "../release-publication.ts";
 import {
 	confirmDeployedRelease,
@@ -31,7 +31,7 @@ type Request =
 			run: unknown;
 			jobs: unknown;
 			artifacts: unknown;
-			tag: unknown;
+			tagAbsence: unknown;
 			versionBlob: string;
 	  })
 	| {
@@ -55,13 +55,12 @@ function execute(request: Request) {
 				request.repository,
 			);
 			requireIdleReleaseState(state);
-			const selected = validateReleasePublication(
+			const selected = validatePreTagReleasePublication(
 				request.expected,
 				request.run,
 				request.jobs,
 				request.artifacts,
-				request.tag,
-				undefined,
+				request.tagAbsence,
 				Buffer.from(request.versionBlob),
 			);
 			return { state, selected };

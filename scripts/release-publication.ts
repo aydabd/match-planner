@@ -33,7 +33,7 @@ export function selectSportReleaseMetadata(requested: string) {
 	return { ...build, ...RELEASE_METADATA[build.sport] };
 }
 const MAX_RECORDS = 100;
-const MAX_VERSION_BLOB_BYTES = 64 * 1024;
+export const MAX_VERSION_BLOB_BYTES = 64 * 1024;
 const HEX_DIGEST = /^[a-f0-9]{64}$/;
 const UTC_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
@@ -76,9 +76,25 @@ function completeList(value: unknown, key: "jobs" | "artifacts") {
 	});
 }
 
-function matchingRepository(
+type RepositoryExpectation = Pick<
+	ReleasePublicationExpectation,
+	"repositoryId" | "repositoryFullName"
+>;
+
+export function validReleaseRepository(expected: RepositoryExpectation) {
+	return (
+		positiveInteger(expected.repositoryId) &&
+		exact(
+			/^[A-Za-z0-9-]+\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/,
+			expected.repositoryFullName,
+		) &&
+		!expected.repositoryFullName.endsWith(".")
+	);
+}
+
+export function matchingRepository(
 	value: unknown,
-	expected: ReleasePublicationExpectation,
+	expected: RepositoryExpectation,
 ) {
 	const repository = record(value);
 	return (
@@ -87,10 +103,29 @@ function matchingRepository(
 	);
 }
 
-function validateVersionBlob(
-	expected: ReleasePublicationExpectation,
+type VersionExpectation = Pick<
+	ReleasePublicationExpectation,
+	"sport" | "version" | "versionBlobPath" | "versionBlobSha"
+>;
+
+export function validateVersionIdentity(expected: VersionExpectation) {
+	const profile = selectSportReleaseMetadata(expected.sport);
+	if (
+		!exact(SHA, expected.versionBlobSha) ||
+		expected.versionBlobPath !== profile.versionFile ||
+		typeof expected.version !== "string" ||
+		expected.version.includes("+") ||
+		!stableVersion(expected.version)
+	)
+		throw new Error("Expected explicit approved version identity");
+	return profile;
+}
+
+export function validateVersionBlob(
+	expected: VersionExpectation,
 	contents: Uint8Array,
 ) {
+	const profile = validateVersionIdentity(expected);
 	if (
 		!(contents instanceof Uint8Array) ||
 		contents.length === 0 ||
@@ -105,7 +140,6 @@ function validateVersionBlob(
 		.digest("hex");
 	if (sha !== expected.versionBlobSha)
 		throw new Error("Approved version blob identity mismatch");
-	const profile = selectSportReleaseMetadata(expected.sport);
 	const text = new TextDecoder("utf-8", {
 		fatal: true,
 		ignoreBOM: true,
@@ -174,13 +208,8 @@ function validateReleaseArtifactMetadata(
 	const profile = selectSportReleaseMetadata(expected.sport);
 	const slug = expected.repositoryFullName.split("/")[1];
 	if (
-		!positiveInteger(expected.repositoryId) ||
-		!exact(
-			/^[A-Za-z0-9-]+\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/,
-			expected.repositoryFullName,
-		) ||
+		!validReleaseRepository(expected) ||
 		!slug ||
-		slug.endsWith(".") ||
 		!positiveInteger(expected.workflowId) ||
 		// GitHub documents the @main form; the caller must select one exact
 		// reviewed spelling, never normalize or accept an arbitrary suffix.
@@ -189,11 +218,6 @@ function validateReleaseArtifactMetadata(
 		!positiveInteger(expected.runId) ||
 		expected.runAttempt !== 1 ||
 		!exact(SHA, expected.commit) ||
-		typeof expected.version !== "string" ||
-		expected.version.includes("+") ||
-		!stableVersion(expected.version) ||
-		expected.versionBlobPath !== profile.versionFile ||
-		!exact(SHA, expected.versionBlobSha) ||
 		!positiveInteger(expected.artifactId) ||
 		!exact(HEX_DIGEST, expected.artifactDigest) ||
 		!Number.isSafeInteger(expected.nowMs) ||

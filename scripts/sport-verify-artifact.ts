@@ -1,7 +1,10 @@
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { createHash } from "node:crypto";
+import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { hasPreviewPracticeMarker } from "./production-practice-markers.ts";
 import {
 	createSportArtifactManifest,
+	reservedRoot,
 	type SportArtifactIdentity,
 	type SportArtifactManifest,
 	serializeSportArtifactManifest,
@@ -12,8 +15,9 @@ const MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
 
 /**
  * Verify a canonical raw sidecar against a stable, isolated, already extracted
- * site and independently supplied expected identity. Neither this helper nor
- * the digest establishes run provenance or performs archive extraction.
+ * site and independently supplied expected identity. Known preview-only marker
+ * checks are bounded to JS/CSS/HTML text; they do not prove arbitrary code absent.
+ * Neither this helper nor the digest establishes run provenance or extraction safety.
  */
 export function verifySportArtifactFile(
 	root: string,
@@ -45,6 +49,32 @@ export function verifySportArtifactFile(
 	const supplied = readFileSync(sidecar);
 	if (!supplied.equals(canonical))
 		throw new Error("Sport artifact manifest mismatch");
+	for (const path of readdirSync(site, { recursive: true, encoding: "utf8" })) {
+		const segments = path.toLowerCase().split(/[/\\]/);
+		if (
+			reservedRoot(segments[0] ?? "") ||
+			segments.includes("practice") ||
+			segments.includes("preview-version.json") ||
+			(segments.includes("sw.js") &&
+				(expected.sport !== "football" || path !== "sw.js"))
+		)
+			throw new Error("Unexpected production artifact path");
+	}
+	for (const file of actual.files) {
+		if (!/\.(?:js|css|html)$/i.test(file.path)) continue;
+		const bytes = readFileSync(join(site, file.path));
+		if (
+			bytes.length !== file.bytes ||
+			createHash("sha256").update(bytes).digest("hex") !== file.sha256
+		)
+			throw new Error(
+				"Production artifact bytes changed during marker verification",
+			);
+		if (hasPreviewPracticeMarker(bytes.toString("utf8")))
+			throw new Error(
+				"Production artifact contains a known preview-only practice marker",
+			);
+	}
 	return actual;
 }
 

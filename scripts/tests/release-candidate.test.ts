@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
 	assertCandidateCheckout,
-	assertCandidatePaths,
 	assertCandidateRequest,
 	verifyAfterPreflight,
 } from "../release-candidate.ts";
@@ -154,32 +153,6 @@ test("candidate request rejects override environment, colliding output and missi
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
-});
-
-test("candidate rejects preview routes, nested workers and child worker", () => {
-	assert.doesNotThrow(() =>
-		assertCandidatePaths("football", ["index.html", "sw.js", "assets/main.js"]),
-	);
-	assert.doesNotThrow(() =>
-		assertCandidatePaths("basketball", ["index.html", "assets/main.js"]),
-	);
-	for (const path of [
-		"practice",
-		"Practice/start/index.html",
-		"assets/practice/index.html",
-		"preview-version.json",
-		"assets/sw.js",
-		"HANDBALL/index.html",
-		"pulls/1/index.html",
-	])
-		assert.throws(
-			() => assertCandidatePaths("football", ["index.html", "sw.js", path]),
-			/candidate/,
-		);
-	assert.throws(
-		() => assertCandidatePaths("handball", ["index.html", "sw.js"]),
-		/candidate/,
-	);
 });
 
 test("reverify binds preflight to original manifest and bytes, fails closed", () => {

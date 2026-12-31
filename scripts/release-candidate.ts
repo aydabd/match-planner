@@ -1,28 +1,24 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
 	cpSync,
 	lstatSync,
 	mkdirSync,
-	readdirSync,
-	readFileSync,
 	realpathSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import {
-	assertCandidateRootPaths,
-	migrationInputs,
-	readLegacyArchive,
-} from "../e2e/release-gates/fixture.ts";
-import { hasPreviewPracticeMarker } from "./production-practice-markers.ts";
+import { migrationInputs } from "../e2e/release-gates/fixture.ts";
+import { readLegacyArchive } from "./legacy-release.ts";
 import {
 	type SportArtifactIdentity,
 	type SportArtifactManifest,
 	serializeSportArtifactManifest,
 } from "./sport-artifact.ts";
 import { manifestForSelectedBuild } from "./sport-build-artifact.ts";
-import { selectSportBuildMetadata } from "./sport-build-metadata.ts";
+import {
+	productionMount,
+	selectSportBuildMetadata,
+} from "./sport-build-metadata.ts";
 import { verifySportArtifactFile } from "./sport-verify-artifact.ts";
 import { stableVersion } from "./versions.ts";
 
@@ -39,16 +35,6 @@ type Artifact = Readonly<{
 	sidecar: string;
 	manifest: SportArtifactManifest;
 }>;
-export function productionMount(sport: Sport): string {
-	switch (sport) {
-		case "football":
-			return "/match-planner/";
-		case "basketball":
-			return "/match-planner/basketball/";
-		case "handball":
-			return "/match-planner/handball/";
-	}
-}
 
 function localEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	return Object.fromEntries(
@@ -187,27 +173,10 @@ export function assertCandidateRequest(
 	readLegacyArchive(request.legacyZip);
 }
 
-export function assertCandidatePaths(sport: Sport, paths: readonly string[]) {
-	assertCandidateRootPaths(paths);
-	for (const path of paths) {
-		const segments = path.toLowerCase().split(/[/\\]/);
-		if (
-			segments.includes("practice") ||
-			segments.includes("preview-version.json") ||
-			(sport !== "football" && segments.includes("sw.js"))
-		)
-			throw new Error("Unexpected candidate practice, preview or worker path");
-	}
-}
-
 function verifyArtifact(artifact: Artifact) {
 	const { sport, version, commit, basePath, digest } = artifact.manifest;
 	if (basePath !== productionMount(sport))
 		throw new Error("Unexpected candidate production mount");
-	assertCandidatePaths(
-		sport,
-		readdirSync(artifact.site, { recursive: true, encoding: "utf8" }),
-	);
 	const actual = verifySportArtifactFile(artifact.site, artifact.sidecar, {
 		sport,
 		version,
@@ -216,19 +185,6 @@ function verifyArtifact(artifact: Artifact) {
 	});
 	if (actual.digest !== digest)
 		throw new Error("Candidate manifest changed after initial verification");
-	for (const file of actual.files) {
-		if (!/\.(?:js|css|html)$/i.test(file.path)) continue;
-		const bytes = readFileSync(join(artifact.site, file.path));
-		if (
-			bytes.length !== file.bytes ||
-			createHash("sha256").update(bytes).digest("hex") !== file.sha256
-		)
-			throw new Error("Candidate bytes changed during marker verification");
-		if (hasPreviewPracticeMarker(bytes.toString("utf8")))
-			throw new Error(
-				"Candidate contains a known preview-only practice marker",
-			);
-	}
 }
 
 export function verifyAfterPreflight(
@@ -281,10 +237,6 @@ function build(request: Request, sport: Sport, version: string): Artifact {
 	);
 	if (manifest.version !== version)
 		throw new Error("Candidate build version differs from exact commit");
-	assertCandidatePaths(
-		sport,
-		readdirSync(built, { recursive: true, encoding: "utf8" }),
-	);
 	const site = join(request.output, sport);
 	const sidecar = join(request.output, `${sport}.json`);
 	cpSync(built, site, { recursive: true, errorOnExist: true, force: false });
