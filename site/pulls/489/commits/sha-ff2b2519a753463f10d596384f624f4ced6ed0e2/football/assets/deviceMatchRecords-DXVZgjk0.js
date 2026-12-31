@@ -1,1 +1,0 @@
-import{I as e,N as t}from"./page-BuLrptvL.js";import{n,o as r,s as i}from"./reportStorage-CrUOwEz9.js";var a=function(n){return{keepCompletedMatch(r,i,a){if(n.saveReport(i,r),a)try{n.keepMatchFiles([e(JSON.parse(t(a)))],r)}catch{}},async filesFor(e){return n.loadMatchFiles(e)}}}({keepMatchFiles:r,loadMatchFiles:i,saveReport:n});export{a as t};
