@@ -1,17 +1,26 @@
-import { expect, test } from "@playwright/test";
-import { readHandballSnapshot } from "../../src/sports/handball/recoverySnapshot.js";
+import { expect, type Page, test } from "@playwright/test";
+import {
+	MAX_HANDBALL_SNAPSHOT_BYTES,
+	readHandballSnapshot,
+} from "../../src/sports/handball/recoverySnapshot.js";
 import { canonicalHandballFixture } from "./canonicalFixture.js";
 
 function confirmedSnapshot(raw: string | null) {
 	if (raw === null) throw new Error("Missing recovery snapshot");
 	const decoded = readHandballSnapshot(raw);
-	if (decoded.status !== "valid" || decoded.snapshot.version !== 2)
-		throw new Error("Expected a valid version 2 recovery snapshot");
+	if (
+		decoded.status !== "valid" ||
+		decoded.snapshot.version !== 3 ||
+		decoded.snapshot.identity.version !== 2
+	)
+		throw new Error("Expected a valid version 3 recovery snapshot");
 	return decoded.snapshot;
 }
 
 function confirmedMatchId(raw: string | null): string {
-	const { matchId } = confirmedSnapshot(raw);
+	const { identity } = confirmedSnapshot(raw);
+	if (identity.version !== 2) throw new Error("Missing match identity version");
+	const { matchId } = identity;
 	if (matchId === null) throw new Error("Missing match identity");
 	return matchId;
 }
@@ -20,7 +29,8 @@ test("explicit numeric recovery resumes official observations without inventing 
 	tag: ["@critical", "@business"],
 	annotation: {
 		type: "requirement",
-		description: "#379 #417 recovery identity acceptance",
+		description:
+			"#379 #417 recovery identity acceptance; #426 H1 audit recovery and deletion",
 	},
 }, async ({ page }) => {
 	await page.goto("./");
@@ -73,6 +83,10 @@ test("explicit numeric recovery resumes official observations without inventing 
 	if (!entry) throw new Error("Missing active recovery snapshot");
 	const [key, raw] = entry;
 	const matchId = confirmedMatchId(raw);
+	expect(confirmedSnapshot(raw).tacticalHistory).toMatchObject({
+		coverage: "complete",
+		revisions: [{ sequence: 1 }],
+	});
 	expect(confirmedSnapshot(raw).attackPlan.placements).toMatchObject({
 		V6: 3,
 		M6: 2,
@@ -123,6 +137,7 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await expect(row.getByRole("cell").first()).toHaveText("00:30");
 	await expect(page.locator("#measured")).toHaveText("00:30");
 	await expect(page.locator("#quality")).toHaveText("Delvis mätt");
+	await expect(page.locator("#tactical-count")).toHaveText("1");
 	await page.locator("#match-tab").click();
 	await page.locator("#official-time").fill("01:15");
 	await page.locator("#observe").click();
@@ -153,6 +168,8 @@ test("explicit numeric recovery resumes official observations without inventing 
 		),
 	).toBe(matchId);
 	await page.locator("#start-tab").click();
+	await page.locator("#recovery-close").click();
+	await page.locator("#recovery-open").click();
 	await page.locator("#recovery-discard").click();
 	await expect(page.locator("#recovery-status")).toBeFocused();
 	expect(
@@ -160,6 +177,21 @@ test("explicit numeric recovery resumes official observations without inventing 
 			Object.keys(sessionStorage).filter((key) => key.includes(":recovery:")),
 		),
 	).toEqual([]);
+	await page.locator("#report-tab").click();
+	await expect(page.locator("#tactical-count")).toHaveText("0");
+	await expect(page.locator("#tactical-coverage")).toContainText(
+		"Tidigare planändringar är okända",
+	);
+	await page.locator("#start-tab").click();
+	await page.locator("#recovery-enable").click();
+	const savedAgain = await page.evaluate(
+		(key) => sessionStorage.getItem(key),
+		key,
+	);
+	expect(confirmedSnapshot(savedAgain).tacticalHistory).toEqual({
+		coverage: "unknown-prefix",
+		revisions: [],
+	});
 });
 
 test("recovery omits display names and declines an existing invalid record or competing lease", {
@@ -206,9 +238,12 @@ test("recovery omits display names and declines an existing invalid record or co
 	const snapshot = confirmedSnapshot(raw);
 	for (const fixture of [
 		{ raw: "invalid", status: "invalid" },
-		{ raw: JSON.stringify({ ...snapshot, version: 3 }), status: "unsupported" },
+		{ raw: JSON.stringify({ ...snapshot, version: 4 }), status: "unsupported" },
 		{
-			raw: JSON.stringify({ ...snapshot, matchId: "invalid" }),
+			raw: JSON.stringify({
+				...snapshot,
+				identity: { version: 2, matchId: "invalid" },
+			}),
 			status: "invalid",
 		},
 	]) {
@@ -341,7 +376,8 @@ test("changing a saved ready roster requires pausing or deleting recovery first"
 	tag: ["@critical", "@business"],
 	annotation: {
 		type: "requirement",
-		description: "#417 recovery identity acceptance",
+		description:
+			"#417 recovery identity acceptance; #426 H1 unrelated-session deletion",
 	},
 }, async ({ page }) => {
 	await page.goto("./");
@@ -374,6 +410,18 @@ test("changing a saved ready roster requires pausing or deleting recovery first"
 	expect(
 		await page.evaluate(([key]) => sessionStorage.getItem(key), saved),
 	).toBe(saved[1]);
+	for (let id = 1; id <= 7; id++)
+		await page
+			.getByRole("button", { name: `Spelare ${id} på bänk`, exact: true })
+			.click();
+	await page.locator("#keeper").selectOption("1");
+	await page.locator("#attack-toggle").click();
+	await page
+		.getByRole("button", { name: "Spelare 2 V6 på plan", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Spelare 3 M6 på plan", exact: true })
+		.click();
 	await page.locator("#start-tab").click();
 	await page.locator("#recovery-open").click();
 	await page.locator("#recovery-discard").click();
@@ -383,6 +431,10 @@ test("changing a saved ready roster requires pausing or deleting recovery first"
 		saved,
 	);
 	expect(confirmedMatchId(replacement)).not.toBe(oldId);
+	expect(confirmedSnapshot(replacement).tacticalHistory).toMatchObject({
+		coverage: "complete",
+		revisions: [{ sequence: 1 }],
+	});
 	expect(replacement).toContain('"roster":[1,2,3,4,5,6,7,8,9]');
 });
 
@@ -509,7 +561,7 @@ test("canonical production persists after closing the page and preview commits c
 	await reopened.close();
 });
 
-test("legacy snapshots remain legacy when recaptured", {
+test("legacy snapshots remain legacy when recaptured, with unknown plan history", {
 	tag: ["@critical", "@business"],
 	annotation: {
 		type: "requirement",
@@ -537,7 +589,7 @@ test("legacy snapshots remain legacy when recaptured", {
 	const [key, raw] = entry;
 	const snapshot = confirmedSnapshot(raw);
 	await page.locator("#recovery-close").click();
-	const { matchId: _, ...legacy } = snapshot;
+	const { identity: _, tacticalHistory: _audit, ...legacy } = snapshot;
 	const legacyRaw = JSON.stringify({ ...legacy, version: 1 });
 	await page.evaluate(([key, raw]) => sessionStorage.setItem(key, raw), [
 		key,
@@ -548,6 +600,10 @@ test("legacy snapshots remain legacy when recaptured", {
 	await page.locator("#recovery-resume").click();
 	expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
 		legacyRaw,
+	);
+	await page.locator("#report-tab").click();
+	await expect(page.locator("#tactical-coverage")).toContainText(
+		"Tidigare planändringar är okända",
 	);
 });
 
@@ -584,5 +640,182 @@ test("secure UUID unavailability is recorded explicitly without blocking a new r
 		);
 		return entry ? entry[1] : null;
 	});
-	expect(confirmedSnapshot(raw).matchId).toBeNull();
+	expect(confirmedSnapshot(raw).identity).toEqual({
+		version: 2,
+		matchId: null,
+	});
+});
+
+async function savedReadyTactics(page: Page) {
+	await page.goto("./");
+	test.skip(
+		new URL(page.url()).pathname !== "/",
+		"Local nested paths intentionally deny recovery.",
+	);
+	await page.locator("#match-profile").selectOption({ label: "U11" });
+	await page.locator("#count").fill("8");
+	await page.locator("#confirm-roster").click();
+	for (let id = 1; id <= 7; id++)
+		await page
+			.getByRole("button", { name: `Spelare ${id} på bänk`, exact: true })
+			.click();
+	await page.locator("#keeper").selectOption("1");
+	await page.locator("#attack-toggle").click();
+	await page.locator("#start-tab").click();
+	await page.locator("#recovery-open").click();
+	await page.locator("#recovery-enable").click();
+	const entry = await page.evaluate(() =>
+		Object.entries(sessionStorage).find(([key]) => key.includes(":recovery:")),
+	);
+	if (!entry) throw new Error("Missing recovery snapshot");
+	return entry;
+}
+
+test("full and damaged plan audit preserve ordinary facts and require explicit recovery decisions", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description: "#426 H1 capacity and damaged audit recovery",
+	},
+}, async ({ page }) => {
+	const entry = await savedReadyTactics(page);
+	const [key, raw] = entry;
+	const snapshot = confirmedSnapshot(raw);
+	await test.step("a full local plan history rejects new edits without corrupting actual time", async () => {
+		const before = snapshot.attackPlan.placements;
+		const after = { ...before, V6: 3, M6: 2 };
+		const full = {
+			coverage: "complete",
+			revisions: Array.from({ length: 64 }, (_, i) => ({
+				sequence: i + 1,
+				prior: i,
+				actionIndex: snapshot.journal.actions.length,
+				provenance: "planned",
+				before: i % 2 === 0 ? before : after,
+				after: i % 2 === 0 ? after : before,
+			})),
+		};
+		await page.locator("#recovery-close").click();
+		await page.evaluate(([key, raw]) => sessionStorage.setItem(key, raw), [
+			key,
+			JSON.stringify({ ...snapshot, tacticalHistory: full }),
+		] as const);
+		await page.reload();
+		await page.locator("#recovery-open").click();
+		await page.locator("#recovery-resume").click();
+		await page
+			.getByRole("button", { name: "Spelare 2 V6 på plan", exact: true })
+			.click();
+		await page
+			.getByRole("button", { name: "Spelare 3 M6 på plan", exact: true })
+			.click();
+		await expect(page.locator("#attack-message")).toContainText(
+			"Planhistoriken är full",
+		);
+		await expect(page.locator("#court-role-V6")).toContainText("Spelare 2");
+		await page.locator("#start").click();
+		await page.locator("#official-time").fill("00:30");
+		await page.locator("#observe").click();
+		expect(
+			confirmedSnapshot(
+				await page.evaluate((key) => sessionStorage.getItem(key), key),
+			).tacticalHistory,
+		).toEqual(full);
+		await page.locator("#report-tab").click();
+		await expect(page.locator("#tactical-count")).toHaveText("64");
+		await expect(page.locator("#measured")).toHaveText("00:30");
+		await page.locator("#start-tab").click();
+	});
+	const damage = { coverage: "complete", revisions: [{ sequence: 99 }] };
+	await page.locator("#recovery-close").click();
+	await page.evaluate(([key, raw]) => sessionStorage.setItem(key, raw), [
+		key,
+		JSON.stringify({ ...confirmedSnapshot(raw), tacticalHistory: damage }),
+	] as const);
+	await page.reload();
+	await page.locator("#recovery-open").click();
+	await page.locator("#recovery-resume").click();
+	await page.locator("#start").click();
+	await page.locator("#official-time").fill("00:30");
+	await page.locator("#observe").click();
+	expect(
+		confirmedSnapshot(
+			await page.evaluate((key) => sessionStorage.getItem(key), key),
+		).tacticalHistory,
+	).toEqual(damage);
+	await page.locator("#report-tab").click();
+	await expect(page.locator("#measured")).toHaveText("00:30");
+	await expect(page.locator("#tactical-count")).toHaveText("—");
+	await page.locator("#match-tab").click();
+	await expect(page.locator("#attack-suggest")).toBeDisabled();
+	await page.locator("#tactical-restart").click();
+	expect(
+		confirmedSnapshot(
+			await page.evaluate((key) => sessionStorage.getItem(key), key),
+		).tacticalHistory,
+	).toEqual({ coverage: "unknown-prefix", revisions: [] });
+	await page.locator("#report-tab").click();
+	await expect(page.locator("#tactical-count")).toHaveText("0");
+	await page.locator("#start-tab").click();
+	await page.locator("#recovery-discard").click();
+	expect(
+		await page.evaluate((key) => sessionStorage.getItem(key), key),
+	).toBeNull();
+});
+
+test("near-cap damaged audit blocks autosave visibly but permits actual time and explicit restart", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description: "#426 H1 damaged audit capacity",
+	},
+}, async ({ page }) => {
+	const [key, raw] = await savedReadyTactics(page);
+	const snapshot = confirmedSnapshot(raw);
+	const candidate = { ...snapshot, tacticalHistory: "" };
+	const damage = "x".repeat(
+		MAX_HANDBALL_SNAPSHOT_BYTES - JSON.stringify(candidate).length,
+	);
+	const nearCap = JSON.stringify({ ...candidate, tacticalHistory: damage });
+	expect(nearCap.length).toBe(MAX_HANDBALL_SNAPSHOT_BYTES);
+	await page.locator("#recovery-close").click();
+	await page.evaluate(([key, raw]) => sessionStorage.setItem(key, raw), [
+		key,
+		nearCap,
+	] as const);
+	await page.reload();
+	await page.locator("#recovery-open").click();
+	await page.locator("#recovery-resume").click();
+	const persisted = await page.evaluate(
+		(key) => sessionStorage.getItem(key),
+		key,
+	);
+	expect(persisted).toBe(nearCap);
+	await page.locator("#start").click();
+	await page.locator("#official-time").fill("00:30");
+	await page.locator("#observe").click();
+	await expect(page.locator("#recovery-match-status")).toContainText(
+		"Planhistoriken är skadad och spargränsen är nådd",
+	);
+	expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
+		persisted,
+	);
+	await page.locator("#report-tab").click();
+	await expect(page.locator("#measured")).toHaveText("00:30");
+	await expect(page.locator("#tactical-count")).toHaveText("—");
+	await page.locator("#match-tab").click();
+	await page.locator("#tactical-restart").click();
+	await expect(page.locator("#recovery-match-status")).toContainText(
+		"Match sparad på enheten",
+	);
+	const latest = await page.evaluate((key) => sessionStorage.getItem(key), key);
+	expect(confirmedSnapshot(latest).tacticalHistory).toEqual({
+		coverage: "unknown-prefix",
+		revisions: [],
+	});
+	const decoded = readHandballSnapshot(latest ?? "");
+	expect(decoded).toMatchObject({
+		status: "valid",
+		session: { measuredSeconds: 30, elapsedSeconds: 30 },
+	});
 });
