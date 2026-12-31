@@ -209,6 +209,16 @@ export function encodeBasketballSnapshot(value: unknown): string {
 }
 
 export class BasketballAuditHeadroomError extends Error {}
+export class BasketballAuditConflictError extends Error {}
+
+function isCanonicalTacticalHistory(
+	value: unknown,
+	raw: string,
+	state: BasketballCheckpoint["state"],
+): boolean {
+	const history = readTacticalHistory(value, state);
+	return history !== undefined && JSON.stringify(history) === raw;
+}
 
 export function encodeDamagedBasketballSnapshot(
 	value: unknown,
@@ -227,7 +237,15 @@ export function encodeDamagedBasketballSnapshot(
 	if (retainedAudit === undefined) return core;
 	if (retainedAudit.length > MAX_BASKETBALL_SNAPSHOT_LENGTH)
 		throw new BasketballAuditHeadroomError();
-	JSON.parse(retainedAudit);
+	const literal: unknown = JSON.parse(retainedAudit);
+	if (
+		isCanonicalTacticalHistory(
+			literal,
+			retainedAudit,
+			result.snapshot.checkpoint.state,
+		)
+	)
+		throw new BasketballAuditConflictError();
 	const raw = `${core.slice(0, -1)},"tacticalHistory":${retainedAudit}}`;
 	if (raw.length > MAX_BASKETBALL_SNAPSHOT_LENGTH)
 		throw new BasketballAuditHeadroomError();
@@ -260,11 +278,13 @@ export function parseBasketballSnapshot(raw: unknown): SnapshotResult {
 		} catch {
 			return { kind: "invalid" };
 		}
-		const history = readTacticalHistory(
-			tacticalHistory,
-			result.snapshot.checkpoint.state,
-		);
-		if (!history || JSON.stringify(history) !== tacticalRaw)
+		if (
+			!isCanonicalTacticalHistory(
+				tacticalHistory,
+				tacticalRaw,
+				result.snapshot.checkpoint.state,
+			)
+		)
 			return { kind: "valid", snapshot: core, tacticalRaw };
 		return result;
 	}

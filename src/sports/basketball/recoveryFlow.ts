@@ -5,6 +5,7 @@ import type {
 import { restoreBasketballController } from "./clockController.js";
 import { MAX_CLOCK_RECOVERY_MS, wallTime } from "./clockRecovery.js";
 import {
+	BasketballAuditConflictError,
 	BasketballAuditHeadroomError,
 	parseBasketballSnapshot,
 	parseStandardBasketballSnapshot,
@@ -33,6 +34,7 @@ export type RecoveryStatus =
 	| "clock-rollback"
 	| "oversized"
 	| "audit-headroom"
+	| "audit-conflict"
 	| "quota"
 	| "denied"
 	| "contended"
@@ -117,6 +119,8 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			raw = options.snapshot();
 		} catch (error) {
 			if (error instanceof BasketballAuditHeadroomError) set("audit-headroom");
+			else if (error instanceof BasketballAuditConflictError)
+				set("audit-conflict");
 			else void close("invalid");
 			return;
 		}

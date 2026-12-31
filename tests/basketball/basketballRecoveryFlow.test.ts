@@ -14,8 +14,15 @@ import {
 	encodeDamagedBasketballSnapshot,
 	encodeStandardBasketballSnapshot,
 } from "../../src/sports/basketball/recoverySnapshot.js";
-import { disabledSchematicPlan } from "../../src/sports/basketball/schematicPlan.js";
+import {
+	disabledSchematicPlan,
+	enableSchematicPlan,
+} from "../../src/sports/basketball/schematicPlan.js";
 import { createStandardMatch } from "../../src/sports/basketball/standardMatch.js";
+import {
+	commitTacticalDraft,
+	emptyTacticalHistory,
+} from "../../src/sports/basketball/tacticalHistory.js";
 
 function fixture(initial?: string) {
 	let raw = initial;
@@ -482,4 +489,80 @@ it("associates the exact restored raw before an unavailable subsequent capture",
 	await flow.resume();
 	expect(associate).toHaveBeenCalledExactlyOnceWith(saved);
 	expect(raw()).toBe(saved);
+});
+
+it("retained Easy audit conflict preserves the last actual save and can restart from current facts", async () => {
+	const original = fixture();
+	const earlier = {
+		schemaVersion: 4,
+		identity: { schemaVersion: 1 },
+		confirmed: true,
+		checkpoint: original.controller.checkpoint(10000),
+		plan: disabledSchematicPlan,
+		rotationEnabled: false,
+	};
+	original.controller.dispatch({ type: "start-period" });
+	original.advance(10000);
+	const future = original.controller.read();
+	const plan = enableSchematicPlan(future.lineup);
+	const retained = JSON.stringify(
+		commitTacticalDraft(
+			emptyTacticalHistory("complete"),
+			plan,
+			plan,
+			[{ player: 1, spot: "lower-middle" }],
+			future,
+		).history,
+	);
+	const saved = encodeDamagedBasketballSnapshot(earlier, retained);
+	const { flow, lease, snapshot, raw, update, restore, advance } =
+		fixture(saved);
+	let wall = 10000;
+	const current = () => {
+		const controller = restore.mock.calls[0]?.[0].controller;
+		if (!controller) throw new Error("Missing restored actual state");
+		return controller;
+	};
+	const core = () => ({ ...earlier, checkpoint: current().checkpoint(wall) });
+	snapshot.mockImplementation(() =>
+		encodeDamagedBasketballSnapshot(core(), retained),
+	);
+	await flow.resume();
+	current().dispatch({ type: "start-period" });
+	flow.capture();
+	const prior = raw();
+	const writes = vi.mocked(lease.write).mock.calls.length;
+	advance(10000);
+	wall += 10000;
+	current().dispatch({ type: "set-lineup", lineup: [1, 2, 3, 5] });
+	flow.capture();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			status: "audit-conflict",
+			active: true,
+			canDiscard: true,
+		}),
+	);
+	expect(raw()).toBe(prior);
+	expect(lease.write).toHaveBeenCalledTimes(writes);
+	expect(lease.release).not.toHaveBeenCalled();
+	expect(current().read()).toMatchObject({
+		elapsedSeconds: 10,
+		lineup: [1, 2, 3, 5],
+		substitutions: [{ outgoing: [4], incoming: [5] }],
+	});
+	snapshot.mockImplementation(() =>
+		encodeBasketballSnapshot({
+			...core(),
+			tacticalHistory: emptyTacticalHistory("unknown-prefix"),
+		}),
+	);
+	flow.capture();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "saved", active: true }),
+	);
+	expect(JSON.parse(raw() ?? "null")).toMatchObject({
+		checkpoint: core().checkpoint,
+		tacticalHistory: { coverage: "unknown-prefix", revisions: [] },
+	});
 });
