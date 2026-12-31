@@ -358,6 +358,68 @@ it("records explicit ready plans for both senior profiles, without altering auth
 	}
 });
 
+it("renders senior planned decisions, precise observed time and reversals in Swedish without inventing match facts", () => {
+	const f = seniorFixture();
+	let recording = f.recording;
+	let accepted = senior.commitSeniorTacticalDraft(
+		f.history,
+		f.plan,
+		f.plan,
+		seniorDraft,
+		recording,
+		false,
+		f.history.generation,
+	);
+	recording = applyStandardBasketballJournalAction(recording, {
+		type: "start-period",
+	});
+	recording = applyStandardBasketballJournalAction(recording, {
+		type: "observe-clock",
+		elapsedTicks: 0,
+		clock: "running",
+		coverage: "unknown",
+	});
+	recording = applyStandardBasketballJournalAction(recording, {
+		type: "observe-clock",
+		elapsedTicks: 123,
+		clock: "stopped",
+		coverage: "confirmed-lineup",
+	});
+	accepted = senior.reverseSeniorTacticalRevision(
+		accepted.history,
+		accepted.plan,
+		recording,
+		false,
+	);
+	recording = applyStandardBasketballJournalAction(recording, {
+		type: "observe-clock",
+		elapsedTicks: 6000,
+		clock: "stopped",
+		coverage: "unknown",
+	});
+	recording = applyStandardBasketballJournalAction(recording, {
+		type: "end-period",
+	});
+	const actual = encodeStandardBasketballJournal(recording);
+	accepted = senior.commitSeniorTacticalDraft(
+		accepted.history,
+		accepted.plan,
+		accepted.plan,
+		seniorDraft,
+		recording,
+		false,
+		accepted.history.generation,
+	);
+	expect(
+		accepted.history.revisions.map(tacticalMessages.seniorRevision),
+	).toEqual([
+		"Ändring 1 · Period 0 · Före start · Ej observerad · Före: Inga placeringar · Efter: Spelare 1: Vänster hörn; Spelare 2: Höger yta",
+		"Ändring 2 · Period 1 · Under period · registrerad tid 00:12.3 · Återför ändring 1 · Före: Spelare 1: Vänster hörn; Spelare 2: Höger yta · Efter: Inga placeringar",
+		"Ändring 3 · Period 1 · Periodpaus · registrerad tid 10:00 · Före: Inga placeringar · Efter: Spelare 1: Vänster hörn; Spelare 2: Höger yta",
+	]);
+	expect(encodeStandardBasketballJournal(recording)).toBe(actual);
+});
+
 it("anchors official ticks even when clock state is unknown, unobserved null, sparse lineups and backwards reopened periods", () => {
 	const f = seniorFixture();
 	let recording = applyStandardBasketballJournalAction(f.recording, {

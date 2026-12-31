@@ -324,13 +324,23 @@ test(
 		await btn(page, "Bekräfta aktuellt läge").click();
 		await expect(page.getByTestId("elapsed")).toHaveText("01:00");
 		await expect(btn(page, "Planera placeringar")).toBeEnabled();
-		const syncActions = await page.evaluate(
-			() => JSON.parse(Object.values(sessionStorage)[0]).actual.journal.actions,
+		const pendingJournal = JSON.parse(JSON.parse(pendingRaw).actual.journal);
+		const synchronizedJournal = JSON.parse(
+			JSON.parse(await savedRecoveryRaw(page)).actual.journal,
 		);
-		expect(syncActions.slice(0, -1)).toEqual(
-			JSON.parse(pendingRaw).actual.journal.actions,
-		);
-		expect(syncActions.at(-1)).toMatchObject({ type: "resynchronize" });
+		expect(synchronizedJournal).toEqual({
+			...pendingJournal,
+			actions: [
+				...pendingJournal.actions,
+				{
+					type: "resynchronize",
+					period: 1,
+					elapsedTicks: 1200,
+					clock: "stopped",
+					lineup: [1, 2, 3, 4, 5],
+				},
+			],
+		});
 		await observe(page, "480", "running", "unknown");
 		await observe(page, "0", "stopped", "confirmed-lineup");
 		await btn(page, "Avsluta period").click();
@@ -1020,7 +1030,7 @@ test(
 		);
 		await expect(page.getByTestId("elapsed")).toHaveText("00:00");
 		await btn(page, "Starta matchen").click();
-		await observe(page, "600", "stopped", "unknown");
+		await observe(page, "600", "running", "unknown");
 		await observe(page, "590", "stopped", "confirmed-lineup");
 		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
 		expect(await page.evaluate(() => Object.values(sessionStorage)[0])).toBe(
@@ -1059,8 +1069,9 @@ test(
 		await btn(page, "Bekräfta trupp och fortsätt").click();
 		await savedRecoveryRaw(page);
 		await btn(page, "Starta matchen").click();
-		await observe(page, "600", "stopped", "unknown");
+		await observe(page, "600", "running", "unknown");
 		await observe(page, "590", "stopped", "confirmed-lineup");
+		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
 		await btn(page, "Planera placeringar").click();
 		await btn(page, "Föreslå placeringar").click();
 		await btn(page, "Bekräfta placeringar").click();
@@ -1123,9 +1134,12 @@ test(
 			.selectOption(fibaProfile);
 		await btn(page, "Spara match lokalt").click();
 		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await savedRecoveryRaw(page);
 		await btn(page, "Starta matchen").click();
-		await observe(page, "600", "stopped", "unknown");
+		await observe(page, "600", "running", "unknown");
 		await observe(page, "590", "stopped", "confirmed-lineup");
+		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+		await savedRecoveryRaw(page);
 		await page.reload();
 		const damaged = await page.evaluate(() => {
 			const key = Object.keys(sessionStorage)[0];
