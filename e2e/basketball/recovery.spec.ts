@@ -113,6 +113,7 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 	).toBeVisible();
 	await start.click();
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
+	await expect(page.locator("#recovery-status")).toContainText("sparad lokalt");
 	const recreated = await page.evaluate(() =>
 		JSON.parse(Object.values(sessionStorage)[0]),
 	);
@@ -663,6 +664,9 @@ for (const replaceRoster of [false, true]) {
 		);
 		await start.click();
 		await page.getByRole("button", { name: "Spara match lokalt" }).click();
+		await expect(page.locator("#recovery-status")).toContainText(
+			"sparad lokalt",
+		);
 		const current = await page.evaluate(() =>
 			JSON.parse(Object.values(sessionStorage)[0]),
 		);
