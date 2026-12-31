@@ -3233,7 +3233,6 @@ export function createMatchView(
 				live.playerNames.set(id, name);
 				schedulerAddPlayer(live.schedulerState, id);
 				refreshDisplayLabels();
-				if (keeperPanelOpen) renderKeeperPanel(els.keeperPanelSelect.value);
 				live.currentAssignment.bench.push(id);
 				live.timeline.push({
 					type: "lateArrival",
@@ -3243,6 +3242,7 @@ export function createMatchView(
 				});
 				live.pendingSwap = null;
 				replanLimited();
+				if (keeperPanelOpen) renderKeeperPanel(els.keeperPanelSelect.value);
 				const focused = form.contains(document.activeElement);
 				els.lateArrivalPanel.classList.remove("show");
 				render();
