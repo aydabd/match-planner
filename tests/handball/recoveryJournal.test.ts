@@ -104,12 +104,14 @@ it("preserves explicit recovery markers and observed gaps without fabricated pla
 	});
 });
 
-it.each([
-	[[], { version: 2 }],
-	[[], { version: 999 }],
-])("explicitly rejects unsupported versions", (actions, extra) => {
-	expect(read(actions as unknown[], extra)).toEqual({ status: "unsupported" });
-});
+it.each([[[], { version: 999 }]])(
+	"explicitly rejects unsupported versions",
+	(actions, extra) => {
+		expect(read(actions as unknown[], extra)).toEqual({
+			status: "unsupported",
+		});
+	},
+);
 
 it.each(["null", "[]", "{}", "{invalid", '{"version":1,"version":1}', " "])(
 	"rejects malformed or duplicate-key JSON: %s",

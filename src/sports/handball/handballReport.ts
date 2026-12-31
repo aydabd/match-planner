@@ -1,4 +1,8 @@
-import { type HandballSession, handballParticipation } from "./matchSession.js";
+import {
+	type EligibilityAssessment,
+	type HandballSession,
+	handballParticipation,
+} from "./matchSession.js";
 import {
 	getHandballProfile,
 	type HandballSubstitutionAssessment,
@@ -17,6 +21,11 @@ export function handballReport(state: HandballSession) {
 		deviation: 0,
 		unassessed: 0,
 	};
+	const eligibilityAssessments: Record<EligibilityAssessment, number> = {
+		unknown: 0,
+		conflict: 0,
+		"confirmed-at-time": 0,
+	};
 	let otherLineupChanges = 0;
 	let educationTimeouts = 0;
 	let educationDepartureEvents = 0;
@@ -24,6 +33,14 @@ export function handballReport(state: HandballSession) {
 		if (event.type === "substitution")
 			substitutionAssessments[event.substitutionAssessment]++;
 		if (event.type === "lineup") otherLineupChanges++;
+		if (
+			event.type === "substitution" ||
+			(event.type === "lineup" &&
+				(event.incoming.length > 0 ||
+					(typeof event.goalkeeper === "number" &&
+						event.goalkeeper !== event.previousGoalkeeper)))
+		)
+			eligibilityAssessments[event.eligibilityAssessment]++;
 		if (event.type === "education-timeout") educationTimeouts++;
 		if (
 			(event.type === "lineup" || event.type === "substitution") &&
@@ -44,6 +61,7 @@ export function handballReport(state: HandballSession) {
 			0,
 		),
 		substitutionAssessments,
+		eligibilityAssessments,
 		otherLineupChanges,
 		educationTimeouts,
 		educationDepartureEvents,

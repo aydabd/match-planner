@@ -178,6 +178,7 @@ describe("coach view", () => {
 			outgoing: 2,
 			incoming: 8,
 			assessment: "Ej bedömt",
+			eligibility: "Tillgänglighet ej bedömd vid händelsen",
 			deviation: false,
 		};
 		expect(currentView(state).latestSubstitution).toEqual(event);
@@ -256,8 +257,26 @@ describe("coach view", () => {
 			canStop: true,
 			canResume: false,
 			players: expect.arrayContaining([
-				{ id: 1, played: "10:00", rest: "00:00", goalkeeper: "10:00" },
-				{ id: 8, played: "00:00", rest: "10:00", goalkeeper: "00:00" },
+				{
+					id: 1,
+					played: "10:00",
+					rest: "00:00",
+					eligibleBench: "00:00",
+					expected: "00:00",
+					unavailable: "00:00",
+					unknownAvailability: "00:00",
+					goalkeeper: "10:00",
+				},
+				{
+					id: 8,
+					played: "00:00",
+					rest: "10:00",
+					eligibleBench: "00:00",
+					expected: "00:00",
+					unavailable: "00:00",
+					unknownAvailability: "10:00",
+					goalkeeper: "00:00",
+				},
 			]),
 		});
 		const education = applyHandballAction(observed, {
@@ -488,7 +507,16 @@ it("does not display roster or nominal duration until the match profile and rost
 		nominalTime: "40:00",
 		playersWithTime: "0/8",
 		players: expect.arrayContaining([
-			{ id: 1, played: "00:00", rest: "00:00", goalkeeper: "00:00" },
+			{
+				id: 1,
+				played: "00:00",
+				rest: "00:00",
+				eligibleBench: "00:00",
+				expected: "00:00",
+				unavailable: "00:00",
+				unknownAvailability: "00:00",
+				goalkeeper: "00:00",
+			},
 		]),
 	});
 });

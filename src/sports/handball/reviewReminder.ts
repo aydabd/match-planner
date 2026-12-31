@@ -1,4 +1,4 @@
-import type { HandballSession } from "./matchSession.js";
+import { assessAvailability, type HandballSession } from "./matchSession.js";
 import { getHandballProfile, hasObservedStartingKeeper } from "./policy.js";
 
 export const REVIEW_LEAD_SECONDS = 60;
@@ -23,6 +23,10 @@ export type ReviewReminder =
 				| "paused"
 				| "no-keeper"
 				| "no-bench"
+				| "no-eligible-bench"
+				| "lineup-conflict"
+				| "lineup-unknown"
+				| "lineup-reduced"
 				| "no-outfield"
 				| "no-time";
 	  }
@@ -66,9 +70,14 @@ export function reviewReminder(
 	if (state.recoveryPending || state.participationQuality !== "measured")
 		return { status: "partial" };
 	if (state.clock !== "running") return { status: "paused" };
+	const availability = assessAvailability(state, state.lineup);
+	if (availability === "conflict") return { status: "lineup-conflict" };
+	if (availability === "unknown" && state.lineup.length > 0)
+		return { status: "lineup-unknown" };
+	if (state.lineup.length < profile.onCourt)
+		return { status: "lineup-reduced" };
 	if (!hasObservedStartingKeeper(profile, state.goalkeeper))
 		return { status: "no-keeper" };
-
 	const bench = state.players.filter(
 		(player) => !state.lineup.includes(player.id),
 	);
@@ -76,13 +85,15 @@ export function reviewReminder(
 		(player) =>
 			state.lineup.includes(player.id) && player.id !== state.goalkeeper,
 	);
-	const incoming = bench.reduce<HandballSession["players"][number] | undefined>(
-		(best, player) =>
-			best === undefined || player.playedSeconds < best.playedSeconds
-				? player
-				: best,
-		undefined,
-	);
+	const incoming = bench
+		.filter((p) => p.availability === "available")
+		.reduce<HandballSession["players"][number] | undefined>(
+			(best, player) =>
+				best === undefined || player.playedSeconds < best.playedSeconds
+					? player
+					: best,
+			undefined,
+		);
 	const outgoing = outfield.reduce<
 		HandballSession["players"][number] | undefined
 	>(
@@ -92,7 +103,8 @@ export function reviewReminder(
 				: best,
 		undefined,
 	);
-	if (incoming === undefined) return { status: "no-bench" };
+	if (incoming === undefined)
+		return { status: bench.length ? "no-eligible-bench" : "no-bench" };
 	if (outgoing === undefined) return { status: "no-outfield" };
 
 	const latestChange = state.events.reduce(

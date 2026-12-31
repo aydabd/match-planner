@@ -167,7 +167,7 @@ it("requires bounded compact canonical JSON and explicit versions", () => {
 	expect(read({ version: 4 })).toEqual({ status: "unsupported" });
 	expect(read({ version: "1" })).toEqual({ status: "invalid" });
 	expect(read({ journal: { ...snapshot.journal, version: 2 } })).toEqual({
-		status: "unsupported",
+		status: "invalid",
 	});
 });
 

@@ -142,7 +142,9 @@ test("fictional practice records official time and history without changing ordi
 		page.getByText("Fiktiv övning · inga data sparas på enheten"),
 	).toBeVisible();
 	await click(page, "Skapa lag");
-	for (let id = 1; id <= 7; id++) await click(page, `Spelare ${id} på bänk`);
+	await page.locator("#availability-bulk").click();
+	for (let id = 1; id <= 7; id++)
+		await click(page, `Spelare ${id} Tillgänglig utanför plan`);
 	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
 	await click(page, "Aktivera anfallsplan");
 	await expect(page.locator("#court-players button")).toHaveCount(7);
@@ -169,7 +171,7 @@ test("fictional practice records official time and history without changing ordi
 	await page.getByLabel("Utträdesordning").selectOption("true");
 	await page.getByLabel("Observerat undantag av domare").selectOption("false");
 	await click(page, "Spelare 7 H9 på plan");
-	await click(page, "Spelare 8 på bänk");
+	await click(page, "Spelare 8 Tillgänglig utanför plan");
 	await expect(page.locator("#court-role-H9")).toContainText("Spelare 8");
 	await expect(page.locator("#last-event")).toHaveAttribute(
 		"data-deviation",
@@ -198,7 +200,10 @@ test("fictional practice records official time and history without changing ordi
 	await expect(proposal).toBeEnabled();
 	await expect(proposal).toBeFocused();
 	await expect(
-		page.getByRole("button", { name: "Spelare 7 på bänk", exact: true }),
+		page.getByRole("button", {
+			name: "Spelare 7 Tillgänglig utanför plan",
+			exact: true,
+		}),
 	).toBeVisible();
 	await expect(
 		page.getByRole("button", { name: "Spelare 8 H9 på plan", exact: true }),
@@ -243,7 +248,11 @@ test("fictional practice records official time and history without changing ordi
 					}),
 				})
 				.getByRole("cell"),
-		).toHaveText([played, rest, "00:00"]);
+		).toHaveText([
+			played,
+			`Tillgänglig utanför plan: ${rest} Inte anlänt: 00:00 Ej tillgänglig: 00:00 Okänd tillgänglighet: 00:00`,
+			"00:00",
+		]);
 	}
 	await expect(page.locator("#substitution-count")).toHaveText("1");
 	await expect(page.locator("#deviation-count")).toHaveText("1");
@@ -289,7 +298,7 @@ test("fictional practice records official time and history without changing ordi
 		"0 matcher med delvis observerad speltid",
 		"Registrerad matchtid: 40:00",
 		"Speltillfällen: 8 av 8 uttagningar (inte unika spelare)",
-		"Speltid: 280:00 · Vila: 40:00",
+		"Speltid: 280:00 · Mätt tid utanför plan: 40:00 (tillgänglighet ej bedömd)",
 		"Avvikelser: 1 · Ej bedömda byten: 0",
 	])
 		await expect(page.getByText(fact, { exact: true })).toBeVisible();

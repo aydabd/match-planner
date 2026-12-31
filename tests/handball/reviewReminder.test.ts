@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
 	applyHandballAction,
+	availabilityObservation,
 	createHandballSession,
 	type HandballSession,
 } from "../../src/sports/handball/matchSession";
@@ -13,8 +14,20 @@ import {
 } from "../../src/sports/handball/reviewReminder";
 
 const profile = HF_SYD_U11_2026_27.id;
+const confirm = (state: HandballSession) =>
+	applyHandballAction(
+		state,
+		availabilityObservation(
+			state,
+			state.players.map((p) => p.id),
+			"unknown",
+			"available",
+			0,
+			false,
+		),
+	);
 const ready = (roster = [9, 8, 7, 6, 5, 4, 3, 2, 1]) =>
-	createHandballSession(roster, roster.slice(0, 7), 9, profile);
+	confirm(createHandballSession(roster, roster.slice(0, 7), 9, profile));
 const kickoff = (state = ready()) =>
 	applyHandballAction(state, { type: "start-half", elapsedSeconds: 0 });
 const observe = (state: HandballSession, elapsedSeconds: number) =>
@@ -192,7 +205,9 @@ it("requires a bench player, a known keeper and an outgoing eligible player", ()
 		goalkeeper: 9,
 		elapsedSeconds: 0,
 	});
-	expect(reviewReminder(depleted, schedule)).toEqual({ status: "no-outfield" });
+	expect(reviewReminder(depleted, schedule)).toEqual({
+		status: "lineup-reduced",
+	});
 });
 
 it("a one-minute review cannot reappear immediately after an explicit ignore", () => {
@@ -243,7 +258,7 @@ it("estimates only from an explicitly synced acknowledged waiting reminder, neve
 	});
 	expect(state.measuredSeconds).toBe(0);
 	expect(state.elapsedSeconds).toBe(0);
-	expect(state.events).toHaveLength(1);
+	expect(state.events).toHaveLength(2);
 });
 
 it("the advisory uses the same shorter lead, and is inactive once official time is near review or paused", () => {
@@ -300,11 +315,13 @@ it("the advisory uses the same shorter lead, and is inactive once official time 
 
 it("offers optional outfield review with an explicit empty goal in U16", () => {
 	const state = kickoff(
-		createHandballSession(
-			[1, 2, 3, 4, 5, 6, 7, 8],
-			[1, 2, 3, 4, 5, 6, 7],
-			"empty",
-			"handball.hf-syd-u16-2026-27.v1",
+		confirm(
+			createHandballSession(
+				[1, 2, 3, 4, 5, 6, 7, 8],
+				[1, 2, 3, 4, 5, 6, 7],
+				"empty",
+				"handball.hf-syd-u16-2026-27.v1",
+			),
 		),
 	);
 	expect(

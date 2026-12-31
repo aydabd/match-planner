@@ -7,7 +7,11 @@ actions against an in-memory snapshot with opaque numeric player references.
 [Local roster labels](rosterLabels.ts) validate optional names held only by
 the entrypoint; session, events, policy, and participation calculations remain numeric.
 Clock corrections and missing observations preserve measurement uncertainty;
-[match view](matchView.ts) projects recorded events and participation.
+[match view](matchView.ts) projects recorded events and participation. Observed
+availability is independent of observed lineup and play;
+[review reminders](reviewReminder.ts) use only confirmed available players.
+[Recovery journal](recoveryJournal.ts) and [snapshot](recoverySnapshot.ts)
+own versioned replay, local saving bounds and restoration of measured facts.
 
 [Profiles](policy.ts) and [source catalogue](policySources.ts) own rules,
 section references and applicability. Observations are not referee decisions.
@@ -25,8 +29,7 @@ court drawing, not invented coordinates.
 The page restricts
 network connections and workers through
 its Content Security Policy. The [build configuration](../../../vite.handball.config.ts)
-has an independent site root and no public directory. There is no storage,
-service worker or synchronization adapter.
+has an independent site root and no public directory. There is no service worker or remote synchronization adapter.
 
 ## Local workflow
 

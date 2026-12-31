@@ -13,10 +13,33 @@ type Clock = "running" | "stopped" | "education-timeout";
 type LivePhase = "active-half" | "half-pause";
 type Goalkeeper = number | "empty" | "unknown";
 
+export type Availability = "unknown" | "expected" | "available" | "unavailable";
+export type EligibilityAssessment =
+	"unknown" | "conflict" | "confirmed-at-time";
+export interface AvailabilityObservation {
+	readonly type: "observe-availability";
+	readonly ids: readonly number[];
+	readonly from: Availability;
+	readonly to: Exclude<Availability, "unknown">;
+	readonly remove: boolean;
+	readonly half: number;
+	readonly phase: Phase;
+	readonly clock: Clock;
+	readonly previousElapsedSeconds: number;
+	readonly eventCount: number;
+	readonly lineup: readonly number[];
+	readonly goalkeeper: Goalkeeper;
+	readonly elapsedSeconds: number;
+}
 interface Participation {
 	readonly id: number;
 	readonly playedSeconds: number;
 	readonly goalkeeperSeconds: number;
+	readonly availability: Availability;
+	readonly eligibleBenchSeconds: number;
+	readonly expectedSeconds: number;
+	readonly unavailableSeconds: number;
+	readonly unknownAvailabilitySeconds: number;
 }
 
 interface Timestamp {
@@ -36,13 +59,22 @@ type MatchEvent = Timestamp &
 	(
 		| {
 				readonly type:
-					| "start-half"
 					| "stop-clock"
 					| "resume-clock"
 					| "education-timeout"
 					| "abandon";
 		  }
+		| {
+				readonly type: "start-half";
+				readonly eligibilityAssessment: EligibilityAssessment;
+		  }
 		| { readonly type: "end-half"; readonly early: boolean }
+		| {
+				readonly type: "availability";
+				readonly ids: readonly number[];
+				readonly from: Availability;
+				readonly to: Availability;
+		  }
 		| (RecoveryObservation & {
 				readonly type: "recovery-gap";
 				readonly previousPhase: LivePhase;
@@ -59,6 +91,7 @@ type MatchEvent = Timestamp &
 				readonly clock: Clock;
 				/** Departure from the stay-on-court rule; not a referee decision or sanction. */
 				readonly educationTimeoutDepartureObserved: boolean;
+				readonly eligibilityAssessment: EligibilityAssessment;
 		  } & (
 				| {
 						readonly type: "lineup";
@@ -108,6 +141,7 @@ export type HandballAction = { readonly elapsedSeconds: number } & (
 				| "abandon";
 	  }
 	| { readonly type: "stop-clock"; readonly reason: "education" | "other" }
+	| AvailabilityObservation
 	| (RecoveryObservation & { readonly type: "recover-sync" })
 	| {
 			readonly type: "set-lineup";
@@ -117,6 +151,30 @@ export type HandballAction = { readonly elapsedSeconds: number } & (
 	  }
 );
 
+export function availabilityObservation(
+	state: HandballSession,
+	ids: readonly number[],
+	from: Availability,
+	to: Exclude<Availability, "unknown">,
+	elapsedSeconds: number,
+	remove: boolean,
+): AvailabilityObservation {
+	return {
+		type: "observe-availability",
+		ids: [...ids],
+		from,
+		to,
+		elapsedSeconds,
+		remove,
+		half: state.half,
+		phase: state.phase,
+		clock: state.clock,
+		previousElapsedSeconds: state.elapsedSeconds,
+		eventCount: state.events.length,
+		lineup: [...state.lineup],
+		goalkeeper: state.goalkeeper,
+	};
+}
 function validateLineup(
 	profile: HandballProfile,
 	roster: readonly number[],
@@ -166,6 +224,11 @@ export function createHandballSession(
 			id,
 			playedSeconds: 0,
 			goalkeeperSeconds: 0,
+			availability: "unknown" as const,
+			eligibleBenchSeconds: 0,
+			expectedSeconds: 0,
+			unavailableSeconds: 0,
+			unknownAvailabilitySeconds: 0,
 		})),
 		lineup: [...lineup],
 		goalkeeper,
@@ -182,7 +245,14 @@ export function markHandballSessionRecovered(
 	state: HandballSession,
 ): HandballSession {
 	if (state.recoveryPending || !livePhase(state.phase)) return state;
-	return Object.freeze({ ...state, recoveryPending: true });
+	return Object.freeze({
+		...state,
+		recoveryPending: true,
+		players: state.players.map((p) => ({
+			...p,
+			availability: "unknown" as const,
+		})),
+	});
 }
 
 /** Measure only the interval up to an explicit official observation. */
@@ -210,7 +280,21 @@ function observe(state: HandballSession, next: number): HandballSession {
 							player.goalkeeperSeconds +
 							(player.id === state.goalkeeper ? delta : 0),
 					}
-				: player,
+				: {
+						...player,
+						eligibleBenchSeconds:
+							player.eligibleBenchSeconds +
+							(player.availability === "available" ? delta : 0),
+						expectedSeconds:
+							player.expectedSeconds +
+							(player.availability === "expected" ? delta : 0),
+						unavailableSeconds:
+							player.unavailableSeconds +
+							(player.availability === "unavailable" ? delta : 0),
+						unknownAvailabilitySeconds:
+							player.unknownAvailabilitySeconds +
+							(player.availability === "unknown" ? delta : 0),
+					},
 		),
 	};
 }
@@ -223,10 +307,14 @@ export function suggestStartingLineup(
 	state: HandballSession,
 	goalkeeper: number,
 ) {
-	const roster = state.players.map(({ id }) => id);
+	const roster = state.players
+		.filter((p) => p.availability === "available")
+		.map(({ id }) => id);
 	if (state.phase !== "ready" || !roster.includes(goalkeeper))
 		throw new Error("Starting lineup requires a selected roster goalkeeper");
 	const profile = getHandballProfile(state.profileId);
+	if (roster.length < profile.minStartingPlayers)
+		throw new Error("Insufficient confirmed available players");
 	const outfield = roster
 		.filter((id) => id !== goalkeeper)
 		.slice(0, profile.onCourt - 1);
@@ -238,6 +326,20 @@ export function suggestStartingLineup(
 
 function withEvent(state: HandballSession, event: MatchEvent): HandballSession {
 	return { ...state, events: [...state.events, event] };
+}
+
+export function assessAvailability(
+	state: HandballSession,
+	ids: readonly number[],
+): EligibilityAssessment {
+	const availability = ids.map(
+		(id) => state.players.find((p) => p.id === id)?.availability,
+	);
+	if (availability.some((a) => a === "unavailable" || a === "expected"))
+		return "conflict";
+	return availability.length > 0 && availability.every((a) => a === "available")
+		? "confirmed-at-time"
+		: "unknown";
 }
 
 function setLineup(
@@ -266,7 +368,16 @@ function setLineup(
 		goalkeeper: action.goalkeeper,
 	};
 	if (state.phase === "ready") return updated;
+	const entrants = [...incoming];
+	if (
+		typeof action.goalkeeper === "number" &&
+		action.goalkeeper !== state.goalkeeper &&
+		!entrants.includes(action.goalkeeper)
+	)
+		entrants.push(action.goalkeeper);
+	const eligibilityAssessment = assessAvailability(state, entrants);
 	const context = {
+		eligibilityAssessment,
 		...timestamp(observed),
 		previousGoalkeeper: state.goalkeeper,
 		goalkeeper: action.goalkeeper,
@@ -348,6 +459,80 @@ function reduceHandballAction(
 		throw new Error("Synchronize the recovered handball match first");
 
 	switch (action.type) {
+		case "observe-availability": {
+			if (
+				action.half !== state.half ||
+				action.phase !== state.phase ||
+				action.clock !== state.clock ||
+				action.previousElapsedSeconds !== state.elapsedSeconds ||
+				action.eventCount !== state.events.length ||
+				action.goalkeeper !== state.goalkeeper ||
+				action.lineup.length !== state.lineup.length ||
+				action.lineup.some((id, i) => id !== state.lineup[i]) ||
+				action.from === action.to ||
+				!["unknown", "expected", "available", "unavailable"].includes(
+					action.from,
+				) ||
+				!["expected", "available", "unavailable"].includes(action.to) ||
+				!Array.isArray(action.ids) ||
+				!action.ids.length ||
+				new Set(action.ids).size !== action.ids.length ||
+				action.ids.some(
+					(id) =>
+						!state.players.some(
+							(p) => p.id === id && p.availability === action.from,
+						),
+				) ||
+				(action.ids.length > 1 &&
+					(state.phase !== "ready" ||
+						action.from !== "unknown" ||
+						action.to !== "available")) ||
+				(state.phase !== "ready" && action.to === "expected") ||
+				typeof action.remove !== "boolean"
+			)
+				throw new Error("Invalid handball availability observation");
+			const removes =
+				action.to !== "available" &&
+				action.ids.some((id) => state.lineup.includes(id));
+			if (action.remove !== removes)
+				throw new Error("Confirm observed removal");
+			const observed = observe(state, next);
+			const lineup = state.lineup.filter(
+				(id) => !removes || !action.ids.includes(id),
+			);
+			const keeper =
+				typeof state.goalkeeper === "number" &&
+				!lineup.includes(state.goalkeeper)
+					? "unknown"
+					: state.goalkeeper;
+			const updated = removes
+				? setLineup(
+						observed,
+						{
+							type: "set-lineup",
+							elapsedSeconds: next,
+							lineup,
+							goalkeeper: keeper,
+						},
+						profile,
+					)
+				: observed;
+			return withEvent(
+				{
+					...updated,
+					players: updated.players.map((p) =>
+						action.ids.includes(p.id) ? { ...p, availability: action.to } : p,
+					),
+				},
+				{
+					...timestamp(updated),
+					type: "availability",
+					ids: [...action.ids],
+					from: action.from,
+					to: action.to,
+				},
+			);
+		}
 		case "recover-sync": {
 			if (
 				!state.recoveryPending ||
@@ -386,6 +571,7 @@ function reduceHandballAction(
 			const updated: HandballSession = {
 				...state,
 				recoveryPending: false,
+				players: state.players.map((p) => ({ ...p, availability: "unknown" })),
 				phase: action.phase,
 				half: action.half,
 				clock: action.clock,
@@ -425,7 +611,11 @@ function reduceHandballAction(
 				clock: "running",
 				elapsedSeconds: next,
 			};
-			return withEvent(updated, { ...timestamp(updated), type: "start-half" });
+			return withEvent(updated, {
+				...timestamp(updated),
+				type: "start-half",
+				eligibilityAssessment: assessAvailability(state, state.lineup),
+			});
 		}
 		case "advance-clock":
 			if (!active || state.clock !== "running")
