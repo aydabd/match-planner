@@ -33,6 +33,7 @@ type Request =
 			artifacts: unknown;
 			tagAbsence: unknown;
 			versionBlob: string;
+			receipt: unknown;
 	  })
 	| {
 			operation: "stage";
@@ -62,6 +63,7 @@ function execute(request: Request) {
 				request.artifacts,
 				request.tagAbsence,
 				Buffer.from(request.versionBlob),
+				request.receipt,
 			);
 			return { state, selected };
 		}

@@ -463,6 +463,7 @@ class VerifiedReleaseBundleTest(unittest.TestCase):
                  f'{generator}({json.dumps(str(site))}, {identity})));'],
                 check=True, capture_output=True,
             ).stdout
+            self.producer_manifest_digest = json.loads(manifest)["digest"]
             archive_entries = [(f"site/{name}", body) for name, body in entries]
             archive_entries.append(("manifest.json", manifest))
             if change is not None:
@@ -870,14 +871,21 @@ class ReleaseIntegrationTest(unittest.TestCase):
         expected = dict(repositoryId=repo["id"], repositoryFullName=slug,
                         workflowId=10, workflowPath=".github/workflows/release.yml",
                         runId=11, runAttempt=1, sport="football", version=self.version,
-                        commit=self.commit, artifactId=12, artifactDigest=digest,
+                        commit=self.commit, tree="c" * 40, runtimeCommit="d" * 40,
+                        artifactId=12, artifactDigest=digest,
                         versionBlobPath="package.json",
                         versionBlobSha=hashlib.sha1(f"blob {len(blob)}\0".encode() + blob).hexdigest(),
                         nowMs=0)
         run = dict(id=11, run_attempt=1, workflow_id=10, path=expected["workflowPath"],
                    event="push", head_branch="main", head_sha=self.commit,
                    status="in_progress", conclusion=None, repository=repo, head_repository=repo)
+        receipt = dict(commit=self.commit, tree=expected["tree"], checkRun="14",
+                       manifestDigest=self.producer_manifest_digest, artifactId="12",
+                       artifactDigest=digest, runId="11", attempt="1",
+                       workflowSha=expected["runtimeCommit"],
+                       workflowRef=f"{slug}/{expected['workflowPath']}@refs/heads/main")
         job = dict(id=13, name="Check and build", run_id=11, head_sha=self.commit,
+                   run_attempt=1, check_run_url=f"https://api.github.com/repos/{slug}/check-runs/14",
                    head_branch="main", status="completed", conclusion="success")
         artifact = dict(id=12, name="release-bundle-football-" + self.commit,
                         size_in_bytes=len(raw), digest="sha256:" + digest,
@@ -887,21 +895,20 @@ class ReleaseIntegrationTest(unittest.TestCase):
                                           head_sha=self.commit))
         tag_absence = dict(status=404, repositoryFullName=slug,
                            ref="refs/tags/matchplanner-v" + self.version)
-        return dict(expected=expected, run=run, jobs=dict(total_count=1, jobs=[job]),
+        return dict(expected=expected, receipt=receipt, run=run, jobs=dict(total_count=1, jobs=[job]),
                     artifacts=dict(total_count=1, artifacts=[artifact]), tagAbsence=tag_absence, versionBlob=version_blob)
 
     @contextmanager
     def candidate(self, marker, archive, provider):
         prior = self.call("prior", site=str(self.site), marker=str(marker), **provider)
         selected = prior["selected"]
-        with ZipFile(archive) as zipped:
-            expected_manifest_digest = json.loads(zipped.read("manifest.json"))["digest"]
         with stage_preview.compose_release_site(
                 self.site, archive, sport=selected["sport"], version=selected["version"],
                 commit=selected["commit"], repository=selected["repository"],
                 archive_sha256=selected["archiveSha256"], archive_size=selected["archiveSize"],
         ) as (site, digest):
-            self.assertEqual(digest, expected_manifest_digest)
+            if digest != selected["manifestDigest"]:
+                raise ValueError("receipt-bound manifest digest mismatch")
             record = dict(version=selected["version"], commit=selected["commit"],
                           manifestDigest=digest, workflowId=provider["expected"]["workflowId"],
                           runId=provider["expected"]["runId"], runAttempt=provider["expected"]["runAttempt"],
@@ -1045,11 +1052,14 @@ class ReleaseIntegrationTest(unittest.TestCase):
         reject(provider | {"run": provider["run"] | {"head_sha": "c" * 40}}, "run identity")
         reject(provider | {"tagAbsence": provider["tagAbsence"] | {"ref": "refs/tags/wrong"}}, "absence")
         reject(provider | {"tagAbsence": provider["tagAbsence"] | {"status": 200}}, "absence")
+        reject(provider | {"receipt": provider["receipt"] | {"manifestDigest": "0" * 64}},
+               "receipt-bound manifest digest mismatch")
         artifact = provider["artifacts"]["artifacts"][0]
         reject(provider | {"artifacts": {"total_count": 1, "artifacts": [
             artifact | {"size_in_bytes": artifact["size_in_bytes"] + 1}]}}, "ordinary file")
         reject(provider | {
             "expected": provider["expected"] | {"artifactDigest": "0" * 64},
+            "receipt": provider["receipt"] | {"artifactDigest": "0" * 64},
             "artifacts": {"total_count": 1, "artifacts": [artifact | {"digest": "sha256:" + "0" * 64}]},
         }, "digest or size mismatch")
         with ZipFile(archive, "a") as zipped:
