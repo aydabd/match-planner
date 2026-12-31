@@ -15,7 +15,6 @@ import {
 interface RequiredCheck {
 	name: string;
 	appId: number;
-	checkout: boolean;
 }
 
 export interface ReleaseSourceObservationExpectation
@@ -34,7 +33,6 @@ export interface ReleaseSourceObservationExpectation
 	pullId: number;
 	pullNumber: number;
 	pullHead: string;
-	testedCommit: string;
 	workflowBlobSha: string;
 	runtimeCommit: string;
 	runtimeTree: string;
@@ -43,6 +41,7 @@ export interface ReleaseSourceObservationExpectation
 
 export interface ReleaseSourceExpectation
 	extends ReleaseSourceObservationExpectation {
+	pullCheckCommit: string;
 	requiredChecks: readonly RequiredCheck[];
 }
 
@@ -68,22 +67,15 @@ function verifyRequiredChecks(
 	value: unknown,
 ) {
 	const policy = expected.requiredChecks;
-	if (
-		!Array.isArray(policy) ||
-		!policy.length ||
-		policy.length > 100 ||
-		!policy.some((check) => check.checkout === true)
-	)
-		throw new Error(
-			"Expected explicit required check policy including source verification",
-		);
+	if (!Array.isArray(policy) || !policy.length || policy.length > 100)
+		throw new Error("Expected explicit required check policy");
 	const required = new Map<string, RequiredCheck>();
 	for (const check of policy) {
 		if (
 			typeof check.name !== "string" ||
 			check.name.length === 0 ||
 			!positiveInteger(check.appId) ||
-			typeof check.checkout !== "boolean" ||
+			"checkout" in record(check) ||
 			required.has(check.name)
 		)
 			throw new Error("Invalid or duplicated required check policy");
@@ -109,23 +101,14 @@ function verifyRequiredChecks(
 			check.appId !== rule.appId ||
 			check.pullHead !== expected.pullHead ||
 			(check.headSha !== expected.pullHead &&
-				check.headSha !== expected.testedCommit) ||
+				check.headSha !== expected.pullCheckCommit) ||
+			"checkout" in check ||
 			check.status !== "completed" ||
 			check.conclusion !== "success"
 		)
 			throw new Error("Missing, ambiguous or unsuccessful required check");
 		ids.add(check.id);
 		required.delete(rule.name);
-		if (rule.checkout) {
-			const checkout = record(check.checkout);
-			if (
-				checkout.commit !== expected.testedCommit ||
-				checkout.tree !== expected.tree
-			)
-				throw new Error("Required check tested a different source tree");
-		} else if (check.checkout !== null) {
-			throw new Error("Unexpected checkout evidence for non-source check");
-		}
 	}
 }
 
@@ -134,6 +117,7 @@ export function validateReleaseSourceExpectation(
 ) {
 	const profile = validateVersionIdentity(expected);
 	if (
+		"testedCommit" in expected ||
 		!validReleaseRepository(expected) ||
 		!positiveInteger(expected.pullId) ||
 		!positiveInteger(expected.pullNumber) ||
@@ -142,7 +126,6 @@ export function validateReleaseSourceExpectation(
 			expected.commit,
 			expected.tree,
 			expected.pullHead,
-			expected.testedCommit,
 			expected.workflowBlobSha,
 			expected.runtimeCommit,
 			expected.runtimeTree,
@@ -197,12 +180,10 @@ export function validateReleaseSourceObservations(
 	const evidence = record(evidenceValue);
 	validateMergedReleasePull(expected, evidence.pull);
 	const source = record(evidence.source);
-	const testedSource = record(evidence.testedSource);
 	if (
 		source.sha !== expected.commit ||
 		source.tree !== expected.tree ||
-		testedSource.sha !== expected.testedCommit ||
-		testedSource.tree !== expected.tree ||
+		"testedSource" in evidence ||
 		evidence.pagesParent !== expected.pagesParent
 	)
 		throw new Error("Merged release source or expected parent mismatch");
@@ -245,14 +226,17 @@ export function validateReleaseSourceObservations(
  * normalized evidence. This does not authenticate provider data, establish
  * Git object membership, or authorize release. The future trusted caller must
  * resolve immutable commit/tree/path identities, bind the required check
- * observations to the exact PR and actual tested checkouts, and establish
- * completeness from provider responses, not from caller-provided assertions.
- * A PR's head SHA or green status alone never proves the tested checkout. */
+ * observations and associated check commit to the exact PR, and establish
+ * applicable required policy, completeness, CodeQL, up-to-date branch and
+ * resolved review threads independently from provider responses.
+ * Required check metadata never proves the tested checkout. */
 export function validateReleaseSourceEvidence(
 	expected: ReleaseSourceExpectation,
 	evidenceValue: unknown,
 	versionBlobContents: Uint8Array,
 ) {
+	if (!exact(SHA, expected.pullCheckCommit))
+		throw new Error("Expected explicit PR-associated check commit");
 	const source = validateReleaseSourceObservations(
 		expected,
 		evidenceValue,

@@ -19,8 +19,8 @@ function fixture(sport = "football") {
 		.update(`blob ${contents.length}\0`)
 		.update(contents)
 		.digest("hex");
-	const buildRequirement = { name: "Build", appId: 101, checkout: true };
-	const metadataRequirement = { name: "DCO", appId: 102, checkout: false };
+	const buildRequirement = { name: "Build", appId: 101 };
+	const metadataRequirement = { name: "DCO", appId: 102 };
 	const expected = {
 		repositoryId: repository.id,
 		repositoryFullName: repository.full_name,
@@ -31,7 +31,7 @@ function fixture(sport = "football") {
 		pullId: 123,
 		pullNumber: 456,
 		pullHead: sha("3"),
-		testedCommit: sha("4"),
+		pullCheckCommit: sha("4"),
 		workflowPath: profile.workflow,
 		workflowBlobSha: sha("5"),
 		runtimeCommit: sha("6"),
@@ -41,16 +41,14 @@ function fixture(sport = "football") {
 		pagesParent: sha("8"),
 		requiredChecks: [buildRequirement, metadataRequirement],
 	};
-	const sourceCheckout = { commit: expected.testedCommit, tree: expected.tree };
 	const buildCheck = {
 		id: 1001,
 		name: "Build",
 		appId: 101,
 		pullHead: expected.pullHead,
-		headSha: expected.testedCommit,
+		headSha: expected.pullCheckCommit,
 		status: "completed",
 		conclusion: "success",
-		checkout: sourceCheckout as typeof sourceCheckout | null,
 	};
 	const metadataCheck = {
 		id: 1002,
@@ -60,7 +58,6 @@ function fixture(sport = "football") {
 		headSha: expected.pullHead,
 		status: "completed",
 		conclusion: "success",
-		checkout: null as typeof sourceCheckout | null,
 	};
 	const evidence = {
 		pull: {
@@ -73,7 +70,6 @@ function fixture(sport = "football") {
 			head: { sha: expected.pullHead, repo: { ...repository } },
 		},
 		source: { sha: expected.commit, tree: expected.tree },
-		testedSource: { sha: expected.testedCommit, tree: expected.tree },
 		sourceWorkflow: {
 			commit: expected.commit,
 			path: expected.workflowPath,
@@ -111,7 +107,6 @@ function fixture(sport = "football") {
 		contents,
 		buildRequirement,
 		metadataRequirement,
-		sourceCheckout,
 		buildCheck,
 		metadataCheck,
 	};
@@ -135,16 +130,19 @@ for (const sport of ["football", "basketball", "handball"]) {
 	});
 }
 
-test("rejects independently retrieved tested commit tree that differs despite green checkout receipt", () => {
+test("accepts required checks on the explicitly associated PR head only", () => {
 	const f = fixture();
-	f.evidence.testedSource.tree = sha("9");
-	assert.throws(() => validate(f));
+	f.expected.pullCheckCommit = f.expected.pullHead;
+	f.buildCheck.headSha = f.expected.pullHead;
+	assert.equal(validate(f).commit, f.expected.commit);
 });
-test("rejects independently retrieved different tested commit", () => {
+
+test("accepts required checks on the explicitly associated alternate SHA", () => {
 	const f = fixture();
-	f.evidence.testedSource.sha = sha("9");
-	assert.throws(() => validate(f));
+	f.metadataCheck.headSha = f.expected.pullCheckCommit;
+	assert.equal(validate(f).commit, f.expected.commit);
 });
+
 test("rejects required check associated with an unrelated immutable head", () => {
 	const f = fixture();
 	f.buildCheck.headSha = sha("9");
@@ -303,33 +301,42 @@ for (const [label, mutate] of [
 		(f) => Object.assign(f.buildCheck, { conclusion: "skipped" }),
 	],
 	[
-		"no checked-out source evidence",
+		"missing associated SHA despite checks on the PR head",
+		(f) => {
+			f.buildCheck.headSha = f.expected.pullHead;
+			Reflect.deleteProperty(f.expected, "pullCheckCommit");
+		},
+	],
+	[
+		"malformed associated SHA despite checks on the PR head",
+		(f) => {
+			f.buildCheck.headSha = f.expected.pullHead;
+			f.expected.pullCheckCommit = "main";
+		},
+	],
+	[
+		"obsolete tested commit expectation",
+		(f) => Object.assign(f.expected, { testedCommit: null }),
+	],
+	[
+		"obsolete tested source observation",
+		(f) => Object.assign(f.evidence, { testedSource: null }),
+	],
+	[
+		"obsolete checkout evidence for the build check",
 		(f) => Object.assign(f.buildCheck, { checkout: null }),
 	],
 	[
-		"PR head mistaken for tested immutable commit",
-		(f) => Object.assign(f.sourceCheckout, { commit: f.expected.pullHead }),
+		"obsolete checkout evidence for the metadata check",
+		(f) => Object.assign(f.metadataCheck, { checkout: null }),
 	],
 	[
-		"wrong tested tree despite green check",
-		(f) => Object.assign(f.sourceCheckout, { tree: sha("9") }),
-	],
-	[
-		"invented checkout for metadata-only check",
-		(f) => {
-			f.metadataCheck.checkout = f.buildCheck.checkout;
-		},
+		"obsolete checkout requirement",
+		(f) => Object.assign(f.buildRequirement, { checkout: null }),
 	],
 	[
 		"empty expected check policy",
 		(f) => Object.assign(f.expected, { requiredChecks: [] }),
-	],
-	[
-		"no required source check",
-		(f) => {
-			f.buildRequirement.checkout = false;
-			f.buildCheck.checkout = null;
-		},
 	],
 	[
 		"duplicate expected context",
