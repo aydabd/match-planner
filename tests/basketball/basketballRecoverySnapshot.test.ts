@@ -7,6 +7,7 @@ import {
 	MAX_BASKETBALL_SNAPSHOT_LENGTH,
 	parseBasketballSnapshot,
 	readBasketballTacticalAudit,
+	sameBasketballRecoveryRecord,
 } from "../../src/sports/basketball/recoverySnapshot.js";
 import {
 	applySchematicDraft,
@@ -442,4 +443,39 @@ it("a near-cap damaged audit remains readable but additional actual facts requir
 		kind: "valid",
 		snapshot: { checkpoint: updated.checkpoint },
 	});
+});
+
+it("matches saved Easy identity without equating null IDs and permits exact associated legacy bytes", () => {
+	const value = fixture();
+	const a = {
+		schemaVersion: 2,
+		matchId: "4c4a4fd1-9af0-42e6-9fcc-2d55cb539dc2",
+	} as const;
+	const b = {
+		schemaVersion: 2,
+		matchId: "a4c24e23-0e22-4fdc-8a3c-d5bb1d262204",
+	} as const;
+	const legacy = { schemaVersion: 1 } as const;
+	const unknown = { schemaVersion: 2, matchId: null } as const;
+	const saved = (
+		identity: typeof a | typeof b | typeof legacy | typeof unknown,
+	) =>
+		encodeBasketballSnapshot({
+			...value,
+			schemaVersion: 4,
+			identity,
+			tacticalHistory: { coverage: "complete", revisions: [] },
+		});
+	expect(sameBasketballRecoveryRecord(a, saved(a))).toBe(true);
+	expect(sameBasketballRecoveryRecord(b, saved(a), saved(a))).toBe(false);
+	expect(sameBasketballRecoveryRecord(unknown, saved(unknown))).toBe(false);
+	expect(
+		sameBasketballRecoveryRecord(unknown, saved(unknown), saved(unknown)),
+	).toBe(true);
+	expect(
+		sameBasketballRecoveryRecord(legacy, saved(legacy), saved(legacy)),
+	).toBe(true);
+	expect(
+		sameBasketballRecoveryRecord(legacy, saved(legacy), saved(unknown)),
+	).toBe(false);
 });

@@ -101,6 +101,27 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 	await page.getByRole("button", { name: "Radera sparad match" }).click();
 	await expect(page.locator("#recovery-status")).toContainText("raderats");
 	expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+	await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
+	await expect(page.locator("#tactical-revisions li")).toHaveCount(0);
+	await page.getByRole("tab", { name: "Match", exact: true }).click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:15");
+	await expect(
+		page.getByRole("button", {
+			name: "Spelare 5 Höger vinge på plan",
+			exact: true,
+		}),
+	).toBeVisible();
+	await start.click();
+	await page.getByRole("button", { name: "Spara match lokalt" }).click();
+	const recreated = await page.evaluate(() =>
+		JSON.parse(Object.values(sessionStorage)[0]),
+	);
+	expect(recreated).toMatchObject({
+		tacticalHistory: { coverage: "unknown-prefix", revisions: [] },
+		checkpoint: { state: { elapsedSeconds: 15 } },
+	});
+	await page.getByRole("button", { name: "Radera sparad match" }).click();
+	await expect(page.locator("#recovery-status")).toContainText("raderats");
 	await page.reload();
 	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
 	await expect(page.locator("#recovery-status")).toContainText(
@@ -575,3 +596,86 @@ test("near-cap damaged audit pauses writes but current actual changes can be sav
 		},
 	});
 });
+
+for (const replaceRoster of [false, true]) {
+	test(`OFF then explicit deletion ${replaceRoster ? "preserves a different live audit" : "clears the same live audit"}`, {
+		tag: ["@business", "@critical"],
+		annotation: [
+			{
+				type: "requirement",
+				description:
+					"#426 explicit saved tactical history deletion does not resurrect or clear unrelated live records",
+			},
+		],
+	}, async ({ page }) => {
+		test.skip(
+			new URL(page.url()).pathname !== "/",
+			"Local nested mount is deliberately denied",
+		);
+		const start = page.getByRole("tab", { name: "Start", exact: true });
+		const commitPlan = async () => {
+			await page
+				.getByRole("button", { name: "Planera placeringar", exact: true })
+				.click();
+			await page
+				.getByRole("button", { name: "Föreslå placeringar", exact: true })
+				.click();
+			await page
+				.getByRole("button", { name: "Bekräfta placeringar", exact: true })
+				.click();
+		};
+		await page.getByRole("button", { name: "Spara match lokalt" }).click();
+		await page
+			.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+			.click();
+		await commitPlan();
+		const prior = await page.evaluate(() => Object.values(sessionStorage)[0]);
+		await start.click();
+		await page
+			.getByRole("button", {
+				name: "Avsluta lokal sparning (behåll sparad match)",
+			})
+			.click();
+		await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
+		await expect(page.locator("#tactical-revisions li")).toHaveCount(1);
+		await start.click();
+		if (replaceRoster) {
+			await page.getByLabel("Antal spelare", { exact: true }).fill("9");
+			page.once("dialog", (dialog) => dialog.accept());
+			await page
+				.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+				.click();
+			await commitPlan();
+			await start.click();
+		}
+		await page.getByRole("button", { name: "Spara match lokalt" }).click();
+		await expect(page.locator("#recovery-status")).toContainText(
+			"En sparad match finns",
+		);
+		expect(await page.evaluate(() => Object.values(sessionStorage)[0])).toBe(
+			prior,
+		);
+		await page.getByRole("button", { name: "Radera sparad match" }).click();
+		await expect(page.locator("#recovery-status")).toContainText("raderats");
+		await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
+		await expect(page.locator("#tactical-revisions li")).toHaveCount(
+			replaceRoster ? 1 : 0,
+		);
+		await start.click();
+		await page.getByRole("button", { name: "Spara match lokalt" }).click();
+		const current = await page.evaluate(() =>
+			JSON.parse(Object.values(sessionStorage)[0]),
+		);
+		expect(current.tacticalHistory.coverage).toBe(
+			replaceRoster ? "complete" : "unknown-prefix",
+		);
+		expect(current.tacticalHistory.revisions).toHaveLength(
+			replaceRoster ? 1 : 0,
+		);
+		if (replaceRoster)
+			expect(current.identity.matchId).not.toBe(
+				JSON.parse(prior).identity.matchId,
+			);
+		else expect(current.plan).toEqual(JSON.parse(prior).plan);
+	});
+}

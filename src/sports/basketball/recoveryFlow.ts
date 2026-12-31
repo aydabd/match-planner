@@ -55,6 +55,8 @@ interface RecoveryFlowOptions {
 	wall(): number;
 	restore(result: Restored): void;
 	restoreStandard(snapshot: StandardBasketballSnapshot): void;
+	associate(raw: string): void;
+	discarded(raw: string): void;
 	update(view: RecoveryView): void;
 }
 
@@ -64,6 +66,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 	let active = false;
 	let pending: Snapshot | StandardBasketballSnapshot | undefined;
 	let pendingTacticalRaw: string | undefined;
+	let pendingRaw: string | undefined;
 	let existing = false;
 	let busy = false;
 	let generation = 0;
@@ -95,6 +98,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		active = false;
 		pending = undefined;
 		pendingTacticalRaw = undefined;
+		pendingRaw = undefined;
 		existing = false;
 		busy = !!held;
 		set(next);
@@ -123,6 +127,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		const result = lease.write(raw);
 		if (result.kind === "written") {
 			existing = true;
+			options.associate(raw);
 			set("saved");
 		} else void close(result.kind);
 	}
@@ -145,6 +150,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			}
 			options.restoreStandard(pending);
 			pending = undefined;
+			pendingRaw = undefined;
 			active = true;
 			set("saved");
 			return;
@@ -166,7 +172,9 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 				? { tacticalRaw: pendingTacticalRaw }
 				: {}),
 		});
+		if (pendingRaw !== undefined) options.associate(pendingRaw);
 		pending = undefined;
+		pendingRaw = undefined;
 		pendingTacticalRaw = undefined;
 		active = true;
 		capture();
@@ -221,6 +229,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			return;
 		}
 		pending = parsed.snapshot;
+		pendingRaw = found.raw;
 		pendingTacticalRaw =
 			"tacticalRaw" in parsed ? parsed.tacticalRaw : undefined;
 		if (mode === "resume") restore("unconfirmed");
@@ -237,7 +246,10 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		cancel: () => close("off"),
 		async discard() {
 			if (!lease || !existing || busy) return;
+			const found = lease.read();
 			const result = lease.remove();
+			if (result.kind === "deleted" && found.kind === "record")
+				options.discarded(found.raw);
 			await close(result.kind);
 		},
 		pagehide() {

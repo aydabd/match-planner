@@ -278,6 +278,24 @@ type TacticalAudit =
 			readonly stored: { readonly raw?: string };
 	  };
 
+export function sameBasketballRecoveryRecord(
+	identity: BasketballSnapshotIdentity,
+	raw: string,
+	associatedRaw?: string,
+): boolean {
+	const parsed = parseBasketballSnapshot(raw);
+	if (parsed.kind !== "valid") return false;
+	const saved =
+		parsed.snapshot.schemaVersion === 4
+			? parsed.snapshot.identity
+			: parsed.snapshot;
+	const currentId = identity.schemaVersion === 2 ? identity.matchId : null;
+	const savedId = saved.schemaVersion === 2 ? saved.matchId : null;
+	return currentId !== null || savedId !== null
+		? currentId !== null && currentId === savedId
+		: raw === associatedRaw;
+}
+
 export function readBasketballTacticalAudit(
 	snapshot: BasketballSnapshot,
 	tacticalRaw?: string,

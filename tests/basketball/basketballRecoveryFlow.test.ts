@@ -59,6 +59,8 @@ function fixture(initial?: string) {
 		},
 	);
 	const update = vi.fn<(view: RecoveryView) => void>();
+	const associate = vi.fn<(raw: string) => void>();
+	const discarded = vi.fn<(raw: string) => void>();
 	const open = vi.fn<() => Promise<RecoveryOpenResult>>(async () => lease);
 	const snapshot = vi.fn<() => string | undefined>(encode);
 	const restoreStandard =
@@ -74,6 +76,8 @@ function fixture(initial?: string) {
 		wall: () => wall,
 		restore,
 		restoreStandard,
+		associate,
+		discarded,
 		update,
 	});
 	return {
@@ -83,6 +87,8 @@ function fixture(initial?: string) {
 		encode,
 		restore,
 		restoreStandard,
+		associate,
+		discarded,
 		update,
 		open,
 		snapshot,
@@ -446,4 +452,34 @@ it("damaged audit overflow retains the original lease and current match can save
 		expect.objectContaining({ status: "saved", active: true }),
 	);
 	expect(lease.release).not.toHaveBeenCalled();
+});
+
+it("associates only successful writes and restores, and reports only successfully deleted exact bytes", async () => {
+	const { flow, lease, associate, discarded, raw } = fixture();
+	await flow.enable();
+	const saved = raw();
+	expect(associate).toHaveBeenLastCalledWith(saved);
+	await flow.cancel();
+	expect(discarded).not.toHaveBeenCalled();
+	await flow.enable();
+	expect(associate).toHaveBeenCalledTimes(1);
+	await flow.discard();
+	expect(discarded).toHaveBeenCalledExactlyOnceWith(saved);
+	expect(raw()).toBeUndefined();
+	await flow.enable();
+	expect(associate).toHaveBeenCalledTimes(2);
+	await flow.cancel();
+	await flow.enable();
+	vi.mocked(lease.remove).mockReturnValueOnce({ kind: "unavailable" });
+	await flow.discard();
+	expect(discarded).toHaveBeenCalledTimes(1);
+});
+
+it("associates the exact restored raw before an unavailable subsequent capture", async () => {
+	const saved = fixture().encode();
+	const { flow, associate, snapshot, raw } = fixture(saved);
+	snapshot.mockReturnValueOnce(undefined);
+	await flow.resume();
+	expect(associate).toHaveBeenCalledExactlyOnceWith(saved);
+	expect(raw()).toBe(saved);
 });

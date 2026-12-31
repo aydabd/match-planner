@@ -47,6 +47,7 @@ import {
 	encodeStandardBasketballSnapshot,
 	MAX_BASKETBALL_SNAPSHOT_LENGTH,
 	readBasketballTacticalAudit,
+	sameBasketballRecoveryRecord,
 } from "./recoverySnapshot.js";
 import { appendRosterName, playerLabel, rosterLabels } from "./rosterLabels.js";
 import {
@@ -800,6 +801,7 @@ function mount() {
 	let tacticalHistory: TacticalHistory | undefined =
 		emptyTacticalHistory("complete");
 	let damagedAudit: string | undefined;
+	let lastAssociatedRaw: string | undefined;
 	let recoveryAuditHeadroom = false;
 	let rotationEnabled = false;
 	let rotationProposal: RotationProposal | undefined;
@@ -938,6 +940,7 @@ function mount() {
 			showTab(pages.match);
 		},
 		restoreStandard: (snapshot) => {
+			lastAssociatedRaw = undefined;
 			standard = restoreStandardMatch(snapshot.recording, snapshot.profileId);
 			resetStandardEstimate();
 			confirmed = true;
@@ -968,6 +971,21 @@ function mount() {
 			paintPlan();
 			paintLineup();
 			showTab(pages.match);
+		},
+		associate: (raw) => {
+			if (confirmed && !standard) lastAssociatedRaw = raw;
+		},
+		discarded: (raw) => {
+			if (
+				!confirmed ||
+				standard ||
+				!sameBasketballRecoveryRecord(identity, raw, lastAssociatedRaw)
+			)
+				return;
+			tacticalHistory = emptyTacticalHistory("unknown-prefix");
+			damagedAudit = undefined;
+			lastAssociatedRaw = undefined;
+			paintPlan();
 		},
 		update: (view) => {
 			recoveryModeLocked =
@@ -2463,6 +2481,7 @@ function mount() {
 			);
 			element("report-matched").closest("dl")?.removeAttribute("hidden");
 		}
+		lastAssociatedRaw = undefined;
 		identity = standard
 			? { schemaVersion: 1 }
 			: {
