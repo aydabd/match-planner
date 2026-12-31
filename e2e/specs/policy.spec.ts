@@ -27,6 +27,14 @@ test.describe("Why does it work like this?", () => {
 		// Policy rules are marked and quoted; own decisions are labelled as such.
 		const equal = policy.locator('[data-rule="equalPlaytime"]');
 		await expect(equal).toContainText("MatchPlanners eget val");
+		const season = policy.locator('[data-rule="seasonPlaytimeGuidance"]');
+		await expect(season).toContainText("över en säsong");
+		await expect(season).toContainText("inte exakt lika minuter i varje match");
+		const contextual = policy.locator('[data-rule="formatPlaytimeGuidance"]');
+		await expect(contextual).toContainText("bedöms inte i appen");
+		const skane = policy.locator('[data-rule="skaneFreeSubstitutions2026"]');
+		await expect(skane).toContainText("inte fem byten");
+		await expect(skane).toContainText("2027 är inte bekräftat");
 		const formats = policy.locator('[data-rule="matchFormats"]');
 		await expect(formats).toContainText("Från riktlinjer");
 		await expect(formats.locator("blockquote").first()).toContainText(
@@ -40,13 +48,15 @@ test.describe("Why does it work like this?", () => {
 		await expect(lengths).toContainText("3 x 20 minuter vid enskild match");
 		await expect(lengths).toContainText("Cuper har ofta egna regler");
 
-		// Each rule says which matches it applies to.
-		await expect(lengths).toContainText("Gäller alla matcher");
+		// Badges describe application modes, not a match-specific legal assessment.
+		await expect(lengths).toContainText(
+			"Appens byteslägen: fria och begränsade byten",
+		);
 		await expect(policy.locator('[data-rule="loadInARow"]')).toContainText(
-			"Gäller matcher med fria byten",
+			"Appens bytesläge: fria byten",
 		);
 		const limited = policy.locator('[data-rule="limitedSubstitutions"]');
-		await expect(limited).toContainText("Gäller matcher med begränsade byten");
+		await expect(limited).toContainText("Appens bytesläge: begränsade byten");
 		await expect(limited).toContainText("halvtidsvilan således undantagen");
 		const competitionSource = SOURCES.svffCompetitionRules;
 		const competitionLink = limited.getByRole("link", {

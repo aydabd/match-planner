@@ -34,6 +34,11 @@ export const SOURCES = {
 		title: "Planstorlekar för barn- och ungdomsfotboll (PDF)",
 		url: "https://aktiva.svenskfotboll.se/49175e/globalassets/svff/dokumentdokumentblock/nationella-spelformer/planstorlekar_barn_och_ungdom_2025.pdf",
 	},
+	svff5v5: {
+		publisher: "Svenska Fotbollförbundet (SvFF)",
+		title: "Nationella spelformer: 5 mot 5 (PDF)",
+		url: "https://aktiva.svenskfotboll.se/4916e2/globalassets/svff/dokumentdokumentblock/nationella-spelformer/5mot5-2025.pdf",
+	},
 	svff7v7: {
 		publisher: "Svenska Fotbollförbundet (SvFF)",
 		title: "Nationella spelformer: 7 mot 7 (PDF)",
@@ -44,6 +49,22 @@ export const SOURCES = {
 		title: "Nationella spelformer: 9 mot 9 (PDF)",
 		url: "https://aktiva.svenskfotboll.se/4916ff/globalassets/svff/dokumentdokumentblock/nationella-spelformer/9mot9-2025.pdf",
 	},
+	svff11v11: {
+		publisher: "Svenska Fotbollförbundet (SvFF)",
+		title: "Nationella spelformer: 11 mot 11 (PDF)",
+		url: "https://aktiva.svenskfotboll.se/491712/globalassets/svff/dokumentdokumentblock/nationella-spelformer/11mot11-2025.pdf",
+	},
+	svffDevelopmentGuidelinesIndex: {
+		publisher: "Svenska Fotbollförbundet (SvFF)",
+		title: "Riktlinjer offentliggjorda den 3 december 2026",
+		url: "https://aktiva.svenskfotboll.se/nyheter/2026/12/riktlinjer-for-spelaridentifiering-och-spelarutveckling-i-barn--och-ungdomsfotbollen/",
+	},
+	svffDevelopmentGuidelines: {
+		publisher: "Svenska Fotbollförbundet (SvFF)",
+		title:
+			"Spelaridentifiering och spelarutveckling i barn- och ungdomsfotbollen (PDF)",
+		url: "https://www.svenskfotboll.se/4ad933/contentassets/7fadcfd3e8fa4d95afadca9aba4fa23a/barn_och_ungdomsriktlinjer_svff.pdf",
+	},
 	svffPlayerDevelopment: {
 		publisher: "Svenska Fotbollförbundet (SvFF)",
 		title: "Svensk fotbolls spelarutbildningsplan",
@@ -53,6 +74,16 @@ export const SOURCES = {
 		publisher: "Svenska Fotbollförbundet (SvFF)",
 		title: "Tävlingsbestämmelser för barn- och ungdomsfotboll (PDF)",
 		url: "https://www.svenskfotboll.se/4aefde/globalassets/svff/dokumentdokumentblock/tavling/tavlingsforeskrifter/tb-barn--och-ungdomsfotboll.pdf",
+	},
+	svffCompetitionIndex: {
+		publisher: "Svenska Fotbollförbundet (SvFF)",
+		title: "Tävlingsbestämmelser, föreskrifter, årsplaner och reglementen",
+		url: "https://aktiva.svenskfotboll.se/forening/administration/tavlingsdokument/",
+	},
+	svffCompetitionRules2026: {
+		publisher: "Svenska Fotbollförbundet (SvFF)",
+		title: "Tävlingsbestämmelser 2026, version 2 (PDF)",
+		url: "https://www.svenskfotboll.se/49e87f/globalassets/svff/dokumentdokumentblock/tavling/tavlingsforeskrifter/2026/tb-2026-v2-202603242.pdf",
 	},
 	svffCompetitionRules: {
 		publisher: "Svenska Fotbollförbundet (SvFF)",
@@ -74,6 +105,11 @@ export const SOURCES = {
 		title: "Information kring spelregler 2025–2026 (PDF)",
 		url: "https://www.skaneboll.se/49666a/globalassets/distrikt/skane/dokument/tavling/tavlingsbestammelser/info-kring-spelregler-for-barn--och-ungdomsfotboll-2025-2026.pdf",
 	},
+	skaneCompetitionRules2026: {
+		publisher: "Skånes Fotbollförbund (Skånebollen)",
+		title: "Tävlingsbestämmelser 2026 inklusive Skånes FF (PDF)",
+		url: "https://www.svenskfotboll.se/48f45b/globalassets/distrikt/skane/dokument/tavling/tavlingsbestammelser/tb-2026-inkl.skanes-ff.pdf",
+	},
 	skaneRegulations: {
 		publisher: "Skånes Fotbollförbund (Skånebollen)",
 		title: "Bestämmelser och föreskrifter",
@@ -83,9 +119,22 @@ export const SOURCES = {
 
 export type SourceId = keyof typeof SOURCES;
 
+export const FOOTBALL_COMPETITION_DOCUMENT_IDS = Object.freeze({
+	youth2018: "football.svffYouthCompetitionRules.2018",
+	standard2026: "football.svffCompetitionRules.2026-v2",
+	standard2027: "football.svffCompetitionRules.2027-v1",
+	skane2026: "football.skaneCompetitionRules.2026",
+} as const);
+
 /** Tooling-only evidence metadata. Legacy source URLs and citations remain their own records. */
 export function footballSourceDocuments() {
 	const rfIndexId = "football.rfGuidelines.web";
+	const formatsIndexId = "football.svffPlayFormats.web";
+	const competitionIndexId = "football.svffCompetitionIndex.web";
+	const developmentIndexId =
+		"football.svffDevelopmentGuidelinesIndex.2026-12-03";
+	const skaneIndexId = "football.skaneRegulations.web";
+	const competitionLineageId = "football.svffCompetitionRules";
 	const unverified = {
 		kind: "document",
 		editionKind: "unverified",
@@ -93,6 +142,8 @@ export function footballSourceDocuments() {
 		checkedAt: null,
 		authorityIndexId: null,
 		effectiveSeason: null,
+		lineageId: null,
+		publicationDate: null,
 	} as const;
 	const undated = { ...unverified, editionKind: "undated" } as const;
 	const identified = { ...unverified, editionKind: "identified" } as const;
@@ -113,35 +164,102 @@ export function footballSourceDocuments() {
 		},
 		rfSelection: { ...unverified, id: "football.rfSelection.web" },
 		svffYouth: { ...undated, id: "football.svffYouth.web" },
-		svffPlayFormats: { ...undated, id: "football.svffPlayFormats.web" },
+		svffPlayFormats: {
+			...undated,
+			id: formatsIndexId,
+			kind: "document-index",
+			checkedAt: "2026-12-30",
+		},
 		svffPitchMarkings: {
 			...identified,
 			id: "football.svffPitchMarkings.2025",
 			editionLabel: "2025",
 			checkedAt: "2026-12-26",
 		},
-		svff7v7: { ...identified, id: "football.svff7v7.2025" },
-		svff9v9: { ...identified, id: "football.svff9v9.2025" },
+		svff5v5: {
+			...identified,
+			id: "football.svff5v5.2025",
+			checkedAt: "2026-12-30",
+			authorityIndexId: formatsIndexId,
+		},
+		svff7v7: {
+			...identified,
+			id: "football.svff7v7.2025",
+			checkedAt: "2026-12-30",
+			authorityIndexId: formatsIndexId,
+		},
+		svff9v9: {
+			...identified,
+			id: "football.svff9v9.2025",
+			checkedAt: "2026-12-30",
+			authorityIndexId: formatsIndexId,
+		},
+		svff11v11: {
+			...identified,
+			id: "football.svff11v11.2025",
+			checkedAt: "2026-12-30",
+			authorityIndexId: formatsIndexId,
+		},
+		svffDevelopmentGuidelinesIndex: {
+			...undated,
+			id: developmentIndexId,
+			kind: "index",
+			publicationDate: "2026-12-03",
+			checkedAt: "2026-12-30",
+		},
+		svffDevelopmentGuidelines: {
+			...identified,
+			id: "football.svffDevelopmentGuidelines.2026-12-03",
+			checkedAt: "2026-12-30",
+			authorityIndexId: developmentIndexId,
+		},
 		svffPlayerDevelopment: {
 			...unverified,
 			id: "football.svffPlayerDevelopment.web",
 		},
 		svffYouthCompetitionRules: {
 			...identified,
-			id: "football.svffYouthCompetitionRules.2018",
+			id: FOOTBALL_COMPETITION_DOCUMENT_IDS.youth2018,
+			checkedAt: "2026-12-30",
+			authorityIndexId: competitionIndexId,
+		},
+		svffCompetitionIndex: {
+			...undated,
+			id: competitionIndexId,
+			kind: "index",
+			checkedAt: "2026-12-30",
+		},
+		svffCompetitionRules2026: {
+			...identified,
+			id: FOOTBALL_COMPETITION_DOCUMENT_IDS.standard2026,
+			lineageId: competitionLineageId,
+			effectiveSeason: "2026",
+			checkedAt: "2026-12-30",
+			authorityIndexId: competitionIndexId,
 		},
 		svffCompetitionRules: {
 			...identified,
-			id: "football.svffCompetitionRules.2027-v1",
+			id: FOOTBALL_COMPETITION_DOCUMENT_IDS.standard2027,
+			lineageId: competitionLineageId,
 			effectiveSeason: "2027",
+			checkedAt: "2026-12-30",
+			authorityIndexId: competitionIndexId,
 		},
 		svffMaterial: { ...unverified, id: "football.svffMaterial.web" },
 		skaneNews: { ...unverified, id: "football.skaneNews.2025" },
 		skaneRulesPdf: { ...unverified, id: "football.skaneRulesPdf.2025-2026" },
+		skaneCompetitionRules2026: {
+			...identified,
+			id: FOOTBALL_COMPETITION_DOCUMENT_IDS.skane2026,
+			effectiveSeason: "2026",
+			checkedAt: "2026-12-30",
+			authorityIndexId: skaneIndexId,
+		},
 		skaneRegulations: {
 			...undated,
-			id: "football.skaneRegulations.web",
+			id: skaneIndexId,
 			kind: "index",
+			checkedAt: "2026-12-30",
 		},
 	} as const satisfies Record<
 		SourceId,
@@ -153,6 +271,8 @@ export function footballSourceDocuments() {
 			readonly checkedAt: string | null;
 			readonly authorityIndexId: string | null;
 			readonly effectiveSeason: string | null;
+			readonly lineageId: string | null;
+			readonly publicationDate: string | null;
 		}
 	>;
 }

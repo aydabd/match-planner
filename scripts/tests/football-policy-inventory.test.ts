@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { FOOTBALL_COMPETITION_REFERENCES } from "../../src/sports/football/competitionReferences.ts";
 import { RULES, SOURCES } from "../../src/sports/football/policy.ts";
 import { footballPolicyInventory } from "../football-policy-inventory.ts";
 import { validatePolicyInventory } from "../policy-inventory.ts";
@@ -9,13 +10,13 @@ test("projects all owned source associations and historical passages without cha
 	const inventory = footballPolicyInventory();
 	const report = validatePolicyInventory(inventory);
 	assert.deepEqual(report.errors, []);
-	assert.equal(inventory.documents.length, 16);
-	assert.equal(inventory.assertions.length, 30);
+	assert.equal(inventory.documents.length, 23);
+	assert.equal(inventory.assertions.length, 35);
 	assert.equal(
 		inventory.assertions.filter((c) => c.evidenceStatus === "quoted").length,
-		9,
+		14,
 	);
-	assert.equal(inventory.assertions.flatMap((c) => c.quotations).length, 15);
+	assert.equal(inventory.assertions.flatMap((c) => c.quotations).length, 24);
 	assert.equal(
 		inventory.assertions.filter((c) => c.evidenceStatus === "background")
 			.length,
@@ -86,7 +87,7 @@ test("keeps RF's cited index role unique and does not infer editions or applicab
 	assert.equal(rf.kind, "document-index");
 	assert.equal(rf.edition.kind, "undated");
 	assert.equal(print.authorityIndexId, rf.id);
-	assert.equal(documents.filter((d) => d.authorityIndexId !== null).length, 1);
+	assert.equal(documents.filter((d) => d.authorityIndexId === rf.id).length, 1);
 	assert.equal(
 		assertions.filter(
 			(a) => a.documentId === rf.id && a.evidenceStatus === "quoted",
@@ -119,6 +120,9 @@ test("keeps RF's cited index role unique and does not infer editions or applicab
 			"football.freeSubstitutions": "rule",
 			"football.limitedSubstitutions": "rule",
 			"football.minimumPlaytime": "recommendation",
+			"football.skaneFreeSubstitutions2026": "rule",
+			"football.seasonPlaytimeGuidance": "recommendation",
+			"football.formatPlaytimeGuidance": "recommendation",
 		},
 	);
 	const minimum = assertions.filter(
@@ -128,7 +132,12 @@ test("keeps RF's cited index role unique and does not infer editions or applicab
 	assert.ok(minimum.every((a) => a.kind === "recommendation"));
 	assert.ok(minimum.some((a) => a.scope.endsWith("7 mot 7")));
 	assert.ok(minimum.some((a) => a.scope.endsWith("9 mot 9")));
-	assert.ok(documents.every((d) => d.publicationDate === null));
+	assert.deepEqual(
+		documents
+			.filter((d) => d.publicationDate !== null)
+			.map((d) => [d.id, d.publicationDate]),
+		[["football.svffDevelopmentGuidelinesIndex.2026-12-03", "2026-12-03"]],
+	);
 });
 
 test("records the official schematic pitch source as a dated document, not a match rule", () => {
@@ -140,4 +149,174 @@ test("records the official schematic pitch source as a dated document, not a mat
 	assert.deepEqual(pitch.edition, { kind: "identified", label: "2025" });
 	assert.equal(pitch.checkedAt, "2026-12-26");
 	assert.ok(!assertions.some((assertion) => assertion.documentId === pitch.id));
+});
+
+test("keeps season and format guidance distinct from the existing scheduler decision", () => {
+	const { documents, assertions } = footballPolicyInventory();
+	const claims = assertions.filter((a) =>
+		[
+			"football.seasonPlaytimeGuidance",
+			"football.formatPlaytimeGuidance",
+		].includes(a.subjectId),
+	);
+	assert.equal(claims.length, 3);
+	assert.ok(
+		claims.every(
+			(a) => a.kind === "recommendation" && a.scopeStatus === "unassessed",
+		),
+	);
+	assert.ok(
+		claims.some(
+			(a) => a.section === "5.6" && a.scope.includes("upp till och med 12"),
+		),
+	);
+	assert.ok(
+		claims.some(
+			(a) =>
+				a.scope.includes("5 mot 5") &&
+				a.quotations.includes("Lika speltid för alla."),
+		),
+	);
+	assert.ok(
+		claims.some(
+			(a) =>
+				a.scope.includes("11 mot 11") &&
+				a.quotations.includes("Alla spelar minst halva matchtiden."),
+		),
+	);
+	const guide = documents.find(
+		(d) => d.id === "football.svffDevelopmentGuidelines.2026-12-03",
+	);
+	assert.equal(
+		guide?.authorityIndexId,
+		"football.svffDevelopmentGuidelinesIndex.2026-12-03",
+	);
+	assert.ok(
+		assertions
+			.filter((a) => a.subjectId === "football.equalPlaytime")
+			.every((a) => a.kind === "background"),
+	);
+});
+
+test("identifies competition documents by season and keeps local eligibility unassessed", () => {
+	const { documents, assertions } = footballPolicyInventory();
+	const tb2026 = documents.find(
+		(d) => d.id === "football.svffCompetitionRules.2026-v2",
+	);
+	const tb2027 = documents.find(
+		(d) => d.id === "football.svffCompetitionRules.2027-v1",
+	);
+	const youth = documents.find(
+		(d) => d.id === "football.svffYouthCompetitionRules.2018",
+	);
+	const skane2026 = documents.find(
+		(d) => d.id === "football.skaneCompetitionRules.2026",
+	);
+	assert.ok(tb2026 && tb2027 && youth && skane2026);
+	assert.equal(tb2026.effectiveSeason, "2026");
+	assert.equal(
+		tb2026.url,
+		"https://www.svenskfotboll.se/49e87f/globalassets/svff/dokumentdokumentblock/tavling/tavlingsforeskrifter/2026/tb-2026-v2-202603242.pdf",
+	);
+	assert.equal(tb2027.effectiveSeason, "2027");
+	assert.equal(tb2026.lineageId, tb2027.lineageId);
+	assert.equal(tb2026.authorityIndexId, "football.svffCompetitionIndex.web");
+	assert.equal(tb2027.authorityIndexId, tb2026.authorityIndexId);
+	assert.equal(youth.authorityIndexId, tb2026.authorityIndexId);
+	assert.equal(youth.effectiveSeason, null);
+	assert.equal(skane2026.effectiveSeason, "2026");
+	assert.equal(
+		skane2026.url,
+		"https://www.svenskfotboll.se/48f45b/globalassets/distrikt/skane/dokument/tavling/tavlingsbestammelser/tb-2026-inkl.skanes-ff.pdf",
+	);
+	assert.equal(skane2026.authorityIndexId, "football.skaneRegulations.web");
+	assert.ok(
+		!documents.some(
+			(d) =>
+				d.lineageId === skane2026.lineageId && d.effectiveSeason === "2027",
+		),
+	);
+	const local = assertions.find(
+		(a) => a.subjectId === "football.skaneFreeSubstitutions2026",
+	);
+	assert.equal(local?.documentId, skane2026.id);
+	assert.equal(local?.kind, "rule");
+	assert.equal(local?.section, "4 kap. 5–6 §§");
+	assert.equal(local?.scopeStatus, "unassessed");
+	assert.ok(
+		local?.quotations.includes(
+			"Avbytare ska inte markeras på spelarförteckningen.",
+		),
+	);
+	assert.ok(
+		assertions.some(
+			(a) =>
+				a.subjectId === "football.limitedSubstitutions" &&
+				a.documentId === tb2026.id &&
+				a.section === "4 kap. 5 §" &&
+				a.scopeStatus === "unassessed",
+		),
+	);
+});
+
+test("binds the five dated competition comparisons to exact quoted rule evidence without claiming match eligibility", () => {
+	const { documents, assertions } = footballPolicyInventory();
+	const expected = [
+		[
+			"svff-youth-11v11-2026",
+			"2026",
+			"football.svffYouthCompetitionRules.2018",
+			"freeSubstitutions",
+		],
+		[
+			"svff-youth-11v11-2027",
+			"2027",
+			"football.svffYouthCompetitionRules.2018",
+			"freeSubstitutions",
+		],
+		[
+			"svff-standard-11v11-2026",
+			"2026",
+			"football.svffCompetitionRules.2026-v2",
+			"limitedSubstitutions",
+		],
+		[
+			"svff-standard-11v11-2027",
+			"2027",
+			"football.svffCompetitionRules.2027-v1",
+			"limitedSubstitutions",
+		],
+		[
+			"skane-district-11v11-2026",
+			"2026",
+			"football.skaneCompetitionRules.2026",
+			"skaneFreeSubstitutions2026",
+		],
+	] as const;
+	for (const [id, season, documentId, ruleId] of expected) {
+		const reference = FOOTBALL_COMPETITION_REFERENCES[id];
+		assert.ok(reference);
+		assert.equal(reference.season, season);
+		assert.equal(reference.documentId, documentId);
+		assert.equal(reference.ruleId, ruleId);
+		const doc = documents.find((d) => d.id === documentId);
+		assert.ok(doc);
+		assert.equal(doc.edition.kind, "identified");
+		assert.equal(
+			doc.effectiveSeason,
+			ruleId === "freeSubstitutions" ? null : season,
+		);
+		const assertion = assertions.find(
+			(a) =>
+				a.documentId === documentId && a.subjectId === `football.${ruleId}`,
+		);
+		assert.ok(assertion);
+		assert.equal(assertion.kind, "rule");
+		assert.equal(assertion.evidenceStatus, "quoted");
+		assert.equal(assertion.scopeStatus, "unassessed");
+	}
+	assert.equal(
+		Object.keys(FOOTBALL_COMPETITION_REFERENCES).length,
+		expected.length,
+	);
 });
