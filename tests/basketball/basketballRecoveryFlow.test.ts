@@ -9,7 +9,9 @@ import {
 	type RecoveryView,
 } from "../../src/sports/basketball/recoveryFlow.js";
 import {
+	BasketballAuditHeadroomError,
 	encodeBasketballSnapshot,
+	encodeDamagedBasketballSnapshot,
 	encodeStandardBasketballSnapshot,
 } from "../../src/sports/basketball/recoverySnapshot.js";
 import { disabledSchematicPlan } from "../../src/sports/basketball/schematicPlan.js";
@@ -219,7 +221,7 @@ it("pagehide during in-flight opening must release a late lease without reading 
 it("unsupported saved record remains until explicit deletion", async () => {
 	const raw = fixture()
 		.encode()
-		.replace('"schemaVersion":1', '"schemaVersion":4');
+		.replace('"schemaVersion":1', '"schemaVersion":5');
 	const { flow, update, lease } = fixture(raw);
 	await flow.resume();
 	expect(update).toHaveBeenLastCalledWith(
@@ -373,3 +375,75 @@ it.each([
 		);
 	},
 );
+
+it("restores independently damaged v4 audit only after continuity consent and preserves raw field on capture and deletion", async () => {
+	const original = fixture();
+	original.controller.dispatch({ type: "start-period" });
+	const retained = '{ "damaged": true }';
+	const candidate = {
+		schemaVersion: 4,
+		identity: { schemaVersion: 1 },
+		confirmed: true,
+		checkpoint: original.controller.checkpoint(10000),
+		plan: disabledSchematicPlan,
+		rotationEnabled: false,
+	};
+	const saved = encodeDamagedBasketballSnapshot(candidate, retained);
+	const { flow, lease, restore, raw, advance, snapshot } = fixture(saved);
+	advance(3000);
+	await flow.resume();
+	expect(restore).not.toHaveBeenCalled();
+	expect(raw()).toBe(saved);
+	snapshot.mockReturnValueOnce(saved);
+	await flow.confirmContinuity();
+	expect(restore).toHaveBeenCalledWith(
+		expect.objectContaining({
+			tacticalRaw: retained,
+			snapshot: expect.objectContaining({ schemaVersion: 4 }),
+		}),
+	);
+	expect(restore.mock.calls[0]?.[0].controller.read().elapsedSeconds).toBe(3);
+	expect(raw()).toBe(saved);
+	await flow.discard();
+	expect(raw()).toBeUndefined();
+	expect(lease.remove).toHaveBeenCalledOnce();
+});
+
+it("damaged audit overflow retains the original lease and current match can save after explicit restart", async () => {
+	const original = fixture();
+	const saved = original.encode();
+	const { flow, lease, snapshot, raw, update, restore } = fixture(saved);
+	snapshot.mockImplementationOnce(() => {
+		throw new BasketballAuditHeadroomError();
+	});
+	await flow.resume();
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			status: "audit-headroom",
+			active: true,
+			canDiscard: true,
+		}),
+	);
+	expect(raw()).toBe(saved);
+	expect(lease.release).not.toHaveBeenCalled();
+	expect(lease.write).not.toHaveBeenCalled();
+	const state = restore.mock.calls[0]?.[0].controller;
+	if (!state) throw new Error("Missing actual match");
+	state.dispatch({ type: "start-period" });
+	const updated = encodeBasketballSnapshot({
+		schemaVersion: 4,
+		identity: { schemaVersion: 1 },
+		confirmed: true,
+		checkpoint: state.checkpoint(10000),
+		plan: disabledSchematicPlan,
+		rotationEnabled: false,
+		tacticalHistory: { coverage: "unknown-prefix", revisions: [] },
+	});
+	snapshot.mockReturnValueOnce(updated);
+	flow.capture();
+	expect(raw()).toBe(updated);
+	expect(update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "saved", active: true }),
+	);
+	expect(lease.release).not.toHaveBeenCalled();
+});

@@ -5,6 +5,7 @@ import type {
 import { restoreBasketballController } from "./clockController.js";
 import { MAX_CLOCK_RECOVERY_MS, wallTime } from "./clockRecovery.js";
 import {
+	BasketballAuditHeadroomError,
 	parseBasketballSnapshot,
 	parseStandardBasketballSnapshot,
 	type StandardBasketballSnapshot,
@@ -17,7 +18,7 @@ type Snapshot = Extract<
 type Restored = Extract<
 	ReturnType<typeof restoreBasketballController>,
 	{ kind: "restored" }
-> & { snapshot: Snapshot };
+> & { snapshot: Snapshot; tacticalRaw?: string };
 export type RecoveryStatus =
 	| "off"
 	| "opening"
@@ -31,6 +32,7 @@ export type RecoveryStatus =
 	| "expired"
 	| "clock-rollback"
 	| "oversized"
+	| "audit-headroom"
 	| "quota"
 	| "denied"
 	| "contended"
@@ -61,6 +63,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 	let lease: RecoveryLease | undefined;
 	let active = false;
 	let pending: Snapshot | StandardBasketballSnapshot | undefined;
+	let pendingTacticalRaw: string | undefined;
 	let existing = false;
 	let busy = false;
 	let generation = 0;
@@ -91,6 +94,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		lease = undefined;
 		active = false;
 		pending = undefined;
+		pendingTacticalRaw = undefined;
 		existing = false;
 		busy = !!held;
 		set(next);
@@ -107,8 +111,9 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		let raw: string | undefined;
 		try {
 			raw = options.snapshot();
-		} catch {
-			void close("invalid");
+		} catch (error) {
+			if (error instanceof BasketballAuditHeadroomError) set("audit-headroom");
+			else void close("invalid");
 			return;
 		}
 		if (raw === undefined) {
@@ -154,8 +159,15 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			set(result.kind);
 			return;
 		}
-		options.restore({ ...result, snapshot: pending });
+		options.restore({
+			...result,
+			snapshot: pending,
+			...(pendingTacticalRaw !== undefined
+				? { tacticalRaw: pendingTacticalRaw }
+				: {}),
+		});
 		pending = undefined;
+		pendingTacticalRaw = undefined;
 		active = true;
 		capture();
 	}
@@ -209,6 +221,8 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			return;
 		}
 		pending = parsed.snapshot;
+		pendingTacticalRaw =
+			"tacticalRaw" in parsed ? parsed.tacticalRaw : undefined;
 		if (mode === "resume") restore("unconfirmed");
 		else set("existing");
 	}

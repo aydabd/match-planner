@@ -71,6 +71,13 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 	const saved = await page.evaluate(() => Object.values(sessionStorage));
 	expect(saved).toHaveLength(1);
 	expect(saved[0]).not.toContain("Fiction");
+	expect(JSON.parse(saved[0] ?? "null")).toMatchObject({
+		schemaVersion: 4,
+		tacticalHistory: {
+			coverage: "complete",
+			revisions: [{ sequence: 1 }, { sequence: 2 }],
+		},
+	});
 	await page.reload();
 	await expect(start).toHaveAttribute("aria-selected", "true");
 	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
@@ -88,6 +95,17 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 		}),
 	).toBeVisible();
 	await expect(page.getByText("Alice Fiction")).toHaveCount(0);
+	await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
+	await expect(page.locator("#tactical-revisions li")).toHaveCount(2);
+	await start.click();
+	await page.getByRole("button", { name: "Radera sparad match" }).click();
+	await expect(page.locator("#recovery-status")).toContainText("raderats");
+	expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+	await page.reload();
+	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(page.locator("#recovery-status")).toContainText(
+		"Ingen sparad match",
+	);
 });
 
 test("running recovery asks for continuity and does not invent time from an unverified gap", async ({
@@ -191,7 +209,7 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
 	await expect(page.locator("#recovery-status")).toContainText("sparad lokalt");
 	const initialId = await page.evaluate(
-		() => JSON.parse(Object.values(localStorage)[0]).matchId as string,
+		() => JSON.parse(Object.values(localStorage)[0]).identity.matchId as string,
 	);
 	expect(initialId).toMatch(
 		/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
@@ -209,8 +227,8 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	expect(before.local).toHaveLength(1);
 	expect(before.session).toBe(0);
 	expect(JSON.parse(before.local[0]?.[1] ?? "null")).toMatchObject({
-		schemaVersion: 2,
-		matchId: initialId,
+		schemaVersion: 4,
+		identity: { schemaVersion: 2, matchId: initialId },
 	});
 	const second = await context.newPage();
 	await second.clock.install({ time: new Date(START.getTime() - 60000) });
@@ -231,7 +249,9 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		})
 		.click();
 	const prodValue = await second.evaluate(() => Object.entries(localStorage));
-	expect(JSON.parse(prodValue[0]?.[1] ?? "null").matchId).toBe(initialId);
+	expect(JSON.parse(prodValue[0]?.[1] ?? "null").identity.matchId).toBe(
+		initialId,
+	);
 	await second.goto(`${origin}${preview}`);
 	await second.getByRole("button", { name: "Återuppta sparad match" }).click();
 	await expect(second.locator("#recovery-status")).toContainText(
@@ -249,7 +269,7 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	const previewSnapshot = await second.evaluate(
 		() => Object.values(sessionStorage)[0],
 	);
-	const previewId = JSON.parse(previewSnapshot).matchId;
+	const previewId = JSON.parse(previewSnapshot).identity.matchId;
 	expect(previewId).toMatch(
 		/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 	);
@@ -261,7 +281,8 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();
 	const nextMatchId = await second.evaluate(
-		() => JSON.parse(Object.values(sessionStorage)[0]).matchId as string,
+		() =>
+			JSON.parse(Object.values(sessionStorage)[0]).identity.matchId as string,
 	);
 	expect(nextMatchId).toMatch(
 		/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
@@ -280,7 +301,8 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		({ raw, origin }) => {
 			const snapshot = JSON.parse(raw);
 			snapshot.schemaVersion = 1;
-			delete snapshot.matchId;
+			delete snapshot.identity;
+			delete snapshot.tacticalHistory;
 			sessionStorage.setItem(
 				`matchplanner:recovery:v1:${origin}:/match-planner:basketball:preview:42:${"b".repeat(40)}`,
 				JSON.stringify(snapshot),
@@ -299,26 +321,31 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 			),
 		);
 	const legacyRestored = await readLegacy();
-	expect(legacyRestored).toMatchObject({ schemaVersion: 1 });
-	expect(legacyRestored).not.toHaveProperty("matchId");
+	expect(legacyRestored).toMatchObject({
+		schemaVersion: 4,
+		identity: { schemaVersion: 1 },
+		tacticalHistory: { coverage: "unknown-prefix", revisions: [] },
+	});
+	expect(legacyRestored.identity).not.toHaveProperty("matchId");
 	await second.locator("#rotation-toggle").click();
 	const legacyUpdated = await readLegacy();
 	expect(legacyUpdated).toMatchObject({
-		schemaVersion: 1,
+		schemaVersion: 4,
+		identity: { schemaVersion: 1 },
 		rotationEnabled: true,
 	});
-	expect(legacyUpdated).not.toHaveProperty("matchId");
+	expect(legacyUpdated.identity).not.toHaveProperty("matchId");
 	await second.getByRole("tab", { name: "Start", exact: true }).click();
 	await rosterCount.fill(String(Number(await rosterCount.inputValue()) + 1));
 	await second
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();
 	const newSnapshot = await readLegacy();
-	expect(newSnapshot.schemaVersion).toBe(2);
-	expect(newSnapshot.matchId).toMatch(
+	expect(newSnapshot.schemaVersion).toBe(4);
+	expect(newSnapshot.identity.matchId).toMatch(
 		/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 	);
-	expect(newSnapshot.matchId).not.toBe(previewId);
+	expect(newSnapshot.identity.matchId).not.toBe(previewId);
 });
 
 test("restored byteskontroll recomputes from confirmed match time without stale announcements", {
@@ -408,4 +435,143 @@ test("restored byteskontroll recomputes from confirmed match time without stale 
 	expect(await restoredMutations.evaluate((value) => value.count())).toBe(0);
 	await restoredMutations.evaluate((value) => value.stop());
 	await restoredMutations.dispose();
+});
+
+test("damaged optional audit preserves the valid restored match until explicit new history", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#426 damaged optional tactical audit",
+		},
+	],
+}, async ({ page }) => {
+	test.skip(
+		new URL(page.url()).pathname !== "/",
+		"Local nested mount is deliberately denied",
+	);
+	await page.getByRole("button", { name: "Spara match lokalt" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	await page.locator("#start").click();
+	await page.clock.fastForward(12000);
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await page.reload();
+	await page.evaluate(() => {
+		const key = Object.keys(sessionStorage)[0];
+		if (!key) throw new Error("Missing stored match");
+		const raw = JSON.parse(sessionStorage.getItem(key) ?? "null");
+		raw.tacticalHistory = { invalid: true };
+		sessionStorage.setItem(key, JSON.stringify(raw));
+	});
+	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:12");
+	await page.getByRole("button", { name: "Planera placeringar" }).click();
+	await expect(
+		page.getByRole("button", { name: "Bekräfta placeringar" }),
+	).toBeDisabled();
+	await page.getByRole("button", { name: "Återuppta klockan" }).click();
+	await page.clock.fastForward(1000);
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	expect(
+		await page.evaluate(
+			() => JSON.parse(Object.values(sessionStorage)[0]).tacticalHistory,
+		),
+	).toEqual({ invalid: true });
+	await page.getByRole("button", { name: "Påbörja ny planhistorik" }).click();
+	await expect(
+		page.getByRole("button", { name: "Bekräfta placeringar" }),
+	).toBeEnabled();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:13");
+	expect(
+		await page.evaluate(
+			() => JSON.parse(Object.values(sessionStorage)[0]).tacticalHistory,
+		),
+	).toEqual({ coverage: "unknown-prefix", revisions: [] });
+});
+
+test("near-cap damaged audit pauses writes but current actual changes can be saved after explicit restart", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#426 damaged audit capacity preserves previous bytes",
+		},
+	],
+}, async ({ page }) => {
+	test.skip(
+		new URL(page.url()).pathname !== "/",
+		"Local nested mount is deliberately denied",
+	);
+	await page.getByRole("button", { name: "Spara match lokalt" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	await page.locator("#start").click();
+	await page.clock.fastForward(12000);
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await page.reload();
+	await page.evaluate(() => {
+		const key = Object.keys(sessionStorage)[0];
+		if (!key) throw new Error("Missing stored match");
+		const raw = JSON.parse(sessionStorage.getItem(key) ?? "null");
+		delete raw.tacticalHistory;
+		const core = JSON.stringify(raw);
+		const retained = JSON.stringify(
+			"x".repeat(1024 * 1024 - core.length - ',"tacticalHistory":""'.length),
+		);
+		sessionStorage.setItem(
+			key,
+			`${core.slice(0, -1)},"tacticalHistory":${retained}}`,
+		);
+	});
+	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:12");
+	const saved = await page.evaluate(() => Object.values(sessionStorage)[0]);
+	await page
+		.getByRole("button", { name: "Spelare 1 på plan", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Spelare 5 på bänk", exact: true })
+		.click();
+	await expect(page.locator("#tactical-notice")).toContainText(
+		"Lokal sparning är pausad",
+	);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:12");
+	expect(await page.evaluate(() => Object.values(sessionStorage)[0])).toBe(
+		saved,
+	);
+	await expect(page.locator("#last-event")).toContainText("1 ut, 5 in");
+	await page.getByRole("button", { name: "Återuppta klockan" }).click();
+	await page.clock.fastForward(228000);
+	await page.getByRole("button", { name: "Avsluta period" }).click();
+	for (let period = 2; period <= 8; period++) {
+		await page.locator("#start").click();
+		await page.clock.fastForward(240000);
+		await page.getByRole("button", { name: "Avsluta period" }).click();
+	}
+	await expect(page.getByTestId("elapsed")).toHaveText("32:00");
+	expect(await page.evaluate(() => Object.values(sessionStorage)[0])).toBe(
+		saved,
+	);
+	const restart = page.getByRole("button", { name: "Påbörja ny planhistorik" });
+	await restart.focus();
+	await restart.press("Enter");
+	await expect(
+		page.getByRole("button", { name: "Visa matchrapport" }),
+	).toBeFocused();
+	expect(
+		await page.evaluate(() => JSON.parse(Object.values(sessionStorage)[0])),
+	).toMatchObject({
+		tacticalHistory: { coverage: "unknown-prefix", revisions: [] },
+		checkpoint: {
+			state: {
+				phase: "complete",
+				elapsedSeconds: 1920,
+				lineup: [5, 2, 3, 4],
+				substitutions: [{ outgoing: [1], incoming: [5] }],
+			},
+		},
+	});
 });
