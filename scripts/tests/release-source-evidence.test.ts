@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { selectSportReleaseMetadata } from "../release-publication.ts";
-import { validateReleaseSourceEvidence } from "../release-source-evidence.ts";
+import {
+	validatePremergeReleaseEvidence,
+	validateReleaseSourceEvidence,
+} from "../release-source-evidence.ts";
 
 const sha = (digit: string) => digit.repeat(40);
 const repository = { id: 1389752766, full_name: "aydabd/match-planner" };
@@ -347,5 +350,392 @@ for (const [label, mutate] of [
 		const f = fixture();
 		mutate(f);
 		assert.throws(() => validate(f));
+	});
+}
+
+function at<T>(values: readonly T[], index: number): T {
+	const value = values[index];
+	assert.ok(value);
+	return value;
+}
+
+function premergeFixture() {
+	const identity = {
+		repositoryId: repository.id,
+		repositoryFullName: repository.full_name,
+		pullId: 123,
+		pullNumber: 456,
+		pullBase: sha("1"),
+		pullHead: sha("2"),
+		pullCheckCommit: sha("3"),
+	};
+	const requiredChecks = [
+		{ name: "Build", appId: 101 },
+		{ name: "CodeQL", appId: 102 },
+	];
+	const aggregate = { name: "CodeQL", appId: 102 };
+	const analysis = { name: "Analyze (typescript)", appId: 102 };
+	const sources = [
+		{
+			scope: "repository",
+			scopeId: repository.id,
+			sourceId: "branch-protection:main",
+			sourceRevision: `sha256:${"a".repeat(64)}`,
+			conditionDigest: `sha256:${"b".repeat(64)}`,
+			repositoryId: repository.id,
+			repositoryFullName: repository.full_name,
+			ref: "refs/heads/main",
+			active: true,
+			applies: true,
+			applicabilityReason: "exact main branch",
+		},
+		{
+			scope: "organization",
+			scopeId: 42,
+			sourceId: "ruleset:7",
+			sourceRevision: `sha256:${"c".repeat(64)}`,
+			conditionDigest: `sha256:${"d".repeat(64)}`,
+			repositoryId: repository.id,
+			repositoryFullName: repository.full_name,
+			ref: "refs/heads/main",
+			active: false,
+			applies: false,
+			applicabilityReason: "disabled",
+		},
+	];
+	const expected = {
+		...identity,
+		requiredChecks,
+		policySources: sources,
+		codeql: { aggregate, analyses: [analysis] },
+	};
+	const observed = {
+		...identity,
+		state: "open",
+		merged: false,
+		baseRef: "main",
+		currentMain: identity.pullBase,
+		mergeBase: identity.pullBase,
+		policy: {
+			strict: true,
+			totalCount: 2,
+			entries: structuredClone(sources),
+			requiredChecks: structuredClone(requiredChecks),
+		},
+		checks: {
+			totalCount: 3,
+			entries: [
+				{
+					...identity,
+					...at(requiredChecks, 0),
+					id: 1001,
+					headSha: identity.pullHead,
+					status: "completed",
+					conclusion: "success",
+				},
+				{
+					...identity,
+					...aggregate,
+					id: 1002,
+					headSha: identity.pullCheckCommit,
+					status: "completed",
+					conclusion: "success",
+				},
+				{
+					...identity,
+					...analysis,
+					id: 1003,
+					headSha: identity.pullCheckCommit,
+					status: "completed",
+					conclusion: "success",
+				},
+			],
+		},
+		codeql: {
+			aggregate: { ...aggregate, checkId: 1002 },
+			analyses: [{ ...analysis, checkId: 1003 }],
+		},
+		threads: { totalCount: 1, entries: [{ id: "thread-1", resolved: true }] },
+	};
+	return { expected, observed, identity };
+}
+
+test("compares strict premerge evidence, exact check union and resolved threads without asserting eligibility", () => {
+	const f = premergeFixture();
+	assert.deepEqual(
+		validatePremergeReleaseEvidence(f.expected, f.observed),
+		f.identity,
+	);
+	f.observed.threads = { totalCount: 0, entries: [] };
+	assert.deepEqual(
+		validatePremergeReleaseEvidence(f.expected, f.observed),
+		f.identity,
+	);
+	f.observed.checks.entries.reverse();
+	f.observed.policy.entries.reverse();
+	f.observed.policy.requiredChecks.reverse();
+	assert.deepEqual(
+		validatePremergeReleaseEvidence(f.expected, f.observed),
+		f.identity,
+	);
+});
+
+type PremergeFixture = ReturnType<typeof premergeFixture>;
+for (const [label, mutate] of [
+	["repository", (f) => f.observed.repositoryId++],
+	["repository name", (f) => (f.observed.repositoryFullName = "other/repo")],
+	["PR ID", (f) => f.observed.pullId++],
+	["PR number", (f) => f.observed.pullNumber++],
+	["base", (f) => (f.observed.pullBase = sha("9"))],
+	["head", (f) => (f.observed.pullHead = sha("9"))],
+	["check association", (f) => (f.observed.pullCheckCommit = sha("9"))],
+	["current main", (f) => (f.observed.currentMain = sha("9"))],
+	["merge base", (f) => (f.observed.mergeBase = sha("9"))],
+	["base ref", (f) => (f.observed.baseRef = "other")],
+	["closed", (f) => (f.observed.state = "closed")],
+	["merged", (f) => (f.observed.merged = true)],
+	[
+		"loose up-to-date flag",
+		(f) => Object.assign(f.observed, { upToDate: true }),
+	],
+	[
+		"obsolete checkout",
+		(f) =>
+			Object.assign(at(f.observed.checks.entries, 0), { checkout: sha("2") }),
+	],
+	[
+		"unknown expected field",
+		(f) => Object.assign(f.expected, { approved: true }),
+	],
+	[
+		"unknown policy field",
+		(f) => Object.assign(at(f.observed.policy.entries, 0), { effective: true }),
+	],
+	[
+		"missing strict policy flag",
+		(f) => Reflect.deleteProperty(f.observed.policy, "strict"),
+	],
+	["malformed expected identity", (f) => (f.expected.pullCheckCommit = "main")],
+	["empty expected checks", (f) => (f.expected.requiredChecks.length = 0)],
+	[
+		"duplicate expected check",
+		(f) =>
+			f.expected.requiredChecks.push(
+				structuredClone(at(f.expected.requiredChecks, 0)),
+			),
+	],
+	[
+		"unknown policy scope on both sides",
+		(f) => {
+			at(f.expected.policySources, 0).scope = "unknown";
+			at(f.observed.policy.entries, 0).scope = "unknown";
+		},
+	],
+	[
+		"uppercase snapshot digest on both sides",
+		(f) => {
+			at(f.expected.policySources, 0).sourceRevision =
+				`sha256:${"A".repeat(64)}`;
+			at(f.observed.policy.entries, 0).sourceRevision =
+				`sha256:${"A".repeat(64)}`;
+		},
+	],
+	[
+		"overbounded review thread inventory",
+		(f) => {
+			f.observed.threads.entries = Array.from({ length: 101 }, (_, i) => ({
+				id: `thread-${i}`,
+				resolved: true,
+			}));
+			f.observed.threads.totalCount = 101;
+		},
+	],
+	[
+		"missing review thread record",
+		(f) => {
+			Reflect.deleteProperty(f.observed.threads.entries, "0");
+		},
+	],
+
+	["non-strict", (f) => (f.observed.policy.strict = false)],
+	["policy count", (f) => f.observed.policy.totalCount++],
+	["missing policy source", (f) => f.observed.policy.entries.pop()],
+	[
+		"duplicated policy source",
+		(f) =>
+			(f.observed.policy.entries[1] = structuredClone(
+				at(f.observed.policy.entries, 0),
+			)),
+	],
+	[
+		"extra policy source",
+		(f) => {
+			f.observed.policy.entries.push({
+				...at(f.observed.policy.entries, 0),
+				sourceId: "ruleset:8",
+			});
+			f.observed.policy.totalCount++;
+		},
+	],
+	["policy scope", (f) => at(f.observed.policy.entries, 0).scopeId++],
+	[
+		"policy ref",
+		(f) => (at(f.observed.policy.entries, 0).ref = "refs/heads/other"),
+	],
+	[
+		"policy revision",
+		(f) =>
+			(at(f.observed.policy.entries, 0).sourceRevision =
+				`sha256:${"e".repeat(64)}`),
+	],
+	[
+		"noncanonical revision on both sides",
+		(f) => {
+			at(f.expected.policySources, 0).sourceRevision = "revision-1";
+			at(f.observed.policy.entries, 0).sourceRevision = "revision-1";
+		},
+	],
+	[
+		"policy condition",
+		(f) =>
+			(at(f.observed.policy.entries, 0).conditionDigest =
+				`sha256:${"e".repeat(64)}`),
+	],
+	[
+		"policy applicability reason",
+		(f) => (at(f.observed.policy.entries, 0).applicabilityReason = "other"),
+	],
+	[
+		"policy applicability",
+		(f) => (at(f.observed.policy.entries, 0).applies = false),
+	],
+	[
+		"no active applicable source",
+		(f) => {
+			at(f.expected.policySources, 0).applies = false;
+			at(f.observed.policy.entries, 0).applies = false;
+		},
+	],
+	[
+		"effective required policy mismatch",
+		(f) => f.observed.policy.requiredChecks.pop(),
+	],
+	[
+		"wrong check repository",
+		(f) => at(f.observed.checks.entries, 0).repositoryId++,
+	],
+	["wrong check PR", (f) => at(f.observed.checks.entries, 0).pullId++],
+	[
+		"wrong check base",
+		(f) => (at(f.observed.checks.entries, 0).pullBase = sha("9")),
+	],
+	[
+		"wrong check pull head",
+		(f) => (at(f.observed.checks.entries, 0).pullHead = sha("9")),
+	],
+	[
+		"wrong check association",
+		(f) => (at(f.observed.checks.entries, 0).pullCheckCommit = sha("9")),
+	],
+	["wrong check app", (f) => at(f.observed.checks.entries, 0).appId++],
+	[
+		"duplicate check ID",
+		(f) =>
+			(at(f.observed.checks.entries, 1).id = at(
+				f.observed.checks.entries,
+				0,
+			).id),
+	],
+	[
+		"duplicate check name",
+		(f) =>
+			(at(f.observed.checks.entries, 1).name = at(
+				f.observed.checks.entries,
+				0,
+			).name),
+	],
+	[
+		"extra check",
+		(f) => {
+			f.observed.checks.entries.push({
+				...at(f.observed.checks.entries, 0),
+				name: "Extra",
+				id: 9001,
+			});
+			f.observed.checks.totalCount++;
+		},
+	],
+	[
+		"missing check",
+		(f) => {
+			f.observed.checks.entries.pop();
+			f.observed.checks.totalCount--;
+		},
+	],
+	["stale check", (f) => (at(f.observed.checks.entries, 0).headSha = sha("9"))],
+	[
+		"neutral check",
+		(f) => (at(f.observed.checks.entries, 0).conclusion = "neutral"),
+	],
+	[
+		"skipped check",
+		(f) => (at(f.observed.checks.entries, 0).conclusion = "skipped"),
+	],
+	[
+		"uncompleted check",
+		(f) => (at(f.observed.checks.entries, 0).status = "queued"),
+	],
+	[
+		"CodeQL aggregate wrong run",
+		(f) => (f.observed.codeql.aggregate.checkId = 1001),
+	],
+	["CodeQL analysis missing", (f) => f.observed.codeql.analyses.pop()],
+	[
+		"CodeQL duplicate analysis",
+		(f) =>
+			f.observed.codeql.analyses.push(
+				structuredClone(at(f.observed.codeql.analyses, 0)),
+			),
+	],
+	[
+		"CodeQL wrong associated commit",
+		(f) => (at(f.observed.checks.entries, 2).headSha = f.expected.pullHead),
+	],
+	[
+		"CodeQL ambiguous same name different app",
+		(f) => f.expected.codeql.aggregate.appId++,
+	],
+	[
+		"CodeQL duplicate expected analysis",
+		(f) =>
+			f.expected.codeql.analyses.push(
+				structuredClone(at(f.expected.codeql.analyses, 0)),
+			),
+	],
+	[
+		"unresolved thread",
+		(f) => (at(f.observed.threads.entries, 0).resolved = false),
+	],
+	[
+		"duplicate thread",
+		(f) => {
+			f.observed.threads.entries.push(
+				structuredClone(at(f.observed.threads.entries, 0)),
+			);
+			f.observed.threads.totalCount++;
+		},
+	],
+	["truncated threads", (f) => f.observed.threads.totalCount++],
+	[
+		"implicit thread count",
+		(f) => Reflect.deleteProperty(f.observed.threads, "totalCount"),
+	],
+] satisfies [string, (f: PremergeFixture) => void][]) {
+	test(`rejects premerge ${label} mismatch`, () => {
+		const f = premergeFixture();
+		mutate(f);
+		assert.throws(() =>
+			validatePremergeReleaseEvidence(f.expected, f.observed),
+		);
 	});
 }
