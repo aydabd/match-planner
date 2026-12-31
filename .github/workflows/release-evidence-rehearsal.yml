@@ -1,0 +1,139 @@
+name: Isolated release evidence rehearsal
+
+on:
+  push:
+    branches: [rehearsal/release-evidence-football-20261231]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-evidence-rehearsal-football-20261231
+  cancel-in-progress: false
+
+env:
+  SOURCE_SHA: fa0211af1afaa5833097b0d270d02f29e49c5e2a
+  SOURCE_TREE: 84d88e27a68c4d88a6ab9e4aab5f6c36653333c1
+
+jobs:
+  build:
+    name: Verify and build exact Football source
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      source: ${{ steps.source.outputs.commit }}
+      tree: ${{ steps.source.outputs.tree }}
+      check-run: ${{ steps.source.outputs.check-run }}
+      manifest-digest: ${{ steps.verified.outputs.digest }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      artifact-digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - name: Require authorized rehearsal context
+        env:
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == aydabd/match-planner ]]
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$GITHUB_REF" == refs/heads/rehearsal/release-evidence-football-20261231 ]]
+          [[ "$WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/release-evidence-rehearsal.yml@$GITHUB_REF" ]]
+          [[ "$WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - name: Verify immutable checkout
+        id: source
+        env:
+          CHECK_RUN: ${{ job.check_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          [[ "$(git rev-parse HEAD^{tree})" == "$SOURCE_TREE" ]]
+          [[ -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
+          [[ "$CHECK_RUN" =~ ^[1-9][0-9]*$ ]]
+          printf 'commit=%s\ntree=%s\ncheck-run=%s\n' "$SOURCE_SHA" "$SOURCE_TREE" "$CHECK_RUN" >> "$GITHUB_OUTPUT"
+      - name: Read Node version
+        id: node
+        run: echo "version=$(sed -n 's/^node = "\(.*\)"/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - run: node scripts/check-dependencies.ts
+      - run: node --test scripts/tests/*.test.ts
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests
+      - run: npm run typecheck
+      - run: npm run test:coverage
+      - name: Build once at production mount
+        id: initial
+        env:
+          MATCHPLANNER_SPORT: football
+          BASE_PATH: /match-planner/
+        run: |
+          set -euo pipefail
+          [[ ! -e dist && ! -L dist ]]
+          npm run build:football
+          node scripts/sport-build-artifact.ts "$SOURCE_SHA" > "$RUNNER_TEMP/football.json"
+          version="$(node -p 'require("./package.json").version')"
+          digest="$(node scripts/sport-verify-artifact.ts dist "$RUNNER_TEMP/football.json" football "$version" "$SOURCE_SHA" "$BASE_PATH")"
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Test exact built bytes on both devices
+        env:
+          BASE_PATH: /match-planner/
+          E2E_USE_EXISTING_BUILD: "1"
+        run: npm run test:e2e:football -- --project=phone --project=tablet
+      - name: Verify and stage same build
+        id: verified
+        env:
+          INITIAL_DIGEST: ${{ steps.initial.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          [[ "$(git rev-parse HEAD^{tree})" == "$SOURCE_TREE" ]]
+          [[ -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
+          version="$(node -p 'require("./package.json").version')"
+          mkdir "$RUNNER_TEMP/rehearsal"
+          cp -a dist "$RUNNER_TEMP/rehearsal/site"
+          cp "$RUNNER_TEMP/football.json" "$RUNNER_TEMP/rehearsal/football.json"
+          digest="$(node scripts/sport-verify-artifact.ts "$RUNNER_TEMP/rehearsal/site" "$RUNNER_TEMP/rehearsal/football.json" football "$version" "$SOURCE_SHA" /match-planner/)"
+          [[ "$digest" == "$INITIAL_DIGEST" && "$digest" =~ ^[a-f0-9]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Upload selected rehearsal artifact
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: isolated-rehearsal-football-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rehearsal/
+          if-no-files-found: error
+          retention-days: 7
+
+  receive:
+    name: Verify native producer receipt
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: build
+    permissions: {}
+    steps:
+      - name: Confirm direct producer outputs
+        env:
+          COMMIT: ${{ needs.build.outputs.source }}
+          TREE: ${{ needs.build.outputs.tree }}
+          CHECK_RUN: ${{ needs.build.outputs.check-run }}
+          MANIFEST_DIGEST: ${{ needs.build.outputs.manifest-digest }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact-digest }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$COMMIT" == "$SOURCE_SHA" && "$TREE" == "$SOURCE_TREE" ]]
+          [[ "$CHECK_RUN" =~ ^[1-9][0-9]*$ && "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$MANIFEST_DIGEST" =~ ^[a-f0-9]{64}$ && "$ARTIFACT_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          jq -cn --arg commit "$COMMIT" --arg tree "$TREE" --arg checkRun "$CHECK_RUN" --arg manifestDigest "$MANIFEST_DIGEST" --arg artifactId "$ARTIFACT_ID" --arg artifactDigest "$ARTIFACT_DIGEST" --arg runId "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg workflowSha "$WORKFLOW_SHA" --arg workflowRef "$WORKFLOW_REF" '$ARGS.named'
