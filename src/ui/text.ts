@@ -430,16 +430,16 @@ export const TEXT = {
 		sourcesTitle: "Dokument och länkar",
 		appliesTo(kinds: readonly SubstitutionKind[]): string {
 			if (kinds.length === SUBSTITUTION_KINDS.length)
-				return "Gäller alla matcher";
+				return "Appens byteslägen: fria och begränsade byten";
 			return kinds.includes("free")
-				? "Gäller matcher med fria byten"
-				: "Gäller matcher med begränsade byten";
+				? "Appens bytesläge: fria byten"
+				: "Appens bytesläge: begränsade byten";
 		},
 		offline: "Sidan fungerar utan nät. Länkarna öppnas när du är uppkopplad.",
 		rules: {
 			participation: {
 				title: "Alla ska vara med",
-				text: "Alla barn ska få ett allsidigt och lekfullt idrottande. Därför får alla i truppen spela, och appen strävar efter så lika speltid som möjligt.",
+				text: "Alla barn ska få ett allsidigt och lekfullt idrottande och möjligheter att delta. Appen hjälper tränaren att fördela speltid inom de valda bytesgränserna.",
 			},
 			versatility: {
 				title: "Allsidighet och variation",
@@ -455,23 +455,35 @@ export const TEXT = {
 			},
 			freeSubstitutions: {
 				title: "Fria byten",
-				text: "Alla spelformer i barn- och ungdomsfotboll har fria byten, och en spelare som har bytts ut får komma in igen. Därför kan du byta en spelare i taget, när det passar, och appen visar bara vem som ska in och ut.",
+				text: "Barn- och ungdomsfotboll har normalt fria byten med återinträde, men särskilda tävlingsföreskrifter kan ange annat. Med fria byten som valt arbetsläge visar appen vem som ska in och ut; den bedömer inte om bytet får ske enligt tävlingens regler.",
 			},
 			limitedSubstitutions: {
 				title: "Begränsade byten med ersättare",
-				text: `I förbundsserierna får högst ${POLICY.limitedSubstitutions.substitutesIn} spelare bytas in, vid högst ${POLICY.limitedSubstitutions.occasions} tillfällen under pågående spel, och en spelare som har bytts ut får inte komma in igen. Byten i pausen räknas inte som ett tillfälle, men spelarna räknas mot antalet ersättare. I distriktsserier som använder ersättare får också högst ${POLICY.limitedSubstitutions.substitutesIn} bytas in och en utbytt spelare får inte komma in igen, men bestämmelserna anger inget antal tillfällen. Distriktet kan tillåta fler byten, och cuper har ofta egna regler: ändra då värdena för laget eller matchen.`,
+				text: `I förbundsserier med standardregler och ordinarie speltid får högst ${POLICY.limitedSubstitutions.substitutesIn} spelare bytas in, vid högst ${POLICY.limitedSubstitutions.occasions} tillfällen under pågående spel, och en spelare som har bytts ut får inte komma in igen. Byten i pausen räknas inte som ett tillfälle, men spelarna räknas mot antalet ersättare. P16, F17, P17, F19 och P19 har särskilda föreskrifter; förlängning i kval och huvudskada kan också ha andra regler. I distriktsserier som använder ersättare får också högst ${POLICY.limitedSubstitutions.substitutesIn} bytas in och en utbytt spelare får inte komma in igen, men bestämmelserna anger inget antal tillfällen. Distriktet kan tillåta fler byten, och cuper har ofta egna regler: ändra då värdena för laget eller matchen.`,
+			},
+			skaneFreeSubstitutions2026: {
+				title: "Skåne 2026: avbytare i 11 mot 11",
+				text: "I 11 mot 11 i tävlingar som Skånes FF administrerar 2026 gäller fria byten med återinträde. Fem avbytare är högsta antalet i distriktsgodkänd 11 mot 11, inte fem byten. Avbytare ska inte markeras på spelarförteckningen. Appen bedömer inte spelarförteckningen eller tävlingens tillämpning; 2027 är inte bekräftat.",
 			},
 			fairOverTime: {
 				title: "Rättvist över tid",
-				text: "Med begränsade byten kan inte alla spela lika mycket i varje match. Därför räknar appen speltiden över en period som du väljer, till exempel de senaste matcherna eller hela säsongen. De som har spelat minst börjar, och de som har spelat mest får ibland sitta över. En match där en spelare har stått i mål räknas inte för den spelaren, eftersom målvaktens tid inte är något bytena jämnar ut. Det är ett eget val som bygger på tanken att alla ska få vara med, inte ett krav i något dokument.",
+				text: "Med begränsade byten kan inte alla spela lika mycket i varje match. Därför räknar appen speltiden över en period som du väljer, till exempel de senaste matcherna eller hela säsongen. De som har spelat minst börjar, och de som har spelat mest får ibland sitta över. En match där en spelare har stått i mål räknas inte för den spelaren, eftersom målvaktens tid inte är något bytena jämnar ut. Det är MatchPlanners eget sätt att fördela speltid, skilt från SvFF:s vägledning om likvärdiga möjligheter över en säsong.",
 			},
 			minimumPlaytime: {
 				title: "Minst två tredjedelar i 7 mot 7 och 9 mot 9",
 				text: "SvFF rekommenderar att alla spelar minst två tredjedelar i dessa spelformer. Rapporten jämför registrerad speltid, skilt från hur jämnt tiden fördelades.",
 			},
+			seasonPlaytimeGuidance: {
+				title: "SvFF:s vägledning: speltid över en säsong",
+				text: "I barnfotbollen till och med 12 år ska alla som deltar i träning få likvärdiga möjligheter till speltid, matchstarter och olika positioner över en säsong, inte exakt lika minuter i varje match. Träningsnärvaro får inte ensam avgöra speltiden. Från 13 år kan speltid och urval gradvis variera med transparens och långsiktig utveckling i fokus; legitima frånvaroskäl, exempelvis andra idrotter, bör inte i sig leda till uteslutning från matchspel. Vägledningen är ingen automatisk säsongsbedömning i appen.",
+			},
+			formatPlaytimeGuidance: {
+				title: "SvFF:s rekommendationer i 5 mot 5 och 11 mot 11",
+				text: "SvFF rekommenderar lika speltid i 5 mot 5 och minst halva matchtiden i 11 mot 11 för ungdomar med fria byten. Dessa rekommendationer bedöms inte i appen. Rapportens tvåtredjedelsjämförelse gäller fortfarande bara 7 mot 7 och 9 mot 9 med ordinarie full matchtid och fria byten.",
+			},
 			equalPlaytime: {
 				title: "Så lika speltid som möjligt",
-				text: "Vem som vilar väljs utifrån hur mycket varje spelare har spelat hittills. Det är ett eget val som bygger på tanken att alla ska få vara med, inte ett krav i något dokument.",
+				text: "Appen väljer vem som vilar utifrån hur mycket varje spelare har spelat hittills. Metoden är MatchPlanners eget val, inte en regel om exakt lika minuter i varje match.",
 			},
 			twoLines: {
 				title: `Högst ${POLICY.maxZonesPerPlayer} led per spelare`,

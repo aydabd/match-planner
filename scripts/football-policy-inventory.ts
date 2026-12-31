@@ -29,6 +29,8 @@ export function footballPolicyInventory(): PolicyInventory {
 				checkedAt,
 				authorityIndexId,
 				effectiveSeason,
+				lineageId,
+				publicationDate,
 			} = metadata[key];
 			const labels = new Set(
 				citations
@@ -51,12 +53,12 @@ export function footballPolicyInventory(): PolicyInventory {
 						};
 			return {
 				id,
-				lineageId: `football.${key}`,
+				lineageId: lineageId ?? `football.${key}`,
 				kind,
 				publisher: SOURCES[key].publisher,
 				url: SOURCES[key].url,
 				edition,
-				publicationDate: null,
+				publicationDate,
 				effectiveSeason,
 				checkedAt,
 				authorityIndexId,
@@ -71,6 +73,9 @@ export function footballPolicyInventory(): PolicyInventory {
 		matchLengths: "description",
 		freeSubstitutions: "rule",
 		limitedSubstitutions: "rule",
+		skaneFreeSubstitutions2026: "rule",
+		seasonPlaytimeGuidance: "recommendation",
+		formatPlaytimeGuidance: "recommendation",
 	};
 	const assertions: PolicyAssertion[] = [];
 	for (const rule of RULES) {
@@ -83,10 +88,15 @@ export function footballPolicyInventory(): PolicyInventory {
 			if (kind === undefined)
 				throw new Error(`Missing football citation classification: ${rule.id}`);
 			const section =
-				citation?.documentVersion.match(
-					/(?:\d+ kap\. )?\d+ §(?: Avbytare)?$/,
-				)?.[0] ?? null;
-			const scope = `MatchPlanner substitution mode: ${rule.appliesTo.join(", ")}${key === "svff7v7" ? "; 7 mot 7" : key === "svff9v9" ? "; 9 mot 9" : ""}`;
+				citation && "section" in citation
+					? citation.section
+					: (citation?.documentVersion.match(
+							/(?:\d+ kap\. )?\d+ §(?: Avbytare)?$/,
+						)?.[0] ?? null);
+			const scope =
+				citation && "scope" in citation
+					? citation.scope
+					: `MatchPlanner substitution mode: ${rule.appliesTo.join(", ")}${key === "svff7v7" ? "; 7 mot 7" : key === "svff9v9" ? "; 9 mot 9" : ""}`;
 			assertions.push({
 				subjectId: `football.${rule.id}`,
 				documentId: metadata[key].id,

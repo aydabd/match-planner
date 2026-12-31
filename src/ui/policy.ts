@@ -66,7 +66,7 @@ export function createPolicyView(): void {
 						"hint",
 						TEXT.policy.checked(
 							citation.checked,
-							`${SOURCES[citation.source].title}, ${citation.documentVersion}`,
+							`${SOURCES[citation.source].title}, ${citation.documentVersion}${"section" in citation ? `, ${citation.section}` : ""}`,
 						),
 					),
 				);

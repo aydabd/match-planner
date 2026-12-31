@@ -82,13 +82,13 @@ describe("policy: every rule says where it comes from", () => {
 
 	it("explains where a rule applies in Swedish", () => {
 		expect(TEXT.policy.appliesTo(["free", "limited"])).toBe(
-			"Gäller alla matcher",
+			"Appens byteslägen: fria och begränsade byten",
 		);
 		expect(TEXT.policy.appliesTo(["free"])).toBe(
-			"Gäller matcher med fria byten",
+			"Appens bytesläge: fria byten",
 		);
 		expect(TEXT.policy.appliesTo(["limited"])).toBe(
-			"Gäller matcher med begränsade byten",
+			"Appens bytesläge: begränsade byten",
 		);
 	});
 
@@ -254,5 +254,45 @@ describe("policy: documentation links the authoritative sources", () => {
 			...handballSourceDocuments(),
 		])
 			expect(documentation).not.toContain(url);
+	});
+});
+
+describe("football: sourced playing-time context without changing app mechanics", () => {
+	it("labels historical season advice separately from one-match rotation decisions", () => {
+		const cards = Object.entries(TEXT.policy.rules);
+		const season = cards.find(([id]) => id === "seasonPlaytimeGuidance")?.[1]
+			.text;
+		const formats = cards.find(([id]) => id === "formatPlaytimeGuidance")?.[1]
+			.text;
+		expect(season).toBeDefined();
+		expect(season).toContain("till och med 12 år");
+		expect(season).toContain("över en säsong");
+		expect(season).toContain("inte exakt lika minuter i varje match");
+		expect(season).toContain("Träningsnärvaro får inte ensam avgöra");
+		expect(formats).toContain("lika speltid i 5 mot 5");
+		expect(formats).toContain("minst halva matchtiden i 11 mot 11");
+		expect(formats).toContain("bedöms inte i appen");
+		expect(TEXT.policy.rules.equalPlaytime.text).not.toContain(
+			"inte ett krav i något dokument",
+		);
+		expect(TEXT.policy.rules.fairOverTime.text).not.toContain(
+			"inte ett krav i något dokument",
+		);
+		expect(POLICY.minimumPlaytime).toEqual({ numerator: 2, denominator: 3 });
+	});
+	it("distinguishes Skåne 2026 avbytare from the national limited substitution preset", () => {
+		const text = Object.entries(TEXT.policy.rules).find(
+			([id]) => id === "skaneFreeSubstitutions2026",
+		)?.[1].text;
+		expect(text).toBeDefined();
+		expect(text).toContain("2026");
+		expect(text).toContain("Fem avbytare");
+		expect(text).toContain("inte markeras på spelarförteckningen");
+		expect(text).toContain("2027 är inte bekräftat");
+		expect(POLICY.limitedSubstitutions).toEqual({
+			substitutesIn: 5,
+			occasions: 3,
+			reEntry: false,
+		});
 	});
 });
