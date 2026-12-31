@@ -725,15 +725,25 @@ test("Easy damaged future audit cannot become available when actual time catches
 	await page
 		.getByRole("button", { name: "Bekräfta placeringar", exact: true })
 		.click();
-	await page.evaluate(({ key, raw }) => {
+	const damaged = await page.evaluate(({ key, raw }) => {
 		const future = JSON.parse(sessionStorage.getItem(key) ?? "null");
 		const past = JSON.parse(raw ?? "null");
-		if (future.tacticalHistory.revisions[0]?.elapsedSeconds !== 13)
-			throw new Error("Expected actual future revision");
+		if (
+			past.checkpoint.state.elapsedSeconds !== 12 ||
+			future.checkpoint.state.elapsedSeconds !== 13 ||
+			future.tacticalHistory.revisions[0]?.elapsedSeconds !== 13
+		)
+			throw new Error("Expected actual earlier and future checkpoints");
 		past.tacticalHistory = future.tacticalHistory;
-		sessionStorage.setItem(key, JSON.stringify(past));
+		return JSON.stringify(past);
 	}, earlier);
 	await page.reload();
+	await page.evaluate(
+		({ key, raw }) => {
+			sessionStorage.setItem(key, raw);
+		},
+		{ key: earlier.key, raw: damaged },
+	);
 	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:12");
 	await expect(page.locator("#tactical-notice")).toContainText(
