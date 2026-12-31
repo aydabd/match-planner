@@ -541,6 +541,10 @@ test(
 		await expect(page.locator("#plan-rule-source")).toBeHidden();
 		await expect(page.locator("#plan-rule-source a")).toHaveCount(0);
 		await expect(page.locator("#standard-plan-note")).toBeVisible();
+		await expect(page.locator("#standard-plan-note")).toContainText(
+			"ingen planhistorik",
+		);
+		await expect(page.locator("#tactical-reverse")).toBeHidden();
 		await suggest.click();
 		await expect(markers).toHaveCount(0);
 		await apply.click();
@@ -698,6 +702,12 @@ test(
 		await page
 			.getByRole("spinbutton", { name: "Antal spelare", exact: true })
 			.fill("6");
+		page.once("dialog", (dialog) => dialog.dismiss());
+		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
+		await expect(page.locator("#tactical-revisions li")).toHaveCount(1);
+		await page.getByRole("tab", { name: "Start", exact: true }).click();
+		page.once("dialog", (dialog) => dialog.accept());
 		await btn(page, "Bekräfta trupp och fortsätt").click();
 		await expect(toggle).toHaveAttribute("aria-pressed", "false");
 		await expect(page.locator("#plan-markers button")).toHaveCount(0);

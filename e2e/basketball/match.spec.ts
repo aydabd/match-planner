@@ -1218,6 +1218,10 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await expect(position(6)).toBeDisabled();
 	await expect(apply).toBeDisabled();
 	await expect(confirmed).toContainText("Spelare 6: Vänster hörn");
+	await show(page, "Matchrapport");
+	await expect(page.locator("#tactical-revisions li")).toHaveCount(
+		testInfo.project.name === "phone" ? 5 : 4,
+	);
 });
 
 test("named roster confirmation preserves numeric identity and local labels", async ({
@@ -1716,6 +1720,52 @@ test("tabs keep the match state and provide a keyboard path through the report",
 		await show(page, name);
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	}
+});
+
+test("accepted placement revisions and explicit reversal remain separate from actual play", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#426 accepted Easy Basket tactical history",
+		},
+	],
+}, async ({ page }) => {
+	await confirmRoster(page);
+	const toggle = page.getByRole("button", { name: "Planera placeringar" });
+	const apply = page.getByRole("button", { name: "Bekräfta placeringar" });
+	const rows = page.locator("#tactical-revisions li");
+	await toggle.click();
+	await page.getByRole("button", { name: "Föreslå placeringar" }).click();
+	await show(page, "Matchrapport");
+	await expect(rows).toHaveCount(0);
+	await show(page, "Match");
+	await apply.click();
+	await apply.click();
+	await page.locator("#start").click();
+	await page.clock.fastForward(10000);
+	await page
+		.getByRole("button", {
+			name: "Spelare 1 Vänster vinge på plan",
+			exact: true,
+		})
+		.click();
+	await page
+		.getByRole("button", { name: "Spelare 2 Höger vinge på plan", exact: true })
+		.click();
+	await page.getByRole("button", { name: "Ångra senaste planändring" }).click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+	await show(page, "Matchrapport");
+	await expect(rows).toHaveCount(3);
+	await expect(rows.nth(2)).toContainText("Återför ändring 2");
+	await expect(
+		page.getByRole("row", { name: "Spelare 1 00:10 00:00" }),
+	).toBeVisible();
+	await expect(page.locator("#substitutions li")).toHaveCount(0);
+	await show(page, "Match");
+	await toggle.click();
+	await show(page, "Matchrapport");
+	await expect(rows).toHaveCount(3);
 });
 
 test("coach reviews, edits and confirms a suggested placement without changing match facts", async ({

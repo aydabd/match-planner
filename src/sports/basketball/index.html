@@ -173,13 +173,16 @@
         <div id="plan-details" hidden>
           <p>Illustrativa anfallsplaceringar, inte faktiska positioner eller en taktisk rekommendation. Avaktivering rensar alla placeringar.</p>
           <p id="plan-rule-source"></p>
-          <p id="standard-plan-note" hidden>Placeringarna gäller bara denna session och återställs inte från en sparad match.</p>
+          <p id="standard-plan-note" hidden></p>
           <form id="plan-form">
             <button type="button" id="plan-suggest">Föreslå placeringar</button>
             <fieldset id="plan-draft" aria-label="Ändra placeringar"></fieldset>
             <button type="submit" id="plan-apply">Bekräfta placeringar</button>
           </form>
+          <button type="button" id="tactical-reverse" hidden></button>
         </div>
+        <p id="tactical-notice" hidden></p>
+        <button type="button" id="tactical-restart" hidden></button>
         <p id="plan-status" role="status"></p>
       </section>
       <div class="lineup-panels">
@@ -262,6 +265,11 @@
       <details open><summary>Registrerade byten</summary>
       <ul id="substitutions" aria-label="Registrerade byten"></ul></details>
       </div>
+      <section id="tactical-report" aria-labelledby="tactical-report-title">
+        <p id="tactical-coverage"></p>
+        <p id="tactical-empty" hidden></p>
+        <ol id="tactical-revisions" hidden></ol>
+      </section>
       </div>
     </section>
     <section id="panel-statistics" role="tabpanel" aria-labelledby="tab-statistics" hidden>

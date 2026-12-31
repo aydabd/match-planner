@@ -5,6 +5,7 @@ import type {
 import { restoreBasketballController } from "./clockController.js";
 import { MAX_CLOCK_RECOVERY_MS, wallTime } from "./clockRecovery.js";
 import {
+	BasketballAuditHeadroomError,
 	parseBasketballSnapshot,
 	parseStandardBasketballSnapshot,
 	type StandardBasketballSnapshot,
@@ -17,7 +18,7 @@ type Snapshot = Extract<
 type Restored = Extract<
 	ReturnType<typeof restoreBasketballController>,
 	{ kind: "restored" }
-> & { snapshot: Snapshot };
+> & { snapshot: Snapshot; tacticalRaw?: string };
 export type RecoveryStatus =
 	| "off"
 	| "opening"
@@ -31,6 +32,7 @@ export type RecoveryStatus =
 	| "expired"
 	| "clock-rollback"
 	| "oversized"
+	| "audit-headroom"
 	| "quota"
 	| "denied"
 	| "contended"
@@ -53,6 +55,8 @@ interface RecoveryFlowOptions {
 	wall(): number;
 	restore(result: Restored): void;
 	restoreStandard(snapshot: StandardBasketballSnapshot): void;
+	associate(raw: string): void;
+	discarded(raw: string): void;
 	update(view: RecoveryView): void;
 }
 
@@ -61,6 +65,8 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 	let lease: RecoveryLease | undefined;
 	let active = false;
 	let pending: Snapshot | StandardBasketballSnapshot | undefined;
+	let pendingTacticalRaw: string | undefined;
+	let pendingRaw: string | undefined;
 	let existing = false;
 	let busy = false;
 	let generation = 0;
@@ -91,6 +97,8 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		lease = undefined;
 		active = false;
 		pending = undefined;
+		pendingTacticalRaw = undefined;
+		pendingRaw = undefined;
 		existing = false;
 		busy = !!held;
 		set(next);
@@ -107,8 +115,9 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		let raw: string | undefined;
 		try {
 			raw = options.snapshot();
-		} catch {
-			void close("invalid");
+		} catch (error) {
+			if (error instanceof BasketballAuditHeadroomError) set("audit-headroom");
+			else void close("invalid");
 			return;
 		}
 		if (raw === undefined) {
@@ -118,6 +127,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		const result = lease.write(raw);
 		if (result.kind === "written") {
 			existing = true;
+			options.associate(raw);
 			set("saved");
 		} else void close(result.kind);
 	}
@@ -140,6 +150,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			}
 			options.restoreStandard(pending);
 			pending = undefined;
+			pendingRaw = undefined;
 			active = true;
 			set("saved");
 			return;
@@ -154,8 +165,17 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			set(result.kind);
 			return;
 		}
-		options.restore({ ...result, snapshot: pending });
+		options.restore({
+			...result,
+			snapshot: pending,
+			...(pendingTacticalRaw !== undefined
+				? { tacticalRaw: pendingTacticalRaw }
+				: {}),
+		});
+		if (pendingRaw !== undefined) options.associate(pendingRaw);
 		pending = undefined;
+		pendingRaw = undefined;
+		pendingTacticalRaw = undefined;
 		active = true;
 		capture();
 	}
@@ -209,6 +229,9 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			return;
 		}
 		pending = parsed.snapshot;
+		pendingRaw = found.raw;
+		pendingTacticalRaw =
+			"tacticalRaw" in parsed ? parsed.tacticalRaw : undefined;
 		if (mode === "resume") restore("unconfirmed");
 		else set("existing");
 	}
@@ -223,7 +246,10 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		cancel: () => close("off"),
 		async discard() {
 			if (!lease || !existing || busy) return;
+			const found = lease.read();
 			const result = lease.remove();
+			if (result.kind === "deleted" && found.kind === "record")
+				options.discarded(found.raw);
 			await close(result.kind);
 		},
 		pagehide() {
