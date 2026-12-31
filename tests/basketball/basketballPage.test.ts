@@ -33,3 +33,10 @@ it("renders an inline native profile disclosure and a separate product-only pane
 	);
 	expect(html).not.toContain('id="setup-about"');
 });
+
+it("exposes independently labelled tactical history and explicit reversal", () => {
+	const html = readFileSync("src/sports/basketball/index.html", "utf8");
+	expect(html).toContain('id="tactical-revisions"');
+	expect(html).toContain('id="tactical-reverse"');
+	expect(html).toContain('id="tactical-restart"');
+});
