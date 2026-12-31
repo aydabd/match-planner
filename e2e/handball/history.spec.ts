@@ -70,7 +70,9 @@ test("official match history preserves coverage, scoped filters and exact retrie
 		.selectOption({ label: "U11" });
 	await page.getByLabel("Antal spelare").fill("8");
 	await click(page, "Skapa lag");
-	for (let id = 1; id <= 7; id++) await click(page, `Spelare ${id} på bänk`);
+	await page.locator("#availability-bulk").click();
+	for (let id = 1; id <= 7; id++)
+		await click(page, `Spelare ${id} utanför plan`);
 	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
 	await page.locator("#start").click();
 	await page.locator("#official-time").fill("20:00");

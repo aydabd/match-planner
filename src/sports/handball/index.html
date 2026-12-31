@@ -161,7 +161,7 @@
               <div><dt>Ut</dt><dd id="review-outgoing"></dd></div>
               <div><dt>In</dt><dd id="review-incoming"></dd></div>
             </dl>
-            <p class="hint" id="review-reason">Mest mätt speltid bland utespelare, minst på bänken.</p>
+            <p class="hint" id="review-reason">Mest mätt speltid bland utespelare, minst bland bekräftat tillgängliga utanför plan.</p>
             <p class="hint">Kontrollera att spelare kan byta. Registrera först när bytet faktiskt sker; tid och regler avgörs inte av förslaget.</p>
             <div class="actions">
               <button id="review-apply" type="button">Registrera föreslaget byte</button>
@@ -183,6 +183,7 @@
       <section id="starting-proposal" aria-label="Startförslag" hidden>
         <div class="field"><label for="proposal-keeper">Målvakt för förslag</label><select id="proposal-keeper"></select></div>
         <button id="propose-start" type="button">Föreslå startuppställning</button>
+        <p id="starting-proposal-status" role="status"></p>
         <div id="start-proposal-draft" hidden>
           <p id="start-proposal-summary" role="status"></p>
           <div class="actions">
@@ -211,6 +212,7 @@
           <div><dt>In</dt><dd id="last-event-incoming"></dd></div>
         </dl>
         <p id="last-event-assessment"></p>
+        <p id="last-event-eligibility"></p>
       </div>
       <p id="last-event-announcement" role="status" class="visually-hidden"></p>
       <div class="lineup-space">
@@ -250,13 +252,25 @@
       </div>
       </div>
       <div class="bench-panel">
-      <h3>På bänk</h3>
+      <h3>Utanför plan</h3>
       <div class="players" id="bench"></div>
       <div class="actions bench-actions">
         <button id="remove" type="button">Ta bort vald spelare</button>
       </div>
       </div>
       </div>
+      <p id="availability-oncourt"></p>
+      <section id="availability-panel" aria-label="Observerad tillgänglighet" hidden>
+        <div class="field"><label for="availability-player">Spelare för tillgänglighet</label><select id="availability-player"></select></div>
+        <p id="availability-current" role="status"></p>
+        <div class="actions">
+          <button type="button" id="availability-available"></button>
+          <button type="button" id="availability-expected"></button>
+          <button type="button" id="availability-unavailable"></button>
+          <button type="button" id="availability-bulk">Bekräfta övriga okända spelare som tillgängliga</button>
+        </div>
+        <p class="hint">Bekräfta faktiskt observerad tillgänglighet. Detta är inte ett beslut om spelbehörighet. Återkomst ändrar inte laguppställningen automatiskt.</p>
+      </section>
       <div class="field"><label for="keeper">Målvakt</label><select id="keeper"></select></div>
       <details>
         <summary>Frivilliga observationer för nästa byte</summary>
@@ -290,14 +304,14 @@
       <p class="setup-required" id="report-setup-required">Välj matchprofil och skapa lag under Start.</p>
     <section class="report-panel" aria-labelledby="report-title">
       <h2 id="report-title">Deltagande i matchen</h2>
-      <p class="hint">Observerad tid. Korrigeringar kan göra mätningen ofullständig.</p>
+      <p class="hint">Observerad tid. Korrigeringar och avbrott kan ge omätta intervall, som inte ingår i tiderna. Okänd tillgänglighet gäller endast redan mätt tid.</p>
       <p><strong id="report-phase">—</strong> · Planerad matchtid: <strong id="nominal-time">—</strong></p>
       <p>Mätt tid: <strong id="measured" data-testid="measured">—</strong> · <strong id="quality"></strong></p>
       <p>Okänd målvaktstid: <strong id="unknown-keeper">—</strong></p>
       <p>Spelare med mätt speltid: <strong id="players-with-time">—</strong></p>
-      <p>Skillnad i mätt speltid (mest–minst i truppen): <strong id="spread">—</strong></p>
+      <p>Skillnad i mätt speltid (mest–minst i truppen, inte bedömning av rättvisa): <strong id="spread">—</strong></p>
       <table>
-        <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th><th scope="col">Målvakt</th></tr></thead>
+        <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col" id="availability-nonplaying-label"></th><th scope="col">Målvakt</th></tr></thead>
         <tbody id="participation"></tbody>
       </table>
       <div id="tactical-title"></div>
@@ -308,6 +322,7 @@
       <h3>Observerade byten</h3>
       <p>Registrerade enskilda byten: <strong id="substitution-count">—</strong></p>
       <p class="hint" id="substitution-scope"></p>
+      <p class="hint">Tillgänglighet vid observerade inträden/rolländringar (inte beslut om spelbehörighet): <span id="eligibility-assessments"></span></p>
       <dl class="report-counts">
         <div><dt id="rule-matched-label"></dt><dd id="rule-matched-count">—</dd></div>
         <div id="exception-result"><dt>Observerat undantag</dt><dd id="exception-count">—</dd></div>

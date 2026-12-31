@@ -1,3 +1,7 @@
+import {
+	AVAILABILITY_LABELS,
+	ELIGIBILITY_LABELS,
+} from "./availabilityMessages.js";
 import { handballReport } from "./handballReport.js";
 import type { HandballSession } from "./matchSession.js";
 import {
@@ -67,7 +71,6 @@ function assessmentLabel(
 }
 
 const clockEvents = {
-	"start-half": "Halvlek startad",
 	"stop-clock": "Klockan stoppad",
 	"resume-clock": "Klockan återupptagen",
 	"education-timeout": "Utbildningstimeout",
@@ -84,8 +87,15 @@ function eventLabel(
 	event: HandballSession["events"][number],
 	senior: boolean,
 ): string {
-	const time = `Halvlek ${event.half} · ${duration(event.elapsedSeconds)}`;
+	const time =
+		event.half === 0
+			? "Före start"
+			: `Halvlek ${event.half} · ${duration(event.elapsedSeconds)}`;
 	switch (event.type) {
+		case "start-half":
+			return `${time} · Halvlek startad · ${ELIGIBILITY_LABELS[event.eligibilityAssessment]}`;
+		case "availability":
+			return `${time} · Tillgänglighet: ${event.ids.join(", ")} · ${AVAILABILITY_LABELS[event.to]}`;
 		case "recovery-gap":
 			return `${time} · Synkad efter avbrott från halvlek ${event.previousHalf} · ${duration(event.previousElapsedSeconds)} (ingen ny mätt tid)`;
 		case "clock-correction":
@@ -105,7 +115,7 @@ function eventLabel(
 			const education = event.educationTimeoutDepartureObserved
 				? " · Spelare lämnade planen under utbildningstimeout"
 				: "";
-			return `${time} · ${change}${keeper}${education}`;
+			return `${time} · ${change}${keeper}${education}${event.type === "substitution" || event.incoming.length || (typeof event.goalkeeper === "number" && event.goalkeeper !== event.previousGoalkeeper) ? ` · ${ELIGIBILITY_LABELS[event.eligibilityAssessment]}` : ""}`;
 		}
 		default:
 			return `${time} · ${clockEvents[event.type]}`;
@@ -225,6 +235,7 @@ export function handballView(
 			report.spreadSeconds === undefined ? "—" : duration(report.spreadSeconds),
 		substitutionCount: report.substitutionCount,
 		substitutionAssessments: report.substitutionAssessments,
+		eligibilityAssessments: report.eligibilityAssessments,
 		otherLineupChanges: report.otherLineupChanges,
 		educationTimeouts: report.educationTimeouts,
 		educationDepartureEvents: report.educationDepartureEvents,
@@ -237,6 +248,10 @@ export function handballView(
 					id: player.id,
 					played: duration(player.playedSeconds),
 					rest: duration(player.restSeconds),
+					eligibleBench: duration(player.eligibleBenchSeconds),
+					expected: duration(player.expectedSeconds),
+					unavailable: duration(player.unavailableSeconds),
+					unknownAvailability: duration(player.unknownAvailabilitySeconds),
 					goalkeeper: duration(player.goalkeeperSeconds),
 				})),
 		latestSubstitution:
@@ -251,11 +266,15 @@ export function handballView(
 							latestSubstitution.substitutionAssessment,
 							profile.substitutions === "exit-order",
 						),
+						eligibility:
+							ELIGIBILITY_LABELS[latestSubstitution.eligibilityAssessment],
 						deviation:
 							latestSubstitution.substitutionAssessment === "deviation",
 					},
-		events: state.events.map((event) =>
-			eventLabel(event, profile.substitutions === "exit-order"),
-		),
+		events: state.events
+			.filter((event) => event.half > 0)
+			.map((event) =>
+				eventLabel(event, profile.substitutions === "exit-order"),
+			),
 	};
 }
