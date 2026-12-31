@@ -340,6 +340,40 @@ def validated_release_roots(site: Path) -> list[Path]:
     return roots
 
 
+def preserved_release_roots(roots: list[Path], sport: str) -> list[Path]:
+    if sport == "football":
+        return [path for path in roots if path.name in RESERVED_SITE_ROOTS]
+    return [path for path in roots if path.name != sport]
+
+
+def verify_preserved_release_roots(prior: list[Path], candidate: Path, sport: str) -> None:
+    """Compare retained paths, modes and streamed bytes of stable private trees."""
+    expected = preserved_release_roots(prior, sport)
+    actual = preserved_release_roots(validated_release_roots(candidate), sport)
+    if {path.name for path in expected} != {path.name for path in actual}:
+        raise ValueError("Preserved release roots mismatch")
+
+    def compare(source: Path, target: Path) -> None:
+        before, after = source.lstat(), target.lstat()
+        if before.st_mode != after.st_mode:
+            raise ValueError("Preserved release mode mismatch")
+        if stat.S_ISDIR(before.st_mode):
+            children = list(source.iterdir())
+            if {path.name for path in children} != {path.name for path in target.iterdir()}:
+                raise ValueError("Preserved release paths mismatch")
+            for path in children:
+                compare(path, target / path.name)
+        elif before.st_size != after.st_size:
+            raise ValueError("Preserved release size mismatch")
+        else:
+            with source.open("rb") as left, target.open("rb") as right:
+                if hashlib.file_digest(left, "sha256").digest() != hashlib.file_digest(right, "sha256").digest():
+                    raise ValueError("Preserved release bytes mismatch")
+
+    for path in expected:
+        compare(path, candidate / path.name)
+
+
 @contextmanager
 def compose_release_site(site: Path, archive: Path, *, sport: str, version: str,
                          commit: str, repository: str, archive_sha256: str,
@@ -359,17 +393,16 @@ def compose_release_site(site: Path, archive: Path, *, sport: str, version: str,
             if sport == "football":
                 # The legacy Football root does not own any reserved mount.
                 shutil.copytree(built, candidate)
-                keep = [path for path in roots if path.name in RESERVED_SITE_ROOTS]
             else:
                 candidate.mkdir()
                 shutil.copytree(built, candidate / sport)
-                keep = [path for path in roots if path.name != sport]
-            for path in keep:
+            for path in preserved_release_roots(roots, sport):
                 target = candidate / path.name
                 if path.is_dir():
                     shutil.copytree(path, target)
                 else:
                     shutil.copy2(path, target)
+            verify_preserved_release_roots(roots, candidate, sport)
             yield candidate, digest
 
 
