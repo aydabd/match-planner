@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { createBasketballController } from "../../src/sports/basketball/clockController.js";
 import {
+	BasketballAuditConflictError,
 	BasketballAuditHeadroomError,
 	encodeBasketballSnapshot,
 	encodeDamagedBasketballSnapshot,
@@ -14,6 +15,11 @@ import {
 	disabledSchematicPlan,
 	enableSchematicPlan,
 } from "../../src/sports/basketball/schematicPlan.js";
+
+import {
+	commitTacticalDraft,
+	emptyTacticalHistory,
+} from "../../src/sports/basketball/tacticalHistory.js";
 
 function fixture() {
 	let now = 0;
@@ -478,4 +484,69 @@ it("matches saved Easy identity without equating null IDs and permits exact asso
 	expect(
 		sameBasketballRecoveryRecord(legacy, saved(legacy), saved(unknown)),
 	).toBe(false);
+});
+
+it("retained Easy audit cannot become available when actual time catches up", () => {
+	let now = 0;
+	const controller = createBasketballController(
+		[1, 2, 3, 4, 5],
+		[1, 2, 3, 4],
+		() => now,
+		"basketball.easy-basket-orange-u11.v1",
+	);
+	controller.dispatch({ type: "start-period" });
+	const earlier = {
+		schemaVersion: 4,
+		identity: { schemaVersion: 1 },
+		confirmed: true,
+		checkpoint: controller.checkpoint(10000),
+		plan: disabledSchematicPlan,
+		rotationEnabled: false,
+	};
+	now = 10000;
+	const later = { ...earlier, checkpoint: controller.checkpoint(20000) };
+	const plan = enableSchematicPlan(later.checkpoint.state.lineup);
+	const decision = commitTacticalDraft(
+		emptyTacticalHistory("complete"),
+		plan,
+		plan,
+		[{ player: 1, spot: "lower-middle" }],
+		later.checkpoint.state,
+	);
+	const retained = JSON.stringify(decision.history);
+	const original = encodeDamagedBasketballSnapshot(earlier, retained);
+	const parsed = parseBasketballSnapshot(original);
+	if (parsed.kind !== "valid")
+		throw new Error("Missing valid actual checkpoint");
+	expect(parsed.snapshot.checkpoint).toEqual(earlier.checkpoint);
+	const audit = readBasketballTacticalAudit(
+		parsed.snapshot,
+		parsed.tacticalRaw,
+	);
+	expect(audit).toEqual({ kind: "damaged", stored: { raw: retained } });
+	// The exact literal is canonical for a later observed checkpoint, but
+	// a damaged recovery cannot promote it just because actual time advances.
+	expect(
+		parseBasketballSnapshot(
+			encodeBasketballSnapshot({ ...later, tacticalHistory: decision.history }),
+		),
+	).toMatchObject({
+		kind: "valid",
+		snapshot: { tacticalHistory: decision.history },
+	});
+	if (audit.kind !== "damaged" || audit.stored.raw === undefined)
+		throw new Error("Missing retained audit");
+	expect(() =>
+		encodeDamagedBasketballSnapshot(later, audit.stored.raw),
+	).toThrow(BasketballAuditConflictError);
+	const noncanonical = JSON.stringify(decision.history, null, 2);
+	const preserved = parseBasketballSnapshot(
+		encodeDamagedBasketballSnapshot(later, noncanonical),
+	);
+	if (preserved.kind !== "valid")
+		throw new Error("Missing retained noncanonical actual state");
+	expect(
+		readBasketballTacticalAudit(preserved.snapshot, preserved.tacticalRaw),
+	).toEqual({ kind: "damaged", stored: { raw: noncanonical } });
+	expect(parsed.tacticalRaw).toBe(retained);
 });

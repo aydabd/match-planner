@@ -802,7 +802,7 @@ function mount() {
 		emptyTacticalHistory("complete");
 	let damagedAudit: string | undefined;
 	let lastAssociatedRaw: string | undefined;
-	let recoveryAuditHeadroom = false;
+	let recoveryAuditBlock: "audit-headroom" | "audit-conflict" | undefined;
 	let rotationEnabled = false;
 	let rotationProposal: RotationProposal | undefined;
 	let rotationNoChange = false;
@@ -843,6 +843,7 @@ function mount() {
 		oversized:
 			"Sparad match eller aktuell matchdata är för stor. Inget skrivs över.",
 		"audit-headroom": tacticalMessages.recoveryHeadroom,
+		"audit-conflict": tacticalMessages.recoveryConflict,
 		quota: "Enhetens sparutrymme är fullt. Senaste ändringar sparades inte.",
 		denied: "Lokal sparning är inte tillåten på den här adressen.",
 		contended: "En annan flik använder matchens sparning. Inget skrivs över.",
@@ -988,12 +989,14 @@ function mount() {
 			paintPlan();
 		},
 		update: (view) => {
+			const nextBlock =
+				view.status === "audit-headroom" || view.status === "audit-conflict"
+					? view.status
+					: undefined;
 			recoveryModeLocked =
-				view.active &&
-				(view.status === "saved" || view.status === "audit-headroom");
-			const nextHeadroom = view.status === "audit-headroom";
-			if (recoveryAuditHeadroom !== nextHeadroom) {
-				recoveryAuditHeadroom = nextHeadroom;
+				view.active && (view.status === "saved" || nextBlock !== undefined);
+			if (recoveryAuditBlock !== nextBlock) {
+				recoveryAuditBlock = nextBlock;
 				paintTacticalHistory();
 			}
 			const focused = document.activeElement;
@@ -1785,12 +1788,13 @@ function mount() {
 	function paintTacticalHistory() {
 		const current = tacticalHistory;
 		const blocked = tacticalBlocked();
+		const damaged = recoveryAuditBlock
+			? recoveryMessages[recoveryAuditBlock]
+			: tacticalMessages.damaged;
 		const coverage = standard
 			? tacticalMessages.senior
 			: !current
-				? recoveryAuditHeadroom
-					? tacticalMessages.recoveryHeadroom
-					: tacticalMessages.damaged
+				? damaged
 				: current.coverage === "complete"
 					? tacticalMessages.complete
 					: tacticalMessages.unknownPrefix;
@@ -1803,13 +1807,7 @@ function mount() {
 		tacticalNotice.hidden = Boolean(standard) || !blocked;
 		setText(
 			tacticalNotice,
-			!standard && blocked
-				? current
-					? tacticalMessages.full
-					: recoveryAuditHeadroom
-						? tacticalMessages.recoveryHeadroom
-						: tacticalMessages.damaged
-				: "",
+			!standard && blocked ? (current ? tacticalMessages.full : damaged) : "",
 		);
 		tacticalRestart.hidden = !canRestartAudit();
 		tacticalReverse.hidden = Boolean(standard) || !plan.enabled;
