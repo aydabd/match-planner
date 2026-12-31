@@ -20,6 +20,8 @@ export const tacticalMessages = Object.freeze({
 		"Planändringar kunde inte återställas. Registrerad matchtid och uppställning finns kvar. Du kan påbörja ny planhistorik; tidigare planbeslut blir då fortfarande okända.",
 	recoveryHeadroom:
 		"Lokal sparning är pausad eftersom den skadade planhistoriken inte ryms tillsammans med aktuell matchdata. Tidigare sparad match finns kvar, men nya matchhändelser finns bara i denna session. Påbörja ny planhistorik för att spara aktuell match igen.",
+	recoveryConflict:
+		"Lokal sparning är pausad för att tidigare skadad planhistorik inte ska kunna bli bekräftad automatiskt. Tidigare sparad match finns kvar, men nya matchhändelser finns bara i denna session. Påbörja ny planhistorik för att spara aktuell match igen.",
 	senior:
 		"Placeringarna gäller bara denna session, har ingen planhistorik och återställs inte från en sparad match.",
 	full: "Planhistoriken är full. Inga nya planändringar kan bekräftas. Matchen kan fortsätta.",

@@ -683,3 +683,113 @@ for (const replaceRoster of [false, true]) {
 		else expect(current.plan).toEqual(JSON.parse(prior).plan);
 	});
 }
+
+test("Easy damaged future audit cannot become available when actual time catches up", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description:
+				"#502 damaged Easy audit cannot promote on later actual evidence",
+		},
+	],
+}, async ({ page }) => {
+	test.skip(
+		new URL(page.url()).pathname !== "/",
+		"Local nested mount is deliberately denied",
+	);
+	const recoveryStatus = page.locator("#recovery-status");
+	await page.getByRole("button", { name: "Spara match lokalt" }).click();
+	await expect(recoveryStatus).toContainText("bekräftat lag");
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	await expect(recoveryStatus).toContainText("sparad lokalt");
+	await page.locator("#start").click();
+	await page.clock.fastForward(12000);
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	const earlier = await page.evaluate(() => {
+		const key = Object.keys(sessionStorage)[0];
+		if (!key) throw new Error("Missing saved match");
+		return { key, raw: sessionStorage.getItem(key) };
+	});
+	await page.getByRole("button", { name: "Återuppta klockan" }).click();
+	await page.clock.fastForward(1000);
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await page
+		.getByRole("button", { name: "Planera placeringar", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Föreslå placeringar", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Bekräfta placeringar", exact: true })
+		.click();
+	const damaged = await page.evaluate(({ key, raw }) => {
+		const future = JSON.parse(sessionStorage.getItem(key) ?? "null");
+		const past = JSON.parse(raw ?? "null");
+		if (
+			past.checkpoint.state.elapsedSeconds !== 12 ||
+			future.checkpoint.state.elapsedSeconds !== 13 ||
+			future.tacticalHistory.revisions[0]?.elapsedSeconds !== 13
+		)
+			throw new Error("Expected actual earlier and future checkpoints");
+		past.tacticalHistory = future.tacticalHistory;
+		return JSON.stringify(past);
+	}, earlier);
+	await page.reload();
+	await page.evaluate(
+		({ key, raw }) => {
+			sessionStorage.setItem(key, raw);
+		},
+		{ key: earlier.key, raw: damaged },
+	);
+	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:12");
+	await expect(page.locator("#tactical-notice")).toContainText(
+		"Planändringar kunde inte återställas",
+	);
+	await expect(recoveryStatus).toContainText("sparad lokalt");
+	await page.getByRole("button", { name: "Återuppta klockan" }).click();
+	const prior = await page.evaluate(
+		(key) => sessionStorage.getItem(key),
+		earlier.key,
+	);
+	await page.clock.fastForward(1000);
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:13");
+	await expect(page.locator("#tactical-notice")).toContainText(
+		"inte ska kunna bli bekräftad automatiskt",
+	);
+	expect(
+		await page.evaluate((key) => sessionStorage.getItem(key), earlier.key),
+	).toBe(prior);
+	await page
+		.getByRole("button", { name: "Spelare 1 på plan", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Spelare 5 på bänk", exact: true })
+		.click();
+	await expect(page.locator("#last-event")).toContainText("1 ut, 5 in");
+	expect(
+		await page.evaluate((key) => sessionStorage.getItem(key), earlier.key),
+	).toBe(prior);
+	await page.getByRole("button", { name: "Påbörja ny planhistorik" }).click();
+	await expect(recoveryStatus).toContainText("sparad lokalt");
+	const saved = await page.evaluate(
+		(key) => JSON.parse(sessionStorage.getItem(key) ?? "null"),
+		earlier.key,
+	);
+	expect(saved).toMatchObject({
+		tacticalHistory: { coverage: "unknown-prefix", revisions: [] },
+		checkpoint: {
+			state: {
+				elapsedSeconds: 13,
+				lineup: [5, 2, 3, 4],
+				substitutions: [{ outgoing: [1], incoming: [5] }],
+			},
+		},
+	});
+	await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
+	await expect(page.locator("#tactical-revisions li")).toHaveCount(0);
+});
