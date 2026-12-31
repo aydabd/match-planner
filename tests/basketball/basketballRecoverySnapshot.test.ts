@@ -1,6 +1,11 @@
 import { expect, it } from "vitest";
 import { createBasketballController } from "../../src/sports/basketball/clockController.js";
 import {
+	STANDARD_BASKETBALL_PROFILES,
+	type StandardBasketballProfileId,
+} from "../../src/sports/basketball/policy.js";
+import * as seniorSnapshot from "../../src/sports/basketball/recoverySnapshot.js";
+import {
 	BasketballAuditConflictError,
 	BasketballAuditHeadroomError,
 	encodeBasketballSnapshot,
@@ -15,9 +20,16 @@ import {
 	disabledSchematicPlan,
 	enableSchematicPlan,
 } from "../../src/sports/basketball/schematicPlan.js";
-
 import {
+	applyStandardBasketballJournalAction,
+	beginStandardBasketballJournal,
+	MAX_STANDARD_BASKETBALL_JOURNAL_LENGTH,
+} from "../../src/sports/basketball/standardRecoveryJournal.js";
+import {
+	advanceSeniorTacticalGeneration,
+	commitSeniorTacticalDraft,
 	commitTacticalDraft,
+	emptySeniorTacticalHistory,
 	emptyTacticalHistory,
 } from "../../src/sports/basketball/tacticalHistory.js";
 
@@ -549,4 +561,671 @@ it("retained Easy audit cannot become available when actual time catches up", ()
 		readBasketballTacticalAudit(preserved.snapshot, preserved.tacticalRaw),
 	).toEqual({ kind: "damaged", stored: { raw: noncanonical } });
 	expect(parsed.tacticalRaw).toBe(retained);
+});
+
+const seniorIdentity = {
+	schemaVersion: 2,
+	matchId: "4c4a4fd1-9af0-42e6-9fcc-2d55cb539dc2",
+} as const;
+const seniorWall = 10000;
+function seniorFixture(
+	profileId: StandardBasketballProfileId = STANDARD_BASKETBALL_PROFILES[0].id,
+) {
+	const ready = beginStandardBasketballJournal(
+		[1, 2, 3, 4, 5, 6],
+		[1, 2, 3, 4, 5],
+		profileId,
+	);
+	const active = applyStandardBasketballJournalAction(ready, {
+		type: "start-period",
+	});
+	const recording = applyStandardBasketballJournalAction(active, {
+		type: "record-lineup",
+		lineup: [1, 2, 3, 6],
+		at: null,
+		opportunity: "unknown",
+	});
+	const history = emptySeniorTacticalHistory("complete", ready);
+	const advanced = advanceSeniorTacticalGeneration(history, active, recording);
+	if (!advanced) throw new Error("Missing valid senior history");
+	const plan = enableSchematicPlan(recording.session.lineup);
+	const accepted = commitSeniorTacticalDraft(
+		advanced,
+		plan,
+		plan,
+		[{ player: 6, spot: "lower-middle" }],
+		recording,
+		false,
+		advanced.generation,
+	);
+	const actualRaw = seniorSnapshot.encodeStandardBasketballSnapshot(
+		recording,
+		seniorWall,
+	);
+	const core = JSON.stringify({
+		schemaVersion: 5,
+		identity: seniorIdentity,
+		actual: JSON.parse(actualRaw),
+	});
+	return { recording, ...accepted, actualRaw, core };
+}
+function optionalSenior(core: string, literal: string) {
+	return `${core.slice(0, -1)},"tactical":${literal}}`;
+}
+
+it("v5 nests byte-exact canonical v3 actual object and independently restores plan/history for both senior profiles", () => {
+	expect(typeof seniorSnapshot.encodeSeniorBasketballSnapshot).toBe("function");
+	for (const profile of STANDARD_BASKETBALL_PROFILES) {
+		const f = seniorFixture(profile.id);
+		const actual = seniorSnapshot.parseStandardBasketballSnapshot(f.actualRaw);
+		if (actual.kind !== "valid") throw new Error("Missing exact v3 actual");
+		expect(f.actualRaw).toBe(
+			JSON.stringify({
+				schemaVersion: 3,
+				confirmed: true,
+				profileId: profile.id,
+				savedWallMs: seniorWall,
+				journal: JSON.stringify(f.recording.journal),
+			}),
+		);
+		for (const identity of [
+			seniorIdentity,
+			{ schemaVersion: 1 },
+			{ schemaVersion: 2, matchId: null },
+		]) {
+			const raw = seniorSnapshot.encodeSeniorBasketballSnapshot(
+				f.recording,
+				seniorWall,
+				identity,
+				f.plan,
+				f.history,
+			);
+			expect(raw).toBe(
+				JSON.stringify({
+					schemaVersion: 5,
+					identity,
+					actual: JSON.parse(f.actualRaw),
+					tactical: { plan: f.plan, history: f.history },
+				}),
+			);
+			expect(seniorSnapshot.parseSeniorBasketballSnapshot(raw)).toEqual({
+				kind: "valid",
+				snapshot: {
+					schemaVersion: 5,
+					identity,
+					actual: actual.snapshot,
+					audit: { kind: "available", plan: f.plan, history: f.history },
+				},
+			});
+			expect(seniorSnapshot.parseStandardBasketballSnapshot(raw)).toEqual({
+				kind: "unsupported",
+			});
+			expect(seniorSnapshot.parseBasketballSnapshot(raw)).toEqual({
+				kind: "unsupported",
+			});
+		}
+		expect(
+			seniorSnapshot.readStandardBasketballTacticalAudit(actual.snapshot),
+		).toEqual({
+			kind: "available",
+			plan: disabledSchematicPlan,
+			history: emptySeniorTacticalHistory("unknown-prefix", f.recording),
+		});
+	}
+});
+
+it("retains byte-identical old Easy v1/v2/v4 and senior v3 codecs without inventing legacy tactical history", () => {
+	const easy = fixture();
+	const v2 = { ...easy, schemaVersion: 2, matchId: seniorIdentity.matchId };
+	const v4 = {
+		...easy,
+		schemaVersion: 4,
+		identity: seniorIdentity,
+		tacticalHistory: { coverage: "complete", revisions: [] },
+	};
+	for (const value of [easy, v2, v4]) {
+		const raw = JSON.stringify(value);
+		expect(encodeBasketballSnapshot(value)).toBe(raw);
+		expect(parseBasketballSnapshot(raw)).toEqual({
+			kind: "valid",
+			snapshot: value,
+		});
+	}
+	const f = seniorFixture();
+	const legacy = seniorSnapshot.parseStandardBasketballSnapshot(f.actualRaw);
+	if (legacy.kind !== "valid") throw new Error("Missing legacy actual");
+	expect(
+		seniorSnapshot.encodeStandardBasketballSnapshot(
+			legacy.snapshot.recording,
+			legacy.snapshot.savedWallMs,
+		),
+	).toBe(f.actualRaw);
+	expect(
+		seniorSnapshot.readStandardBasketballTacticalAudit(legacy.snapshot),
+	).toMatchObject({
+		kind: "available",
+		plan: { enabled: false },
+		history: { coverage: "unknown-prefix", revisions: [] },
+	});
+});
+
+it("fails closed on malformed or noncanonical v5 outer/core and never rescues invalid actual journal with valid tactics", () => {
+	const f = seniorFixture();
+	const actual = JSON.parse(f.actualRaw);
+	const valid = seniorSnapshot.encodeSeniorBasketballSnapshot(
+		f.recording,
+		seniorWall,
+		seniorIdentity,
+		f.plan,
+		f.history,
+	);
+	const tail = JSON.stringify({ plan: f.plan, history: f.history });
+	for (const raw of [
+		undefined,
+		"{",
+		"null",
+		` ${valid}`,
+		`${valid} `,
+		`${valid.slice(0, -1)},"other":true}`,
+		`${valid.slice(0, -1)},"tactical":null}`,
+		valid.replace('"schemaVersion":5', '"schemaVersion":5,"schemaVersion":5'),
+		valid.replace('"identity":', '"identity":null,"identity":'),
+		valid.replace('"actual":', '"actual":null,"actual":'),
+		valid.replace('"confirmed":true', '"confirmed":true,"confirmed":true'),
+		valid.replace('"schemaVersion":3', '"schemaVersion":3,"schemaVersion":3'),
+		valid.replace('"actual":{', '"actual": {'),
+		JSON.stringify({
+			identity: seniorIdentity,
+			schemaVersion: 5,
+			actual,
+			tactical: { plan: f.plan, history: f.history },
+		}),
+		JSON.stringify({
+			schemaVersion: 5,
+			identity: { schemaVersion: 1, matchId: null },
+			actual,
+		}),
+		JSON.stringify({
+			schemaVersion: 5,
+			identity: { schemaVersion: 2, matchId: "invalid" },
+			actual,
+		}),
+		JSON.stringify({
+			schemaVersion: 5,
+			identity: seniorIdentity,
+			actual: f.actualRaw,
+		}),
+		optionalSenior(
+			JSON.stringify({
+				schemaVersion: 5,
+				identity: seniorIdentity,
+				actual: { ...actual, unknown: true },
+			}),
+			tail,
+		),
+		optionalSenior(
+			JSON.stringify({
+				schemaVersion: 5,
+				identity: seniorIdentity,
+				actual: { ...actual, confirmed: false },
+			}),
+			tail,
+		),
+		optionalSenior(
+			JSON.stringify({
+				schemaVersion: 5,
+				identity: seniorIdentity,
+				actual: { ...actual, profileId: "unknown" },
+			}),
+			tail,
+		),
+		optionalSenior(
+			JSON.stringify({
+				schemaVersion: 5,
+				identity: seniorIdentity,
+				actual: { ...actual, journal: "{}" },
+			}),
+			tail,
+		),
+		optionalSenior(
+			JSON.stringify({
+				schemaVersion: 5,
+				identity: seniorIdentity,
+				actual: {
+					...actual,
+					journal: " ".repeat(MAX_STANDARD_BASKETBALL_JOURNAL_LENGTH + 1),
+				},
+			}),
+			tail,
+		),
+		optionalSenior(f.core, 'null,"tactical":null'),
+		optionalSenior(f.core, 'null,"other":true'),
+		optionalSenior(f.core, '"unterminated'),
+	])
+		expect(seniorSnapshot.parseSeniorBasketballSnapshot(raw).kind).not.toBe(
+			"valid",
+		);
+	expect(
+		seniorSnapshot.parseSeniorBasketballSnapshot(
+			valid.replace('"schemaVersion":5', '"schemaVersion":6'),
+		),
+	).toEqual({ kind: "unsupported" });
+});
+
+it("invalid or noncanonical optional plan/history/generation is damaged independently of authoritative actual", () => {
+	const f = seniorFixture();
+	const actual = seniorSnapshot.parseStandardBasketballSnapshot(f.actualRaw);
+	if (actual.kind !== "valid") throw new Error("Missing actual");
+	const expected = {
+		schemaVersion: 5,
+		identity: seniorIdentity,
+		actual: actual.snapshot,
+	};
+	const validLiteral = JSON.stringify({ plan: f.plan, history: f.history });
+	for (const literal of [
+		"null",
+		"{}",
+		'{ "extra":1, "extra":2 }',
+		` ${validLiteral}`,
+		`${"[".repeat(20000)}null${"]".repeat(20000)}`,
+		JSON.stringify({ history: f.history, plan: f.plan }),
+		JSON.stringify({
+			plan: { ...f.plan, lineup: [1, 2, 3, 5] },
+			history: f.history,
+		}),
+		JSON.stringify({ plan: f.plan, history: { ...f.history, generation: 0 } }),
+		JSON.stringify({
+			plan: f.plan,
+			history: { ...f.history, profileId: STANDARD_BASKETBALL_PROFILES[1].id },
+		}),
+		JSON.stringify({
+			plan: f.plan,
+			history: {
+				...f.history,
+				revisions: f.history.revisions.map((revision) => ({
+					...revision,
+					observedElapsedTicks: 1,
+				})),
+			},
+		}),
+	]) {
+		const raw = optionalSenior(f.core, literal);
+		expect(seniorSnapshot.parseSeniorBasketballSnapshot(raw)).toEqual({
+			kind: "valid",
+			snapshot: {
+				...expected,
+				audit: { kind: "damaged", stored: { raw: literal } },
+			},
+		});
+	}
+	expect(seniorSnapshot.parseSeniorBasketballSnapshot(f.core)).toEqual({
+		kind: "valid",
+		snapshot: { ...expected, audit: { kind: "damaged", stored: {} } },
+	});
+	for (const plan of [
+		null,
+		{ enabled: false, placements: [] },
+		{ ...f.plan, lineup: [1, 2, 3, 5] },
+	])
+		expect(() =>
+			seniorSnapshot.encodeSeniorBasketballSnapshot(
+				f.recording,
+				seniorWall,
+				seniorIdentity,
+				plan,
+				f.history,
+			),
+		).toThrow();
+	for (const history of [
+		undefined,
+		null,
+		{ ...f.history, generation: 0 },
+		{ ...f.history, private: "fiction" },
+	])
+		expect(() =>
+			seniorSnapshot.encodeSeniorBasketballSnapshot(
+				f.recording,
+				seniorWall,
+				seniorIdentity,
+				f.plan,
+				history,
+			),
+		).toThrow();
+});
+
+it("retained-only v5 encoding derives literal from exact damaged previous raw and rejects unrelated scope or healthy raw", () => {
+	const f = seniorFixture();
+	const literal = '{ "duplicate":1, "duplicate":2 }';
+	const prior = optionalSenior(f.core, literal);
+	const updated = applyStandardBasketballJournalAction(f.recording, {
+		type: "observe-clock",
+		elapsedTicks: 20,
+		clock: "stopped",
+		coverage: "unknown",
+	});
+	const actual = seniorSnapshot.encodeStandardBasketballSnapshot(
+		updated,
+		seniorWall + 1,
+	);
+	const core = JSON.stringify({
+		schemaVersion: 5,
+		identity: seniorIdentity,
+		actual: JSON.parse(actual),
+	});
+	expect(
+		seniorSnapshot.encodeDamagedSeniorBasketballSnapshot(
+			updated,
+			seniorWall + 1,
+			seniorIdentity,
+			prior,
+		),
+	).toBe(optionalSenior(core, literal));
+	expect(
+		seniorSnapshot.encodeDamagedSeniorBasketballSnapshot(
+			updated,
+			seniorWall + 1,
+			seniorIdentity,
+			f.core,
+		),
+	).toBe(core);
+	const healthy = seniorSnapshot.encodeSeniorBasketballSnapshot(
+		f.recording,
+		seniorWall,
+		seniorIdentity,
+		f.plan,
+		f.history,
+	);
+	for (const bad of [
+		healthy,
+		literal,
+		'null,"unexpected":true',
+		f.actualRaw,
+		`${prior} `,
+	])
+		expect(() =>
+			seniorSnapshot.encodeDamagedSeniorBasketballSnapshot(
+				updated,
+				seniorWall + 1,
+				seniorIdentity,
+				bad,
+			),
+		).toThrow();
+	for (const identity of [
+		{ schemaVersion: 1 },
+		{ schemaVersion: 2, matchId: null },
+		{ schemaVersion: 2, matchId: "a4c24e23-0e22-4fdc-8a3c-d5bb1d262204" },
+	])
+		expect(() =>
+			seniorSnapshot.encodeDamagedSeniorBasketballSnapshot(
+				updated,
+				seniorWall + 1,
+				identity,
+				prior,
+			),
+		).toThrow();
+	const unrelated = seniorFixture(STANDARD_BASKETBALL_PROFILES[1].id);
+	expect(() =>
+		seniorSnapshot.encodeDamagedSeniorBasketballSnapshot(
+			unrelated.recording,
+			seniorWall,
+			seniorIdentity,
+			prior,
+		),
+	).toThrow();
+});
+
+it("exact full v5 cap permits retained damaged literal, rejects +1 and later actual growth without trimming", () => {
+	const f = seniorFixture();
+	const overhead = ',"tactical":""'.length;
+	const literal = JSON.stringify(
+		"x".repeat(MAX_BASKETBALL_SNAPSHOT_LENGTH - f.core.length - overhead),
+	);
+	const original = optionalSenior(f.core, literal);
+	expect(original.length).toBe(MAX_BASKETBALL_SNAPSHOT_LENGTH);
+	expect(seniorSnapshot.parseSeniorBasketballSnapshot(original).kind).toBe(
+		"valid",
+	);
+	expect(
+		seniorSnapshot.encodeDamagedSeniorBasketballSnapshot(
+			f.recording,
+			seniorWall,
+			seniorIdentity,
+			original,
+		),
+	).toBe(original);
+	expect(
+		seniorSnapshot.parseSeniorBasketballSnapshot(
+			optionalSenior(f.core, `${literal.slice(0, -1)}x"`),
+		),
+	).toEqual({ kind: "invalid" });
+	const updated = applyStandardBasketballJournalAction(f.recording, {
+		type: "observe-clock",
+		elapsedTicks: 20,
+		clock: "stopped",
+		coverage: "unknown",
+	});
+	expect(() =>
+		seniorSnapshot.encodeDamagedSeniorBasketballSnapshot(
+			updated,
+			seniorWall + 1,
+			seniorIdentity,
+			original,
+		),
+	).toThrow(BasketballAuditHeadroomError);
+	expect(seniorSnapshot.parseSeniorBasketballSnapshot(original).kind).toBe(
+		"valid",
+	);
+	const restarted = seniorSnapshot.encodeSeniorBasketballSnapshot(
+		updated,
+		seniorWall + 1,
+		seniorIdentity,
+		disabledSchematicPlan,
+		emptySeniorTacticalHistory("unknown-prefix", updated),
+	);
+	expect(seniorSnapshot.parseSeniorBasketballSnapshot(restarted)).toMatchObject(
+		{
+			kind: "valid",
+			snapshot: {
+				actual: { recording: updated },
+				audit: {
+					kind: "available",
+					plan: disabledSchematicPlan,
+					history: { coverage: "unknown-prefix", revisions: [] },
+				},
+			},
+		},
+	);
+	const badCore = {
+		...updated,
+		session: { ...updated.session, periodElapsedTicks: 21 },
+	};
+	expect(() =>
+		seniorSnapshot.encodeDamagedSeniorBasketballSnapshot(
+			badCore,
+			seniorWall + 1,
+			seniorIdentity,
+			original,
+		),
+	).toThrow();
+	try {
+		seniorSnapshot.encodeDamagedSeniorBasketballSnapshot(
+			badCore,
+			seniorWall + 1,
+			seniorIdentity,
+			original,
+		);
+	} catch (error) {
+		expect(error).not.toBeInstanceOf(BasketballAuditHeadroomError);
+	}
+});
+
+it("retained damaged senior tactics never silently become available when later actual facts make them valid", () => {
+	const f = seniorFixture();
+	const laterClock = applyStandardBasketballJournalAction(f.recording, {
+		type: "observe-clock",
+		elapsedTicks: 20,
+		clock: "stopped",
+		coverage: "unknown",
+	});
+	const future = commitSeniorTacticalDraft(
+		f.history,
+		f.plan,
+		f.plan,
+		[],
+		laterClock,
+		false,
+		f.history.generation,
+	);
+	const laterLineup = applyStandardBasketballJournalAction(f.recording, {
+		type: "record-lineup",
+		lineup: [1, 2, 3, 5],
+		at: null,
+		opportunity: "unknown",
+	});
+	for (const [actual, plan, history] of [
+		[laterClock, future.plan, future.history],
+		[
+			laterLineup,
+			enableSchematicPlan(laterLineup.session.lineup),
+			emptySeniorTacticalHistory("unknown-prefix", laterLineup),
+		],
+	] as const) {
+		const literal = JSON.stringify({ plan, history });
+		const prior = optionalSenior(f.core, literal);
+		expect(seniorSnapshot.parseSeniorBasketballSnapshot(prior)).toMatchObject({
+			kind: "valid",
+			snapshot: { audit: { kind: "damaged", stored: { raw: literal } } },
+		});
+		const healthy = seniorSnapshot.encodeSeniorBasketballSnapshot(
+			actual,
+			seniorWall + 1,
+			seniorIdentity,
+			plan,
+			history,
+		);
+		expect(seniorSnapshot.parseSeniorBasketballSnapshot(healthy)).toMatchObject(
+			{ kind: "valid", snapshot: { audit: { kind: "available" } } },
+		);
+		const actualRaw = seniorSnapshot.encodeStandardBasketballSnapshot(
+			actual,
+			seniorWall + 1,
+		);
+		expect(() =>
+			seniorSnapshot.encodeDamagedSeniorBasketballSnapshot(
+				actual,
+				seniorWall + 1,
+				seniorIdentity,
+				prior,
+			),
+		).toThrow(seniorSnapshot.BasketballAuditConflictError);
+		expect(seniorSnapshot.parseSeniorBasketballSnapshot(prior)).toMatchObject({
+			kind: "valid",
+			snapshot: { audit: { kind: "damaged", stored: { raw: literal } } },
+		});
+		expect(
+			seniorSnapshot.encodeStandardBasketballSnapshot(actual, seniorWall + 1),
+		).toBe(actualRaw);
+		const noncanonical = optionalSenior(f.core, ` ${literal}`);
+		const retained = seniorSnapshot.encodeDamagedSeniorBasketballSnapshot(
+			actual,
+			seniorWall + 1,
+			seniorIdentity,
+			noncanonical,
+		);
+		expect(
+			seniorSnapshot.parseSeniorBasketballSnapshot(retained),
+		).toMatchObject({
+			kind: "valid",
+			snapshot: { audit: { kind: "damaged", stored: { raw: ` ${literal}` } } },
+		});
+		const restarted = seniorSnapshot.encodeSeniorBasketballSnapshot(
+			actual,
+			seniorWall + 1,
+			seniorIdentity,
+			disabledSchematicPlan,
+			emptySeniorTacticalHistory("unknown-prefix", actual),
+		);
+		expect(
+			seniorSnapshot.parseSeniorBasketballSnapshot(restarted),
+		).toMatchObject({
+			kind: "valid",
+			snapshot: {
+				actual: { recording: actual },
+				audit: {
+					kind: "available",
+					plan: disabledSchematicPlan,
+					history: { coverage: "unknown-prefix", revisions: [] },
+				},
+			},
+		});
+	}
+});
+
+it("senior deletion matches only the same actual roster and profile plus canonical identity or exact raw lineage", () => {
+	const f = seniorFixture();
+	const other = seniorFixture(STANDARD_BASKETBALL_PROFILES[1].id);
+	const saved = seniorSnapshot.encodeSeniorBasketballSnapshot(
+		f.recording,
+		seniorWall,
+		seniorIdentity,
+		f.plan,
+		f.history,
+	);
+	const foreign = seniorSnapshot.encodeSeniorBasketballSnapshot(
+		other.recording,
+		seniorWall,
+		seniorIdentity,
+		other.plan,
+		other.history,
+	);
+	const legacy = { schemaVersion: 1 } as const;
+	const unknown = { schemaVersion: 2, matchId: null } as const;
+	const anonymous = seniorSnapshot.encodeSeniorBasketballSnapshot(
+		f.recording,
+		seniorWall,
+		unknown,
+		f.plan,
+		f.history,
+	);
+	expect(
+		seniorSnapshot.sameSeniorRecoveryRecord(f.recording, seniorIdentity, saved),
+	).toBe(true);
+	expect(
+		seniorSnapshot.sameSeniorRecoveryRecord(
+			f.recording,
+			seniorIdentity,
+			foreign,
+			foreign,
+		),
+	).toBe(false);
+	expect(
+		seniorSnapshot.sameSeniorRecoveryRecord(f.recording, unknown, anonymous),
+	).toBe(false);
+	expect(
+		seniorSnapshot.sameSeniorRecoveryRecord(
+			f.recording,
+			unknown,
+			anonymous,
+			anonymous,
+		),
+	).toBe(true);
+	expect(
+		seniorSnapshot.sameSeniorRecoveryRecord(f.recording, legacy, f.actualRaw),
+	).toBe(false);
+	expect(
+		seniorSnapshot.sameSeniorRecoveryRecord(
+			f.recording,
+			legacy,
+			f.actualRaw,
+			f.actualRaw,
+		),
+	).toBe(true);
+	expect(
+		seniorSnapshot.sameSeniorRecoveryRecord(
+			f.recording,
+			seniorIdentity,
+			f.actualRaw,
+			f.actualRaw,
+		),
+	).toBe(false);
 });

@@ -41,13 +41,17 @@ import {
 	type RecoveryStatus,
 } from "./recoveryFlow.js";
 import {
+	BasketballAuditHeadroomError,
 	type BasketballSnapshotIdentity,
 	encodeBasketballSnapshot,
 	encodeDamagedBasketballSnapshot,
-	encodeStandardBasketballSnapshot,
+	encodeDamagedSeniorBasketballSnapshot,
+	encodeSeniorBasketballSnapshot,
 	MAX_BASKETBALL_SNAPSHOT_LENGTH,
 	readBasketballTacticalAudit,
+	readStandardBasketballTacticalAudit,
 	sameBasketballRecoveryRecord,
+	sameSeniorRecoveryRecord,
 } from "./recoverySnapshot.js";
 import { appendRosterName, playerLabel, rosterLabels } from "./rosterLabels.js";
 import {
@@ -82,11 +86,17 @@ import {
 	standardQuarterTicks,
 } from "./standardSession.js";
 import {
+	advanceSeniorTacticalGeneration,
+	commitSeniorTacticalDraft,
 	commitTacticalDraft,
+	emptySeniorTacticalHistory,
 	emptyTacticalHistory,
 	MAX_TACTICAL_REVISIONS,
+	reverseSeniorTacticalRevision,
 	reverseTacticalRevision,
+	reversibleSeniorTacticalRevision,
 	reversibleTacticalRevision,
+	type SeniorTacticalHistory,
 	type TacticalHistory,
 } from "./tacticalHistory.js";
 import { tacticalMessages } from "./tacticalMessages.js";
@@ -800,6 +810,10 @@ function mount() {
 	let plan: SchematicPlan = disabledSchematicPlan;
 	let tacticalHistory: TacticalHistory | undefined =
 		emptyTacticalHistory("complete");
+	let seniorHistory: SeniorTacticalHistory | undefined;
+	let seniorDamagedRaw: string | undefined;
+	let draftGeneration: number | undefined;
+	let selectionGeneration: number | undefined;
 	let damagedAudit: string | undefined;
 	let lastAssociatedRaw: string | undefined;
 	let recoveryAuditBlock: "audit-headroom" | "audit-conflict" | undefined;
@@ -830,6 +844,8 @@ function mount() {
 		existing:
 			"En sparad match finns. Återuppta den eller radera den uttryckligen. En återställning ersätter aktuell osparad match.",
 		empty: "Ingen sparad match hittades.",
+		"standard-sync":
+			"Sparad seniormatch väntar på bekräftade matchobservationer. Inget skrivs över före synkronisering.",
 		"needs-sync":
 			"Klockan var igång. Återuppta bara om den gick hela tiden med oförändrad uppställning. Annars behåll den sparade matchen; tiden kan inte bekräftas här.",
 		invalid:
@@ -877,10 +893,25 @@ function mount() {
 						window,
 					),
 		snapshot: () => {
-			if (standard)
-				return standard.needsSync()
-					? undefined
-					: encodeStandardBasketballSnapshot(standard.read(), Date.now());
+			if (standard) {
+				if (standard.needsSync()) return undefined;
+				if (seniorHistory)
+					return encodeSeniorBasketballSnapshot(
+						standard.read(),
+						Date.now(),
+						identity,
+						plan,
+						seniorHistory,
+					);
+				if (seniorDamagedRaw !== undefined)
+					return encodeDamagedSeniorBasketballSnapshot(
+						standard.read(),
+						Date.now(),
+						identity,
+						seniorDamagedRaw,
+					);
+				throw new BasketballAuditHeadroomError();
+			}
 			if (!confirmed) return undefined;
 			const core = {
 				schemaVersion: 4,
@@ -898,6 +929,8 @@ function mount() {
 		wall: () => Date.now(),
 		restore: ({ controller: restored, snapshot, tacticalRaw }) => {
 			standard = undefined;
+			seniorHistory = undefined;
+			seniorDamagedRaw = undefined;
 			resetStandardEstimate();
 			standardDraft = undefined;
 			setText(
@@ -940,7 +973,10 @@ function mount() {
 			paintLineup();
 			showTab(pages.match);
 		},
-		restoreStandard: (snapshot) => {
+		standardNeedsSync: () => standard?.needsSync() ?? false,
+		seniorSelected: () => Boolean(standard) || isSeniorSelected(),
+		restoreStandard: (stored) => {
+			const snapshot = stored.schemaVersion === 5 ? stored.actual : stored;
 			lastAssociatedRaw = undefined;
 			standard = restoreStandardMatch(snapshot.recording, snapshot.profileId);
 			resetStandardEstimate();
@@ -951,12 +987,17 @@ function mount() {
 			labelMode.value = "numbered";
 			count.value = String(snapshot.recording.session.players.length);
 			profileChoice.value = snapshot.profileId;
-			plan = disabledSchematicPlan;
+			identity =
+				stored.schemaVersion === 5 ? stored.identity : { schemaVersion: 1 };
+			const audit = readStandardBasketballTacticalAudit(stored);
+			plan = audit.kind === "available" ? audit.plan : disabledSchematicPlan;
+			seniorHistory = audit.kind === "available" ? audit.history : undefined;
+			seniorDamagedRaw = undefined;
 			tacticalHistory = undefined;
 			damagedAudit = undefined;
 			setText(
 				planStatus,
-				"Planerade placeringar återställs inte från en sparad seniormatch.",
+				audit.kind === "damaged" ? tacticalMessages.damaged : "",
 			);
 			rotationEnabled = false;
 			clearRotation();
@@ -974,9 +1015,31 @@ function mount() {
 			showTab(pages.match);
 		},
 		associate: (raw) => {
-			if (confirmed && !standard) lastAssociatedRaw = raw;
+			if (confirmed) {
+				lastAssociatedRaw = raw;
+				if (standard && !seniorHistory) seniorDamagedRaw = raw;
+			}
 		},
 		discarded: (raw) => {
+			if (confirmed && standard) {
+				if (
+					!sameSeniorRecoveryRecord(
+						standard.read(),
+						identity,
+						raw,
+						lastAssociatedRaw,
+					)
+				)
+					return;
+				seniorHistory = emptySeniorTacticalHistory(
+					"unknown-prefix",
+					standard.read(),
+				);
+				seniorDamagedRaw = undefined;
+				lastAssociatedRaw = undefined;
+				paintPlan();
+				return;
+			}
 			if (
 				!confirmed ||
 				standard ||
@@ -994,7 +1057,11 @@ function mount() {
 					? view.status
 					: undefined;
 			recoveryModeLocked =
-				view.active && (view.status === "saved" || nextBlock !== undefined);
+				view.active &&
+				(Boolean(standard) ||
+					view.status === "saved" ||
+					view.status === "standard-sync" ||
+					nextBlock !== undefined);
 			if (recoveryAuditBlock !== nextBlock) {
 				recoveryAuditBlock = nextBlock;
 				paintTacticalHistory();
@@ -1493,7 +1560,14 @@ function mount() {
 	function dispatchStandard(action: StandardBasketballAction) {
 		if (!standard) return;
 		try {
+			const previous = standard.read();
 			standard.dispatch(action);
+			const next = standard.read();
+			seniorHistory = advanceSeniorTacticalGeneration(
+				seniorHistory,
+				previous,
+				next,
+			);
 			if (
 				estimateToggle.checked &&
 				!document.hidden &&
@@ -1504,8 +1578,26 @@ function mount() {
 				standardEstimate.observe(standard.read().session);
 			else if (action.type !== "record-lineup" || action.at === null)
 				standardEstimate.invalidate();
-			if (action.type === "record-lineup")
-				updatePlanLineup(standard.read().session.lineup);
+			if (
+				(action.type === "record-lineup" && previous !== next) ||
+				action.type === "resynchronize"
+			) {
+				const outgoing = previous.session.lineup.filter(
+					(id) => !next.session.lineup.includes(id),
+				);
+				const incoming = next.session.lineup.filter(
+					(id) => !previous.session.lineup.includes(id),
+				);
+				const knownPair =
+					action.type === "record-lineup" &&
+					action.at !== null &&
+					action.opportunity === "confirmed" &&
+					previous.session.lineup.length === confirmedStandard()?.onCourt &&
+					next.session.lineup.length === confirmedStandard()?.onCourt &&
+					outgoing.length === 1 &&
+					incoming.length === 1;
+				updateSeniorPlanLineup(next.session.lineup, knownPair);
+			}
 			paintPlan();
 			standardDraft = undefined;
 			outgoing = undefined;
@@ -1603,7 +1695,17 @@ function mount() {
 				);
 		} else {
 			try {
+				const previous = standard.read();
 				standard.confirmBoundary(actualPeriod, standardSyncUnchanged.checked);
+				const next = standard.read();
+				seniorHistory = advanceSeniorTacticalGeneration(
+					seniorHistory,
+					previous,
+					next,
+				);
+				updateSeniorPlanLineup(next.session.lineup, false);
+				outgoing = undefined;
+				standardDraft = undefined;
 				paintPlan();
 				resetStandardInputs();
 				paintLineup();
@@ -1775,55 +1877,107 @@ function mount() {
 			);
 		}
 	}
-	function tacticalBlocked() {
-		return (
-			!standard &&
-			(!tacticalHistory ||
-				tacticalHistory.revisions.length >= MAX_TACTICAL_REVISIONS)
+	function updateSeniorPlanLineup(
+		lineup: readonly number[],
+		transfer: boolean,
+	) {
+		if (!plan.enabled) return;
+		if (transfer) {
+			updatePlanLineup(lineup);
+			return;
+		}
+		const base = enableSchematicPlan(lineup);
+		plan = applySchematicDraft(
+			base,
+			base,
+			plan.placements.filter(({ player }) => lineup.includes(player)),
 		);
 	}
+	function acceptSeniorOptional(
+		nextPlan: SchematicPlan,
+		nextHistory: SeniorTacticalHistory,
+	) {
+		const match = standard;
+		if (!match || match.needsSync()) return false;
+		if (nextPlan === plan && nextHistory === seniorHistory) return true;
+		return recovery.commitOptional(
+			() =>
+				encodeSeniorBasketballSnapshot(
+					match.read(),
+					Date.now(),
+					identity,
+					nextPlan,
+					nextHistory,
+				),
+			() => {
+				plan = nextPlan;
+				seniorHistory = nextHistory;
+				seniorDamagedRaw = undefined;
+			},
+		);
+	}
+	function tacticalBlocked() {
+		return standard
+			? !seniorHistory ||
+					seniorHistory.revisions.length >= MAX_TACTICAL_REVISIONS
+			: !tacticalHistory ||
+					tacticalHistory.revisions.length >= MAX_TACTICAL_REVISIONS;
+	}
 	function canRestartAudit() {
-		return confirmed && !standard && !tacticalHistory;
+		return (
+			confirmed &&
+			(standard
+				? !standard.needsSync() &&
+					(!seniorHistory || recoveryAuditBlock !== undefined)
+				: !tacticalHistory)
+		);
 	}
 	function paintTacticalHistory() {
-		const current = tacticalHistory;
+		const current = standard ? seniorHistory : tacticalHistory;
 		const blocked = tacticalBlocked();
 		const damaged = recoveryAuditBlock
 			? recoveryMessages[recoveryAuditBlock]
 			: tacticalMessages.damaged;
-		const coverage = standard
-			? tacticalMessages.senior
-			: !current
-				? damaged
-				: current.coverage === "complete"
-					? tacticalMessages.complete
-					: tacticalMessages.unknownPrefix;
+		const coverage = !current
+			? damaged
+			: current.coverage === "complete"
+				? tacticalMessages.complete
+				: tacticalMessages.unknownPrefix;
 		setText(
 			tacticalCoverage,
-			!standard && current
+			current
 				? tacticalMessages.withCount(coverage, current.revisions.length)
 				: coverage,
 		);
-		tacticalNotice.hidden = Boolean(standard) || !blocked;
+		tacticalNotice.hidden = !blocked;
 		setText(
 			tacticalNotice,
-			!standard && blocked ? (current ? tacticalMessages.full : damaged) : "",
+			blocked ? (current ? tacticalMessages.full : damaged) : "",
 		);
 		tacticalRestart.hidden = !canRestartAudit();
-		tacticalReverse.hidden = Boolean(standard) || !plan.enabled;
+		tacticalReverse.hidden = !plan.enabled;
 		tacticalReverse.disabled =
 			!canPlan() ||
 			blocked ||
 			!current ||
-			!reversibleTacticalRevision(current, plan, controller.read());
-		tacticalEmpty.hidden =
-			Boolean(standard) || !current || current.revisions.length !== 0;
-		tacticalRevisions.hidden =
-			Boolean(standard) || !current || current.revisions.length === 0;
+			!(standard && seniorHistory
+				? reversibleSeniorTacticalRevision(
+						seniorHistory,
+						plan,
+						standard.read(),
+						standard.needsSync(),
+					)
+				: tacticalHistory &&
+					reversibleTacticalRevision(tacticalHistory, plan, controller.read()));
+		tacticalEmpty.hidden = current?.revisions.length !== 0;
+		tacticalRevisions.hidden = !current || current.revisions.length === 0;
 		tacticalRevisions.replaceChildren(
-			...(standard ? [] : (current?.revisions ?? [])).map((revision) => {
+			...(current?.revisions ?? []).map((revision) => {
 				const row = document.createElement("li");
-				row.textContent = tacticalMessages.revision(revision);
+				row.textContent =
+					"observedElapsedTicks" in revision
+						? tacticalMessages.seniorRevision(revision)
+						: tacticalMessages.revision(revision);
 				return row;
 			}),
 		);
@@ -1831,9 +1985,22 @@ function mount() {
 	function acceptTacticalDraft(
 		base: SchematicPlan,
 		draft: readonly Readonly<{ player: number; spot: string }>[],
+		generation = draftGeneration,
 	) {
 		if (standard) {
-			plan = applySchematicDraft(plan, base, draft);
+			if (!seniorHistory || generation === undefined)
+				throw new Error("Senior audit unavailable");
+			const accepted = commitSeniorTacticalDraft(
+				seniorHistory,
+				plan,
+				base,
+				draft,
+				standard.read(),
+				standard.needsSync(),
+				generation,
+			);
+			if (!acceptSeniorOptional(accepted.plan, accepted.history))
+				throw new Error("Senior plan not saved");
 			return;
 		}
 		if (!tacticalHistory) throw new Error("Tactical audit unavailable");
@@ -1854,10 +2021,17 @@ function mount() {
 		planDraft.disabled = locked || blocked;
 		planApply.disabled = locked || blocked;
 		planSuggest.disabled = locked || blocked || !canSuggestPlan();
-		planToggle.disabled = locked;
-		if (draftBase === plan && planLocked === locked) return;
+		planToggle.disabled =
+			locked || (Boolean(standard) && blocked && !plan.enabled);
+		if (
+			draftBase === plan &&
+			planLocked === locked &&
+			draftGeneration === seniorHistory?.generation
+		)
+			return;
 		planLocked = locked;
 		draftBase = plan;
+		draftGeneration = seniorHistory?.generation;
 		planToggle.setAttribute("aria-pressed", String(plan.enabled));
 		planDetails.hidden = !plan.enabled;
 		courtEnclosure.dataset.plan = String(plan.enabled);
@@ -1895,20 +2069,40 @@ function mount() {
 	planToggle.addEventListener("click", () => {
 		if (!canPlan()) return;
 		const lineup = standard?.read().session.lineup ?? controller.read().lineup;
-		plan = plan.enabled ? disabledSchematicPlan : enableSchematicPlan(lineup);
+		const nextPlan = plan.enabled
+			? disabledSchematicPlan
+			: enableSchematicPlan(lineup);
 		if (standard) {
+			if (!seniorHistory) {
+				if (
+					!plan.enabled ||
+					!recovery.commitOptional(
+						() => {
+							throw new BasketballAuditHeadroomError();
+						},
+						() => {
+							plan = disabledSchematicPlan;
+						},
+					)
+				) {
+					setText(planStatus, tacticalMessages.rejected);
+					return;
+				}
+			} else if (
+				(!plan.enabled && tacticalBlocked()) ||
+				!acceptSeniorOptional(nextPlan, seniorHistory)
+			) {
+				setText(planStatus, tacticalMessages.rejected);
+				return;
+			}
 			outgoing = undefined;
 			standardDraft = undefined;
 			standardTimeConfirmed.checked = false;
 			standardOpportunity.value = "unknown";
-		}
+		} else plan = nextPlan;
 		setText(
 			planStatus,
-			plan.enabled
-				? "Placeringar aktiverade."
-				: standard
-					? "Placeringar avstängda och rensade."
-					: tacticalMessages.off,
+			plan.enabled ? "Placeringar aktiverade." : tacticalMessages.off,
 		);
 		paintPlan();
 		paintLineup();
@@ -1952,20 +2146,33 @@ function mount() {
 		}
 	});
 	tacticalReverse.addEventListener("click", () => {
-		if (!canPlan() || standard || !tacticalHistory || tacticalBlocked()) return;
+		if (!canPlan() || tacticalBlocked()) return;
 		try {
-			const result = reverseTacticalRevision(
-				tacticalHistory,
-				plan,
-				controller.read(),
-			);
-			plan = result.plan;
-			tacticalHistory = result.history;
+			if (standard) {
+				if (!seniorHistory) return;
+				const result = reverseSeniorTacticalRevision(
+					seniorHistory,
+					plan,
+					standard.read(),
+					standard.needsSync(),
+				);
+				if (!acceptSeniorOptional(result.plan, result.history))
+					throw new Error("Senior plan not saved");
+			} else {
+				if (!tacticalHistory) return;
+				const result = reverseTacticalRevision(
+					tacticalHistory,
+					plan,
+					controller.read(),
+				);
+				plan = result.plan;
+				tacticalHistory = result.history;
+			}
 			outgoing = undefined;
 			setText(planStatus, tacticalMessages.reversed);
 			paintPlan();
 			paintLineup();
-			recovery.capture();
+			if (!standard) recovery.capture();
 			if (tacticalReverse.disabled) planToggle.focus();
 		} catch {
 			setText(planStatus, tacticalMessages.rejected);
@@ -1973,10 +2180,20 @@ function mount() {
 	});
 	tacticalRestart.addEventListener("click", () => {
 		if (!canRestartAudit()) return;
-		tacticalHistory = emptyTacticalHistory("unknown-prefix");
-		damagedAudit = undefined;
+		if (standard) {
+			if (
+				!acceptSeniorOptional(
+					plan,
+					emptySeniorTacticalHistory("unknown-prefix", standard.read()),
+				)
+			)
+				return;
+		} else {
+			tacticalHistory = emptyTacticalHistory("unknown-prefix");
+			damagedAudit = undefined;
+		}
 		paintPlan();
-		recovery.capture();
+		if (!standard) recovery.capture();
 		(planToggle.disabled ? reportAction : planToggle).focus();
 	});
 	function paintLineup(focusId?: number) {
@@ -2036,14 +2253,18 @@ function mount() {
 							if (tacticalBlocked()) {
 								setText(
 									planStatus,
-									tacticalHistory
+									(standard ? seniorHistory : tacticalHistory)
 										? tacticalMessages.full
 										: tacticalMessages.damaged,
 								);
 								return;
 							}
 							try {
-								acceptTacticalDraft(plan, exchanged.placements);
+								acceptTacticalDraft(
+									plan,
+									exchanged.placements,
+									selectionGeneration,
+								);
 							} catch {
 								setText(planStatus, tacticalMessages.rejected);
 								return;
@@ -2060,6 +2281,8 @@ function mount() {
 						}
 					}
 					outgoing = outgoing === id ? undefined : id;
+					selectionGeneration =
+						outgoing === undefined ? undefined : seniorHistory?.generation;
 					paintLineup(id);
 				} else if (
 					outgoing !== undefined ||
@@ -2074,8 +2297,19 @@ function mount() {
 							: current.map((player) => (player === outgoing ? id : player));
 					if (standard) {
 						if (standard.read().session.phase === "ready") {
+							const previous = standard.read();
 							standard.setStartingLineup(lineup);
-							updatePlanLineup(standard.read().session.lineup);
+							seniorHistory = advanceSeniorTacticalGeneration(
+								seniorHistory,
+								previous,
+								standard.read(),
+							);
+							const next = standard.read();
+							const full =
+								previous.session.lineup.length ===
+									confirmedStandard()?.onCourt &&
+								next.session.lineup.length === confirmedStandard()?.onCourt;
+							updateSeniorPlanLineup(next.session.lineup, full);
 							paintPlan();
 							outgoing = undefined;
 							paintLineup(id);
@@ -2437,11 +2671,6 @@ function mount() {
 			showTab(pages.match);
 			return;
 		}
-		if (labelMode.value === "numbered") {
-			draftNames = [];
-			newName.value = "";
-			paintNameInputs();
-		}
 		if (
 			confirmed &&
 			!standard &&
@@ -2455,11 +2684,17 @@ function mount() {
 		}
 		if (
 			confirmed &&
-			!standard &&
-			(!tacticalHistory || tacticalHistory.revisions.length > 0) &&
+			(standard
+				? !seniorHistory || seniorHistory.revisions.length > 0
+				: !tacticalHistory || tacticalHistory.revisions.length > 0) &&
 			!window.confirm(tacticalMessages.newSession)
 		)
 			return;
+		if (labelMode.value === "numbered") {
+			draftNames = [];
+			newName.value = "";
+			paintNameInputs();
+		}
 		resetStandardEstimate();
 		if ("regulationPeriods" in profile) {
 			const roster = Array.from({ length: size }, (_, i) => i + 1);
@@ -2480,15 +2715,11 @@ function mount() {
 			element("report-matched").closest("dl")?.removeAttribute("hidden");
 		}
 		lastAssociatedRaw = undefined;
-		identity = standard
-			? { schemaVersion: 1 }
-			: {
-					schemaVersion: 2,
-					matchId:
-						typeof crypto.randomUUID === "function"
-							? crypto.randomUUID()
-							: null,
-				};
+		identity = {
+			schemaVersion: 2,
+			matchId:
+				typeof crypto.randomUUID === "function" ? crypto.randomUUID() : null,
+		};
 		confirmed = true;
 		element("match-unconfirmed").hidden = true;
 		element("report-unconfirmed").hidden = true;
@@ -2500,6 +2731,10 @@ function mount() {
 		if (standard) resetStandardInputs();
 		plan = disabledSchematicPlan;
 		tacticalHistory = standard ? undefined : emptyTacticalHistory("complete");
+		seniorHistory = standard
+			? emptySeniorTacticalHistory("complete", standard.read())
+			: undefined;
+		seniorDamagedRaw = undefined;
 		damagedAudit = undefined;
 		rotationEnabled = false;
 		clearRotation();
@@ -2510,10 +2745,12 @@ function mount() {
 		paintSetup();
 		paintLineup();
 		recovery.capture();
+		recovery.refreshView();
 		updatePracticeControls?.();
 		showTab(pages.match);
 	});
 	profileChoice.addEventListener("change", () => {
+		recovery.refreshView();
 		resetStandardEstimate();
 		paintSetup();
 		paintClock();
