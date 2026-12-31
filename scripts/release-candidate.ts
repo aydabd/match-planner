@@ -17,7 +17,10 @@ import {
 	serializeSportArtifactManifest,
 } from "./sport-artifact.ts";
 import { manifestForSelectedBuild } from "./sport-build-artifact.ts";
-import { selectSportBuildMetadata } from "./sport-build-metadata.ts";
+import {
+	productionMount,
+	selectSportBuildMetadata,
+} from "./sport-build-metadata.ts";
 import { verifySportArtifactFile } from "./sport-verify-artifact.ts";
 import { stableVersion } from "./versions.ts";
 
@@ -34,16 +37,6 @@ type Artifact = Readonly<{
 	sidecar: string;
 	manifest: SportArtifactManifest;
 }>;
-export function productionMount(sport: Sport): string {
-	switch (sport) {
-		case "football":
-			return "/match-planner/";
-		case "basketball":
-			return "/match-planner/basketball/";
-		case "handball":
-			return "/match-planner/handball/";
-	}
-}
 
 function localEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	return Object.fromEntries(

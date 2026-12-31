@@ -76,3 +76,23 @@ covers that separately). A success receipt is emitted only after reverifying
 the original digests, clean source and historical ZIP. A failed run leaves
 private diagnostic output, not a promotable receipt. Rehearsal is never release
 authorization, GitHub artifact provenance or successful deployment.
+
+### Independent selected-source extraction
+
+For a trusted exact clean checkout, use the pinned Node runtime and an existing
+trusted cache populated from that commit's lockfile without lifecycle scripts:
+
+```sh
+node scripts/release-extraction.ts /absolute/clean/source \
+  '<full-commit-sha>' football /absolute/offline-npm-cache
+```
+
+Select `basketball` or `handball` explicitly for those independent builds.
+Only the chosen sport's owned tracked files and neutral build files are
+extracted into a new private disposable directory. Git blob identities are
+checked before offline dependency installation and again after the selected
+build; only the selected build output and dependency directory may be added.
+The Node and bundled npm versions must match the pinned toolchain metadata.
+The JSON receipt contains the selected manifest and proposed tag identity;
+no tag, deployment, or artifact promotion occurs. This demonstrates build
+isolation for trusted source, not a sandbox or independently packaged release.
