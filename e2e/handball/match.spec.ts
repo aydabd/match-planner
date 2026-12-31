@@ -707,6 +707,12 @@ test("explicit education stoppage, correction and halves do not fabricate match 
 	const clockStatus = page.locator("#status");
 	await expect(clockStatus).toHaveText("Halvtid");
 	await expect(clockStatus).toBeVisible();
+	const availabilityShortcut = page.getByRole("button", {
+		name: "Ändra tillgänglighet",
+	});
+	await expect(availabilityShortcut).toBeEnabled();
+	await availabilityShortcut.click();
+	await expect(page.getByLabel("Spelare för tillgänglighet")).toBeFocused();
 	await page.locator("#start").click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
 	await time(page, "20:00");
@@ -716,6 +722,7 @@ test("explicit education stoppage, correction and halves do not fabricate match 
 			.locator("#match-panel")
 			.getByText("Matchen är avslutad", { exact: true }),
 	).toBeVisible();
+	await expect(availabilityShortcut).toBeHidden();
 	await show(page, "Matchrapport");
 	await expect(page.getByTestId("measured")).toHaveText("39:55");
 	await expect(
@@ -3126,9 +3133,42 @@ test("late arrival and withdrawal affect confirmed eligibility without inventing
 	},
 }, async ({ page }) => {
 	await show(page, "Start");
-	await page.getByLabel("Antal spelare").fill("8");
+	await page.getByLabel("Antal spelare").fill("9");
 	await click(page, "Skapa lag");
-	await page.getByLabel("Spelare för tillgänglighet").selectOption("8");
+	const availability = page.getByRole("region", {
+		name: "Dagens tillgänglighet",
+	});
+	const selector = page.getByLabel("Spelare för tillgänglighet");
+	const bulk = page.locator("#availability-bulk");
+	const proposalKeeper = page.getByLabel("Målvakt för förslag");
+	const shortcut = page.getByRole("button", { name: "Ändra tillgänglighet" });
+	await expect(availability).toBeVisible();
+	await expect(selector).toBeEnabled();
+	await expect(shortcut).toBeHidden();
+	await expect(proposalKeeper.locator("option")).toHaveCount(1);
+	await expect(page.locator("#roster-notice")).toContainText(
+		"Börja med dagens tillgänglighet",
+	);
+	expect(
+		await availability.evaluate((panel) =>
+			[
+				document.querySelector("#proposal-keeper"),
+				document.querySelector("#on-court"),
+				document.querySelector("#keeper"),
+			].every(
+				(control) =>
+					control &&
+					Boolean(
+						panel.compareDocumentPosition(control) &
+							Node.DOCUMENT_POSITION_FOLLOWING,
+					),
+			),
+		),
+	).toBe(true);
+	await bulk.focus();
+	await page.keyboard.press("Tab");
+	await expect(selector).toBeFocused();
+	await selector.selectOption("8");
 	await click(page, "Inte anlänt");
 	await expect(
 		page.getByRole("button", {
@@ -3136,20 +3176,55 @@ test("late arrival and withdrawal affect confirmed eligibility without inventing
 			exact: true,
 		}),
 	).toBeVisible();
-	await click(page, "Bekräfta övriga okända spelare som tillgängliga");
+	await selector.selectOption("9");
+	await click(page, "Ej tillgänglig");
+	await bulk.click();
+	await expect(bulk).toBeDisabled();
+	await expect(selector).toBeFocused();
+	await expect(proposalKeeper.locator("option")).toHaveCount(8);
+	await expect(
+		proposalKeeper.locator('option[value="8"], option[value="9"]'),
+	).toHaveCount(0);
+	await expect(selector.locator('option[value="8"]')).toContainText(
+		"Inte anlänt",
+	);
+	await expect(selector.locator('option[value="9"]')).toContainText(
+		"Ej tillgänglig",
+	);
+	await show(page, "Matchrapport");
+	await expect(page.getByTestId("measured")).toHaveText("00:00");
+	await expect(page.locator("#substitution-count")).toHaveText("0");
+	await show(page, "Match");
+	await expectReflow(page);
+	await expect((await new AxeBuilder({ page }).analyze()).violations).toEqual(
+		[],
+	);
 	for (let id = 1; id <= 7; id++)
 		await click(page, `Spelare ${id} Tillgänglig utanför plan`);
 	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
 	await page.locator("#start").click();
+	await expect(shortcut).toBeVisible();
+	await expect(shortcut).toBeEnabled();
+	const eventsBeforeShortcut = await page.locator("#events li").count();
 	await time(page, "02:00");
-	await page.getByLabel("Spelare för tillgänglighet").selectOption("8");
+	await shortcut.focus();
+	await page.keyboard.press("Enter");
+	await expect(selector).toBeFocused();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	await expect(page.getByLabel("Aktuell officiell tid (mm:ss)")).toHaveValue(
+		"02:00",
+	);
+	await expect(page.locator("#events li")).toHaveCount(eventsBeforeShortcut);
+	await selector.selectOption("8");
 	page.once("dialog", (dialog) => dialog.accept());
 	await click(page, "Tillgänglig");
 	await time(page, "02:30");
 	await click(page, "Spelare 2 på plan");
 	await click(page, "Spelare 8 Tillgänglig utanför plan");
 	await time(page, "03:00");
-	await page.getByLabel("Spelare för tillgänglighet").selectOption("8");
+	await shortcut.click();
+	await expect(selector).toBeFocused();
+	await selector.selectOption("8");
 	page.once("dialog", (dialog) => dialog.accept());
 	await click(page, "Ej tillgänglig");
 	await expect(
@@ -3158,6 +3233,9 @@ test("late arrival and withdrawal affect confirmed eligibility without inventing
 			exact: true,
 		}),
 	).toBeVisible();
+	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(6);
+	await click(page, "Spelare 2 Tillgänglig utanför plan");
+	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(7);
 	await time(page, "03:15");
 	page.once("dialog", (dialog) => dialog.accept());
 	await click(page, "Tillgänglig");
@@ -3167,6 +3245,7 @@ test("late arrival and withdrawal affect confirmed eligibility without inventing
 			exact: true,
 		}),
 	).toBeVisible();
+	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(7);
 	await time(page, "03:30");
 	await page.locator("#observe").click();
 	await show(page, "Matchrapport");
@@ -3177,6 +3256,8 @@ test("late arrival and withdrawal affect confirmed eligibility without inventing
 	await expect(row).toContainText("Inte anlänt: 02:00");
 	await expect(row).toContainText("Tillgänglig utanför plan: 00:45");
 	await expect(row).toContainText("Ej tillgänglig: 00:15");
+	await expect(row).toContainText("Okänd tillgänglighet: 00:00");
+	await expect(page.getByTestId("measured")).toHaveText("03:30");
 	await expectReflow(page);
 });
 

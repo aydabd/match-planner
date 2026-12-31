@@ -1827,9 +1827,17 @@ function mount() {
 	element("availability-nonplaying-label").textContent =
 		AVAILABILITY_TEXT.nonplaying;
 	const availabilityBulk = element<HTMLButtonElement>("availability-bulk");
+	const availabilityShortcut = element<HTMLButtonElement>(
+		"availability-shortcut",
+	);
 	let availabilitySignature = "";
 	function renderAvailability(view: ReturnType<typeof handballView>) {
 		element("availability-panel").hidden = !confirmed;
+		availabilityShortcut.hidden =
+			!confirmed ||
+			!view.canEdit ||
+			(state.phase !== "active-half" && state.phase !== "half-pause");
+		availabilityShortcut.disabled = availabilityShortcut.hidden;
 		const selected = availabilityPlayer.value;
 		const oncourt = state.players
 			.filter(
@@ -1914,6 +1922,9 @@ function mount() {
 			availabilityObservation(state, ids, from, to, elapsedSeconds, remove),
 		);
 	}
+	availabilityShortcut.addEventListener("click", () =>
+		availabilityPlayer.focus(),
+	);
 	availabilityPlayer.addEventListener("change", () =>
 		renderAvailability(currentView()),
 	);
@@ -1988,7 +1999,7 @@ function mount() {
 		element("roster-notice").textContent = view.rosterPending
 			? "Bekräfta matchprofil och antal spelare med Skapa lag under Start."
 			: view.canSetup && !view.canStart
-				? `Välj minst ${profile.minStartingPlayers} spelare och ${profile.kickoffGoalkeeper === "explicit-empty-allowed" ? "en målvakt eller tomt mål" : "en målvakt"} för matchstart.`
+				? `${AVAILABILITY_TEXT.prepareLineup} Välj minst ${profile.minStartingPlayers} spelare och ${profile.kickoffGoalkeeper === "explicit-empty-allowed" ? "en målvakt eller tomt mål" : "en målvakt"} för matchstart.`
 				: "";
 	}
 	function renderSetup(view: ReturnType<typeof handballView>) {
