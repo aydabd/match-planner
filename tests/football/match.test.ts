@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+	actualAssignmentValid,
+	actualChainAssignment,
+	canCompleteActualRotation,
 	cloneAssignment,
 	exchangeAssignmentPlayers,
 	formatTime,
 	generateRotationSafe,
 	lineupChanges,
+	reconcileTempSwaps,
 	resetPlayers,
 	revertTempSwap,
 	swapPitchPositions,
@@ -177,12 +181,12 @@ describe("temporary swaps", () => {
 		const swap = swapWithBench(assignment, "back", 0, 1, 3);
 		if (!swap) throw new Error("expected a temporary swap");
 
-		let running = tickTempSwaps(assignment, [swap], 2);
+		let running = tickTempSwaps(assignment, [swap], 2, stateFor(lineup()));
 		expect(running).toHaveLength(1);
 		expect(running[0]?.remainingSeconds).toBe(1);
 		expect(assignment.zones.back).toEqual(["x2", "b2"]);
 
-		running = tickTempSwaps(assignment, running, 1);
+		running = tickTempSwaps(assignment, running, 1, stateFor(lineup()));
 		expect(running).toEqual([]);
 		expect(assignment).toEqual(lineup());
 	});
@@ -194,7 +198,7 @@ describe("temporary swaps", () => {
 		// Coach puts x2 in for x1 before the temporary swap ends.
 		swapWithBench(assignment, "back", 0, 1, null);
 
-		revertTempSwap(assignment, swap);
+		revertTempSwap(assignment, swap, stateFor(lineup()));
 		expect(assignment.zones.back).toEqual(["x2", "b2"]);
 	});
 
@@ -205,7 +209,7 @@ describe("temporary swaps", () => {
 		// While f1 rests, the coach brings f1 back on in midfield for m1.
 		swapWithBench(assignment, "mid", 0, assignment.bench.indexOf("f1"), null);
 
-		revertTempSwap(assignment, swap);
+		revertTempSwap(assignment, swap, stateFor(lineup()));
 
 		expect(assignment.zones.fwd).toEqual(["x1"]);
 		expect(assignment.zones.mid).toEqual(["f1", "m2", "m3"]);
@@ -224,20 +228,20 @@ describe("temporary swaps", () => {
 		const swap = swapWithBench(assignment, "fwd", 0, 0, 60);
 		if (!swap) throw new Error("expected a temporary swap");
 
-		revertTempSwap(assignment, swap);
+		revertTempSwap(assignment, swap, stateFor(lineup()));
 		expect(assignment.zones.fwd).toEqual(["f1"]);
 		expect(assignment.bench).toEqual(["x1", "x2"]);
 	});
 
-	it("still returns the substitute to the bench if the original player's seat is gone", () => {
+	it("does not return an original player who no longer has a bench seat", () => {
 		const assignment = lineup();
 		const swap = swapWithBench(assignment, "fwd", 0, 0, 60);
 		if (!swap) throw new Error("expected a temporary swap");
 		assignment.bench = assignment.bench.filter((id) => id !== "f1");
 
-		revertTempSwap(assignment, swap);
-		expect(assignment.zones.fwd).toEqual(["f1"]);
-		expect(assignment.bench).toEqual(["x2", "x1"]);
+		revertTempSwap(assignment, swap, stateFor(lineup()));
+		expect(assignment.zones.fwd).toEqual(["x1"]);
+		expect(assignment.bench).toEqual(["x2"]);
 	});
 
 	it("returns updated swaps without changing the ones passed in", () => {
@@ -246,7 +250,12 @@ describe("temporary swaps", () => {
 		if (!swap) throw new Error("expected a temporary swap");
 		const original = Object.freeze({ ...swap });
 
-		const [running] = tickTempSwaps(assignment, [original], 10);
+		const [running] = tickTempSwaps(
+			assignment,
+			[original],
+			10,
+			stateFor(lineup()),
+		);
 
 		expect(running?.remainingSeconds).toBe(50);
 		expect(original.remainingSeconds).toBe(60);
@@ -259,7 +268,7 @@ describe("temporary swaps", () => {
 			swapWithBench(assignment, "fwd", 0, 1, 300),
 		].filter((s) => s != null);
 
-		undoTempSwaps(assignment, swaps);
+		undoTempSwaps(assignment, swaps, stateFor(lineup()));
 		expect(assignment).toEqual(lineup());
 	});
 });
@@ -343,5 +352,107 @@ describe("exchangeAssignmentPlayers", () => {
 		expect(exchangeAssignmentPlayers(a, "b1", "b1")).toBe(false);
 		expect(exchangeAssignmentPlayers(a, "missing", "b1")).toBe(false);
 		expect(a).toEqual(lineup());
+	});
+});
+
+describe("actual assignment integrity", () => {
+	it("accepts sparse assignments and an explicitly untracked keeper", () => {
+		const state = stateFor(lineup());
+		expect(
+			actualAssignmentValid(state, { zones: { mid: ["m1"] }, bench: [] }),
+		).toBe(true);
+	});
+
+	it("rejects duplicate, unknown, unavailable, sitting-out, keeper and oversized membership", () => {
+		const state = stateFor(lineup());
+		const invalid = [
+			{ zones: { mid: ["m1", "m1"] }, bench: [] },
+			{ zones: { mid: ["unknown"] }, bench: [] },
+			{ zones: { mid: ["m1"] }, bench: ["m1"] },
+			{ zones: { mid: ["m1", "m2", "m3", "b1"] }, bench: [] },
+			{ zones: { unknown: ["m1"] }, bench: [] },
+		];
+		for (const assignment of invalid)
+			expect(actualAssignmentValid(state, assignment)).toBe(false);
+		expect(actualAssignmentValid(state, lineup(), ["x2"])).toBe(false);
+		state.keeperId = "b1";
+		expect(actualAssignmentValid(state, lineup())).toBe(false);
+		state.keeperId = null;
+		setUnavailable(state, "x1", true);
+		expect(actualAssignmentValid(state, lineup())).toBe(false);
+	});
+
+	it("discards stale and overlapping rests, retaining an unrelated rest exactly", () => {
+		const assignment = lineup();
+		const state = stateFor(assignment);
+		const first = swapWithBench(assignment, "back", 0, 0, 60);
+		const second = swapWithBench(assignment, "fwd", 0, 1, 120);
+		if (!first || !second) throw new Error("Missing rests");
+		const conflicting = { ...first, remainingSeconds: 30 };
+		expect(
+			reconcileTempSwaps(assignment, [first, conflicting, second], state),
+		).toEqual([second]);
+		expect(
+			reconcileTempSwaps(
+				assignment,
+				[{ ...first, remainingSeconds: -1 }, second],
+				state,
+			),
+		).toEqual([second]);
+		expect(
+			tickTempSwaps(assignment, [first, conflicting, second], 60, state),
+		).toEqual([{ ...second, remainingSeconds: 60 }]);
+		expect(assignment.zones.back).toEqual(["x1", "b2"]);
+	});
+
+	it("refuses a return when the resting player is now keeper or unavailable", () => {
+		const assignment = lineup();
+		const state = stateFor(assignment);
+		const swap = swapWithBench(assignment, "back", 0, 0, 10);
+		if (!swap) throw new Error("Missing rest");
+		assignment.bench = assignment.bench.filter((id) => id !== swap.outId);
+		state.keeperId = swap.outId;
+		const before = structuredClone(assignment);
+		expect(revertTempSwap(assignment, swap, state)).toBe(false);
+		expect(assignment).toEqual(before);
+		state.keeperId = null;
+		setUnavailable(state, swap.outId, true);
+		expect(undoTempSwaps(assignment, [swap], state)).toBe(false);
+		expect(assignment).toEqual(before);
+	});
+
+	it("only puts explicitly available nonkeeper players on the setup fallback bench", () => {
+		const state = createSchedulerState(FORMAT_7V7, 600, ["a", "b", "c"], "a");
+		setUnavailable(state, "b", true);
+		expect(generateRotationSafe(state)).toEqual({
+			zones: { back: [], mid: [], fwd: [] },
+			bench: ["c"],
+		});
+	});
+});
+
+describe("actual chain confirmation", () => {
+	it("returns a validated candidate without mutating actual membership", () => {
+		const actual = lineup();
+		const state = stateFor(actual);
+		const chain = { zoneId: "back", inId: "x1", outId: "b1", moves: [] };
+		const candidate = actualChainAssignment(state, actual, chain);
+		expect(candidate?.zones.back).toEqual(["x1", "b2"]);
+		expect(actual).toEqual(lineup());
+		if (!candidate) throw new Error("Missing valid actual movement");
+		expect(canCompleteActualRotation(state, actual, candidate)).toBe(false);
+		expect(canCompleteActualRotation(state, candidate, candidate)).toBe(true);
+	});
+
+	it("rejects a stale chain or a finish with an unconfirmed entrant", () => {
+		const actual = lineup();
+		const state = stateFor(actual);
+		const stale = { zoneId: "fwd", inId: "x1", outId: "b1", moves: [] };
+		expect(actualChainAssignment(state, actual, stale)).toBeNull();
+		const next = structuredClone(actual);
+		next.zones.fwd = ["x2"];
+		next.bench = ["x1", "f1"];
+		expect(canCompleteActualRotation(state, actual, next)).toBe(false);
+		expect(actual).toEqual(lineup());
 	});
 });
