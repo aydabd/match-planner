@@ -1,0 +1,1 @@
+import{J as e}from"./page-BwgPZA4f.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
