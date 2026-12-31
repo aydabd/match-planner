@@ -17,6 +17,7 @@ import {
 	REGIONS,
 	type RegionId,
 } from "../sports/football/policy.js";
+import { rosterLabels } from "../sports/football/rosterLabels.js";
 import { loadCoachName, saveCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { emptyDraft, loadDraft, saveDraft } from "./draftStorage.js";
@@ -224,7 +225,9 @@ export function createRosterView(
 			empty.textContent = TEXT.setup.emptySquad;
 			playerList.appendChild(empty);
 		}
+		const labels = rosterLabels(draft.players);
 		draft.players.forEach((player, idx) => {
+			const label = labels.get(player.id) ?? player.name;
 			const row = document.createElement("div");
 			row.className = "player-row";
 
@@ -245,10 +248,7 @@ export function createRosterView(
 			removeBtn.type = "button";
 			removeBtn.className = "remove-btn";
 			removeBtn.textContent = "✕";
-			removeBtn.setAttribute(
-				"aria-label",
-				TEXT.setup.removePlayer(player.name),
-			);
+			removeBtn.setAttribute("aria-label", TEXT.setup.removePlayer(label));
 			removeBtn.addEventListener("click", () => removePlayer(player.id));
 
 			const keeperToggle = document.createElement("label");
@@ -257,10 +257,7 @@ export function createRosterView(
 			keeperBox.type = "checkbox";
 			keeperBox.className = "keeper-toggle-box";
 			keeperBox.checked = player.goalkeeper;
-			keeperBox.setAttribute(
-				"aria-label",
-				TEXT.setup.keeperToggleLabel(player.name),
-			);
+			keeperBox.setAttribute("aria-label", TEXT.setup.keeperToggleLabel(label));
 			keeperBox.addEventListener("change", () =>
 				setGoalkeeper(player.id, keeperBox.checked),
 			);
@@ -302,7 +299,7 @@ export function createRosterView(
 			...keepers.map((p) => {
 				const option = document.createElement("option");
 				option.value = p.id;
-				option.textContent = p.name;
+				option.textContent = labels.get(p.id) ?? p.name;
 				option.selected = p.id === draft.startingKeeperId;
 				return option;
 			}),

@@ -75,6 +75,7 @@ import type {
 import { teamSizeOf } from "../sports/football/formations.js";
 import { applies } from "../sports/football/policy.js";
 import { FOOTBALL_PROFILE } from "../sports/football/profile.js";
+import { rosterLabels } from "../sports/football/rosterLabels.js";
 import { loadCoachName } from "./coachName.js";
 import { confirmWithSecondTap } from "./confirmButton.js";
 import { aheadOfSquad, proposalFor, rulesForMatch } from "./matchProposal.js";
@@ -278,8 +279,25 @@ export function createMatchView(
 	const previewFocusKeys = new WeakMap<HTMLElement, string>();
 	let restCache: { key: string; rests: Record<string, Rest[]> } | null = null;
 
-	function nameOf(id: string): string {
+	let displayLabels: ReadonlyMap<string, string> = new Map();
+	let labelRevision = 0;
+
+	function rawNameOf(id: string): string {
 		return live?.playerNames.get(id) ?? id;
+	}
+
+	function refreshDisplayLabels(): void {
+		displayLabels = rosterLabels(
+			(live?.schedulerState.order ?? []).map((id) => ({
+				id,
+				name: rawNameOf(id),
+			})),
+		);
+		labelRevision++;
+	}
+
+	function nameOf(id: string): string {
+		return displayLabels.get(id) ?? rawNameOf(id);
 	}
 
 	// ---------------- limited swaps (#171) ----------------
@@ -444,7 +462,7 @@ export function createMatchView(
 			}
 			nodes.push(list);
 		}
-		const key = JSON.stringify(live.limited.occasions);
+		const key = JSON.stringify([live.limited.occasions, labelRevision]);
 		if (els.previewBody.dataset.plan === key) return;
 		els.previewBody.dataset.plan = key;
 		els.previewBody.replaceChildren(...nodes);
@@ -753,13 +771,19 @@ export function createMatchView(
 		ids: readonly string[],
 		selected: string | null,
 	): void {
+		const optionLabels = rosterLabels(
+			(live?.schedulerState.order ?? []).map((id) => ({
+				id,
+				name: live?.goalkeepers.includes(id)
+					? TEXT.match.goalkeeperOption(nameOf(id))
+					: nameOf(id),
+			})),
+		);
 		select.replaceChildren(
 			...ids.map((id) => {
 				const option = document.createElement("option");
 				option.value = id;
-				option.textContent = live?.goalkeepers.includes(id)
-					? TEXT.match.goalkeeperOption(nameOf(id))
-					: nameOf(id);
+				option.textContent = optionLabels.get(id) ?? nameOf(id);
 				option.selected = id === selected;
 				return option;
 			}),
@@ -789,7 +813,7 @@ export function createMatchView(
 		renderPitch();
 	}
 
-	function renderKeeperPanel(): void {
+	function renderKeeperPanel(selected = ""): void {
 		const keeperId = live?.schedulerState.keeperId ?? null;
 		const open = keeperPanelOpen && canOpenKeeperPanel();
 		els.keeperPanel.classList.toggle("show", open);
@@ -798,13 +822,14 @@ export function createMatchView(
 			keeperId === null
 				? TEXT.match.keeperNotChosen
 				: TEXT.match.keeperInGoal(nameOf(keeperId));
-		fillKeeperOptions(els.keeperPanelSelect, keeperCandidates(), null);
+		const candidates = keeperCandidates();
+		fillKeeperOptions(els.keeperPanelSelect, candidates, selected);
 		const blank = document.createElement("option");
 		blank.value = "";
 		blank.textContent = TEXT.match.chooseKeeper;
 		els.keeperPanelSelect.prepend(blank);
-		els.keeperPanelSelect.value = "";
-		els.keeperPanelConfirm.disabled = true;
+		els.keeperPanelSelect.value = candidates.includes(selected) ? selected : "";
+		els.keeperPanelConfirm.disabled = els.keeperPanelSelect.value === "";
 	}
 
 	function confirmKeeperChange(): void {
@@ -834,8 +859,9 @@ export function createMatchView(
 		if (!show || keeperId === null) return;
 		const options = [keeperId, ...keeperCandidates()];
 		const selected = live.nextKeeperId ?? keeperId;
-		if (els.breakKeeperSelect.dataset.key === options.join()) return;
-		els.breakKeeperSelect.dataset.key = options.join();
+		const key = JSON.stringify([live.matchId, options, labelRevision]);
+		if (els.breakKeeperSelect.dataset.key === key) return;
+		els.breakKeeperSelect.dataset.key = key;
 		fillKeeperOptions(els.breakKeeperSelect, options, selected);
 	}
 
@@ -1060,6 +1086,11 @@ export function createMatchView(
 			const btn = document.createElement("button");
 			btn.type = "button";
 			btn.textContent = TEXT.match.backInSquad;
+			if (nameOf(id) !== rawNameOf(id))
+				btn.setAttribute(
+					"aria-label",
+					`${TEXT.match.backInSquad}: ${nameOf(id)}`,
+				);
 			btn.addEventListener("click", () => {
 				// Rows outlive a single render now, so resolve the match at click time.
 				if (!live) return;
@@ -1124,6 +1155,7 @@ export function createMatchView(
 			changedSuggestion(live.pendingSwap),
 			live.pendingSwap.unavailable,
 			live.pendingSwap.next,
+			labelRevision,
 		]);
 
 		let status = els.previewBody.querySelector<HTMLElement>(
@@ -1264,7 +1296,7 @@ export function createMatchView(
 		els.nextEditor.hidden = !open;
 		els.previewBody.hidden = open;
 		if (!open || !pending) return;
-		const key = JSON.stringify([pending.next, draftSelection]);
+		const key = JSON.stringify([pending.next, draftSelection, labelRevision]);
 		if (els.nextEditor.dataset.key === key) return;
 		els.nextEditor.dataset.key = key;
 		const group = document.createElement("div");
@@ -1888,7 +1920,7 @@ export function createMatchView(
 				timeline: live.timeline,
 				players: live.schedulerState.order.map((id) => ({
 					id,
-					name: nameOf(id),
+					name: rawNameOf(id),
 				})),
 				endedAt: now(),
 				rules: live.substitutions,
@@ -1917,7 +1949,7 @@ export function createMatchView(
 			},
 			players: live.schedulerState.order.map((id) => ({
 				id,
-				name: nameOf(id),
+				name: rawNameOf(id),
 				goalkeeper: live?.goalkeepers.includes(id) ?? false,
 			})),
 			timeline: live.timeline,
@@ -2512,6 +2544,8 @@ export function createMatchView(
 				const id = `late-${Date.now()}-${live.schedulerState.order.length}`;
 				live.playerNames.set(id, name);
 				schedulerAddPlayer(live.schedulerState, id);
+				refreshDisplayLabels();
+				if (keeperPanelOpen) renderKeeperPanel(els.keeperPanelSelect.value);
 				live.currentAssignment.bench.push(id);
 				live.timeline.push({
 					type: "lateArrival",
@@ -2564,6 +2598,7 @@ export function createMatchView(
 
 	function loadLive(next: LiveMatch): void {
 		live = next;
+		refreshDisplayLabels();
 		closeNextEditor();
 		restCache = null;
 		els.formatLabel.textContent = live.limited
