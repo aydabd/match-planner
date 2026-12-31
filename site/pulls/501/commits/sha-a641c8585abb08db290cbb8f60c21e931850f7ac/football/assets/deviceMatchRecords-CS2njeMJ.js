@@ -1,0 +1,1 @@
+import{I as e,N as t}from"./page-CG9L8nDy.js";import{f as r,n,p as i}from"./reportStorage-CMAm_wG5.js";var a=function(r){return{keepCompletedMatch(n,i,a){if(r.saveReport(i,n),a)try{r.keepMatchFiles([e(JSON.parse(t(a)))],n)}catch{}},async filesFor(e){return r.loadMatchFiles(e)}}}({keepMatchFiles:r,loadMatchFiles:i,saveReport:n});export{a as t};
