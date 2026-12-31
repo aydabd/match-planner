@@ -509,6 +509,25 @@ export const TEXT = {
 	},
 
 	report: {
+		tacticalUnknown: "Tidigare planeringshistorik är okänd.",
+		tacticalDamaged:
+			"Planeringshistoriken kan inte bedömas. Verkliga matchuppgifter finns kvar.",
+		tacticalCount: (count: number) =>
+			`Bekräftade planer: ${count}. De beskriver inte faktisk speltid eller position.`,
+		tacticalPosition: (name: string, zone: string, slot: number) =>
+			`${name}: ${zone} ${slot + 1}`,
+		tacticalRevision: (
+			sequence: number,
+			when: string,
+			changes: readonly string[],
+			reverses: number | null,
+		) =>
+			`Plan ${sequence} · ${when}${reverses === null ? "" : ` · Ångrar plan ${reverses}`}: ${changes.join(", ")}`,
+		tacticalBeforeKickoff: "Före avspark",
+		tacticalWhen: (period: number, time: string, atBreak: boolean) =>
+			`Period ${period}${atBreak ? " (paus)" : ""} · Appens tid: ${time}`,
+		tacticalTimeUnknown: "okänd tid",
+
 		selectedUnavailable:
 			"Den valda matchrapporten finns inte på den här enheten för det valda laget.",
 		playtimeRecommendation: (
@@ -998,6 +1017,28 @@ export const TEXT = {
 	},
 
 	match: {
+		tacticalToggle: "Taktik (planerade positioner)",
+		tacticalTitle: "Planerade positioner",
+		tacticalHint:
+			"Endast planering. Välj två utespelare, bekräfta eller avbryt. Klocka och verkliga positioner påverkas inte.",
+		tacticalDraft: "Förslag – inte sparat. Bekräfta eller avbryt.",
+		tacticalChanged: "Laguppställningen ändrades. Förslaget avbröts.",
+		tacticalAccepted:
+			"Planen bekräftades för den här matchen. Lokal lagring kan inte garanteras.",
+		tacticalCancelled: "Förslaget avbröts.",
+		tacticalFull: "Planeringshistoriken är full. Inga ändringar sparades.",
+		tacticalInvalid: "Planen kan inte sparas med den aktuella uppställningen.",
+		tacticalDamaged:
+			"Planeringshistoriken är skadad. Verkliga matchuppgifter finns kvar.",
+		tacticalConfirm: "Bekräfta plan",
+		tacticalCancel: "Avbryt förslag",
+		tacticalUndo: "Ångra bekräftad plan",
+		tacticalUnassigned: "Ej placerad",
+		tacticalHistorical:
+			"Tidigare plan finns i historiken. Bekräfta en ny plan från verklig uppställning.",
+		tacticalReference:
+			"Utgångspunkt: verklig uppställning. Ingen ny plan bekräftad.",
+
 		caughtUp: (time: string) =>
 			`Klockan fortsatte medan sidan var borta och har räknat in ${time}.`,
 		confirmEnd: "Tryck igen för att avsluta",

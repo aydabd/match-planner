@@ -62,6 +62,14 @@ import {
 	substitutionChains,
 } from "../core/substitutions.js";
 import {
+	commitTacticalPlan,
+	invalidateTacticalPlan,
+	newTacticalHistory,
+	supportsTacticalFormat,
+	type TacticalAudit,
+	type TacticalPlacement,
+} from "../core/tacticalPlan.js";
+import {
 	type Rest,
 	recordLineup,
 	restsOf,
@@ -119,6 +127,15 @@ interface Els {
 	newTeamBtn: HTMLButtonElement;
 	pitch: HTMLElement;
 	pitchRows: HTMLElement;
+	pitchTitle: HTMLElement;
+	pitchActionHint: HTMLElement;
+	tacticalControls: HTMLElement;
+	tacticalToggle: HTMLButtonElement;
+	tacticalStatus: HTMLElement;
+	tacticalActions: HTMLElement;
+	tacticalConfirm: HTMLButtonElement;
+	tacticalCancel: HTMLButtonElement;
+	tacticalUndo: HTMLButtonElement;
 	previewBody: HTMLElement;
 	nextTitle: HTMLElement;
 	editNextBtn: HTMLButtonElement;
@@ -171,6 +188,15 @@ function getEls(): Els {
 		newTeamBtn: byId("newTeamBtn"),
 		pitch: byId("pitch"),
 		pitchRows: byId("pitchRows"),
+		pitchTitle: byId("pitchTitle"),
+		pitchActionHint: byId("pitchActionHint"),
+		tacticalControls: byId("tacticalControls"),
+		tacticalToggle: byId("tacticalToggle"),
+		tacticalStatus: byId("tacticalStatus"),
+		tacticalActions: byId("tacticalActions"),
+		tacticalConfirm: byId("tacticalConfirm"),
+		tacticalCancel: byId("tacticalCancel"),
+		tacticalUndo: byId("tacticalUndo"),
 		previewBody: byId("previewBody"),
 		nextTitle: byId("nextTitle"),
 		editNextBtn: byId("editNextBtn"),
@@ -243,6 +269,7 @@ interface LiveMatch {
 	timerHandle: ReturnType<typeof setInterval> | null;
 	currentAssignment: MutableAssignment;
 	tempSwaps: TempSwap[];
+	tactics: TacticalAudit | undefined;
 	selected: { zoneId: string; idx: number } | null;
 	pendingBenchIdx: number | null;
 }
@@ -265,6 +292,8 @@ export function createMatchView(
 	completion: MatchCompletion,
 ): MatchView {
 	const els = getEls();
+	const actualPitchTitle = els.pitchTitle.textContent;
+	const actualPitchHint = els.pitchActionHint.textContent;
 	const practicing =
 		import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" &&
 		practiceRoute === "match" &&
@@ -514,6 +543,7 @@ export function createMatchView(
 			rotationIndex: live.rotationIndex,
 			currentAssignment: live.currentAssignment,
 			tempSwaps: live.tempSwaps,
+			...(live.tactics === undefined ? {} : { tactics: live.tactics }),
 		};
 		saveSession(session);
 	}
@@ -522,6 +552,14 @@ export function createMatchView(
 
 	// Keep interactive controls mounted while clock-only renders update their state.
 	type PitchSlot = NonNullable<LiveMatch["selected"]>;
+	let tacticalEnabled = false;
+	let tacticalMessage = "";
+	let tacticalDraft: {
+		key: string;
+		before: readonly TacticalPlacement[];
+		first: PitchSlot;
+		after?: readonly TacticalPlacement[];
+	} | null = null;
 	let pitchKey = "";
 	let pitchControls: ({ id: string; button: HTMLButtonElement } & PitchSlot)[] =
 		[];
@@ -645,21 +683,258 @@ export function createMatchView(
 		if (element.textContent !== text) element.textContent = text;
 	}
 
+	function tacticalSupported(): boolean {
+		return (
+			live !== null &&
+			supportsTacticalFormat(live.format.id) &&
+			live.clock.phase !== "finished"
+		);
+	}
+
+	function tacticalActual(): TacticalPlacement[] {
+		if (!live) return [];
+		const current = live;
+		return current.format.zones.flatMap((zone) =>
+			Array.from({ length: zone.count }, (_, slot) => {
+				const id = current.currentAssignment.zones[zone.id]?.[slot];
+				return {
+					zoneId: zone.id,
+					slot,
+					playerId:
+						id !== undefined &&
+						id !== current.schedulerState.keeperId &&
+						current.playerNames.has(id) &&
+						current.schedulerState.players[id]?.unavailable === false
+							? id
+							: null,
+				};
+			}),
+		);
+	}
+
+	function tacticalEligible(
+		placements: readonly TacticalPlacement[],
+	): string[] {
+		return placements
+			.flatMap((position) =>
+				position.playerId === null ? [] : [position.playerId],
+			)
+			.sort();
+	}
+
+	function tacticalKey(): string {
+		return JSON.stringify([
+			live?.matchId,
+			live?.clock.phase,
+			live?.clock.period,
+			live?.schedulerState.keeperId,
+			live?.currentAssignment,
+			tacticalActual(),
+			live?.tactics?.status === "recorded" ? live.tactics.records.length : 0,
+		]);
+	}
+
+	function latestTacticalPlan() {
+		const history = live?.tactics;
+		return history?.status === "recorded"
+			? history.records[history.records.length - 1]
+			: undefined;
+	}
+
+	function compatibleTacticalPlan(): boolean {
+		const latest = latestTacticalPlan();
+		return (
+			live?.tactics?.status === "recorded" &&
+			live.tactics.active &&
+			latest !== undefined &&
+			JSON.stringify(tacticalEligible(latest.after)) ===
+				JSON.stringify(tacticalEligible(tacticalActual()))
+		);
+	}
+
+	function tacticalBase(): readonly TacticalPlacement[] {
+		const latest = latestTacticalPlan();
+		return latest && compatibleTacticalPlan() ? latest.after : tacticalActual();
+	}
+
+	function refreshTacticalValidity(): void {
+		if (live?.tactics?.status === "recorded" && live.tactics.active)
+			live.tactics = invalidateTacticalPlan(
+				live.tactics,
+				tacticalEligible(tacticalActual()),
+			);
+		if (tacticalDraft && tacticalDraft.key !== tacticalKey()) {
+			tacticalDraft = null;
+			tacticalMessage = TEXT.match.tacticalChanged;
+		}
+	}
+
+	function renderTactical(): void {
+		refreshTacticalValidity();
+		const supported = tacticalSupported();
+		if (!supported) {
+			tacticalEnabled = false;
+			tacticalDraft = null;
+		}
+		els.tacticalControls.hidden = !supported;
+		els.tacticalToggle.disabled = live?.tactics?.status === "damaged";
+		setAttribute(els.tacticalToggle, "aria-pressed", String(tacticalEnabled));
+		els.tacticalActions.hidden = !tacticalEnabled;
+		els.tacticalConfirm.disabled = !tacticalDraft?.after;
+		els.tacticalCancel.disabled = tacticalDraft === null;
+		els.tacticalUndo.disabled =
+			tacticalDraft !== null ||
+			!compatibleTacticalPlan() ||
+			latestTacticalPlan()?.reverses !== null;
+		const title = tacticalEnabled ? TEXT.match.tacticalTitle : actualPitchTitle;
+		if (els.pitchTitle.textContent !== title)
+			els.pitchTitle.textContent = title;
+		const hint = tacticalEnabled ? TEXT.match.tacticalHint : actualPitchHint;
+		if (els.pitchActionHint.textContent !== hint)
+			els.pitchActionHint.textContent = hint;
+		const compatible = compatibleTacticalPlan();
+		if (!compatible && tacticalMessage === TEXT.match.tacticalAccepted)
+			tacticalMessage = "";
+		const reference = !compatible
+			? latestTacticalPlan()
+				? TEXT.match.tacticalHistorical
+				: TEXT.match.tacticalReference
+			: "";
+		const message =
+			live?.tactics?.status === "damaged"
+				? TEXT.match.tacticalDamaged
+				: tacticalEnabled
+					? tacticalDraft?.after
+						? TEXT.match.tacticalDraft
+						: [tacticalMessage, reference].filter(Boolean).join(" ")
+					: "";
+		if (els.tacticalStatus.textContent !== message)
+			els.tacticalStatus.textContent = message;
+	}
+
+	function sameSlot(slot: PitchSlot, placement: TacticalPlacement): boolean {
+		return slot.zoneId === placement.zoneId && slot.idx === placement.slot;
+	}
+
+	function selectTacticalSlot(slot: PitchSlot): void {
+		if (
+			!tacticalEnabled ||
+			!tacticalSupported() ||
+			!live ||
+			tacticalDraft?.after
+		)
+			return;
+		if (tacticalDraft && tacticalDraft.key !== tacticalKey()) {
+			tacticalDraft = null;
+			tacticalMessage = TEXT.match.tacticalChanged;
+			render();
+			return;
+		}
+		const base = tacticalBase();
+		const position = base.find((p) => sameSlot(slot, p));
+		if (!position?.playerId) return;
+		tacticalMessage = "";
+		if (!tacticalDraft) {
+			tacticalDraft = { key: tacticalKey(), before: base, first: slot };
+		} else {
+			const first = tacticalDraft.before.find((p) =>
+				sameSlot(tacticalDraft?.first ?? slot, p),
+			);
+			if (!first?.playerId || sameSlot(slot, first)) {
+				tacticalDraft = null;
+			} else {
+				tacticalDraft.after = tacticalDraft.before.map((p) =>
+					sameSlot(slot, p)
+						? { ...p, playerId: first.playerId }
+						: sameSlot({ zoneId: first.zoneId, idx: first.slot }, p)
+							? { ...p, playerId: position.playerId }
+							: p,
+				);
+			}
+		}
+		render();
+	}
+
+	function saveTacticalDecision(reverse: boolean): void {
+		if (
+			!live ||
+			!tacticalEnabled ||
+			!tacticalSupported() ||
+			live.tactics?.status === "damaged"
+		)
+			return;
+		const scope = { matchId: live.matchId, formatId: live.format.id };
+		const history =
+			live.tactics ?? newTacticalHistory(scope, __APP_VERSION__, "unknown");
+		const last = latestTacticalPlan();
+		const draft = tacticalDraft;
+		if (
+			reverse
+				? !last ||
+					draft !== null ||
+					!compatibleTacticalPlan() ||
+					last.reverses !== null
+				: !draft?.after || draft.key !== tacticalKey()
+		) {
+			tacticalDraft = null;
+			tacticalMessage = TEXT.match.tacticalChanged;
+			render();
+			return;
+		}
+		const before = reverse ? last?.after : draft?.before;
+		const after = reverse ? last?.before : draft?.after;
+		if (!before || !after) return;
+		const result = commitTacticalPlan(
+			history,
+			{
+				...scope,
+				phase: live.clock.phase,
+				period: live.clock.period,
+				at: now(),
+				eligible: tacticalEligible(tacticalActual()),
+			},
+			{
+				expected: history.records.length,
+				before,
+				after,
+				...(reverse && last ? { reverses: last.sequence } : {}),
+			},
+		);
+		tacticalDraft = null;
+		if (result.status === "committed") {
+			live.tactics = result.history;
+			tacticalMessage = TEXT.match.tacticalAccepted;
+		} else {
+			tacticalMessage =
+				result.status === "full"
+					? TEXT.match.tacticalFull
+					: TEXT.match.tacticalInvalid;
+		}
+		render();
+		els.tacticalToggle.focus();
+	}
+
 	function renderPitch(): void {
 		if (!live) return;
 		const zonesTopFirst = [...live.format.zones].reverse();
 		const assignment = live.currentAssignment;
+		const planned = tacticalEnabled
+			? (tacticalDraft?.after ?? tacticalBase())
+			: null;
 		const assignments = zonesTopFirst.map((zone) => ({
 			zone,
-			players: assignment.zones[zone.id] ?? [],
+			players: planned
+				? planned.filter((p) => p.zoneId === zone.id).map((p) => p.playerId)
+				: (assignment.zones[zone.id] ?? []),
 		}));
 		const keeperId = live.schedulerState.keeperId;
 		const key = JSON.stringify([
 			live.matchId,
 			live.format.id,
+			tacticalEnabled,
 			assignments.map(({ zone, players }) => [
 				zone.id,
-				players.map((id) => [id, nameOf(id)]),
+				players.map((id) => [id, id === null ? null : nameOf(id)]),
 			]),
 			keeperId === null
 				? [null, canSelectVacantKeeper()]
@@ -685,8 +960,18 @@ export function createMatchView(
 				const chips = document.createElement("div");
 				chips.className = "line-chips";
 				for (const [idx, id] of players.entries()) {
+					if (id === null) {
+						const empty = document.createElement("span");
+						empty.textContent = TEXT.match.tacticalUnassigned;
+						chips.appendChild(empty);
+						continue;
+					}
 					const button = playerChip(id, label.id, false);
-					button.addEventListener("click", () => onPitchClick(zone.id, idx));
+					button.addEventListener("click", () =>
+						tacticalEnabled
+							? selectTacticalSlot({ zoneId: zone.id, idx })
+							: onPitchClick(zone.id, idx),
+					);
 					pitchControls.push({ zoneId: zone.id, idx, id, button });
 					chips.appendChild(button);
 				}
@@ -732,8 +1017,11 @@ export function createMatchView(
 		for (const entry of pitchControls)
 			setSelected(
 				entry.button,
-				live.selected?.zoneId === entry.zoneId &&
-					live.selected.idx === entry.idx,
+				tacticalEnabled
+					? tacticalDraft?.first.zoneId === entry.zoneId &&
+							tacticalDraft.first.idx === entry.idx
+					: live.selected?.zoneId === entry.zoneId &&
+							live.selected.idx === entry.idx,
 			);
 		if (keeperControl)
 			setAttribute(
@@ -808,6 +1096,11 @@ export function createMatchView(
 
 	function toggleKeeperPanel(): void {
 		if (!canOpenKeeperPanel()) return;
+		if (tacticalEnabled) {
+			tacticalEnabled = false;
+			tacticalDraft = null;
+			render();
+		}
 		keeperPanelOpen = !keeperPanelOpen;
 		renderKeeperPanel();
 		renderPitch();
@@ -1599,11 +1892,14 @@ export function createMatchView(
 		)
 			? TEXT.match.fairness(formatTime(fairnessSpread(live.schedulerState)))
 			: "";
+		renderTactical();
 		const beforeKickoff = live.clock.phase === "beforeKickoff";
-		els.kickoffHint.hidden = !beforeKickoff;
-		els.livePositionHint.hidden = live.clock.phase !== "playing";
+		els.kickoffHint.hidden = !beforeKickoff || tacticalEnabled;
+		els.livePositionHint.hidden =
+			live.clock.phase !== "playing" || tacticalEnabled;
 		els.undoBtn.hidden = beforeKickoff || live.limited !== null;
-		els.tempSwapHint.hidden = beforeKickoff || live.limited !== null;
+		els.tempSwapHint.hidden =
+			beforeKickoff || live.limited !== null || tacticalEnabled;
 		renderLimitedStatus();
 		renderPitch();
 		renderBreakKeeper();
@@ -1915,6 +2211,7 @@ export function createMatchView(
 			createdBy: loadCoachName(),
 			appVersion: __APP_VERSION__,
 			formatLabel: live.format.label,
+			...(live.tactics === undefined ? {} : { tactics: live.tactics }),
 			match: live.match,
 			report: buildReport({
 				timeline: live.timeline,
@@ -2146,6 +2443,7 @@ export function createMatchView(
 
 	/** Record the lineup if it changed (recordLineup skips duplicates). */
 	function noteLineup(): void {
+		refreshTacticalValidity();
 		if (!live || live.clock.phase === "beforeKickoff") return;
 		recordLineup(
 			live.timeline,
@@ -2436,6 +2734,35 @@ export function createMatchView(
 			els.clockCard.append(simulationControls);
 		}
 
+		els.tacticalToggle.textContent = TEXT.match.tacticalToggle;
+		els.tacticalConfirm.textContent = TEXT.match.tacticalConfirm;
+		els.tacticalCancel.textContent = TEXT.match.tacticalCancel;
+		els.tacticalUndo.textContent = TEXT.match.tacticalUndo;
+		els.tacticalToggle.addEventListener("click", () => {
+			if (!live || !tacticalSupported() || live.tactics?.status === "damaged")
+				return;
+			tacticalEnabled = !tacticalEnabled;
+			tacticalDraft = null;
+			tacticalMessage = "";
+			live.selected = null;
+			live.pendingBenchIdx = null;
+			keeperPanelOpen = false;
+			renderKeeperPanel();
+			render();
+			if (tacticalEnabled) pitchControls[0]?.button.focus();
+		});
+		els.tacticalConfirm.addEventListener("click", () =>
+			saveTacticalDecision(false),
+		);
+		els.tacticalCancel.addEventListener("click", () => {
+			tacticalDraft = null;
+			tacticalMessage = TEXT.match.tacticalCancelled;
+			render();
+			els.tacticalToggle.focus();
+		});
+		els.tacticalUndo.addEventListener("click", () =>
+			saveTacticalDecision(true),
+		);
 		els.kickoffHint.textContent = TEXT.match.startingLineupHint;
 		els.livePositionHint.textContent = TEXT.match.livePositionHint;
 		els.editNextBtn.textContent = TEXT.match.editNext;
@@ -2575,6 +2902,16 @@ export function createMatchView(
 				clearSession();
 				stopTimer();
 				live.matchId = matchId;
+				tacticalEnabled = false;
+				tacticalDraft = null;
+				tacticalMessage = "";
+				live.tactics = supportsTacticalFormat(live.format.id)
+					? newTacticalHistory(
+							{ matchId, formatId: live.format.id },
+							__APP_VERSION__,
+							"complete",
+						)
+					: undefined;
 				resetPlayers(live.schedulerState);
 				live.rotationIndex = 0;
 				live.clock = NEW_CLOCK;
@@ -2598,6 +2935,9 @@ export function createMatchView(
 
 	function loadLive(next: LiveMatch): void {
 		live = next;
+		tacticalEnabled = false;
+		tacticalDraft = null;
+		tacticalMessage = "";
 		refreshDisplayLabels();
 		closeNextEditor();
 		restCache = null;
@@ -2634,8 +2974,16 @@ export function createMatchView(
 			roster.players.map((p) => p.id),
 			roster.startingKeeperId,
 		);
+		const matchId = newId();
 		loadLive({
-			matchId: newId(),
+			matchId,
+			tactics: supportsTacticalFormat(format.id)
+				? newTacticalHistory(
+						{ matchId, formatId: format.id },
+						__APP_VERSION__,
+						"complete",
+					)
+				: undefined,
 			schedulerState,
 			playerNames,
 			format,
@@ -2686,6 +3034,7 @@ export function createMatchView(
 		const playerNames = new Map(Object.entries(session.playerNames));
 		loadLive({
 			matchId: session.matchId ?? newId(),
+			tactics: session.tactics,
 			schedulerState,
 			playerNames,
 			format,

@@ -3,8 +3,9 @@ import { LIMITS } from "../core/limits.js";
 import { formatTime } from "../core/match.js";
 import { matchFileName, matchFileToJson } from "../core/matchFile.js";
 import { assessPlaytime } from "../core/playtimeAssessment.js";
-import type { StoredReport } from "../core/report.js";
+import { reportForExport, type StoredReport } from "../core/report.js";
 import { SOURCES } from "../sports/football/policy.js";
+import { rosterLabels } from "../sports/football/rosterLabels.js";
 import { loadMatchFiles } from "./matchFileStorage.js";
 import { practiceActive, practiceRoute } from "./practice.js";
 import { loadReports } from "./reportStorage.js";
@@ -167,6 +168,61 @@ export function createReportView(records: TeamRecords): ReportView {
 		// A recommendation is an independent assessment, not ordinary
 		// match feedback or a judgement of limited substitution playtime.
 		byId("reportRecommendation").replaceChildren(recommendation);
+
+		const tactical = stored.tactics;
+		const tacticalSection = byId("reportTactical");
+		const tacticalList = byId("reportTacticalList");
+		tacticalList.replaceChildren();
+		tacticalSection.hidden =
+			tactical === undefined && !stored.formatLabel.startsWith("7v7");
+		byId("reportTacticalStatus").textContent =
+			tactical === undefined
+				? TEXT.report.tacticalUnknown
+				: tactical.status === "damaged"
+					? TEXT.report.tacticalDamaged
+					: [
+							TEXT.report.tacticalCount(tactical.records.length),
+							tactical.coverage === "unknown"
+								? TEXT.report.tacticalUnknown
+								: "",
+						]
+							.filter(Boolean)
+							.join(" ");
+		if (tactical?.status === "recorded") {
+			const tacticalNames = rosterLabels(report.players);
+			for (const revision of tactical.records) {
+				const changes = revision.after.flatMap((position, index) =>
+					position.playerId !== null &&
+					position.playerId !== revision.before[index]?.playerId
+						? [
+								TEXT.report.tacticalPosition(
+									tacticalNames.get(position.playerId) ?? position.playerId,
+									TEXT.match.zoneName(position.zoneId),
+									position.slot,
+								),
+							]
+						: [],
+				);
+				const when =
+					revision.phase === "beforeKickoff"
+						? TEXT.report.tacticalBeforeKickoff
+						: TEXT.report.tacticalWhen(
+								revision.period,
+								revision.at === null
+									? TEXT.report.tacticalTimeUnknown
+									: formatTime(revision.at),
+								revision.phase === "periodBreak",
+							);
+				const li = document.createElement("li");
+				li.textContent = TEXT.report.tacticalRevision(
+					revision.sequence,
+					when,
+					changes,
+					revision.reverses,
+				);
+				tacticalList.append(li);
+			}
+		}
 
 		const changes = byId("reportCoachChangeList");
 		changes.replaceChildren();
@@ -348,7 +404,7 @@ export function createReportView(records: TeamRecords): ReportView {
 		if (practicing || !shown) return;
 		download(
 			`matchrapport-${shown.match.date.slice(0, 10) || shown.savedAt.slice(0, 10)}.json`,
-			JSON.stringify(shown, null, 2),
+			JSON.stringify(reportForExport(shown), null, 2),
 		);
 	});
 

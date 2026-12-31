@@ -1,6 +1,7 @@
 import { LIMITS } from "../core/limits.js";
 import {
 	isStoredReport,
+	readReportTactics,
 	type StoredReport,
 	withReport,
 } from "../core/report.js";
@@ -18,7 +19,12 @@ export function loadReports(teamId = activeTeamId()): StoredReport[] {
 	if (!raw) return [];
 	try {
 		const parsed: unknown = JSON.parse(raw);
-		return Array.isArray(parsed) ? parsed.filter(isStoredReport) : [];
+		return Array.isArray(parsed)
+			? parsed.filter(isStoredReport).map((stored) => {
+					const tactics = readReportTactics(stored, stored.tactics);
+					return tactics === undefined ? stored : { ...stored, tactics };
+				})
+			: [];
 	} catch {
 		return [];
 	}

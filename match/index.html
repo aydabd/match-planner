@@ -93,7 +93,7 @@
           <section class="card pitch-card" aria-labelledby="pitchTitle">
             <div class="card-head">
               <h2 id="pitchTitle">På planen</h2>
-              <span class="card-note">Tryck på en spelare för att byta</span>
+              <span class="card-note" id="pitchActionHint">Tryck på en spelare för att byta</span>
             </div>
             <p class="card-note">Schematisk plan, inte skalenlig.</p>
             <div class="pitch" id="pitch">
@@ -120,6 +120,15 @@
                 </g>
               </svg>
               <div class="pitch-rows" id="pitchRows"></div>
+            </div>
+            <div id="tacticalControls" hidden>
+              <button type="button" class="btn btn-quiet" id="tacticalToggle" aria-pressed="false"></button>
+              <p class="hint" id="tacticalStatus" role="status"></p>
+              <div class="row-buttons" id="tacticalActions" hidden>
+                <button type="button" class="btn btn-primary" id="tacticalConfirm"></button>
+                <button type="button" class="btn btn-secondary" id="tacticalCancel"></button>
+                <button type="button" class="btn btn-secondary" id="tacticalUndo"></button>
+              </div>
             </div>
             <div class="swap-panel" id="keeperPanel">
               <p id="keeperPanelText" role="status"></p>

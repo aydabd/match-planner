@@ -1,11 +1,19 @@
 import type { Occasion, PlanWarning } from "../core/limitedPlan.js";
-import type { MatchClock, MatchPlan } from "../core/matchClock.js";
+import {
+	type MatchClock,
+	type MatchPlan,
+	matchSecond,
+} from "../core/matchClock.js";
 import type { DeviationRule } from "../core/report.js";
 import type { MatchDetails } from "../core/storage.js";
 import {
 	parseSubstitutionRules,
 	type SubstitutionRules,
 } from "../core/substitutionRules.js";
+import {
+	readTacticalHistory,
+	type TacticalAudit,
+} from "../core/tacticalPlan.js";
 import type { TimelineEvent } from "../core/timeline.js";
 import type {
 	MutableAssignment,
@@ -94,6 +102,7 @@ export interface MatchSession {
 	pendingSwap: PendingSwap | null;
 	currentAssignment: MutableAssignment | null;
 	tempSwaps: TempSwap[];
+	tactics?: TacticalAudit;
 }
 
 export function saveSession(session: MatchSession): void {
@@ -237,6 +246,20 @@ export function loadSession(): MatchSession | null {
 		// A proposal can be recomputed; never discard recorded play just because a draft is damaged.
 		if (!isPendingSwap(session.pendingSwap, session.currentAssignment))
 			session.pendingSwap = null;
+		if (session.tactics !== undefined) {
+			session.tactics = readTacticalHistory(
+				session.tactics,
+				{
+					matchId: session.matchId ?? "",
+					formatId: getFormat(session.formatId).id,
+				},
+				session.schedulerOrder,
+				{
+					period: session.clock.period,
+					at: matchSecond(session.clock, session.plan),
+				},
+			) ?? { status: "damaged" };
+		}
 		return session;
 	} catch {
 		return null;
