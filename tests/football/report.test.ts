@@ -2,11 +2,18 @@ import { describe, expect, it } from "vitest";
 import {
 	buildReport,
 	isStoredReport,
+	readReportTactics,
+	reportForExport,
 	type StoredReport,
 	substitutionUsage,
 	totalRestSeconds,
 	withReport,
 } from "../../src/core/report.js";
+import {
+	commitTacticalPlan,
+	newTacticalHistory,
+	type TacticalPlacement,
+} from "../../src/core/tacticalPlan.js";
 import {
 	secondsPlayed,
 	secondsPlayedByPeriod,
@@ -389,6 +396,58 @@ describe("kept reports", () => {
 		).toBe(false);
 		delete current.report.coachChanges;
 		expect(isStoredReport(current)).toBe(true);
+	});
+
+	it("keeps local tactical history separate from measured and exported facts", () => {
+		const actual = { ...stored("m1"), formatLabel: "7v7 (2-3-1)" };
+		const tactics = newTacticalHistory(
+			{ matchId: "m1", formatId: "7v7:2-3-1" },
+			"0.28.0",
+			"complete",
+		);
+		expect(readReportTactics(actual, tactics)).toEqual(tactics);
+		expect(readReportTactics(actual, { ...tactics, schemaVersion: 3 })).toEqual(
+			{ status: "damaged" },
+		);
+		expect(readReportTactics(actual, undefined)).toBeUndefined();
+		expect(reportForExport({ ...actual, tactics })).toEqual(actual);
+		expect(isStoredReport({ ...actual, tactics: { status: "damaged" } })).toBe(
+			true,
+		);
+	});
+
+	it("retains accepted history without changing measured play and rejects impossible report registration time", () => {
+		const actual = { ...stored("m1"), formatLabel: "7v7 (2-3-1)" };
+		const scope = { matchId: "m1", formatId: "7v7:2-3-1" };
+		const before: TacticalPlacement[] = [
+			{ zoneId: "back", slot: 0, playerId: "a" },
+			{ zoneId: "back", slot: 1, playerId: null },
+			{ zoneId: "mid", slot: 0, playerId: null },
+			{ zoneId: "mid", slot: 1, playerId: null },
+			{ zoneId: "mid", slot: 2, playerId: null },
+			{ zoneId: "fwd", slot: 0, playerId: "b" },
+		];
+		const after = before.map((p) => ({
+			...p,
+			playerId: p.playerId === "a" ? "b" : p.playerId === "b" ? "a" : null,
+		}));
+		const initial = newTacticalHistory(scope, "0.28.0", "complete");
+		const valid = commitTacticalPlan(
+			initial,
+			{ ...scope, phase: "playing", period: 1, at: 20, eligible: ["a", "b"] },
+			{ expected: 0, before, after },
+		);
+		if (valid.status !== "committed") throw new Error(valid.status);
+		expect(readReportTactics(actual, valid.history)).toEqual(valid.history);
+		expect(reportForExport({ ...actual, tactics: valid.history })).toEqual(
+			actual,
+		);
+		expect(
+			readReportTactics(actual, {
+				...valid.history,
+				records: [{ ...valid.history.records[0], at: 1201 }],
+			}),
+		).toEqual({ status: "damaged" });
 	});
 
 	it("still loads a report saved with the old rest flags", () => {
