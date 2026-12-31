@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { driveFileName, teamFolderName } from "../../src/core/driveNames.js";
 import { parseDrivePayload } from "../../src/core/drivePayload.js";
 import {
@@ -45,21 +46,87 @@ import { FakeDrive } from "./support/fakeDrive.js";
 const ROOT = "root-1";
 const PASSWORD = "hemligt-lösenord";
 
+const deviceStorage = new AsyncLocalStorage<MemoryStorage>();
+
+function currentStorage(): MemoryStorage {
+	const storage = deviceStorage.getStore();
+	if (!storage) throw new Error("No simulated phone storage scope");
+	return storage;
+}
+
+beforeAll(() => {
+	vi.stubGlobal("localStorage", {
+		get length() {
+			return currentStorage().length;
+		},
+		clear: () => currentStorage().clear(),
+		getItem: (key: string) => currentStorage().getItem(key),
+		key: (index: number) => currentStorage().key(index),
+		removeItem: (key: string) => currentStorage().removeItem(key),
+		setItem: (key: string, value: string) =>
+			currentStorage().setItem(key, value),
+	} satisfies Storage);
+});
+afterAll(() => {
+	vi.unstubAllGlobals();
+});
+
 /** One phone: its own storage, so its own device id, teams and data. */
 function device() {
 	const storage = new MemoryStorage();
 	return {
-		run: async <T>(fn: () => Promise<T> | T): Promise<T> => {
-			vi.stubGlobal("localStorage", storage);
-			try {
-				return await fn();
-			} finally {
-				vi.unstubAllGlobals();
-			}
-		},
+		run: async <T>(fn: () => Promise<T> | T): Promise<T> =>
+			deviceStorage.run(storage, fn),
 	};
 }
 type Device = ReturnType<typeof device>;
+
+describe("Drive fixture device isolation (#327)", () => {
+	it("keeps overlapping devices isolated across awaits and cleanup", async () => {
+		let resumeA: () => void = () => {
+			throw new Error("First gate not initialized");
+		};
+		let resumeB: () => void = () => {
+			throw new Error("Second gate not initialized");
+		};
+		const gateA = new Promise<void>((resolve) => {
+			resumeA = resolve;
+		});
+		const gateB = new Promise<void>((resolve) => {
+			resumeB = resolve;
+		});
+		const a = device();
+		const b = device();
+		const key = "device-fixture-isolation";
+		const pendingA = a.run(async () => {
+			localStorage.setItem(key, "A");
+			await gateA;
+			const before = localStorage.getItem(key);
+			localStorage.setItem(key, "A-late");
+			return before;
+		});
+		const pendingB = b.run(async () => {
+			localStorage.setItem(key, "B");
+			await gateB;
+			return localStorage.getItem(key);
+		});
+		resumeA();
+		const aResult = await Promise.allSettled([pendingA]);
+		resumeB();
+		const bResult = await Promise.allSettled([pendingB]);
+		const finalA = await a.run(() => localStorage.getItem(key));
+		const finalB = await b.run(() => localStorage.getItem(key));
+		expect({ aResult, bResult, finalA, finalB }).toEqual({
+			aResult: [{ status: "fulfilled", value: "A" }],
+			bResult: [{ status: "fulfilled", value: "B" }],
+			finalA: "A-late",
+			finalB: "B",
+		});
+		expect(() => localStorage.getItem(key)).toThrow(
+			"No simulated phone storage scope",
+		);
+	});
+});
 
 const backupOf = (drive: FakeDrive) => createDriveBackup(drive.client());
 const note = (key: string, text: string) =>
@@ -733,7 +800,8 @@ describe("Drive restore - files inside a team folder that are not the team's", (
 	async function seeded() {
 		const drive = new FakeDrive();
 		const { teamId } = await teamWithData(drive, 1);
-		const folder = drive.folderId(ROOT, teamFolderName(teamId)) ?? "";
+		const folder = drive.folderId(ROOT, teamFolderName(teamId));
+		if (folder === undefined) throw new Error("Missing seeded team folder");
 		return { drive, teamId, folder };
 	}
 
@@ -765,11 +833,18 @@ describe("Drive restore - files inside a team folder that are not the team's", (
 
 	it("ignores a file that was renamed to another name", async () => {
 		const { drive, folder } = await seeded();
-		for (const file of drive.files.values()) {
-			if (file.folderId === folder && file.name.startsWith("match-")) {
-				file.name = `match-${"0".repeat(8)}-0000-5000-8000-${"0".repeat(12)}.json`;
-			}
+		const matches = [...drive.files.values()].filter(
+			(file) => file.folderId === folder && file.name.startsWith("match-"),
+		);
+		expect(matches).toHaveLength(2);
+		const wrongName = `match-${"0".repeat(8)}-0000-5000-8000-${"0".repeat(12)}.json`;
+		for (const file of matches) {
+			expect(file.name).not.toBe(wrongName);
+			file.name = wrongName;
 		}
+		expect(
+			drive.names(folder).filter((name) => name === wrongName),
+		).toHaveLength(2);
 		await device().run(async () => {
 			expect(await restored(drive)).toMatchObject({
 				downloaded: 0,
