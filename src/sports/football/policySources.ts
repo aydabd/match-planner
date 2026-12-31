@@ -119,6 +119,13 @@ export const SOURCES = {
 
 export type SourceId = keyof typeof SOURCES;
 
+export const FOOTBALL_COMPETITION_DOCUMENT_IDS = Object.freeze({
+	youth2018: "football.svffYouthCompetitionRules.2018",
+	standard2026: "football.svffCompetitionRules.2026-v2",
+	standard2027: "football.svffCompetitionRules.2027-v1",
+	skane2026: "football.skaneCompetitionRules.2026",
+} as const);
+
 /** Tooling-only evidence metadata. Legacy source URLs and citations remain their own records. */
 export function footballSourceDocuments() {
 	const rfIndexId = "football.rfGuidelines.web";
@@ -212,7 +219,7 @@ export function footballSourceDocuments() {
 		},
 		svffYouthCompetitionRules: {
 			...identified,
-			id: "football.svffYouthCompetitionRules.2018",
+			id: FOOTBALL_COMPETITION_DOCUMENT_IDS.youth2018,
 			checkedAt: "2026-12-30",
 			authorityIndexId: competitionIndexId,
 		},
@@ -224,7 +231,7 @@ export function footballSourceDocuments() {
 		},
 		svffCompetitionRules2026: {
 			...identified,
-			id: "football.svffCompetitionRules.2026-v2",
+			id: FOOTBALL_COMPETITION_DOCUMENT_IDS.standard2026,
 			lineageId: competitionLineageId,
 			effectiveSeason: "2026",
 			checkedAt: "2026-12-30",
@@ -232,7 +239,7 @@ export function footballSourceDocuments() {
 		},
 		svffCompetitionRules: {
 			...identified,
-			id: "football.svffCompetitionRules.2027-v1",
+			id: FOOTBALL_COMPETITION_DOCUMENT_IDS.standard2027,
 			lineageId: competitionLineageId,
 			effectiveSeason: "2027",
 			checkedAt: "2026-12-30",
@@ -243,7 +250,7 @@ export function footballSourceDocuments() {
 		skaneRulesPdf: { ...unverified, id: "football.skaneRulesPdf.2025-2026" },
 		skaneCompetitionRules2026: {
 			...identified,
-			id: "football.skaneCompetitionRules.2026",
+			id: FOOTBALL_COMPETITION_DOCUMENT_IDS.skane2026,
 			effectiveSeason: "2026",
 			checkedAt: "2026-12-30",
 			authorityIndexId: skaneIndexId,

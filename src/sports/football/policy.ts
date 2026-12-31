@@ -43,6 +43,12 @@ export const ELEVEN_MATCH_LENGTHS = {
 } as const;
 export type ElevenMatchAge = keyof typeof ELEVEN_MATCH_LENGTHS;
 
+export const STANDARD_ERSATTARE_2026_2027 = Object.freeze({
+	substitutesIn: 5,
+	occasions: 3,
+	reEntry: false,
+} as const);
+
 /** The values the code applies. Rules below describe where each one comes from. */
 export const POLICY = {
 	/** Most different lines one player may stand in during a match. */
@@ -71,7 +77,7 @@ export const POLICY = {
 	 * A district series with ersättare has the same cap on players and no
 	 * re-entry, but TB sets no limit on its occasions.
 	 */
-	limitedSubstitutions: { substitutesIn: 5, occasions: 3, reEntry: false },
+	limitedSubstitutions: STANDARD_ERSATTARE_2026_2027,
 	/**
 	 * A break between periods is never a substitution occasion, but the
 	 * players brought on in it count toward the substitutes limit

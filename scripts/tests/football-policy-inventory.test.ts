@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { FOOTBALL_COMPETITION_REFERENCES } from "../../src/sports/football/competitionReferences.ts";
 import { RULES, SOURCES } from "../../src/sports/football/policy.ts";
 import { footballPolicyInventory } from "../football-policy-inventory.ts";
 import { validatePolicyInventory } from "../policy-inventory.ts";
@@ -255,5 +256,67 @@ test("identifies competition documents by season and keeps local eligibility una
 				a.section === "4 kap. 5 §" &&
 				a.scopeStatus === "unassessed",
 		),
+	);
+});
+
+test("binds the five dated competition comparisons to exact quoted rule evidence without claiming match eligibility", () => {
+	const { documents, assertions } = footballPolicyInventory();
+	const expected = [
+		[
+			"svff-youth-11v11-2026",
+			"2026",
+			"football.svffYouthCompetitionRules.2018",
+			"freeSubstitutions",
+		],
+		[
+			"svff-youth-11v11-2027",
+			"2027",
+			"football.svffYouthCompetitionRules.2018",
+			"freeSubstitutions",
+		],
+		[
+			"svff-standard-11v11-2026",
+			"2026",
+			"football.svffCompetitionRules.2026-v2",
+			"limitedSubstitutions",
+		],
+		[
+			"svff-standard-11v11-2027",
+			"2027",
+			"football.svffCompetitionRules.2027-v1",
+			"limitedSubstitutions",
+		],
+		[
+			"skane-district-11v11-2026",
+			"2026",
+			"football.skaneCompetitionRules.2026",
+			"skaneFreeSubstitutions2026",
+		],
+	] as const;
+	for (const [id, season, documentId, ruleId] of expected) {
+		const reference = FOOTBALL_COMPETITION_REFERENCES[id];
+		assert.ok(reference);
+		assert.equal(reference.season, season);
+		assert.equal(reference.documentId, documentId);
+		assert.equal(reference.ruleId, ruleId);
+		const doc = documents.find((d) => d.id === documentId);
+		assert.ok(doc);
+		assert.equal(doc.edition.kind, "identified");
+		assert.equal(
+			doc.effectiveSeason,
+			ruleId === "freeSubstitutions" ? null : season,
+		);
+		const assertion = assertions.find(
+			(a) =>
+				a.documentId === documentId && a.subjectId === `football.${ruleId}`,
+		);
+		assert.ok(assertion);
+		assert.equal(assertion.kind, "rule");
+		assert.equal(assertion.evidenceStatus, "quoted");
+		assert.equal(assertion.scopeStatus, "unassessed");
+	}
+	assert.equal(
+		Object.keys(FOOTBALL_COMPETITION_REFERENCES).length,
+		expected.length,
 	);
 });
