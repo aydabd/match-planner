@@ -1,0 +1,1 @@
+import{J as e}from"./page-4_7NZ42J.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
