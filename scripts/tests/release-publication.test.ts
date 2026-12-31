@@ -12,6 +12,10 @@ const blob = Buffer.from('{"version":"0.29.0"}\n');
 // Independent `git hash-object --stdin` identity of the fixture.
 const blobSha = "d77858609228cb7c93cee8840cd68ffe139219c1";
 const digest = "a".repeat(64);
+const manifestDigest = "d".repeat(64);
+const tree = "c".repeat(40);
+const runtimeCommit = "e".repeat(40);
+const checkRun = "399444566";
 const tagRef = "refs/tags/matchplanner-v0.29.0";
 const tagSha = "b".repeat(40);
 const archive = `release-bundle-football-${commit}`;
@@ -31,11 +35,25 @@ function fixture() {
 		sport: "football",
 		version: "0.29.0",
 		commit,
+		tree,
+		runtimeCommit,
 		versionBlobSha: blobSha,
 		versionBlobPath: "package.json",
 		artifactId: 17912518576,
 		artifactDigest: digest,
 		nowMs,
+	};
+	const receipt = {
+		commit,
+		tree,
+		checkRun,
+		manifestDigest,
+		artifactId: String(expected.artifactId),
+		artifactDigest: digest,
+		runId: String(expected.runId),
+		attempt: "1",
+		workflowSha: runtimeCommit,
+		workflowRef: `${repository.full_name}/${path}@refs/heads/main`,
 	};
 	const run = {
 		id: expected.runId,
@@ -54,6 +72,8 @@ function fixture() {
 		id: 399444496,
 		name: "Check and build",
 		run_id: expected.runId,
+		run_attempt: 1,
+		check_run_url: `https://api.github.com/repos/${repository.full_name}/check-runs/${checkRun}`,
 		head_sha: commit,
 		head_branch: "main",
 		status: "completed",
@@ -66,6 +86,7 @@ function fixture() {
 			{
 				...builder,
 				id: 399444497,
+				check_run_url: `https://api.github.com/repos/${repository.full_name}/check-runs/399444567`,
 				name: "Publish release and active previews",
 				status: "in_progress",
 				conclusion: null,
@@ -94,7 +115,17 @@ function fixture() {
 		tag: "matchplanner-v0.29.0",
 		object: { type: "commit", sha: commit },
 	};
-	return { expected, run, jobs, builder, artifacts, artifact, ref, annotated };
+	return {
+		expected,
+		receipt,
+		run,
+		jobs,
+		builder,
+		artifacts,
+		artifact,
+		ref,
+		annotated,
+	};
 }
 
 type Fixture = ReturnType<typeof fixture>;
@@ -111,6 +142,7 @@ function validate(
 		f.ref,
 		tag,
 		contents,
+		f.receipt,
 	);
 }
 const result = {
@@ -121,9 +153,10 @@ const result = {
 	artifactId: 17912518576,
 	archiveSize: limit,
 	archiveSha256: digest,
+	manifestDigest,
 };
 
-test("same first-attempt push run with independent approved tag/blob and upload output returns archive identity only", () => {
+test("same first-attempt push run with independent approved tag/blob and native receipt returns archive identity and independently bound manifest digest", () => {
 	assert.deepEqual(validate(fixture()), result);
 });
 test("accepts one exact annotated tag object targeting the approved commit", () => {
@@ -604,6 +637,7 @@ function preTag(
 		f.artifacts,
 		observation,
 		contents,
+		f.receipt,
 	);
 }
 
@@ -621,6 +655,7 @@ test("the existing tagged path cannot accept the pre-tag absence observation", (
 			absent,
 			undefined,
 			blob,
+			f.receipt,
 		),
 	);
 });
@@ -649,6 +684,7 @@ test("pre-tag rejects present, ambiguous, wrong-repository and wrong-ref observa
 			fixture().artifacts,
 			undefined,
 			blob,
+			fixture().receipt,
 		),
 	);
 });
@@ -699,6 +735,7 @@ function childFixture(sport: "basketball" | "handball") {
 	f.expected.workflowPath =
 		f.run.path = `.github/workflows/release-${sport}.yml`;
 	f.builder.name = `Check and build ${sport}`;
+	f.receipt.workflowRef = `${repository.full_name}/${f.expected.workflowPath}@refs/heads/main`;
 	f.expected.versionBlobPath = `src/sports/${sport}/version.txt`;
 	f.expected.versionBlobSha = createHash("sha1")
 		.update(`blob ${contents.length}\0`)
@@ -758,3 +795,152 @@ for (const sport of ["basketball", "handball"] as const) {
 		assert.throws(() => validate(f, undefined, contents));
 	});
 }
+
+test("native receipt requires exactly ten canonical own string fields", () => {
+	const f = fixture();
+	const receipt = f.receipt;
+	function withReceipt(value: unknown) {
+		return validateReleasePublication(
+			f.expected,
+			f.run,
+			f.jobs,
+			f.artifacts,
+			f.ref,
+			undefined,
+			blob,
+			value,
+		);
+	}
+	for (const key of Object.keys(receipt)) {
+		const { [key as keyof typeof receipt]: _, ...missing } = receipt;
+		assert.throws(() => withReceipt(missing), key);
+	}
+	for (const value of [
+		undefined,
+		null,
+		[],
+		{},
+		{ ...receipt, checkout: commit },
+		{ ...receipt, [Symbol("extra")]: 1 },
+		{ ...receipt, checkRun: Number(checkRun) },
+		{ ...receipt, checkRun: "0" },
+		{ ...receipt, checkRun: "-1" },
+		{ ...receipt, checkRun: "0399444566" },
+		{ ...receipt, checkRun: "9007199254740992" },
+		{ ...receipt, artifactId: `${receipt.artifactId}\n` },
+		{ ...receipt, runId: "5e10" },
+		{ ...receipt, attempt: 1 },
+		{ ...receipt, manifestDigest: manifestDigest.toUpperCase() },
+		{ ...receipt, manifestDigest: `${manifestDigest}\n` },
+		{ ...receipt, artifactDigest: `sha256:${digest}` },
+	])
+		assert.throws(() => withReceipt(value));
+});
+
+for (const [label, mutate] of [
+	[
+		"receipt commit mismatch",
+		(f) => {
+			f.receipt.commit = "f".repeat(40);
+		},
+	],
+	[
+		"receipt tree mismatch",
+		(f) => {
+			f.receipt.tree = "f".repeat(40);
+		},
+	],
+	[
+		"invalid expected tree",
+		(f) => {
+			f.expected.tree = "unknown";
+		},
+	],
+	[
+		"receipt run mismatch",
+		(f) => {
+			f.receipt.runId = "52000703738";
+		},
+	],
+	[
+		"receipt attempt mismatch",
+		(f) => {
+			f.receipt.attempt = "2";
+		},
+	],
+	[
+		"receipt workflow SHA mismatch",
+		(f) => {
+			f.receipt.workflowSha = "f".repeat(40);
+		},
+	],
+	[
+		"invalid expected runtime SHA",
+		(f) => {
+			f.expected.runtimeCommit = "unknown";
+		},
+	],
+	[
+		"rehearsal workflow ref",
+		(f) => {
+			f.receipt.workflowRef = `${repository.full_name}/.github/workflows/release-evidence-rehearsal.yml@refs/heads/rehearsal`;
+		},
+	],
+	[
+		"receipt artifact ID mismatch",
+		(f) => {
+			f.receipt.artifactId = "17912518577";
+		},
+	],
+	[
+		"receipt artifact digest mismatch",
+		(f) => {
+			f.receipt.artifactDigest = "f".repeat(64);
+		},
+	],
+	[
+		"different producer check ID",
+		(f) => {
+			f.receipt.checkRun = "399444567";
+		},
+	],
+	[
+		"wrong builder attempt",
+		(f) => {
+			f.builder.run_attempt = 2;
+		},
+	],
+	[
+		"legacy builder without attempt",
+		(f) => {
+			Reflect.deleteProperty(f.builder, "run_attempt");
+		},
+	],
+	[
+		"legacy builder without check URL",
+		(f) => {
+			Reflect.deleteProperty(f.builder, "check_run_url");
+		},
+	],
+	[
+		"noncanonical check URL",
+		(f) => {
+			f.builder.check_run_url += "?ignored=1";
+		},
+	],
+	[
+		"unrelated check URL",
+		(f) => {
+			f.builder.check_run_url = `https://api.github.com/repos/other/repo/check-runs/${checkRun}`;
+		},
+	],
+	[
+		"duplicate check-run association",
+		(f) => {
+			const other = f.jobs.jobs[1];
+			assert.ok(other);
+			other.check_run_url = f.builder.check_run_url;
+		},
+	],
+] satisfies [string, (f: Fixture) => void][])
+	rejects(label, mutate);

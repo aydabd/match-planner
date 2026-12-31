@@ -50,6 +50,8 @@ export interface ReleasePublicationExpectation {
 	sport: string;
 	version: string;
 	commit: string;
+	tree: string;
+	runtimeCommit: string;
 	versionBlobPath: string;
 	versionBlobSha: string;
 	artifactId: number;
@@ -198,12 +200,61 @@ function unexpired(value: unknown, nowMs: number) {
 	);
 }
 
+function nativeId(value: unknown): number {
+	if (!exact(/^[1-9][0-9]*$/, value))
+		throw new Error("Noncanonical native release receipt ID");
+	const id = Number(value);
+	if (!positiveInteger(id))
+		throw new Error("Noncanonical native release receipt ID");
+	return id;
+}
+
+function bindNativeReceipt(
+	expected: ReleasePublicationExpectation,
+	value: unknown,
+	workflow: string,
+) {
+	const receipt = record(value);
+	const fields = [
+		"commit",
+		"tree",
+		"checkRun",
+		"manifestDigest",
+		"artifactId",
+		"artifactDigest",
+		"runId",
+		"attempt",
+		"workflowSha",
+		"workflowRef",
+	];
+	if (
+		Reflect.ownKeys(receipt).length !== fields.length ||
+		!fields.every((field) => Object.hasOwn(receipt, field)) ||
+		receipt.commit !== expected.commit ||
+		receipt.tree !== expected.tree ||
+		receipt.workflowSha !== expected.runtimeCommit ||
+		receipt.workflowRef !==
+			`${expected.repositoryFullName}/${workflow}@refs/heads/main` ||
+		receipt.attempt !== "1" ||
+		!exact(HEX_DIGEST, receipt.manifestDigest) ||
+		receipt.artifactDigest !== expected.artifactDigest ||
+		nativeId(receipt.runId) !== expected.runId ||
+		nativeId(receipt.artifactId) !== expected.artifactId
+	)
+		throw new Error("Native release receipt identity mismatch");
+	return {
+		checkUrl: `https://api.github.com/repos/${expected.repositoryFullName}/check-runs/${nativeId(receipt.checkRun)}`,
+		manifestDigest: receipt.manifestDigest,
+	};
+}
+
 function validateReleaseArtifactMetadata(
 	expected: ReleasePublicationExpectation,
 	runValue: unknown,
 	jobsValue: unknown,
 	artifactsValue: unknown,
 	versionBlobContents: Uint8Array,
+	receiptValue: unknown,
 ) {
 	const profile = selectSportReleaseMetadata(expected.sport);
 	const slug = expected.repositoryFullName.split("/")[1];
@@ -218,6 +269,8 @@ function validateReleaseArtifactMetadata(
 		!positiveInteger(expected.runId) ||
 		expected.runAttempt !== 1 ||
 		!exact(SHA, expected.commit) ||
+		!exact(SHA, expected.tree) ||
+		!exact(SHA, expected.runtimeCommit) ||
 		!positiveInteger(expected.artifactId) ||
 		!exact(HEX_DIGEST, expected.artifactDigest) ||
 		!Number.isSafeInteger(expected.nowMs) ||
@@ -225,6 +278,7 @@ function validateReleaseArtifactMetadata(
 		expected.nowMs > 8_640_000_000_000_000
 	)
 		throw new Error("Expected explicit approved sport release identity");
+	const receipt = bindNativeReceipt(expected, receiptValue, profile.workflow);
 	const run = record(runValue);
 	if (
 		run.id !== expected.runId ||
@@ -241,14 +295,16 @@ function validateReleaseArtifactMetadata(
 	)
 		throw new Error("Release run identity mismatch");
 
-	const builders = completeList(jobsValue, "jobs").filter(
-		(job) => job.name === profile.builder,
-	);
+	const jobs = completeList(jobsValue, "jobs");
+	const builders = jobs.filter((job) => job.name === profile.builder);
 	const build = builders[0];
 	if (
 		builders.length !== 1 ||
 		!build ||
 		build.run_id !== expected.runId ||
+		build.run_attempt !== expected.runAttempt ||
+		build.check_run_url !== receipt.checkUrl ||
+		jobs.filter((job) => job.check_run_url === receipt.checkUrl).length !== 1 ||
 		build.head_sha !== expected.commit ||
 		build.head_branch !== "main" ||
 		build.status !== "completed" ||
@@ -294,14 +350,16 @@ function validateReleaseArtifactMetadata(
 		artifactId: expected.artifactId,
 		archiveSize: size_in_bytes,
 		archiveSha256: expected.artifactDigest,
+		manifestDigest: receipt.manifestDigest,
 	};
 }
 
 /** Validate an approved sport bundle in the first, still-running release
  * workflow. The caller must obtain the exact same-run GET, attempts/1/jobs and
- * complete artifact list; artifact records do not identify their producing
- * job or attempt. Tag/blob identity is not authorization. Before staging,
- * download by returned ID, verify raw bytes and recheck run/artifact/tag. */
+ * complete artifact list, plus the same-run native producer output. Tag/blob
+ * identity is not authorization. Before staging, download by returned ID, verify
+ * raw bytes and recomputed manifest against the returned digest and recheck
+ * run/artifact/tag. */
 export function validateReleasePublication(
 	expected: ReleasePublicationExpectation,
 	runValue: unknown,
@@ -310,6 +368,7 @@ export function validateReleasePublication(
 	tagRefValue: unknown,
 	tagValue: unknown,
 	versionBlobContents: Uint8Array,
+	receiptValue: unknown,
 ) {
 	const artifact = validateReleaseArtifactMetadata(
 		expected,
@@ -317,6 +376,7 @@ export function validateReleasePublication(
 		jobsValue,
 		artifactsValue,
 		versionBlobContents,
+		receiptValue,
 	);
 	validateTag(expected, tagRefValue, tagValue);
 	return artifact;
@@ -336,6 +396,7 @@ export function validatePreTagReleasePublication(
 	artifactsValue: unknown,
 	tagAbsenceValue: unknown,
 	versionBlobContents: Uint8Array,
+	receiptValue: unknown,
 ) {
 	const artifact = validateReleaseArtifactMetadata(
 		expected,
@@ -343,6 +404,7 @@ export function validatePreTagReleasePublication(
 		jobsValue,
 		artifactsValue,
 		versionBlobContents,
+		receiptValue,
 	);
 	const absence = record(tagAbsenceValue);
 	if (
