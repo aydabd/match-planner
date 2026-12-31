@@ -1,0 +1,1 @@
+import{J as e}from"./page-Dkf_aaU3.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
