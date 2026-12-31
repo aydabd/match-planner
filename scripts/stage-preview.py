@@ -242,11 +242,12 @@ def version_tuple(version: str) -> tuple[int, ...]:
 @contextmanager
 def verified_release_bundle(archive: Path, *, sport: str, version: str, commit: str,
                             repository: str, archive_sha256: str,
-                            archive_size: int) -> Iterator[tuple[Path, str]]:
+                            archive_size: int, manifest_digest: str) -> Iterator[tuple[Path, str]]:
     """Verify a production bundle in isolation; its site is valid only inside the context.
 
     The caller must independently verify provider provenance and supply the expected
-    raw ZIP identity. No release state or publication operation is performed here.
+    raw ZIP identity and manifest digest. No release state or publication operation
+    is performed here.
     """
     if sport not in ("football", "basketball", "handball"):
         raise ValueError("Expected an explicit supported release sport")
@@ -263,6 +264,8 @@ def verified_release_bundle(archive: Path, *, sport: str, version: str, commit: 
             or not isinstance(archive_sha256, str)
             or not re.fullmatch(r"[0-9a-f]{64}", archive_sha256)):
         raise ValueError("Expected bounded raw archive size and SHA-256")
+    if not isinstance(manifest_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", manifest_digest):
+        raise ValueError("Expected manifest digest as lowercase SHA-256")
 
     # Open only an ordinary, non-symbolic input and bound any concurrent growth.
     # Extract the private bytes actually hashed, never reopen the source path.
@@ -300,7 +303,10 @@ def verified_release_bundle(archive: Path, *, sport: str, version: str, commit: 
             raise ValueError("Production sport artifact manifest mismatch") from error
         if not re.fullmatch(rb"[0-9a-f]{64}\n", verified.stdout):
             raise ValueError("Invalid verified manifest digest")
-        yield site, verified.stdout[:-1].decode("ascii")
+        digest = verified.stdout[:-1].decode("ascii")
+        if digest != manifest_digest:
+            raise ValueError("receipt-bound manifest digest mismatch")
+        yield site, digest
 
 
 def validated_release_roots(site: Path) -> list[Path]:
@@ -377,7 +383,7 @@ def verify_preserved_release_roots(prior: list[Path], candidate: Path, sport: st
 @contextmanager
 def compose_release_site(site: Path, archive: Path, *, sport: str, version: str,
                          commit: str, repository: str, archive_sha256: str,
-                         archive_size: int) -> Iterator[tuple[Path, str]]:
+                         archive_size: int, manifest_digest: str) -> Iterator[tuple[Path, str]]:
     """Prepare one complete private candidate from a trusted, stable serialized site.
 
     Provider provenance and publication state remain the caller's responsibility.
@@ -386,6 +392,7 @@ def compose_release_site(site: Path, archive: Path, *, sport: str, version: str,
     with verified_release_bundle(
         archive, sport=sport, version=version, commit=commit,
         repository=repository, archive_sha256=archive_sha256, archive_size=archive_size,
+        manifest_digest=manifest_digest,
     ) as (built, digest):
         roots = validated_release_roots(site)
         with tempfile.TemporaryDirectory() as directory:
@@ -459,9 +466,26 @@ if __name__ == "__main__":
     release.add_argument("version")
     release.add_argument("commit")
     release.add_argument("archive", type=Path)
+    verify_release = sub.add_parser("verify-release-bundle", allow_abbrev=False)
+    verify_release.add_argument("archive", type=Path)
+    verify_release.add_argument("sport")
+    verify_release.add_argument("version")
+    verify_release.add_argument("commit")
+    verify_release.add_argument("repository")
+    verify_release.add_argument("archive_sha256")
+    verify_release.add_argument("archive_size", type=int)
+    verify_release.add_argument("manifest_digest")
     args = parser.parse_args()
     if args.operation == "release":
         print("deploy" if stage_release(args.state, args.version, args.commit, args.archive) else "stale")
+    elif args.operation == "verify-release-bundle":
+        with verified_release_bundle(
+            args.archive, sport=args.sport, version=args.version, commit=args.commit,
+            repository=args.repository, archive_sha256=args.archive_sha256,
+            archive_size=args.archive_size, manifest_digest=args.manifest_digest,
+        ) as (_, digest):
+            pass
+        print(digest)
     elif args.operation == "preview-v2":
         def single(archives: list[list[str]] | None) -> tuple[str, Path] | None:
             if archives is None:

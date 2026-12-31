@@ -5,6 +5,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import contextmanager
@@ -426,7 +427,10 @@ class ReleaseTest(unittest.TestCase):
 
 
 class VerifiedReleaseBundleTest(unittest.TestCase):
-    setUp = PreviewTest.setUp
+    def setUp(self):
+        PreviewTest.setUp(self)
+        self.manifest_digests = {}
+
     commit = "a" * 40
     repository = "match-planner"
     version = "1.0.0"
@@ -463,12 +467,12 @@ class VerifiedReleaseBundleTest(unittest.TestCase):
                  f'{generator}({json.dumps(str(site))}, {identity})));'],
                 check=True, capture_output=True,
             ).stdout
-            self.producer_manifest_digest = json.loads(manifest)["digest"]
+            archive = root.with_suffix(".zip")
+            self.manifest_digests[archive] = json.loads(manifest)["digest"]
             archive_entries = [(f"site/{name}", body) for name, body in entries]
             archive_entries.append(("manifest.json", manifest))
             if change is not None:
                 archive_entries = change(archive_entries)
-            archive = root.with_suffix(".zip")
             with ZipFile(archive, "w", compression=ZIP_DEFLATED) as zipped:
                 for name, body in archive_entries:
                     zipped.writestr(name, body)
@@ -480,15 +484,56 @@ class VerifiedReleaseBundleTest(unittest.TestCase):
                         repository=self.repository, archive_sha256=hashlib.sha256(raw).hexdigest(),
                         archive_size=len(raw))
         expected.update(overrides)
+        if "manifest_digest" not in expected:
+            expected["manifest_digest"] = self.manifest_digests[archive]
         return stage_preview.verified_release_bundle(archive, **expected)
+
+    def test_requires_independent_manifest_digest_before_opening_archive(self):
+        expected = dict(sport="handball", version=self.version, commit=self.commit,
+                        repository=self.repository, archive_sha256="a" * 64, archive_size=1)
+        missing = self.root / "missing.zip"
+        with self.assertRaises(TypeError):
+            stage_preview.verified_release_bundle(missing, **expected)
+        for digest in (None, 42, "", "a" * 63, "a" * 65, "A" * 64, "g" * 64, "a" * 64 + "\n"):
+            with self.subTest(digest=digest), self.assertRaisesRegex(ValueError, "Expected manifest digest"):
+                with stage_preview.verified_release_bundle(missing, **expected, manifest_digest=digest):
+                    self.fail("Invalid expected digest accepted")
+
+    def test_wrong_independent_digest_never_yields_and_cleans_private_bundle(self):
+        archive = self.bundle("handball")
+        before = set(self.root.iterdir())
+        real_temp = tempfile.TemporaryDirectory
+        with patch.object(stage_preview.tempfile, "TemporaryDirectory",
+                          side_effect=lambda: real_temp(dir=self.root)):
+            with self.assertRaisesRegex(ValueError, "receipt-bound manifest digest mismatch"):
+                with self.verified(archive, "handball", manifest_digest="0" * 64):
+                    self.fail("Wrong expected digest yielded a bundle")
+        self.assertEqual(set(self.root.iterdir()), before)
+
+    def test_verify_release_bundle_cli_prints_only_digest_and_leaves_no_state(self):
+        archive = self.bundle("handball")
+        digest = self.manifest_digests[archive]
+        raw = archive.read_bytes()
+        args = [sys.executable, stage_preview.__file__, "verify-release-bundle",
+                str(archive), "handball", self.version, self.commit, self.repository,
+                hashlib.sha256(raw).hexdigest(), str(len(raw))]
+        env = os.environ | {"TMPDIR": str(self.root)}
+        before = set(self.root.iterdir())
+        for supplied, success in (([digest], True), (["0" * 64], False),
+                                  (["A" * 64], False), ([], False)):
+            with self.subTest(supplied=supplied):
+                result = subprocess.run(args + supplied, env=env, capture_output=True, timeout=30)
+                self.assertEqual(result.returncode == 0, success, result.stderr)
+                self.assertEqual(result.stdout, (digest + "\n").encode() if success else b"")
+                self.assertEqual(set(self.root.iterdir()), before)
+                self.assertEqual(archive.read_bytes(), raw)
 
     def test_exact_verified_site_has_private_lifetime(self):
         for sport in ("football", "basketball", "handball"):
             with self.subTest(sport=sport):
                 archive = self.bundle(sport)
                 with self.verified(archive, sport) as (site, digest):
-                    with ZipFile(archive) as zipped:
-                        self.assertEqual(digest, json.loads(zipped.read("manifest.json"))["digest"])
+                    self.assertEqual(digest, self.manifest_digests[archive])
                     private_root = site.parent.parent
                     self.assertEqual(stat.S_IMODE(private_root.stat().st_mode) & 0o077, 0)
                     self.assertEqual((site / "index.html").read_text(), "production")
@@ -536,15 +581,18 @@ class VerifiedReleaseBundleTest(unittest.TestCase):
         corrupt = self.root / "corrupt.zip"
         corrupt.write_bytes(b"not an archive")
         with self.assertRaisesRegex(ValueError, "digest or size mismatch"):
-            with self.verified(corrupt, "handball", archive_sha256="0" * 64):
+            with self.verified(corrupt, "handball", archive_sha256="0" * 64,
+                               manifest_digest=self.manifest_digests[archive]):
                 self.fail("Unverified ZIP bytes reached extraction")
         link = self.root / "symlink.zip"
         link.symlink_to(archive)
-        with self.assertRaises(ValueError), self.verified(link, "handball"):
+        with self.assertRaisesRegex(ValueError, "Invalid release artifact archive"), self.verified(
+                link, "handball", manifest_digest=self.manifest_digests[archive]):
             self.fail("Symbolic archive accepted")
         hardlink = self.root / "hardlink.zip"
         hardlink.hardlink_to(archive)
-        with self.assertRaises(ValueError), self.verified(hardlink, "handball"):
+        with self.assertRaisesRegex(ValueError, "not the expected ordinary file"), self.verified(
+                hardlink, "handball", manifest_digest=self.manifest_digests[archive]):
             self.fail("Hardlinked archive accepted")
 
     def test_matching_archive_bytes_do_not_override_manifest_identity(self):
@@ -608,7 +656,7 @@ class VerifiedReleaseBundleTest(unittest.TestCase):
 
 
 class ReleaseMountCompositionTest(unittest.TestCase):
-    setUp = PreviewTest.setUp
+    setUp = VerifiedReleaseBundleTest.setUp
     commit = VerifiedReleaseBundleTest.commit
     repository = VerifiedReleaseBundleTest.repository
     version = VerifiedReleaseBundleTest.version
@@ -621,6 +669,8 @@ class ReleaseMountCompositionTest(unittest.TestCase):
                         repository=self.repository, archive_sha256=hashlib.sha256(raw).hexdigest(),
                         archive_size=len(raw))
         expected.update(overrides)
+        if "manifest_digest" not in expected:
+            expected["manifest_digest"] = self.manifest_digests[archive]
         return stage_preview.compose_release_site(site, archive, **expected)
 
     def put(self, root, name, body):
@@ -703,6 +753,7 @@ class ReleaseMountCompositionTest(unittest.TestCase):
         tampered = self.bundle("handball", change=lambda entries: entries + [("site/extra.txt", "tampered")])
         for bad_archive, overrides in (
                 (archive, {"archive_sha256": "0" * 64}),
+                (archive, {"manifest_digest": "0" * 64}),
                 (archive, {"version": "2.0.0"}),
                 (tampered, {}),
                 (archive, {"sport": "unknown"}),
@@ -814,7 +865,7 @@ class ReleaseMountCompositionTest(unittest.TestCase):
 
 
 class ReleaseIntegrationTest(unittest.TestCase):
-    setUp = PreviewTest.setUp
+    setUp = VerifiedReleaseBundleTest.setUp
     commit = VerifiedReleaseBundleTest.commit
     repository = VerifiedReleaseBundleTest.repository
     version = VerifiedReleaseBundleTest.version
@@ -841,9 +892,7 @@ class ReleaseIntegrationTest(unittest.TestCase):
         for number, sport in enumerate(("football", "basketball", "handball"), start=1):
             archive = self.bundle(sport, extra=[("assets/old.js", sport)])
             raw = archive.read_bytes()
-            # Independent saved marker fixture from the real producer's sidecar.
-            with ZipFile(archive) as zipped:
-                digest = json.loads(zipped.read("manifest.json"))["digest"]
+            digest = self.manifest_digests[archive]
             records[sport] = dict(version=self.version, commit=self.commit,
                                   manifestDigest=digest, workflowId=number,
                                   runId=number, runAttempt=1, artifactId=number,
@@ -880,7 +929,7 @@ class ReleaseIntegrationTest(unittest.TestCase):
                    event="push", head_branch="main", head_sha=self.commit,
                    status="in_progress", conclusion=None, repository=repo, head_repository=repo)
         receipt = dict(commit=self.commit, tree=expected["tree"], checkRun="14",
-                       manifestDigest=self.producer_manifest_digest, artifactId="12",
+                       manifestDigest=self.manifest_digests[archive], artifactId="12",
                        artifactDigest=digest, runId="11", attempt="1",
                        workflowSha=expected["runtimeCommit"],
                        workflowRef=f"{slug}/{expected['workflowPath']}@refs/heads/main")
@@ -906,9 +955,8 @@ class ReleaseIntegrationTest(unittest.TestCase):
                 self.site, archive, sport=selected["sport"], version=selected["version"],
                 commit=selected["commit"], repository=selected["repository"],
                 archive_sha256=selected["archiveSha256"], archive_size=selected["archiveSize"],
+                manifest_digest=selected["manifestDigest"],
         ) as (site, digest):
-            if digest != selected["manifestDigest"]:
-                raise ValueError("receipt-bound manifest digest mismatch")
             record = dict(version=selected["version"], commit=selected["commit"],
                           manifestDigest=digest, workflowId=provider["expected"]["workflowId"],
                           runId=provider["expected"]["runId"], runAttempt=provider["expected"]["runAttempt"],
