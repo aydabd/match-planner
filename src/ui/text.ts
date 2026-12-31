@@ -1039,6 +1039,17 @@ export const TEXT = {
 		tacticalReference:
 			"Utgångspunkt: verklig uppställning. Ingen ny plan bekräftad.",
 
+		unknownElapsed:
+			"Tiden sedan matchen sparades är okänd. Klockan är pausad utan att lägga till tid.",
+		invalidActual:
+			"Klockan är pausad. Uppställningen stämmer inte. Kontrollera vilka som faktiskt spelar.",
+		invalidSavedTitle: "Sparad match behöver åtgärdas",
+		invalidSavedBody:
+			"Matchen kan inte återställas säkert. Ingen tid har lagts till. Sparade matchuppgifter finns kvar tills du uttryckligen raderar matchen.",
+		invalidSavedChanged:
+			"Sparningen har ändrats. Ingen match raderades. Ladda om sidan för att kontrollera den aktuella matchen.",
+		deleteInvalidSaved: "Radera sparad match",
+		confirmDeleteInvalidSaved: "Tryck igen för att radera",
 		caughtUp: (time: string) =>
 			`Klockan fortsatte medan sidan var borta och har räknat in ${time}.`,
 		confirmEnd: "Tryck igen för att avsluta",

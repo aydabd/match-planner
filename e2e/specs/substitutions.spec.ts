@@ -290,12 +290,12 @@ test("reset clears the accepted tactical history of the abandoned match", {
 	);
 });
 
-test("catch-up cannot revive a plan when intermediate temporary returns eventually restore the same lineup", {
+test("catch-up cannot revive a plan after a new valid rest supersedes stale return metadata", {
 	tag: ["@critical", "@business"],
 	annotation: {
 		type: "requirement",
 		description:
-			"https://github.com/aydabd/match-planner/issues/426 (Football F1 intermediate actual observations)",
+			"#392 stale overlapping rests; #426 Football F1 intermediate actual observations",
 	},
 }, async ({ startedMatch: match, page }) => {
 	await match.startClock();
@@ -313,7 +313,11 @@ test("catch-up cannot revive a plan when intermediate temporary returns eventual
 	await page.clock.fastForward(5 * 60_000);
 	await expect(match.time).toHaveText("05:00");
 	await expect(page.locator("#tacticalConfirm")).toBeDisabled();
-	await expect(match.pitchPlayers).toHaveText(KICKOFF.pitch);
+	await expect(match.pitchPlayers).toHaveText(
+		KICKOFF.pitch.map((name) => (name === "Alva" ? "Greta" : name)),
+	);
+	await expect(match.playtime("Alva")).toHaveText("01:00");
+	await expect(match.playtime("Greta")).toHaveText("04:00");
 	await expect(page.locator("#tacticalStatus")).toContainText(
 		"Förslaget avbröts",
 	);
@@ -321,4 +325,40 @@ test("catch-up cannot revive a plan when intermediate temporary returns eventual
 	await expect(page.locator("#tacticalStatus")).toContainText(
 		"Tidigare plan finns i historiken",
 	);
+});
+
+test("explicit actual position exchange preserves a valid moved cover and an unrelated rest", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "#392 preserve independent rest returns and exact playtime",
+	},
+}, async ({ startedMatch: match }) => {
+	await match.startClock();
+	await match.swapTemporarily("Alva", "Greta", "1 min");
+	await match.swapTemporarily("Bo", "Hugo", "2 min");
+	await match.pitchPlayer("Greta").click();
+	await match.pitchPlayer("Cleo").click();
+	await match.play(1);
+	await expect(match.pitchPlayers).toHaveText([
+		"Alva",
+		"Hugo",
+		"Ebba",
+		"Filip",
+		"Cleo",
+		"Dino",
+	]);
+	await expect(match.benchPlayer("Bo")).toContainText("tillbaka om 01:00");
+	await match.play(1);
+	await expect(match.pitchPlayers).toHaveText([
+		"Alva",
+		"Bo",
+		"Ebba",
+		"Filip",
+		"Cleo",
+		"Dino",
+	]);
+	await expect(match.playtime("Alva")).toHaveText("01:00");
+	await expect(match.playtime("Greta")).toHaveText("01:00");
+	await expect(match.playtime("Hugo")).toHaveText("02:00");
 });

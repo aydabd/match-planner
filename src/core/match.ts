@@ -4,6 +4,7 @@ import {
 	SchedulingError,
 	setUnavailable,
 } from "./scheduler.js";
+import { applyChain, type SubstitutionChain } from "./substitutions.js";
 import type {
 	MutableAssignment,
 	RotationAssignment,
@@ -50,7 +51,9 @@ export function generateRotationSafe(
 		if (err instanceof SchedulingError) {
 			return {
 				zones: Object.fromEntries(state.format.zones.map((z) => [z.id, []])),
-				bench: [...state.order],
+				bench: state.order.filter(
+					(id) => eligible(state, id) && id !== state.keeperId,
+				),
 			};
 		}
 		throw err;
@@ -137,53 +140,173 @@ export function swapWithBench(
 	return { zoneId, idx, outId, inId, remainingSeconds: durationSeconds };
 }
 
-/**
- * Put the original player back on the pitch and the substitute back on the
- * bench, in the original player's bench seat. Does nothing if the coach has
- * since changed that slot or already brought the original player back on
- * elsewhere, so a manual change is never overwritten and nobody is doubled.
- */
+function eligible(state: SchedulerState, id: unknown): id is string {
+	return (
+		typeof id === "string" &&
+		id.length > 0 &&
+		state.order.includes(id) &&
+		Object.getOwnPropertyDescriptor(state.players, id) !== undefined &&
+		state.players[id]?.id === id &&
+		state.players[id]?.unavailable === false
+	);
+}
+
+const record = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Validate known actual membership, not tactical completeness or suitability. */
+export function actualAssignmentValid(
+	state: SchedulerState,
+	assignment: unknown,
+	sittingOut: readonly unknown[] = [],
+): assignment is MutableAssignment {
+	if (
+		!record(assignment) ||
+		!record(assignment.zones) ||
+		!Array.isArray(assignment.bench) ||
+		!Array.isArray(state.order) ||
+		!Array.isArray(sittingOut)
+	)
+		return false;
+	const seen = new Set<string>();
+	function accept(id: unknown): boolean {
+		if (!eligible(state, id) || sittingOut.includes(id) || seen.has(id))
+			return false;
+		seen.add(id);
+		return true;
+	}
+	if (state.keeperId !== null && !accept(state.keeperId)) return false;
+	for (const [zone, players] of Object.entries(assignment.zones)) {
+		const capacity = state.format.zones.find((item) => item.id === zone)?.count;
+		if (
+			capacity === undefined ||
+			!Array.isArray(players) ||
+			players.length > capacity ||
+			!players.every(accept)
+		)
+			return false;
+	}
+	return assignment.bench.every(accept);
+}
+
+export function actualChainAssignment(
+	state: SchedulerState,
+	current: MutableAssignment,
+	chain: SubstitutionChain,
+	sittingOut: readonly unknown[] = [],
+): MutableAssignment | null {
+	if (!actualAssignmentValid(state, current, sittingOut)) return null;
+	const candidate = cloneAssignment(current);
+	applyChain(candidate, chain);
+	const changes = lineupChanges(current, candidate);
+	return changes.comingIn.length === 1 &&
+		changes.comingIn[0] === chain.inId &&
+		changes.goingOut.length === 1 &&
+		changes.goingOut[0] === chain.outId &&
+		actualAssignmentValid(state, candidate, sittingOut)
+		? candidate
+		: null;
+}
+
+export function canCompleteActualRotation(
+	state: SchedulerState,
+	current: MutableAssignment,
+	next: MutableAssignment,
+	sittingOut: readonly unknown[] = [],
+): boolean {
+	if (
+		!actualAssignmentValid(state, current, sittingOut) ||
+		!actualAssignmentValid(state, next, sittingOut)
+	)
+		return false;
+	const changes = lineupChanges(current, next);
+	return changes.comingIn.length === 0 && changes.goingOut.length === 0;
+}
+
+function isTempSwap(value: unknown): value is TempSwap {
+	return (
+		record(value) &&
+		typeof value.zoneId === "string" &&
+		typeof value.idx === "number" &&
+		Number.isSafeInteger(value.idx) &&
+		value.idx >= 0 &&
+		typeof value.outId === "string" &&
+		typeof value.inId === "string" &&
+		value.outId !== value.inId &&
+		typeof value.remainingSeconds === "number" &&
+		Number.isSafeInteger(value.remainingSeconds) &&
+		value.remainingSeconds > 0
+	);
+}
+
+/** Drop stale or conflicting metadata without creating an actual lineup observation. */
+export function reconcileTempSwaps(
+	assignment: MutableAssignment,
+	swaps: readonly unknown[],
+	state: SchedulerState,
+	sittingOut: readonly unknown[] = [],
+): TempSwap[] {
+	if (!actualAssignmentValid(state, assignment, sittingOut)) return [];
+	const candidates = swaps.filter(isTempSwap);
+	const participants = new Map<string, number>();
+	for (const swap of candidates)
+		for (const id of [swap.outId, swap.inId])
+			participants.set(id, (participants.get(id) ?? 0) + 1);
+	return candidates.filter(
+		(swap) =>
+			participants.get(swap.outId) === 1 &&
+			participants.get(swap.inId) === 1 &&
+			assignment.zones[swap.zoneId]?.[swap.idx] === swap.inId &&
+			assignment.bench.includes(swap.outId),
+	);
+}
+
+/** Revert only an exact, currently eligible rest pair. */
 export function revertTempSwap(
 	assignment: MutableAssignment,
 	swap: Readonly<TempSwap>,
-): void {
+	state: SchedulerState,
+	sittingOut: readonly unknown[] = [],
+): boolean {
+	if (reconcileTempSwaps(assignment, [swap], state, sittingOut).length !== 1)
+		return false;
 	const arr = assignment.zones[swap.zoneId];
-	if (!arr || arr[swap.idx] !== swap.inId) return;
-	const outIsOnPitch = Object.values(assignment.zones).some((zone) =>
-		zone.includes(swap.outId),
-	);
-	if (outIsOnPitch) return;
-	arr[swap.idx] = swap.outId;
 	const benchIdx = assignment.bench.indexOf(swap.outId);
-	if (benchIdx !== -1) assignment.bench[benchIdx] = swap.inId;
-	else assignment.bench.push(swap.inId);
+	if (!arr || benchIdx < 0) return false;
+	arr[swap.idx] = swap.outId;
+	assignment.bench[benchIdx] = swap.inId;
+	return true;
 }
 
-/**
- * Count temporary swaps down by `seconds`, reverting any that run out.
- * Returns new swap objects for the ones still running; the input is not
- * changed.
- */
+/** Count down only valid, disjoint temporary swaps. */
 export function tickTempSwaps(
 	assignment: MutableAssignment,
 	swaps: readonly Readonly<TempSwap>[],
 	seconds: number,
+	state: SchedulerState,
+	sittingOut: readonly unknown[] = [],
 ): TempSwap[] {
 	const running: TempSwap[] = [];
-	for (const swap of swaps) {
+	for (const swap of reconcileTempSwaps(assignment, swaps, state, sittingOut)) {
 		const remainingSeconds = swap.remainingSeconds - seconds;
-		if (remainingSeconds <= 0) revertTempSwap(assignment, swap);
+		if (remainingSeconds <= 0)
+			revertTempSwap(assignment, swap, state, sittingOut);
 		else running.push({ ...swap, remainingSeconds });
 	}
 	return running;
 }
 
-/** Undo every running temporary swap at once. */
+/** Undo every valid running rest, returning whether actual membership changed. */
 export function undoTempSwaps(
 	assignment: MutableAssignment,
 	swaps: readonly Readonly<TempSwap>[],
-): void {
-	for (const swap of swaps) revertTempSwap(assignment, swap);
+	state: SchedulerState,
+	sittingOut: readonly unknown[] = [],
+): boolean {
+	let changed = false;
+	for (const swap of reconcileTempSwaps(assignment, swaps, state, sittingOut))
+		changed = revertTempSwap(assignment, swap, state, sittingOut) || changed;
+	return changed;
 }
 
 /**

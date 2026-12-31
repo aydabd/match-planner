@@ -1,4 +1,5 @@
 import type { Occasion, PlanWarning } from "../core/limitedPlan.js";
+import { actualAssignmentValid, reconcileTempSwaps } from "../core/match.js";
 import {
 	type MatchClock,
 	type MatchPlan,
@@ -218,7 +219,24 @@ function isResumable(s: Record<string, unknown>): boolean {
 function withLoadInARow(session: MatchSession | null): MatchSession | null {
 	if (!session) return null;
 	const players: SchedulerState["players"] = {};
-	for (const [id, player] of Object.entries(session.schedulerPlayers)) {
+	const entries = Object.entries(session.schedulerPlayers);
+	if (
+		new Set(session.schedulerOrder).size !== session.schedulerOrder.length ||
+		entries.length !== session.schedulerOrder.length
+	)
+		return null;
+	for (const [id, player] of entries) {
+		if (
+			!isRecord(player) ||
+			player.id !== id ||
+			!session.schedulerOrder.includes(id) ||
+			!Number.isSafeInteger(player.totalSeconds) ||
+			player.totalSeconds < 0 ||
+			typeof player.unavailable !== "boolean" ||
+			!Array.isArray(player.zonesPlayed) ||
+			!player.zonesPlayed.every((zone) => typeof zone === "string")
+		)
+			return null;
 		const load: unknown = (player as { loadInARow?: unknown }).loadInARow;
 		if (load === undefined) {
 			players[id] = { ...player, loadInARow: 0 };
@@ -231,8 +249,45 @@ function withLoadInARow(session: MatchSession | null): MatchSession | null {
 	return { ...session, schedulerPlayers: players };
 }
 
-export function loadSession(): MatchSession | null {
-	const raw = readItem(teamScoped(STORAGE_KEYS.session, activeTeamId()));
+export type SavedSessionSelection = Readonly<{
+	teamId: string;
+	raw: string | null;
+}>;
+
+export function captureSavedSession(): SavedSessionSelection {
+	const teamId = activeTeamId();
+	return { teamId, raw: readItem(teamScoped(STORAGE_KEYS.session, teamId)) };
+}
+
+export function isCurrentSavedSession(
+	selection: SavedSessionSelection,
+): boolean {
+	return (
+		activeTeamId() === selection.teamId &&
+		readItem(teamScoped(STORAGE_KEYS.session, selection.teamId)) ===
+			selection.raw
+	);
+}
+
+export function hasSavedSession(): boolean {
+	return captureSavedSession().raw !== null;
+}
+
+export function discardSavedSession(captured: SavedSessionSelection): boolean {
+	if (captured.raw === null || !isCurrentSavedSession(captured)) return false;
+	const key = teamScoped(STORAGE_KEYS.session, captured.teamId);
+	clearMatchStartIntent(captured.teamId);
+	removeItem(key);
+	return readItem(key) === null;
+}
+
+export function loadSession(
+	selection = captureSavedSession(),
+): MatchSession | null {
+	return decodeSavedSession(selection.raw);
+}
+
+export function decodeSavedSession(raw: string | null): MatchSession | null {
 	if (!raw) return null;
 	try {
 		const parsed = JSON.parse(raw) as unknown;
@@ -243,8 +298,43 @@ export function loadSession(): MatchSession | null {
 				: null,
 		);
 		if (!session) return null;
+		const state: SchedulerState = {
+			format: getFormat(session.formatId),
+			rotationSeconds: session.plan.rotationSeconds,
+			players: session.schedulerPlayers,
+			order: session.schedulerOrder,
+			keeperId: session.keeperId,
+		};
+		if (
+			!actualAssignmentValid(
+				state,
+				session.currentAssignment,
+				session.limited?.sittingOut,
+			)
+		)
+			return null;
+		session.tempSwaps = reconcileTempSwaps(
+			session.currentAssignment,
+			session.tempSwaps,
+			state,
+			session.limited?.sittingOut,
+		);
 		// A proposal can be recomputed; never discard recorded play just because a draft is damaged.
-		if (!isPendingSwap(session.pendingSwap, session.currentAssignment))
+		if (
+			!isPendingSwap(session.pendingSwap, session.currentAssignment) ||
+			(session.pendingSwap &&
+				(!actualAssignmentValid(
+					state,
+					session.pendingSwap.next,
+					session.limited?.sittingOut,
+				) ||
+					(session.pendingSwap.automatic !== undefined &&
+						!actualAssignmentValid(
+							state,
+							session.pendingSwap.automatic,
+							session.limited?.sittingOut,
+						))))
+		)
 			session.pendingSwap = null;
 		if (session.tactics !== undefined) {
 			session.tactics = readTacticalHistory(
