@@ -1,6 +1,8 @@
+import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { formatTime } from "../../src/core/match.js";
 import { matchSecond } from "../../src/core/matchClock.js";
+import { parseMatchFile } from "../../src/core/matchFile.js";
 import { secondsPlayed, swapDelays } from "../../src/core/timeline.js";
 import type { MatchSession } from "../../src/ui/sessionStorage.js";
 import { expect, test } from "../fixtures.js";
@@ -392,4 +394,157 @@ test("coach chooses a different bench player and retains the edited plan after r
 		"Tränaren frångick automatiskt förslag",
 	);
 	await expect(page.locator("#matchFileSaveBtn")).toBeEnabled();
+});
+
+test("duplicate names identify the exact players in the plan and after recovery", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "https://github.com/aydabd/match-planner/issues/377",
+	},
+}, async ({ setup, match, page }) => {
+	await setup.open();
+	await setup.addPlayers([
+		"Alva",
+		"Bo",
+		"Cleo",
+		"Dino",
+		"Alex",
+		"Filip",
+		"Alex",
+		"Hugo",
+	]);
+	await setup.startMatch();
+	await expect(match.pitchPlayer("Alex (5)")).toBeVisible();
+	await expect(
+		match.benchPlayers.filter({ hasText: /^Alex \(7\)$/ }),
+	).toBeVisible();
+	await expect(match.pitchPlayer("Alva")).toBeVisible();
+	const initial = await savedMatch(page);
+	const outId = initial.schedulerOrder[4];
+	const inId = initial.schedulerOrder[6];
+	expect(outId).not.toBe(inId);
+	expect(initial.playerNames[outId ?? ""]).toBe("Alex");
+	expect(initial.playerNames[inId ?? ""]).toBe("Alex");
+
+	await match.startClock();
+	await match.play(1);
+	await expect(match.nextIn).toHaveText(["Alex (7)", "Hugo"]);
+	await expect(match.nextOut).toHaveText(["Alex (5)", "Filip"]);
+	await match.play(8.5);
+	await page.getByRole("button", { name: "Ändra nästa uppställning" }).click();
+	const editor = page.getByRole("group", { name: "Nästa uppställning" });
+	const incoming = editor.getByRole("button", {
+		name: "Alex (7)",
+		exact: true,
+	});
+	await incoming.press("Enter");
+	await expect(incoming).toHaveAttribute("aria-pressed", "true");
+	await expect(
+		editor.getByRole("button", { name: "Alex (5)", exact: true }),
+	).toHaveAttribute("aria-pressed", "false");
+	await incoming.press("Enter");
+	await page.getByRole("button", { name: "Klar med ändringar" }).click();
+	await expect(match.swapAnnouncement).toContainText(
+		"Alex (7) in för Alex (5)",
+	);
+	await match.play(0.5);
+	await page
+		.getByRole("button", {
+			name: "Klart: Alex (7) in för Alex (5)",
+			exact: true,
+		})
+		.tap();
+	await expect(match.pitchPlayer("Alex (7)")).toBeVisible();
+	await expect(
+		match.benchPlayers.filter({ hasText: /^Alex \(5\)$/ }),
+	).toBeVisible();
+	await page.reload();
+	await expect(match.pitchPlayer("Alex (7)")).toBeVisible();
+	await expect(
+		match.benchPlayers.filter({ hasText: /^Alex \(5\)$/ }),
+	).toBeVisible();
+	await expect(match.time).toHaveText("10:00");
+	const after = await savedMatch(page);
+	expect(after.playerNames).toEqual(initial.playerNames);
+	expect(after.currentAssignment?.bench).toContain(outId);
+	expect(Object.values(after.currentAssignment?.zones ?? {}).flat()).toContain(
+		inId,
+	);
+	expect(after.timeline).toContainEqual(
+		expect.objectContaining({ type: "substitution", inId, outId }),
+	);
+	await match.confirmSwap("Hugo");
+	await match.endMatch();
+	await expect(
+		page.locator("#reportPlaytime").getByText("Alex", { exact: true }),
+	).toHaveCount(2);
+	const download = page.waitForEvent("download");
+	await page.locator("#matchFileSaveBtn").click();
+	const file = parseMatchFile(
+		JSON.parse(await readFile(await (await download).path(), "utf8")),
+	);
+	expect(
+		file.squad.players.filter((p) => p.name === "Alex").map((p) => p.id),
+	).toEqual([outId, inId]);
+	expect(file.squad.players.some((p) => p.name.includes("Alex ("))).toBe(false);
+});
+
+test("a late duplicate updates existing labels without changing the saved clock or names", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "https://github.com/aydabd/match-planner/issues/377",
+	},
+}, async ({ startedMatch: match, page }) => {
+	await match.startClock();
+	await match.play(1);
+	await match.pauseButton.click();
+	await expect(match.pitchPlayer("Alva")).toBeVisible();
+	const initial = await savedMatch(page);
+	await match.addLatePlayer("Alva");
+	await expect(match.pitchPlayer("Alva (1)")).toBeVisible();
+	await expect(
+		match.benchPlayers.filter({ hasText: /^Alva \(9\)$/ }),
+	).toBeVisible();
+	await expect(match.time).toHaveText("01:00");
+	const after = await savedMatch(page);
+	expect(after.clock).toEqual(initial.clock);
+	expect(after.playerNames[after.schedulerOrder[0] ?? ""]).toBe("Alva");
+	expect(after.playerNames[after.schedulerOrder[8] ?? ""]).toBe("Alva");
+	await page.reload();
+	await expect(match.pitchPlayer("Alva (1)")).toBeVisible();
+	await expect(
+		match.benchPlayers.filter({ hasText: /^Alva \(9\)$/ }),
+	).toBeVisible();
+	await expect(match.time).toHaveText("01:00");
+	await match.pitchPlayer("Alva (1)").tap();
+	await match.benchPlayer("Alva (9)").tap();
+	await expect(match.swapPanel).toContainText("Alva (9)");
+	await expect(match.swapPanel).toContainText("Alva (1)");
+	await match.swapPanel
+		.getByRole("button", { name: "Till nästa byte", exact: true })
+		.tap();
+	await expect(match.pitchPlayer("Alva (9)")).toBeVisible();
+	await expect(
+		match.benchPlayers.filter({ hasText: /^Alva \(1\)$/ }),
+	).toBeVisible();
+	await expect(match.time).toHaveText("01:00");
+	await match.takeOutForRestOfMatch("Alva (9)");
+	await expect(match.outOfMatch).toContainText("Alva (9)");
+	const returned = await savedMatch(page);
+	expect(
+		returned.schedulerPlayers[returned.schedulerOrder[8] ?? ""]?.unavailable,
+	).toBe(true);
+	expect(
+		returned.schedulerPlayers[returned.schedulerOrder[0] ?? ""]?.unavailable,
+	).toBe(false);
+	await match.outOfMatch
+		.getByRole("button", { name: "Tillbaka i truppen: Alva (9)", exact: true })
+		.tap();
+	await expect(match.outOfMatch).toBeHidden();
+	const restored = await savedMatch(page);
+	expect(
+		restored.schedulerPlayers[restored.schedulerOrder[8] ?? ""]?.unavailable,
+	).toBe(false);
 });

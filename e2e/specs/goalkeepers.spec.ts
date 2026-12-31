@@ -252,3 +252,70 @@ test.describe("Goalkeepers", () => {
 		await expect(match.time).toHaveText("00:02");
 	});
 });
+
+test("duplicate keeper names stay distinct in setup and live keeper selection", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "https://github.com/aydabd/match-planner/issues/377",
+	},
+}, async ({ setup, match }) => {
+	await setup.open();
+	await setup.addPlayers([
+		"Alva",
+		"Bo",
+		"Cleo",
+		"Dino",
+		"Ebba",
+		"Kim (8) (målvakt)",
+		"Kim",
+		"Kim",
+	]);
+	await expect(setup.players).toHaveInputValues([
+		"Alva",
+		"Bo",
+		"Cleo",
+		"Dino",
+		"Ebba",
+		"Kim (8) (målvakt)",
+		"Kim",
+		"Kim",
+	]);
+	await expect(
+		setup.root.getByRole("button", { name: "Ta bort Kim (7)", exact: true }),
+	).toHaveCount(1);
+	await expect(
+		setup.root.getByRole("button", { name: "Ta bort Kim (8)", exact: true }),
+	).toHaveCount(1);
+	await setup.markGoalkeeper("Kim (7)");
+	await setup.markGoalkeeper("Kim (8)");
+	await expect(setup.startingKeeper.locator("option")).toHaveText([
+		"Kim (7)",
+		"Kim (8)",
+	]);
+	await setup.startingKeeper.selectOption({ label: "Kim (7)" });
+	await setup.startMatch();
+	await expect(match.keeper).toHaveAccessibleName("Kim (7)");
+	await match.startClock();
+	await match.keeper.press("Enter");
+	const select = match.root.getByLabel("Ny målvakt");
+	await expect(
+		select
+			.locator("option")
+			.filter({ hasText: /^Kim \(8\) \(målvakt\) \(6\)$/ }),
+	).toHaveCount(1);
+	await select.selectOption({ label: "Kim (8) (målvakt) (8)" });
+	await match.addLatePlayer("Kim");
+	await expect(select.locator("option:checked")).toHaveText(
+		"Kim (8) (målvakt) (8)",
+	);
+	await expect(
+		select.locator("option").filter({ hasText: /^Kim \(9\)$/ }),
+	).toHaveCount(1);
+	await match.root.getByRole("button", { name: "Byt målvakt" }).press("Enter");
+	await expect(match.keeper).toHaveAccessibleName("Kim (8)");
+	await expect(match.keeper).toBeFocused();
+	await expect(
+		match.benchPlayers.filter({ hasText: /^Kim \(7\)$/ }),
+	).toBeVisible();
+});
