@@ -1013,3 +1013,12 @@ input[aria-invalid="true"] {
 	> :not(.view-title, .setup-required, [aria-label="Fiktiv övning"]) {
 	display: none;
 }
+
+.availability-breakdown {
+	white-space: pre-line;
+}
+
+.availability-badge {
+	display: block;
+	font-size: 0.75em;
+}

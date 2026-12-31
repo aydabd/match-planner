@@ -548,3 +548,113 @@ test("a late duplicate updates existing labels without changing the saved clock 
 		restored.schedulerPlayers[restored.schedulerOrder[8] ?? ""]?.unavailable,
 	).toBe(false);
 });
+
+for (const trigger of ["expiry", "undo"] as const) {
+	test(`actual rest ${trigger} invalidates edited recommendation and stale confirmation cannot change membership`, {
+		tag: ["@business", "@critical"],
+		annotation: [
+			{
+				type: "requirement",
+				description:
+					"#392 real rest returns invalidate stale pending choices only",
+			},
+		],
+	}, async ({ startedMatch: match, page }) => {
+		await match.startClock();
+		await match.play(8.5);
+		await match.swapTemporarily("Alva", "Greta", "1 min");
+		await match.swapTemporarily("Bo", "Hugo", "2 min");
+		await page
+			.getByRole("button", { name: "Ändra nästa uppställning" })
+			.click();
+		const draft = await savedMatch(page);
+		const current = draft.currentAssignment;
+		const next = draft.pendingSwap?.next;
+		if (!current || !next) throw new Error("Missing current/next lineup");
+		const nextPitch = Object.values(next.zones).flat();
+		const alreadyIncoming = nextPitch.some((id) => current.bench.includes(id));
+		const first = nextPitch[0];
+		const second = alreadyIncoming ? nextPitch[1] : current.bench[0];
+		if (!first || !second) throw new Error("Missing editable pair");
+		const firstName = draft.playerNames[first];
+		const secondName = draft.playerNames[second];
+		if (!firstName || !secondName) throw new Error("Missing player labels");
+		const editor = page.getByRole("group", { name: "Nästa uppställning" });
+		await editor.getByRole("button", { name: firstName, exact: true }).click();
+		await editor.getByRole("button", { name: secondName, exact: true }).click();
+		await page.getByRole("button", { name: "Klar med ändringar" }).click();
+		const stale = await match.swapRows
+			.getByRole("button")
+			.first()
+			.elementHandle();
+		if (!stale) throw new Error("Missing confirmation control");
+		const before = await savedMatch(page);
+		expect(before.pendingSwap?.automatic).toBeDefined();
+		if (trigger === "expiry") {
+			await match.play(1);
+			await expect(match.pitchPlayer("Alva")).toBeVisible();
+			await expect(match.benchPlayer("Bo")).toContainText("tillbaka om 01:00");
+		} else {
+			await match.undoTemporarySwaps();
+			await expect(match.pitchPlayer("Alva")).toBeVisible();
+			await expect(match.pitchPlayer("Bo")).toBeVisible();
+		}
+		const after = await savedMatch(page);
+		expect(after.pendingSwap?.automatic).toBeUndefined();
+		if (trigger === "undo") expect(after.pendingSwap).toBeNull();
+		expect(
+			after.timeline.filter((event) => event.type === "substitution"),
+		).toEqual(before.timeline.filter((event) => event.type === "substitution"));
+		await stale.evaluate((node) => {
+			if (node instanceof HTMLElement) node.click();
+		});
+		await stale.dispose();
+		expect(await savedMatch(page)).toEqual(after);
+	});
+}
+
+test("editing the proposal during the bulk confirmation animation cannot apply a stale decision", {
+	tag: ["@critical", "@business"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#392 delayed confirmation binds exact current proposal",
+		},
+	],
+}, async ({ startedMatch: match, page }) => {
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await match.startClock();
+	await match.play(10);
+	const before = await savedMatch(page);
+	await match.swapInNewTeamButton.press("Enter");
+	const edit = page.getByRole("button", { name: "Ändra nästa uppställning" });
+	await edit.press("Enter");
+	const editor = page.getByRole("group", { name: "Nästa uppställning" });
+	await editor
+		.getByRole("button", { name: "Hugo", exact: true })
+		.press("Enter");
+	await editor
+		.getByRole("button", { name: "Ebba", exact: true })
+		.press("Enter");
+	await editor
+		.getByRole("button", { name: "Klar med ändringar" })
+		.press("Enter");
+	const edited = await savedMatch(page);
+	expect(edited.pendingSwap?.next).not.toEqual(before.pendingSwap?.next);
+	await page.clock.runFor(380);
+	const after = await savedMatch(page);
+	expect(after.currentAssignment).toEqual(before.currentAssignment);
+	expect(after.timeline).toEqual(before.timeline);
+	expect(after.tactics).toEqual(before.tactics);
+	expect(after.pendingSwap).toEqual(edited.pendingSwap);
+	await match.swapInNewTeamButton.press("Enter");
+	await page.clock.runFor(380);
+	const confirmed = await savedMatch(page);
+	expect(confirmed.pendingSwap).toBeNull();
+	expect(confirmed.currentAssignment).toEqual(edited.pendingSwap?.next);
+	expect(
+		confirmed.timeline.filter((event) => event.type === "substitution").length,
+	).toBeGreaterThan(
+		before.timeline.filter((event) => event.type === "substitution").length,
+	);
+});

@@ -18,7 +18,7 @@ type Keeper = HandballSession["goalkeeper"];
 type JournalAction = HandballAction | { readonly type: "mark-recovered" };
 
 export interface HandballJournal {
-	readonly version: 1;
+	readonly version: 1 | 2;
 	readonly profileId: HandballProfileId;
 	readonly roster: readonly number[];
 	readonly lineup: readonly number[];
@@ -72,6 +72,43 @@ function validAction(value: unknown): value is JournalAction {
 			return (
 				exactKeys(value, [...base, "reason"]) &&
 				(value.reason === "education" || value.reason === "other")
+			);
+		case "observe-availability":
+			return (
+				exactKeys(value, [
+					...base,
+					"ids",
+					"from",
+					"to",
+					"remove",
+					"half",
+					"phase",
+					"clock",
+					"previousElapsedSeconds",
+					"eventCount",
+					"lineup",
+					"goalkeeper",
+				]) &&
+				numericIds(value.ids) &&
+				numericIds(value.lineup) &&
+				goalkeeper(value.goalkeeper) &&
+				(value.from === "unknown" ||
+					value.from === "available" ||
+					value.from === "expected" ||
+					value.from === "unavailable") &&
+				(value.to === "available" ||
+					value.to === "expected" ||
+					value.to === "unavailable") &&
+				typeof value.remove === "boolean" &&
+				Number.isSafeInteger(value.half) &&
+				Number.isSafeInteger(value.previousElapsedSeconds) &&
+				Number.isSafeInteger(value.eventCount) &&
+				(value.phase === "ready" ||
+					value.phase === "active-half" ||
+					value.phase === "half-pause") &&
+				(value.clock === "running" ||
+					value.clock === "stopped" ||
+					value.clock === "education-timeout")
 			);
 		case "set-lineup": {
 			const keys = [...base, "lineup", "goalkeeper"];
@@ -136,7 +173,8 @@ export function readHandballJournal(raw: string): ReadResult {
 			!Number.isSafeInteger(value.version)
 		)
 			return { status: "invalid" };
-		if (value.version !== 1) return { status: "unsupported" };
+		if (value.version !== 1 && value.version !== 2)
+			return { status: "unsupported" };
 		if (
 			!exactKeys(value, [
 				"version",
@@ -163,7 +201,11 @@ export function readHandballJournal(raw: string): ReadResult {
 		);
 		const actions: JournalAction[] = [];
 		for (const action of value.actions) {
-			if (!validAction(action)) return { status: "invalid" };
+			if (
+				!validAction(action) ||
+				(value.version === 1 && action.type === "observe-availability")
+			)
+				return { status: "invalid" };
 			if (action.type === "mark-recovered") {
 				const marked = markHandballSessionRecovered(session);
 				if (marked === session) return { status: "invalid" };
@@ -173,10 +215,15 @@ export function readHandballJournal(raw: string): ReadResult {
 			}
 			actions.push(action);
 		}
+		if (
+			value.version === 2 &&
+			!actions.some((action) => action.type === "observe-availability")
+		)
+			return { status: "invalid" };
 		return {
 			status: "valid",
 			journal: {
-				version: 1,
+				version: value.version,
 				profileId,
 				roster: value.roster,
 				lineup: value.lineup,
@@ -208,5 +255,9 @@ export function appendHandballJournal(
 	journal: HandballJournal,
 	action: JournalAction,
 ): HandballJournal {
-	return { ...journal, actions: [...journal.actions, action] };
+	return {
+		...journal,
+		version: action.type === "observe-availability" ? 2 : journal.version,
+		actions: [...journal.actions, action],
+	};
 }

@@ -110,6 +110,11 @@ describe("handball match observations", () => {
 			playedSeconds: 20,
 			goalkeeperSeconds: 0,
 			restSeconds: 20,
+			availability: "unknown",
+			eligibleBenchSeconds: 0,
+			expectedSeconds: 0,
+			unavailableSeconds: 0,
+			unknownAvailabilitySeconds: 20,
 		});
 		expect(
 			handballParticipation(state).players.find((p) => p.id === 1),
@@ -118,6 +123,11 @@ describe("handball match observations", () => {
 			playedSeconds: 30,
 			goalkeeperSeconds: 30,
 			restSeconds: 10,
+			availability: "unknown",
+			eligibleBenchSeconds: 0,
+			expectedSeconds: 0,
+			unavailableSeconds: 0,
+			unknownAvailabilitySeconds: 10,
 		});
 		expect(
 			handballParticipation(state).players.find((p) => p.id === 2)
@@ -640,12 +650,22 @@ describe("selected HF Syd full-court match profiles", () => {
 						id: 7,
 						playedSeconds: 1250,
 						restSeconds: 1750,
+						availability: "unknown",
+						eligibleBenchSeconds: 0,
+						expectedSeconds: 0,
+						unavailableSeconds: 0,
+						unknownAvailabilitySeconds: 1750,
 						goalkeeperSeconds: 0,
 					},
 					{
 						id: 8,
 						playedSeconds: 1750,
 						restSeconds: 1250,
+						availability: "unknown",
+						eligibleBenchSeconds: 0,
+						expectedSeconds: 0,
+						unavailableSeconds: 0,
+						unknownAvailabilitySeconds: 1250,
 						goalkeeperSeconds: 0,
 					},
 				]),

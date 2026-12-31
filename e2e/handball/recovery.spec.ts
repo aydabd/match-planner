@@ -42,9 +42,13 @@ test("explicit numeric recovery resumes official observations without inventing 
 	}
 	await page.locator("#count").fill("8");
 	await page.locator("#confirm-roster").click();
+	await page.locator("#availability-bulk").click();
 	for (let id = 1; id <= 7; id++)
 		await page
-			.getByRole("button", { name: `Spelare ${id} på bänk`, exact: true })
+			.getByRole("button", {
+				name: `Spelare ${id} Tillgänglig utanför plan`,
+				exact: true,
+			})
 			.click();
 	await page.locator("#keeper").selectOption("1");
 	await page.locator("#attack-toggle").click();
@@ -83,6 +87,7 @@ test("explicit numeric recovery resumes official observations without inventing 
 	if (!entry) throw new Error("Missing active recovery snapshot");
 	const [key, raw] = entry;
 	const matchId = confirmedMatchId(raw);
+	expect(confirmedSnapshot(raw).journal.version).toBe(2);
 	expect(confirmedSnapshot(raw).tacticalHistory).toMatchObject({
 		coverage: "complete",
 		revisions: [{ sequence: 1 }],
@@ -130,7 +135,15 @@ test("explicit numeric recovery resumes official observations without inventing 
 		),
 	).toBe(matchId);
 	await expect(page.locator("#status")).toBeFocused();
+	await expect(
+		page.getByLabel("Spelare för tillgänglighet").locator('option[value="8"]'),
+	).toContainText("Okänd");
 	await page.locator("#report-tab").click();
+	await expect(
+		page.getByRole("row").filter({
+			has: page.getByRole("rowheader", { name: "Spelare 8", exact: true }),
+		}),
+	).toContainText("Tillgänglig utanför plan: 00:30");
 	const row = page.getByRole("row").filter({
 		has: page.getByRole("rowheader", { name: "Spelare 1", exact: true }),
 	});
@@ -275,9 +288,13 @@ test("returning via page lifecycle does not enable recovery for a coach who neve
 	await page.locator("#match-profile").selectOption({ label: "U11" });
 	await page.locator("#count").fill("8");
 	await page.locator("#confirm-roster").click();
+	await page.locator("#availability-bulk").click();
 	for (let id = 1; id <= 7; id++)
 		await page
-			.getByRole("button", { name: `Spelare ${id} på bänk`, exact: true })
+			.getByRole("button", {
+				name: `Spelare ${id} Tillgänglig utanför plan`,
+				exact: true,
+			})
 			.click();
 	await page.locator("#keeper").selectOption("1");
 	await page.locator("#start").click();
@@ -314,9 +331,13 @@ test("a failed pagehide save remains visible after a persisted return and offici
 	);
 	await page.locator("#count").fill("8");
 	await page.locator("#confirm-roster").click();
+	await page.locator("#availability-bulk").click();
 	for (let id = 1; id <= 7; id++)
 		await page
-			.getByRole("button", { name: `Spelare ${id} på bänk`, exact: true })
+			.getByRole("button", {
+				name: `Spelare ${id} Tillgänglig utanför plan`,
+				exact: true,
+			})
 			.click();
 	await page.locator("#keeper").selectOption("1");
 	await page.locator("#start").click();
@@ -412,7 +433,10 @@ test("changing a saved ready roster requires pausing or deleting recovery first"
 	).toBe(saved[1]);
 	for (let id = 1; id <= 7; id++)
 		await page
-			.getByRole("button", { name: `Spelare ${id} på bänk`, exact: true })
+			.getByRole("button", {
+				name: `Spelare ${id} Okänd utanför plan`,
+				exact: true,
+			})
 			.click();
 	await page.locator("#keeper").selectOption("1");
 	await page.locator("#attack-toggle").click();
@@ -657,7 +681,10 @@ async function savedReadyTactics(page: Page) {
 	await page.locator("#confirm-roster").click();
 	for (let id = 1; id <= 7; id++)
 		await page
-			.getByRole("button", { name: `Spelare ${id} på bänk`, exact: true })
+			.getByRole("button", {
+				name: `Spelare ${id} Okänd utanför plan`,
+				exact: true,
+			})
 			.click();
 	await page.locator("#keeper").selectOption("1");
 	await page.locator("#attack-toggle").click();
@@ -713,6 +740,7 @@ test("full and damaged plan audit preserve ordinary facts and require explicit r
 			"Planhistoriken är full",
 		);
 		await expect(page.locator("#court-role-V6")).toContainText("Spelare 2");
+		page.once("dialog", (dialog) => dialog.accept());
 		await page.locator("#start").click();
 		await page.locator("#official-time").fill("00:30");
 		await page.locator("#observe").click();
@@ -735,6 +763,7 @@ test("full and damaged plan audit preserve ordinary facts and require explicit r
 	await page.reload();
 	await page.locator("#recovery-open").click();
 	await page.locator("#recovery-resume").click();
+	page.once("dialog", (dialog) => dialog.accept());
 	await page.locator("#start").click();
 	await page.locator("#official-time").fill("00:30");
 	await page.locator("#observe").click();
@@ -791,6 +820,22 @@ test("near-cap damaged audit blocks autosave visibly but permits actual time and
 		key,
 	);
 	expect(persisted).toBe(nearCap);
+	await page.getByLabel("Spelare för tillgänglighet").selectOption("8");
+	await page.getByRole("button", { name: "Tillgänglig", exact: true }).click();
+	await expect(page.locator("#error")).toContainText(
+		"Status kunde inte sparas",
+	);
+	await expect(page.locator("#availability-current")).toContainText("Okänd");
+	await expect(page.locator("#elapsed")).toHaveText("00:00");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 2");
+	await page.locator("#report-tab").click();
+	await expect(page.locator("#measured")).toHaveText("00:00");
+	await expect(page.locator("#tactical-count")).toHaveText("—");
+	await page.locator("#match-tab").click();
+	expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
+		persisted,
+	);
+	page.once("dialog", (dialog) => dialog.accept());
 	await page.locator("#start").click();
 	await page.locator("#official-time").fill("00:30");
 	await page.locator("#observe").click();

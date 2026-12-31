@@ -1,13 +1,24 @@
 import { expect, it } from "vitest";
 import {
 	applyHandballAction,
+	availabilityObservation,
 	createHandballSession,
 	suggestStartingLineup,
 } from "../../src/sports/handball/matchSession";
 import { HF_SYD_U11_2026_27 } from "../../src/sports/handball/policy";
 
-const session = (roster: number[]) =>
-	createHandballSession(roster, [], "unknown", HF_SYD_U11_2026_27.id);
+const session = (roster: number[]) => {
+	const state = createHandballSession(
+		roster,
+		[],
+		"unknown",
+		HF_SYD_U11_2026_27.id,
+	);
+	return applyHandballAction(
+		state,
+		availabilityObservation(state, roster, "unknown", "available", 0, false),
+	);
+};
 
 it.each([5, 6, 7, 16])(
 	"suggests a valid starting lineup for %i players",
@@ -21,7 +32,7 @@ it.each([5, 6, 7, 16])(
 		});
 		expect(new Set(draft.lineup).size).toBe(draft.lineup.length);
 		expect(state.lineup).toEqual([]);
-		expect(state.events).toEqual([]);
+		expect(state.events).toHaveLength(1);
 		expect(state.measuredSeconds).toBe(0);
 	},
 );
@@ -35,7 +46,7 @@ it("retains roster ordering with explicitly selected keeper and records no event
 		elapsedSeconds: 0,
 		...draft,
 	});
-	expect(prepared.events).toEqual([]);
+	expect(prepared.events).toEqual(state.events);
 	expect(prepared.elapsedSeconds).toBe(0);
 	expect(prepared.players).toEqual(state.players);
 	const started = applyHandballAction(prepared, {
@@ -43,7 +54,13 @@ it("retains roster ordering with explicitly selected keeper and records no event
 		elapsedSeconds: 0,
 	});
 	expect(started.events).toEqual([
-		{ type: "start-half", half: 1, elapsedSeconds: 0 },
+		...state.events,
+		{
+			type: "start-half",
+			half: 1,
+			elapsedSeconds: 0,
+			eligibilityAssessment: "confirmed-at-time",
+		},
 	]);
 	expect(() => suggestStartingLineup(started, 9)).toThrow();
 });

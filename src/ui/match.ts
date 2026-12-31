@@ -8,13 +8,17 @@ import {
 } from "../core/limitedPlan.js";
 import { LIMITS } from "../core/limits.js";
 import {
+	actualAssignmentValid,
+	actualChainAssignment,
 	assignKeeper,
+	canCompleteActualRotation,
 	changeKeeper,
 	cloneAssignment,
 	exchangeAssignmentPlayers,
 	formatTime,
 	generateRotationSafe,
 	lineupChanges,
+	reconcileTempSwaps,
 	resetPlayers,
 	swapPitchPositions,
 	swapWithBench,
@@ -57,7 +61,6 @@ import {
 import type { MatchDetails, RosterFile } from "../core/storage.js";
 import type { SubstitutionRules } from "../core/substitutionRules.js";
 import {
-	applyChain,
 	type SubstitutionChain,
 	substitutionChains,
 } from "../core/substitutions.js";
@@ -91,11 +94,12 @@ import type { MatchSetupChoices } from "./matchSetupStorage.js";
 import { nextPracticeName, practiceActive, practiceRoute } from "./practice.js";
 import {
 	clearSession,
+	isCurrentSavedSession,
 	type LimitedSession,
-	loadSession,
 	type MatchSession,
 	type MutableAssignment,
 	type PendingSwap,
+	type SavedSessionSelection,
 	saveSession,
 	type TempSwap,
 } from "./sessionStorage.js";
@@ -276,9 +280,13 @@ interface LiveMatch {
 
 export interface MatchView {
 	/** Start a new match with this squad. */
-	start: (roster: RosterFile, setup: MatchSetupChoices) => Promise<void>;
+	start: (
+		roster: RosterFile,
+		setup: MatchSetupChoices,
+		selection: SavedSessionSelection,
+	) => Promise<boolean>;
 	/** Resume the saved match, if there is one. Returns false otherwise. */
-	resume: () => boolean;
+	resume: (session: MatchSession, selection: SavedSessionSelection) => boolean;
 }
 
 /**
@@ -303,6 +311,7 @@ export function createMatchView(
 	let live: LiveMatch | null = null;
 	let caughtUpTimer: ReturnType<typeof setTimeout> | null = null;
 	let editing: PendingSwap | null = null;
+	let nextEditorRevision = 0;
 	let draftSelection: string | null = null;
 	let freePreviewKey: string | null = null;
 	const previewFocusKeys = new WeakMap<HTMLElement, string>();
@@ -521,7 +530,7 @@ export function createMatchView(
 	}
 
 	function persist(): void {
-		if (!live) return;
+		if (!live || !validActual()) return;
 		const session: MatchSession = {
 			schemaVersion: 2,
 			running: live.running,
@@ -1459,7 +1468,7 @@ export function createMatchView(
 			els.previewBody.replaceChildren();
 			status = document.createElement("p");
 			status.className = "swap-warning-status";
-			els.previewBody.append(status, swapRows(chains));
+			els.previewBody.append(status, swapRows(chains, live.pendingSwap));
 			if (live.pendingSwap.unavailable) {
 				const problem = document.createElement("p");
 				problem.className = "hint";
@@ -1487,7 +1496,14 @@ export function createMatchView(
 					done.className = "btn btn-primary";
 					done.textContent = TEXT.match.confirmPositions;
 					previewFocusKeys.set(done, "confirm-positions");
+					const pending = live.pendingSwap;
+					const planned = JSON.stringify(pending.next);
 					done.addEventListener("click", () => {
+						if (
+							live?.pendingSwap !== pending ||
+							JSON.stringify(pending.next) !== planned
+						)
+							return;
 						finishSwap();
 						refreshClock();
 						render();
@@ -1514,7 +1530,10 @@ export function createMatchView(
 		}
 	}
 
-	function swapRows(chains: readonly SubstitutionChain[]): HTMLElement {
+	function swapRows(
+		chains: readonly SubstitutionChain[],
+		pending: PendingSwap,
+	): HTMLElement {
 		if (chains.length === 0) {
 			const same = document.createElement("p");
 			same.className = "preview-none";
@@ -1553,6 +1572,7 @@ export function createMatchView(
 				TEXT.match.doneLabel(nameOf(chain.inId), nameOf(chain.outId)),
 			);
 			done.addEventListener("click", () => {
+				if (live?.pendingSwap !== pending) return;
 				confirmChain(chain);
 				refreshClock();
 				render();
@@ -1568,6 +1588,14 @@ export function createMatchView(
 			swap.automatic !== undefined &&
 			JSON.stringify(swap.automatic) !== JSON.stringify(swap.next)
 		);
+	}
+
+	function invalidatePendingSwap(): void {
+		if (!live?.pendingSwap) return;
+		live.pendingSwap = null;
+		closeNextEditor();
+		delete els.previewBody.dataset.rows;
+		delete els.nextEditor.dataset.key;
 	}
 
 	function closeNextEditor(): void {
@@ -1880,7 +1908,7 @@ export function createMatchView(
 		});
 	}
 
-	function render(): void {
+	function render(save = true): void {
 		if (!live) return;
 		// Inside a live region: skip identical writes so ticks don't re-announce.
 		const rotationText = String(live.rotationIndex + 1);
@@ -1908,13 +1936,14 @@ export function createMatchView(
 		renderAlertBanner();
 		renderPreview();
 		renderPlaytime();
-		persist();
+		if (save) persist();
 	}
 
 	// ---------------- interactions ----------------
 
 	function onPitchClick(zoneId: string, idx: number): void {
 		if (!live) return;
+		reconcileRests();
 		const selected = live.selected;
 		if (selected?.zoneId === zoneId && selected.idx === idx) {
 			live.selected = null;
@@ -2000,6 +2029,7 @@ export function createMatchView(
 			durationSeconds,
 		);
 		if (swap === undefined) return;
+		reconcileRests();
 		if (swap) live.tempSwaps.push(swap);
 		if (eventId !== null && inId !== undefined && outId !== undefined) {
 			// A swap off the plan is made at once; the rest is planned again.
@@ -2127,12 +2157,46 @@ export function createMatchView(
 	 * are counted one by one, so swaps, rests, period ends and the timeline
 	 * come out exactly as if the page had stayed open.
 	 */
+	function validActual(): boolean {
+		return (
+			live !== null &&
+			actualAssignmentValid(
+				live.schedulerState,
+				live.currentAssignment,
+				live.limited?.sittingOut,
+			)
+		);
+	}
+
+	function reconcileRests(): void {
+		if (live)
+			live.tempSwaps = reconcileTempSwaps(
+				live.currentAssignment,
+				live.tempSwaps,
+				live.schedulerState,
+				live.limited?.sittingOut,
+			);
+	}
+
+	function ensureActual(): boolean {
+		if (validActual()) {
+			if (els.clockNotice.textContent === TEXT.match.invalidActual)
+				els.clockNotice.textContent = "";
+			return true;
+		}
+		stopTimer();
+		refreshClock();
+		els.clockNotice.textContent = TEXT.match.invalidActual;
+		return false;
+	}
+
 	function tick(): void {
 		if (live?.running !== true || live.clock.phase !== "playing") return;
 		if (practicing && !practiceActive()) {
 			stopTimer();
 			return;
 		}
+		if (!ensureActual()) return;
 		const passed = Math.floor((Date.now() - live.lastTickMs) / 1000);
 		if (passed < 0) {
 			// The device clock went backwards: start again from now and count
@@ -2149,14 +2213,22 @@ export function createMatchView(
 	/** One second of play; true if it ended the match. */
 	function step(): boolean {
 		if (live?.clock.phase !== "playing") return false;
+		reconcileRests();
 		applyElapsed(live.schedulerState, live.currentAssignment, 1);
 		const restsBefore = live.tempSwaps.length;
-		live.tempSwaps = tickTempSwaps(live.currentAssignment, live.tempSwaps, 1);
+		live.tempSwaps = tickTempSwaps(
+			live.currentAssignment,
+			live.tempSwaps,
+			1,
+			live.schedulerState,
+			live.limited?.sittingOut,
+		);
 		const restEnded = live.tempSwaps.length < restsBefore;
 		const result = tickClock(live.clock, live.plan);
 		live.clock = result.clock;
 		// A rest that ended changed the lineup; record it from this second.
 		if (restEnded) {
+			invalidatePendingSwap();
 			live.selected = null;
 			live.pendingBenchIdx = null;
 			noteLineup();
@@ -2185,13 +2257,14 @@ export function createMatchView(
 		seconds: number,
 		options: { show: boolean; simulated?: boolean },
 	): number {
-		if (!live) return 0;
-		if (!options.simulated) live.lastTickMs += seconds * 1000;
+		if (!live || !ensureActual()) return 0;
 		let matchEnded = false;
 		let counted = 0;
 		while (counted < seconds && live.clock.phase === "playing") {
+			if (!ensureActual()) return counted;
 			matchEnded = step() || matchEnded;
 			counted++;
+			if (!options.simulated) live.lastTickMs += 1000;
 		}
 		// A period end stops the clock; the coach starts the next period.
 		if (live.clock.phase !== "playing") stopTimer();
@@ -2338,7 +2411,9 @@ export function createMatchView(
 		const active = document.activeElement;
 		const canRun = clock.phase === "beforeKickoff" || clock.phase === "playing";
 		const showBulkSwap = due && editing === null;
-		els.startBtn.disabled = live.running || !canRun;
+		const actual = validActual();
+		els.startBtn.disabled = live.running || !canRun || !actual;
+		if (!actual) els.clockNotice.textContent = TEXT.match.invalidActual;
 		els.startBtn.textContent =
 			clock.phase === "beforeKickoff"
 				? TEXT.match.kickoff
@@ -2383,7 +2458,7 @@ export function createMatchView(
 	}
 
 	function startClock(): void {
-		if (!live || live.running) return;
+		if (!live || live.running || !ensureActual()) return;
 		const kickingOff = live.clock.phase === "beforeKickoff";
 		live.clock = kickoff(live.clock);
 		if (live.clock.phase !== "playing") return;
@@ -2398,6 +2473,8 @@ export function createMatchView(
 			live.pendingBenchIdx = null;
 		}
 		live.running = true;
+		if (els.clockNotice.textContent === TEXT.match.unknownElapsed)
+			els.clockNotice.textContent = "";
 		live.lastTickMs = Date.now();
 		live.timerHandle = setInterval(tick, 1000);
 		refreshClock();
@@ -2422,11 +2499,25 @@ export function createMatchView(
 	/** Put the scheduler's next lineup on; the swap timer starts again. */
 	function putNextLineupOn(): void {
 		if (!live) return;
+		let next: RotationAssignment;
+		try {
+			next = generateRotation(live.schedulerState);
+		} catch (error) {
+			if (!(error instanceof SchedulingError)) throw error;
+			next = live.currentAssignment;
+		}
+		if (
+			!actualAssignmentValid(
+				live.schedulerState,
+				next,
+				live.limited?.sittingOut,
+			)
+		) {
+			ensureActual();
+			return;
+		}
 		live.rotationIndex += 1;
-		live.currentAssignment = cloneAssignment(
-			generateRotationSafe(live.schedulerState),
-		);
-		live.tempSwaps = [];
+		live.currentAssignment = cloneAssignment(next);
 		live.selected = null;
 		live.pendingBenchIdx = null;
 		live.pendingSwap = null;
@@ -2443,8 +2534,10 @@ export function createMatchView(
 
 	/** Record the lineup if it changed (recordLineup skips duplicates). */
 	function noteLineup(): void {
+		if (!live || !validActual()) return;
+		reconcileRests();
 		refreshTacticalValidity();
-		if (!live || live.clock.phase === "beforeKickoff") return;
+		if (live.clock.phase === "beforeKickoff") return;
 		recordLineup(
 			live.timeline,
 			now(),
@@ -2535,8 +2628,23 @@ export function createMatchView(
 	}
 
 	/** Make one substitution now; minutes change hands from this second. */
-	function confirmChain(chain: SubstitutionChain, eventId?: string): void {
-		if (!live?.pendingSwap || editing !== null) return;
+	function confirmChain(chain: SubstitutionChain, eventId?: string): boolean {
+		if (!live?.pendingSwap || editing !== null || !ensureActual()) return false;
+		const candidate = actualChainAssignment(
+			live.schedulerState,
+			live.currentAssignment,
+			chain,
+			live.limited?.sittingOut,
+		);
+		if (
+			!candidate ||
+			!pendingChains().some(
+				(current) => JSON.stringify(current) === JSON.stringify(chain),
+			)
+		) {
+			invalidatePendingSwap();
+			return false;
+		}
 		const id = eventId ?? newId();
 		const pending = live.pendingSwap;
 		if (
@@ -2550,7 +2658,7 @@ export function createMatchView(
 			recordRotationOverride(pending);
 		}
 		pending.confirmed = true;
-		applyChain(live.currentAssignment, chain);
+		live.currentAssignment = candidate;
 		live.selected = null;
 		live.pendingBenchIdx = null;
 		live.timeline.push({
@@ -2563,6 +2671,7 @@ export function createMatchView(
 		});
 		noteLineup();
 		if (pendingChains().length === 0) finishSwap();
+		return true;
 	}
 
 	/** All substitutions made: the planned lineup is on, swap timer restarts. */
@@ -2595,11 +2704,21 @@ export function createMatchView(
 
 	function finishSwap(): void {
 		if (!live?.pendingSwap || editing !== null) return;
+		if (
+			!canCompleteActualRotation(
+				live.schedulerState,
+				live.currentAssignment,
+				live.pendingSwap.next,
+				live.limited?.sittingOut,
+			)
+		) {
+			invalidatePendingSwap();
+			return;
+		}
 		if (changedSuggestion(live.pendingSwap))
 			recordRotationOverride(live.pendingSwap);
 		live.currentAssignment = cloneAssignment(live.pendingSwap.next);
 		live.rotationIndex += 1;
-		live.tempSwaps = [];
 		live.selected = null;
 		live.pendingBenchIdx = null;
 		live.pendingSwap = null;
@@ -2611,13 +2730,42 @@ export function createMatchView(
 
 	function advanceRotation(): void {
 		if (!live || editing !== null) return;
+		const matchAtClick = live;
+		const pendingAtClick = live.pendingSwap;
+		const snapshot = (current: LiveMatch): string =>
+			JSON.stringify([
+				activeTeamId(),
+				current.matchId,
+				current.clock.phase,
+				current.clock.period,
+				current.rotationIndex,
+				current.running,
+				current.schedulerState.keeperId,
+				current.currentAssignment,
+				current.pendingSwap,
+				nextEditorRevision,
+			]);
+		const stateAtClick = snapshot(live);
 		const swap = () => {
 			if (!live) return;
 			try {
+				if (
+					live !== matchAtClick ||
+					editing !== null ||
+					live.pendingSwap !== pendingAtClick ||
+					snapshot(live) !== stateAtClick
+				)
+					return;
 				prepareSwapWarning();
 				const chains = pendingChains().map((chain) => ({ chain, id: newId() }));
-				for (const { chain, id } of chains) confirmChain(chain, id);
-				finishSwap();
+				let accepted = true;
+				for (const { chain, id } of chains) {
+					if (!confirmChain(chain, id)) {
+						accepted = false;
+						break;
+					}
+				}
+				if (accepted) finishSwap();
 				refreshClock();
 				render();
 			} finally {
@@ -2772,6 +2920,7 @@ export function createMatchView(
 			const pending = live.pendingSwap;
 			pending.automatic ??= cloneAssignment(pending.next);
 			editing = pending;
+			nextEditorRevision += 1;
 			draftSelection = null;
 			delete els.nextEditor.dataset.key;
 			refreshClock();
@@ -2815,11 +2964,20 @@ export function createMatchView(
 		});
 		els.undoBtn.addEventListener("click", () => {
 			if (!live) return;
-			undoTempSwaps(live.currentAssignment, live.tempSwaps);
+			const changed = undoTempSwaps(
+				live.currentAssignment,
+				live.tempSwaps,
+				live.schedulerState,
+				live.limited?.sittingOut,
+			);
 			live.tempSwaps = [];
 			live.selected = null;
 			live.pendingBenchIdx = null;
-			noteLineup();
+			if (changed) {
+				invalidatePendingSwap();
+				noteLineup();
+				prepareSwapWarning();
+			}
 			render();
 		});
 		els.backToSetupBtn.addEventListener("click", () => {
@@ -2933,7 +3091,11 @@ export function createMatchView(
 		});
 	}
 
-	function loadLive(next: LiveMatch): void {
+	function loadLive(
+		next: LiveMatch,
+		selection: SavedSessionSelection,
+	): boolean {
+		if (!isCurrentSavedSession(selection)) return false;
 		live = next;
 		tacticalEnabled = false;
 		tacticalDraft = null;
@@ -2949,20 +3111,29 @@ export function createMatchView(
 				);
 		els.lateArrivalPanel.classList.remove("show");
 		refreshClock();
-		render();
+		render(false);
+		if (!isCurrentSavedSession(selection)) {
+			live = null;
+			return false;
+		}
+		persist();
+		return true;
 	}
 
 	async function start(
 		roster: RosterFile,
 		setup: MatchSetupChoices,
-	): Promise<void> {
+		selection: SavedSessionSelection,
+	): Promise<boolean> {
+		if (selection.raw !== null || !isCurrentSavedSession(selection))
+			return false;
 		const format = FOOTBALL_PROFILE.getFormat(roster.formatId);
 		const substitutions = rulesForMatch(roster, setup);
 		// With limited swaps the match starts from the proposal the coach saw
 		// on the setup screen, worked out again from the same records.
 		const ahead =
 			substitutions.kind === "limited"
-				? await aheadOfSquad(activeTeamId(), roster, records)
+				? await aheadOfSquad(selection.teamId, roster, records)
 				: {};
 		const plan = proposalFor(roster, setup, ahead);
 		const playerNames = new Map(
@@ -2975,7 +3146,7 @@ export function createMatchView(
 			roster.startingKeeperId,
 		);
 		const matchId = newId();
-		loadLive({
+		const next: LiveMatch = {
 			matchId,
 			tactics: supportsTacticalFormat(format.id)
 				? newTacticalHistory(
@@ -3017,22 +3188,30 @@ export function createMatchView(
 			tempSwaps: [],
 			selected: null,
 			pendingBenchIdx: null,
-		});
+		};
+		return loadLive(next, selection);
 	}
 
-	function resume(): boolean {
-		const session = loadSession();
-		if (!session) return false;
+	function resume(
+		session: MatchSession,
+		selection: SavedSessionSelection,
+	): boolean {
+		if (
+			selection.raw === null ||
+			!session.currentAssignment ||
+			!isCurrentSavedSession(selection)
+		)
+			return false;
 		const format = FOOTBALL_PROFILE.getFormat(session.formatId);
 		const schedulerState: SchedulerState = {
 			format,
 			rotationSeconds: session.plan.rotationSeconds,
 			players: session.schedulerPlayers,
 			order: session.schedulerOrder,
-			keeperId: session.keeperId ?? null,
+			keeperId: session.keeperId,
 		};
 		const playerNames = new Map(Object.entries(session.playerNames));
-		loadLive({
+		const next: LiveMatch = {
 			matchId: session.matchId ?? newId(),
 			tactics: session.tactics,
 			schedulerState,
@@ -3049,15 +3228,20 @@ export function createMatchView(
 			pendingSwap: session.pendingSwap ?? null,
 			nextKeeperId: null,
 			running: false,
-			lastTickMs: session.lastTickMs ?? Date.now(),
+			lastTickMs:
+				typeof session.lastTickMs === "number" &&
+				Number.isSafeInteger(session.lastTickMs) &&
+				session.lastTickMs >= 0
+					? session.lastTickMs
+					: Date.now(),
 			timerHandle: null,
-			currentAssignment:
-				session.currentAssignment ??
-				cloneAssignment(generateRotationSafe(schedulerState)),
+			currentAssignment: session.currentAssignment,
 			tempSwaps: session.tempSwaps,
 			selected: null,
 			pendingBenchIdx: null,
-		});
+		};
+		const loaded = loadLive(next, selection);
+		if (!loaded) return false;
 		continueRunningClock(session);
 		return true;
 	}
@@ -3069,7 +3253,16 @@ export function createMatchView(
 	 */
 	function continueRunningClock(session: MatchSession): void {
 		if (!live || session.running !== true) return;
-		if (live.clock.phase !== "playing") return;
+		if (live.clock.phase !== "playing" || !ensureActual()) return;
+		if (
+			typeof session.lastTickMs !== "number" ||
+			!Number.isSafeInteger(session.lastTickMs) ||
+			session.lastTickMs < 0 ||
+			session.lastTickMs > Date.now()
+		) {
+			els.clockNotice.textContent = TEXT.match.unknownElapsed;
+			return;
+		}
 		const away = practicing
 			? 0
 			: Math.max(0, Math.floor((Date.now() - live.lastTickMs) / 1000));
