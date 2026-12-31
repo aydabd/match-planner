@@ -30,16 +30,22 @@ to explore it with fictional players only.
    unassigned group, then select a bench player to substitute. The role code and
    adjacent role list identify planned positions. Names, when enabled, are shown
    on the shirt badge and in full in the role list or goalkeeper status.
-   Deactivation clears the roles, not the lineup.
+   Completed position edits and explicit suggestions create planned revisions.
+   A compatible last edit can be reversed under **Fler positionsval**, recording
+   a linked correction. Deactivation clears the roles, not the lineup or
+   accepted history.
 4. Open **Matchrapport** to review recorded events, measured playing, rest
    and goalkeeper time and whether measurement is incomplete. The report
    describes measured playing-time differences and actual observed substitution
-   evidence; it does not grade rule compliance. Switching views keeps the current match.
+   evidence; it does not grade rule compliance. Planned revisions and unknown
+   earlier history are shown separately, without creating observed time or
+   positional facts. Switching views keeps the current match.
 5. Open **Regler och råd** for scoped match rules, sources and coaching guidance.
    **Om** describes the product.
 
 The official timekeeper and referee determine time and rules. Only registered
-observations count in reports. Local match saving is optional under Start.
+observations count as match facts. Local match saving is optional under Start;
+it retains the bounded plan history for the same match without retaining names.
 
 Player numbers are the default. To use names, choose **Namn och spelarnummer**
 and add one player at a time (1–40 characters per name) before **Skapa lag**. Duplicate names

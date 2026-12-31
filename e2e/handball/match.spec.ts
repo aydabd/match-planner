@@ -1023,7 +1023,8 @@ test("optional attacking plan follows committed lineup without changing match ti
 	tag: ["@business", "@critical"],
 	annotation: {
 		type: "requirement",
-		description: "#379 direct court planning",
+		description:
+			"#379 direct court planning; #426 H1 accepted tactical revisions",
 	},
 }, async ({ page }) => {
 	await setupLineup(page, 12);
@@ -1327,6 +1328,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await expect(page.getByTestId("elapsed")).toHaveText("00:30");
 	await show(page, "Matchrapport");
 	await expect(page.getByTestId("measured")).toHaveText("00:30");
+	await expect(page.locator("#tactical-count")).toHaveText("6");
 	await show(page, "Match");
 	await click(page, "Spelare 12 V6 på plan");
 	await click(page, "Ledig position: Högerkant (H6)");
@@ -1358,6 +1360,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await expect(roles).toContainText("Högerkant (H6): Spelare 5");
 	await show(page, "Matchrapport");
 	await expect(page.getByTestId("measured")).toHaveText("00:30");
+	await expect(page.locator("#tactical-count")).toHaveText("9");
 	await show(page, "Match");
 	await expect(page.locator("#court-players button")).toHaveCount(7);
 	await expect(page.locator("#court-players .marker-name")).toHaveCount(0);
@@ -1640,7 +1643,7 @@ test("start proposal is explicit, editable and separate from match observations"
 	tag: ["@business", "@critical"],
 	annotation: {
 		type: "requirement",
-		description: "#379 direct court planning",
+		description: "#379 direct court planning; #426 H1 accepted plan audit",
 	},
 }, async ({ page }) => {
 	await show(page, "Match");
@@ -1698,6 +1701,7 @@ test("start proposal is explicit, editable and separate from match observations"
 	await show(page, "Matchrapport");
 	await expect(page.getByTestId("measured")).toHaveText("00:00");
 	await expect(page.locator("#events li")).toHaveCount(0);
+	await expect(page.locator("#tactical-count")).toHaveText("1");
 	await show(page, "Match");
 	await page.locator("#start").click();
 	await expect(
@@ -1714,6 +1718,7 @@ test("start proposal is explicit, editable and separate from match observations"
 	await expect(page.locator("#court-role-M6")).toContainText("Spelare 2");
 	await show(page, "Matchrapport");
 	await expect(page.locator("#events li")).toHaveCount(1);
+	await expect(page.locator("#tactical-count")).toHaveText("3");
 	await expect(page.getByTestId("measured")).toHaveText("00:00");
 });
 
@@ -2980,4 +2985,59 @@ test("U17 and two-year U19 retain scoped rules, full official time, observations
 	).toBeVisible();
 	await expect(stats).toContainText("Lagtimeout mäts inte i appen.");
 	await expectReflow(page);
+});
+
+test("accepted attack edits and a correction remain separate from observed match facts", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description: "#426 H1 accepted plan audit",
+	},
+}, async ({ page }) => {
+	await setupLineup(page);
+	await click(page, "Aktivera anfallsplan");
+	await show(page, "Matchrapport");
+	await expect(page.locator("#tactical-count")).toHaveText("0");
+	await show(page, "Match");
+	await click(page, "Spelare 2 V6 på plan");
+	await click(page, "Avbryt val");
+	await click(page, "Spelare 2 V6 på plan");
+	await click(page, "Spelare 3 M6 på plan");
+	await show(page, "Matchrapport");
+	await expect(page.locator("#tactical-count")).toHaveText("1");
+	await expect(page.locator("#tactical-revisions li")).toHaveCount(1);
+	await show(page, "Match");
+	await openDisclosure(page, "attack-options");
+	await page.getByLabel("Spelare för anfallsroll").selectOption("3");
+	await page.getByLabel("Anfallsroll", { exact: true }).selectOption("V6");
+	await click(page, "Tilldela roll");
+	await page.locator("#tactical-reverse").click();
+	await expect(page.locator("#tactical-reverse")).toBeDisabled();
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 2");
+	await page.getByLabel("Spelare för anfallsroll").selectOption("2");
+	await page.getByLabel("Anfallsroll", { exact: true }).selectOption("M6");
+	await click(page, "Byt positioner");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 3");
+	await page.locator("#tactical-reverse").click();
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 2");
+	await page.locator("#start").click();
+	await time(page, "00:30");
+	await page.locator("#observe").click();
+	await page
+		.getByText("Frivilliga observationer för nästa byte", { exact: true })
+		.click();
+	await page.locator("#possession").selectOption("own");
+	await page.locator("#exit-order").selectOption("true");
+	await click(page, "Spelare 2 V6 på plan");
+	await click(page, "Spelare 8 på bänk");
+	await expect(page.locator("#court-role-V6")).toContainText("Spelare 8");
+	await click(page, "Avaktivera och rensa anfallsplan");
+	await show(page, "Matchrapport");
+	await expect(page.locator("#tactical-count")).toHaveText("4");
+	await expect(page.locator("#tactical-revisions li")).toHaveCount(4);
+	await expect(page.locator("#tactical-revisions li").last()).toContainText(
+		"Korrigerar ändring 3",
+	);
+	await expect(page.locator("#substitution-count")).toHaveText("1");
+	await expect(page.locator("#measured")).toHaveText("00:30");
 });

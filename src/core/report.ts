@@ -1,9 +1,11 @@
+import { getFormat } from "../sports/football/formations.js";
 import { applies, POLICY } from "../sports/football/policy.js";
 import type { MatchDetails } from "./storage.js";
 import {
 	parseSubstitutionRules,
 	type SubstitutionRules,
 } from "./substitutionRules.js";
+import { readTacticalHistory, type TacticalAudit } from "./tacticalPlan.js";
 import {
 	type CoachChange,
 	GOAL,
@@ -407,10 +409,43 @@ export interface StoredReport {
 	formatLabel: string;
 	match: MatchDetails;
 	report: MatchReport;
+	tactics?: TacticalAudit;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
+
+export function readReportTactics(
+	stored: StoredReport,
+	value: unknown,
+): TacticalAudit | undefined {
+	if (value === undefined) return undefined;
+	if (
+		!isRecord(value) ||
+		!isRecord(value.scope) ||
+		typeof value.scope.formatId !== "string"
+	)
+		return { status: "damaged" };
+	try {
+		const format = getFormat(value.scope.formatId);
+		if (format.label !== stored.formatLabel) return { status: "damaged" };
+		return readTacticalHistory(
+			value,
+			{ matchId: stored.matchId, formatId: format.id },
+			stored.report.players.map((player) => player.id),
+			{ period: stored.report.periods, at: stored.report.playedSeconds },
+		);
+	} catch {
+		return { status: "damaged" };
+	}
+}
+
+export function reportForExport(
+	stored: StoredReport,
+): Omit<StoredReport, "tactics"> {
+	const { tactics: _tactics, ...existing } = stored;
+	return existing;
+}
 
 const isNumber = (value: unknown): value is number =>
 	typeof value === "number" && Number.isFinite(value);

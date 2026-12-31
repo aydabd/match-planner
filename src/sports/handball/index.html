@@ -202,6 +202,8 @@
       </div>
       <p id="selection" role="status"></p>
       <p id="attack-message" role="status"></p>
+      <p id="tactical-edit-status" hidden></p>
+      <button id="tactical-restart" type="button" hidden></button>
       <div id="last-event" class="notice" hidden>
         <p id="last-event-summary"></p>
         <dl id="last-event-pair" class="swap-pair" aria-label="Registrerat byte" hidden>
@@ -278,7 +280,7 @@
         <p class="hint">Avaktivering rensar rollerna. Låt unga spelare prova olika roller. <span id="attack-source-mount"></span>.</p>
         <div class="field"><label for="attack-player">Spelare för anfallsroll</label><select id="attack-player"></select></div>
         <div class="field"><label for="attack-role">Anfallsroll</label><select id="attack-role"></select></div>
-        <div class="actions"><button id="attack-apply" type="button">Tilldela roll</button><button id="attack-swap" type="button">Byt positioner</button><button id="attack-clear" type="button">Rensa spelarens roll</button></div>
+        <div class="actions"><button id="attack-apply" type="button">Tilldela roll</button><button id="attack-swap" type="button">Byt positioner</button><button id="attack-clear" type="button">Rensa spelarens roll</button><button id="tactical-reverse" type="button" disabled></button></div>
       </details>
       </div>
     </section>
@@ -298,6 +300,11 @@
         <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th><th scope="col">Målvakt</th></tr></thead>
         <tbody id="participation"></tbody>
       </table>
+      <div id="tactical-title"></div>
+      <p id="tactical-explanation" class="hint"></p>
+      <p id="tactical-coverage"></p>
+      <p><span id="tactical-count-label"></span> <strong id="tactical-count">—</strong></p>
+      <ol id="tactical-revisions"></ol>
       <h3>Observerade byten</h3>
       <p>Registrerade enskilda byten: <strong id="substitution-count">—</strong></p>
       <p class="hint" id="substitution-scope"></p>

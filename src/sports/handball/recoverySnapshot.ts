@@ -16,6 +16,10 @@ import {
 	readHandballJournal,
 } from "./recoveryJournal.js";
 import { createReviewSchedule } from "./reviewReminder.js";
+import {
+	readTacticalHistory,
+	type TacticalHistory,
+} from "./tacticalRevisions.js";
 
 /** Bounded journal plus a small envelope of committed coach preferences. */
 export const MAX_HANDBALL_SNAPSHOT_BYTES = MAX_HANDBALL_JOURNAL_BYTES + 1024;
@@ -26,18 +30,56 @@ export interface HandballReviewSettings {
 	readonly estimateEnabled: boolean;
 }
 
-export type HandballRecoverySnapshot = HandballMatchIdentity & {
+type SnapshotCore = {
 	readonly confirmed: true;
 	readonly journal: HandballJournal;
 	readonly attackPlan: AttackPlan;
 	readonly review: HandballReviewSettings;
 };
+type LegacySnapshot = HandballMatchIdentity & SnapshotCore;
+type TacticalSnapshot = SnapshotCore & {
+	readonly version: 3;
+	readonly identity: HandballMatchIdentity;
+	readonly tacticalHistory?: unknown;
+};
+export type HandballRecoverySnapshot = LegacySnapshot | TacticalSnapshot;
+export function handballSnapshotIdentity(
+	snapshot: HandballRecoverySnapshot,
+): HandballMatchIdentity {
+	return snapshot.version === 3
+		? snapshot.identity
+		: snapshot.version === 1
+			? { version: 1 }
+			: { version: 2, matchId: snapshot.matchId };
+}
+export function sameHandballRecoveryIdentity(
+	current: HandballMatchIdentity,
+	snapshot: HandballRecoverySnapshot,
+): boolean {
+	const stored = handballSnapshotIdentity(snapshot);
+	return (
+		current.version === 2 &&
+		current.matchId !== null &&
+		stored.version === 2 &&
+		current.matchId === stored.matchId
+	);
+}
+
+type AuditResult =
+	| { readonly status: "valid"; readonly history: TacticalHistory }
+	| { readonly status: "damaged" };
 
 type ReadResult =
 	| {
 			readonly status: "valid";
-			readonly snapshot: HandballRecoverySnapshot;
+			readonly snapshot: LegacySnapshot;
 			readonly session: HandballSession;
+	  }
+	| {
+			readonly status: "valid";
+			readonly snapshot: TacticalSnapshot;
+			readonly session: HandballSession;
+			readonly tactical: AuditResult;
 	  }
 	| { readonly status: "invalid" | "unsupported" };
 
@@ -105,14 +147,17 @@ function readReviewSettings(
 	return { enabled, intervalMinutes, estimateEnabled };
 }
 
+export function handballSnapshotFits(raw: unknown): raw is string {
+	return (
+		typeof raw === "string" &&
+		raw.length <= MAX_HANDBALL_SNAPSHOT_BYTES &&
+		new TextEncoder().encode(raw).length <= MAX_HANDBALL_SNAPSHOT_BYTES
+	);
+}
+
 /** Decode the confirmed numeric journal and preferences, never live timer anchors. */
 export function readHandballSnapshot(raw: string): ReadResult {
-	if (
-		typeof raw !== "string" ||
-		raw.length > MAX_HANDBALL_SNAPSHOT_BYTES ||
-		new TextEncoder().encode(raw).length > MAX_HANDBALL_SNAPSHOT_BYTES
-	)
-		return { status: "invalid" };
+	if (!handballSnapshotFits(raw)) return { status: "invalid" };
 	try {
 		const value: unknown = JSON.parse(raw);
 		if (
@@ -121,24 +166,45 @@ export function readHandballSnapshot(raw: string): ReadResult {
 			!Number.isSafeInteger(value.version)
 		)
 			return { status: "invalid" };
-		if (value.version !== 1 && value.version !== 2)
+		if (value.version !== 1 && value.version !== 2 && value.version !== 3)
 			return { status: "unsupported" };
 		const fields = ["version", "confirmed", "journal", "attackPlan", "review"];
 		if (
 			!exactRecord(
 				value,
-				value.version === 1 ? fields : [...fields, "matchId"],
+				value.version === 1
+					? fields
+					: value.version === 2
+						? [...fields, "matchId"]
+						: [
+								...fields,
+								"identity",
+								...(Object.keys(value).includes("tacticalHistory")
+									? ["tacticalHistory"]
+									: []),
+							],
 			) ||
 			value.confirmed !== true
 		)
 			return { status: "invalid" };
 
+		const identityInput = value.version === 3 ? value.identity : value;
+		if (!record(identityInput)) return { status: "invalid" };
 		let identity: HandballMatchIdentity;
-		if (value.version === 1) identity = { version: 1 };
-		else {
-			if (value.matchId !== null && !isHandballIdentity(value.matchId))
+		if (identityInput.version === 1) {
+			if (value.version === 3 && !exactRecord(identityInput, ["version"]))
 				return { status: "invalid" };
-			identity = { version: 2, matchId: value.matchId };
+			identity = { version: 1 };
+		} else {
+			if (
+				identityInput.version !== 2 ||
+				(identityInput.matchId !== null &&
+					!isHandballIdentity(identityInput.matchId)) ||
+				(value.version === 3 &&
+					!exactRecord(identityInput, ["version", "matchId"]))
+			)
+				return { status: "invalid" };
+			identity = { version: 2, matchId: identityInput.matchId };
 		}
 
 		const replay = readHandballJournal(JSON.stringify(value.journal));
@@ -147,15 +213,37 @@ export function readHandballSnapshot(raw: string): ReadResult {
 		const review = readReviewSettings(value.review, replay.session);
 		if (attackPlan === undefined || review === undefined)
 			return { status: "invalid" };
+		const core: SnapshotCore = {
+			confirmed: true,
+			journal: replay.journal,
+			attackPlan,
+			review,
+		};
+		if (value.version === 3) {
+			const history = readTacticalHistory(
+				value.tacticalHistory,
+				replay.journal.roster,
+				replay.journal.actions.length,
+			);
+			return {
+				status: "valid",
+				snapshot: {
+					version: 3,
+					identity,
+					...core,
+					...(Object.keys(value).includes("tacticalHistory")
+						? { tacticalHistory: value.tacticalHistory }
+						: {}),
+				},
+				session: replay.session,
+				tactical: history
+					? { status: "valid", history }
+					: { status: "damaged" },
+			};
+		}
 		return {
 			status: "valid",
-			snapshot: {
-				...identity,
-				confirmed: true,
-				journal: replay.journal,
-				attackPlan,
-				review,
-			},
+			snapshot: { ...identity, ...core },
 			session: replay.session,
 		};
 	} catch {

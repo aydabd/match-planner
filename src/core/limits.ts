@@ -24,6 +24,7 @@ export const LIMITS = {
 	headsUpSeconds: 30,
 	/** Match reports kept on this device; the oldest is dropped first. */
 	storedReports: 10,
+	tacticalRevisions: 64,
 	/** Most events one match file may hold. */
 	timelineEvents: 5000,
 	/** Maximum length of a legacy match/slot identifier used in local identity mapping. */

@@ -1,5 +1,5 @@
 import { expect, test } from "../fixtures.js";
-import { KICKOFF } from "../support/squads.js";
+import { KICKOFF, SECOND_SWAP } from "../support/squads.js";
 
 test("manually edits the starting lineup and keeps it at kickoff", {
 	tag: ["@critical", "@business"],
@@ -124,4 +124,201 @@ test("coach exchanges two live positions without changing total play time", asyn
 		"Tränaren ändrade positioner",
 	);
 	await expect(page.locator("#matchFileSaveBtn")).toBeEnabled();
+});
+
+test("accepted tactical exchanges remain independent of actual positions and clock", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/426 (Football F1 planned decisions and recovery)",
+	},
+}, async ({ startedMatch: match, page }) => {
+	const initial = await match.pitchPlayers.allTextContents();
+	const [first, second] = initial;
+	if (!first || !second) throw new Error("expected two starters");
+	const toggle = page.locator("#tacticalToggle");
+	const confirm = page.locator("#tacticalConfirm");
+	const cancel = page.locator("#tacticalCancel");
+	const undo = page.locator("#tacticalUndo");
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await toggle.click();
+	await match.pitchPlayer(first).click();
+	await match.pitchPlayer(second).click();
+	await cancel.click();
+	await expect(match.pitchPlayers).toHaveText(initial);
+	await match.pitchPlayer(first).click();
+	await match.pitchPlayer(second).click();
+	await expect(confirm).toBeEnabled();
+	await confirm.click();
+	await expect(match.pitchPlayers).toHaveText([
+		second,
+		first,
+		...initial.slice(2),
+	]);
+	await page.locator("#pitch .keeper-unassigned").click();
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await expect(page.locator("#kickoffHint")).toBeVisible();
+	await page.locator("#keeperPanelCancel").click();
+	await expect(page.locator("#pitch .keeper-unassigned")).toBeVisible();
+	await expect(match.pitchPlayers).toHaveText(initial);
+	await match.startClock();
+	await match.play(1);
+	await expect(match.playtime(first)).toHaveText("01:00");
+	await page.reload();
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await expect(match.pitchPlayers).toHaveText(initial);
+	await toggle.click();
+	await expect(match.pitchPlayers).toHaveText([
+		second,
+		first,
+		...initial.slice(2),
+	]);
+	await undo.click();
+	await expect(match.pitchPlayers).toHaveText(initial);
+	await toggle.click();
+	await match.pitchPlayer("Cleo").click();
+	await match.pitchPlayer("Alva").click();
+	await match.play(1);
+	await expect(match.playtime(first)).toHaveText("02:00");
+	await match.endMatch();
+	await expect(page.locator("#reportTacticalList").locator("li")).toHaveCount(
+		2,
+	);
+	await expect(page.locator("#reportCoachChangeList")).toContainText(
+		"Tränaren ändrade positioner",
+	);
+});
+
+test("a real scheduled substitution invalidates an uncommitted tactical draft without recording it", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/426 (Football F1 stale draft and actual action)",
+	},
+}, async ({ startedMatch: match, page }) => {
+	await match.startClock();
+	const toggle = page.locator("#tacticalToggle");
+	await toggle.press("Enter");
+	await match.pitchPlayer("Cleo").press("Enter");
+	await match.pitchPlayer("Cleo").press("Enter");
+	await expect(page.locator("#tacticalConfirm")).toBeDisabled();
+	await match.pitchPlayer("Cleo").press("Enter");
+	await match.pitchPlayer("Alva").press("Enter");
+	await expect(page.locator("#tacticalConfirm")).toBeEnabled();
+	await match.play(10);
+	await match.swapInNewTeamButton.click();
+	await expect(page.locator("#tacticalConfirm")).toBeDisabled();
+	await expect(page.locator("#tacticalStatus")).toContainText(
+		"Förslaget avbröts",
+	);
+	await toggle.click();
+	await expect(match.pitchPlayers).toHaveText(SECOND_SWAP.pitch);
+	await expect(match.time).toHaveText("10:00");
+	await match.endMatch();
+	await expect(page.locator("#reportTacticalList").locator("li")).toHaveCount(
+		0,
+	);
+});
+
+test("an accepted tactical plan stays historical after a temporary actual substitution returns the same players", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/426 (Football F1 no silent reactivation)",
+	},
+}, async ({ startedMatch: match, page }) => {
+	const toggle = page.locator("#tacticalToggle");
+	const confirm = page.locator("#tacticalConfirm");
+	const undo = page.locator("#tacticalUndo");
+	await toggle.click();
+	await match.pitchPlayer("Cleo").click();
+	await match.pitchPlayer("Alva").click();
+	await confirm.click();
+	await toggle.click();
+	await match.startClock();
+	await match.swapTemporarily("Alva", "Greta", "1 min");
+	await match.play(1);
+	await expect(match.pitchPlayers).toHaveText(KICKOFF.pitch);
+	await toggle.click();
+	await expect(match.pitchPlayers).toHaveText(KICKOFF.pitch);
+	await expect(undo).toBeDisabled();
+	await expect(page.locator("#tacticalStatus")).toContainText(
+		"Tidigare plan finns i historiken",
+	);
+	await page.reload();
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await toggle.click();
+	await expect(match.pitchPlayers).toHaveText(KICKOFF.pitch);
+	await expect(undo).toBeDisabled();
+	await expect(page.locator("#tacticalStatus")).toContainText(
+		"Tidigare plan finns i historiken",
+	);
+	await match.endMatch();
+	await expect(page.locator("#reportTacticalList").locator("li")).toHaveCount(
+		1,
+	);
+});
+
+test("reset clears the accepted tactical history of the abandoned match", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/426 (Football F1 reset)",
+	},
+}, async ({ startedMatch: match, page }) => {
+	const toggle = page.locator("#tacticalToggle");
+	await toggle.click();
+	await match.pitchPlayer("Cleo").click();
+	await match.pitchPlayer("Alva").click();
+	await page.locator("#tacticalConfirm").click();
+	await match.resetMatch();
+	await page.reload();
+	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await toggle.click();
+	await expect(match.pitchPlayers).toHaveText(KICKOFF.pitch);
+	await expect(page.locator("#tacticalUndo")).toBeDisabled();
+	await toggle.click();
+	await match.startClock();
+	await match.play(1);
+	await match.endMatch();
+	await expect(page.locator("#reportTacticalList").locator("li")).toHaveCount(
+		0,
+	);
+});
+
+test("catch-up cannot revive a plan when intermediate temporary returns eventually restore the same lineup", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description:
+			"https://github.com/aydabd/match-planner/issues/426 (Football F1 intermediate actual observations)",
+	},
+}, async ({ startedMatch: match, page }) => {
+	await match.startClock();
+	await match.swapTemporarily("Alva", "Greta", "5 min");
+	await match.swapTemporarily("Greta", "Alva", "1 min");
+	await expect(match.pitchPlayers).toHaveText(KICKOFF.pitch);
+	const toggle = page.locator("#tacticalToggle");
+	await toggle.click();
+	await match.pitchPlayer("Cleo").click();
+	await match.pitchPlayer("Alva").click();
+	await page.locator("#tacticalConfirm").click();
+	await match.pitchPlayer("Cleo").click();
+	await match.pitchPlayer("Alva").click();
+	await expect(page.locator("#tacticalConfirm")).toBeEnabled();
+	await page.clock.fastForward(5 * 60_000);
+	await expect(match.time).toHaveText("05:00");
+	await expect(page.locator("#tacticalConfirm")).toBeDisabled();
+	await expect(match.pitchPlayers).toHaveText(KICKOFF.pitch);
+	await expect(page.locator("#tacticalStatus")).toContainText(
+		"Förslaget avbröts",
+	);
+	await expect(page.locator("#tacticalUndo")).toBeDisabled();
+	await expect(page.locator("#tacticalStatus")).toContainText(
+		"Tidigare plan finns i historiken",
+	);
 });

@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+	commitTacticalPlan,
+	newTacticalHistory,
+} from "../../src/core/tacticalPlan.js";
+import {
 	STORAGE_KEYS,
 	teamScoped,
 } from "../../src/sports/football/appStorage.js";
+import { getFormat } from "../../src/sports/football/formations.js";
 import {
 	clearSession,
 	loadSession,
@@ -72,6 +77,85 @@ describe("match session storage", () => {
 	it("restores a saved match exactly", () => {
 		saveSession(session());
 		expect(loadSession()).toEqual(session());
+	});
+
+	it("restores bounded tactical history independently of actual play", () => {
+		const actual = session({ matchId: "test-match" });
+		const tactics = newTacticalHistory(
+			{ matchId: "test-match", formatId: actual.formatId },
+			"0.28.0",
+			"complete",
+		);
+		saveSession({ ...actual, tactics });
+		expect(loadSession()).toEqual({ ...actual, tactics });
+		storage().setItem(
+			key(),
+			JSON.stringify({ ...actual, tactics: { ...tactics, schemaVersion: 99 } }),
+		);
+		expect(loadSession()).toEqual({
+			...actual,
+			tactics: { status: "damaged" },
+		});
+		clearSession();
+		expect(loadSession()).toBeNull();
+	});
+
+	it("recovers accepted decisions after lineup changes but marks future registration as damaged", () => {
+		const actual = session({
+			matchId: "test-match",
+			schedulerOrder: ["p1", "p2"],
+			playerNames: { p1: "Alva", p2: "Bo" },
+			schedulerPlayers: {
+				...session().schedulerPlayers,
+				p2: {
+					id: "p2",
+					totalSeconds: 20,
+					zonesPlayed: ["fwd"],
+					loadInARow: 0,
+					unavailable: false,
+				},
+			},
+			currentAssignment: { zones: { mid: ["p1"] }, bench: ["p2"] },
+		});
+		const scope = { matchId: "test-match", formatId: actual.formatId };
+		const before = getFormat(actual.formatId).zones.flatMap((zone) =>
+			Array.from({ length: zone.count }, (_, slot) => ({
+				zoneId: zone.id,
+				slot,
+				playerId:
+					slot === 0 && zone.id === "back"
+						? "p1"
+						: slot === 0 && zone.id === "fwd"
+							? "p2"
+							: null,
+			})),
+		);
+		const after = before.map((p) => ({
+			...p,
+			playerId: p.playerId === "p1" ? "p2" : p.playerId === "p2" ? "p1" : null,
+		}));
+		const result = commitTacticalPlan(
+			newTacticalHistory(scope, "0.28.0", "unknown"),
+			{ ...scope, at: 20, period: 1, phase: "playing", eligible: ["p1", "p2"] },
+			{ expected: 0, before, after },
+		);
+		if (result.status !== "committed") throw new Error(result.status);
+		saveSession({ ...actual, tactics: result.history });
+		expect(loadSession()).toEqual({ ...actual, tactics: result.history });
+		storage().setItem(
+			key(),
+			JSON.stringify({
+				...actual,
+				tactics: {
+					...result.history,
+					records: [{ ...result.history.records[0], at: 1243 }],
+				},
+			}),
+		);
+		expect(loadSession()).toEqual({
+			...actual,
+			tactics: { status: "damaged" },
+		});
 	});
 
 	it("restores the original and edited next assignment independently", () => {

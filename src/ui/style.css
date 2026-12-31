@@ -1684,9 +1684,17 @@ button:not(:disabled):active,
 #nextEditor[hidden],
 #previewBody[hidden],
 #livePositionHint[hidden],
-#reportCoachChanges[hidden] {
+#reportCoachChanges[hidden],
+#tacticalActions[hidden],
+#tacticalControls[hidden],
+#reportTactical[hidden],
+#tacticalStatus:empty {
 	display: none;
 }
+#tacticalControls button {
+	min-height: 48px;
+}
+
 #nextEditor button[aria-pressed="true"] {
 	outline: 2px solid currentColor;
 	outline-offset: 2px;
