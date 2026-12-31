@@ -7,8 +7,8 @@ import {
 import {
 	matchingRepository,
 	type ReleasePublicationExpectation,
-	selectSportReleaseMetadata,
 	validateVersionBlob,
+	validateVersionIdentity,
 	validReleaseRepository,
 } from "./release-publication.ts";
 
@@ -18,7 +18,7 @@ interface RequiredCheck {
 	checkout: boolean;
 }
 
-export interface ReleaseSourceExpectation
+export interface ReleaseSourceObservationExpectation
 	extends Pick<
 		ReleasePublicationExpectation,
 		| "repositoryId"
@@ -39,10 +39,19 @@ export interface ReleaseSourceExpectation
 	runtimeCommit: string;
 	runtimeTree: string;
 	pagesParent: string;
+}
+
+export interface ReleaseSourceExpectation
+	extends ReleaseSourceObservationExpectation {
 	requiredChecks: readonly RequiredCheck[];
 }
 
-function verifyBlob(value: unknown, commit: string, path: string, sha: string) {
+export function verifyBlob(
+	value: unknown,
+	commit: string,
+	path: string,
+	sha: string,
+) {
 	const blob = record(value);
 	if (
 		blob.commit !== commit ||
@@ -120,19 +129,10 @@ function verifyRequiredChecks(
 	}
 }
 
-/** Compare independently reviewed expectations with independently retrieved,
- * normalized evidence. This does not authenticate provider data, establish
- * Git object membership, or authorize release. The future trusted caller must
- * resolve immutable commit/tree/path identities, bind the required check
- * observations to the exact PR and actual tested checkouts, and establish
- * completeness from provider responses, not from caller-provided assertions.
- * A PR's head SHA or green status alone never proves the tested checkout. */
-export function validateReleaseSourceEvidence(
-	expected: ReleaseSourceExpectation,
-	evidenceValue: unknown,
-	versionBlobContents: Uint8Array,
+export function validateReleaseSourceExpectation(
+	expected: ReleaseSourceObservationExpectation,
 ) {
-	const profile = selectSportReleaseMetadata(expected.sport);
+	const profile = validateVersionIdentity(expected);
 	if (
 		!validReleaseRepository(expected) ||
 		!positiveInteger(expected.pullId) ||
@@ -150,13 +150,16 @@ export function validateReleaseSourceEvidence(
 		].every((sha) => exact(SHA, sha))
 	)
 		throw new Error("Expected explicit reviewed release source identity");
+	return profile;
+}
 
-	const evidence = record(evidenceValue);
-	const pull = record(evidence.pull);
+export function validateMergedReleasePull(
+	expected: ReleaseSourceObservationExpectation,
+	value: unknown,
+) {
+	const pull = record(value);
 	const base = record(pull.base);
 	const head = record(pull.head);
-	const source = record(evidence.source);
-	const testedSource = record(evidence.testedSource);
 	if (
 		pull.id !== expected.pullId ||
 		pull.number !== expected.pullNumber ||
@@ -166,7 +169,36 @@ export function validateReleaseSourceEvidence(
 		base.ref !== "main" ||
 		!matchingRepository(base.repo, expected) ||
 		head.sha !== expected.pullHead ||
-		!matchingRepository(head.repo, expected) ||
+		!matchingRepository(head.repo, expected)
+	)
+		throw new Error("Merged release pull request mismatch");
+	const repository = {
+		id: expected.repositoryId,
+		full_name: expected.repositoryFullName,
+	};
+	return {
+		id: expected.pullId,
+		number: expected.pullNumber,
+		state: "closed",
+		merged: true,
+		merge_commit_sha: expected.commit,
+		base: { ref: "main", repo: repository },
+		head: { sha: expected.pullHead, repo: repository },
+	};
+}
+
+/** Source observations are not authenticated checkout receipts or release authorization. */
+export function validateReleaseSourceObservations(
+	expected: ReleaseSourceObservationExpectation,
+	evidenceValue: unknown,
+	versionBlobContents: Uint8Array,
+) {
+	const profile = validateReleaseSourceExpectation(expected);
+	const evidence = record(evidenceValue);
+	validateMergedReleasePull(expected, evidence.pull);
+	const source = record(evidence.source);
+	const testedSource = record(evidence.testedSource);
+	if (
 		source.sha !== expected.commit ||
 		source.tree !== expected.tree ||
 		testedSource.sha !== expected.testedCommit ||
@@ -174,13 +206,18 @@ export function validateReleaseSourceEvidence(
 		evidence.pagesParent !== expected.pagesParent
 	)
 		throw new Error("Merged release source or expected parent mismatch");
-
 	const runtime = record(evidence.runtime);
 	if (
 		runtime.commit !== expected.runtimeCommit ||
 		runtime.tree !== expected.runtimeTree
 	)
 		throw new Error("Reviewed release runtime mismatch");
+	verifyBlob(
+		evidence.sourceWorkflow,
+		expected.commit,
+		expected.workflowPath,
+		expected.workflowBlobSha,
+	);
 	verifyBlob(
 		runtime.workflow,
 		expected.runtimeCommit,
@@ -194,8 +231,6 @@ export function validateReleaseSourceEvidence(
 		expected.versionBlobSha,
 	);
 	validateVersionBlob(expected, versionBlobContents);
-	verifyRequiredChecks(expected, evidence.checks);
-
 	return {
 		sport: profile.sport,
 		version: expected.version,
@@ -204,4 +239,25 @@ export function validateReleaseSourceEvidence(
 		pullNumber: expected.pullNumber,
 		pagesParent: expected.pagesParent,
 	};
+}
+
+/** Compare independently reviewed expectations with independently retrieved,
+ * normalized evidence. This does not authenticate provider data, establish
+ * Git object membership, or authorize release. The future trusted caller must
+ * resolve immutable commit/tree/path identities, bind the required check
+ * observations to the exact PR and actual tested checkouts, and establish
+ * completeness from provider responses, not from caller-provided assertions.
+ * A PR's head SHA or green status alone never proves the tested checkout. */
+export function validateReleaseSourceEvidence(
+	expected: ReleaseSourceExpectation,
+	evidenceValue: unknown,
+	versionBlobContents: Uint8Array,
+) {
+	const source = validateReleaseSourceObservations(
+		expected,
+		evidenceValue,
+		versionBlobContents,
+	);
+	verifyRequiredChecks(expected, record(evidenceValue).checks);
+	return source;
 }

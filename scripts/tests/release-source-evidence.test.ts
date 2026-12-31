@@ -74,6 +74,13 @@ function fixture(sport = "football") {
 		},
 		source: { sha: expected.commit, tree: expected.tree },
 		testedSource: { sha: expected.testedCommit, tree: expected.tree },
+		sourceWorkflow: {
+			commit: expected.commit,
+			path: expected.workflowPath,
+			type: "blob",
+			mode: "100644",
+			sha: expected.workflowBlobSha,
+		},
 		runtime: {
 			commit: expected.runtimeCommit,
 			tree: expected.runtimeTree,
@@ -141,6 +148,12 @@ test("rejects independently retrieved different tested commit", () => {
 test("rejects required check associated with an unrelated immutable head", () => {
 	const f = fixture();
 	f.buildCheck.headSha = sha("9");
+	assert.throws(() => validate(f));
+});
+
+test("rejects a different workflow in the merged source even when the reviewed runtime matches", () => {
+	const f = fixture();
+	f.evidence.sourceWorkflow.sha = sha("9");
 	assert.throws(() => validate(f));
 });
 
