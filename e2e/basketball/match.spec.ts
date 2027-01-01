@@ -2963,6 +2963,8 @@ test("observed eligibility, vacancy fill and return conserve actual match time",
 	await expect(confirmation).toBeEnabled();
 	await page.getByRole("button", { name: "Öka antal spelare" }).click();
 	await expect(confirmation).toBeHidden();
+	await expect(page.locator("#easy-availability-setup")).toBeHidden();
+	await expect(page.locator("#easy-availability-confirm")).toBeDisabled();
 	await page.getByRole("button", { name: "Minska antal spelare" }).click();
 	await page
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })

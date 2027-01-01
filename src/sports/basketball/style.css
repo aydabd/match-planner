@@ -800,6 +800,7 @@ main .history-grid select {
 #numbered-setup[hidden],
 #named-setup[hidden],
 #roster-selection[hidden],
+#easy-availability-setup[hidden],
 #setup-guidance[hidden] {
 	display: none;
 }

@@ -953,6 +953,8 @@ test("ready observed capacity preserves active saved identity until explicit dis
 	await expect(
 		page.getByRole("button", { name: "Bekräfta tillgänglighet" }),
 	).toBeHidden();
+	await expect(page.locator("#easy-availability-setup")).toBeHidden();
+	await expect(page.locator("#easy-availability-confirm")).toBeDisabled();
 	expect(
 		await page.evaluate((key) => sessionStorage.getItem(key), developmentKey),
 	).toBe(raw);

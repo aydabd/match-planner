@@ -987,6 +987,7 @@ function mount() {
 		pendingEasySelection = undefined;
 		preparedEasy = undefined;
 		preparation.hidden = true;
+		availabilityConfirm.disabled = true;
 		availabilityInputs.clear();
 		availabilityRows.replaceChildren();
 	}
@@ -1287,6 +1288,7 @@ function mount() {
 				outgoing = undefined;
 				clearRotation();
 				refreshRotation();
+				paintRotation(state, false);
 				for (const id of ["match-unconfirmed", "report-unconfirmed"])
 					element(id).hidden = true;
 				for (const id of ["match-content", "report-content"])
@@ -2991,7 +2993,6 @@ function mount() {
 	function clearRotation() {
 		rotationProposal = undefined;
 		rotationNoChange = false;
-		delete rotationAnnouncement.dataset.proposalKey;
 	}
 	function refreshRotation() {
 		clearRotation();
