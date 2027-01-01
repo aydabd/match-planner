@@ -43,6 +43,7 @@ function fixture(sport = "football") {
 		pullId: 123,
 		pullNumber: 456,
 		pullHead: sha("3"),
+		pullBase: sha("4"),
 		workflowPath: profile.workflow,
 		workflowBlobSha: sha("5"),
 		runtimeCommit: sha("6"),
@@ -61,10 +62,15 @@ function fixture(sport = "football") {
 		base: { ref: "main", repo: { ...repository } },
 		head: { sha: expected.pullHead, repo: { ...repository } },
 	};
-	const source = { sha: expected.commit, tree: { sha: expected.tree } };
+	const source = {
+		sha: expected.commit,
+		tree: { sha: expected.tree },
+		parents: [{ sha: expected.pullBase }],
+	};
 	const runtime = {
 		sha: expected.runtimeCommit,
 		tree: { sha: expected.runtimeTree },
+		parents: [{ sha: sha("9") }],
 	};
 	const workflow = entries(expected.workflowPath, expected.workflowBlobSha);
 	const versionEntries = entries(
@@ -133,6 +139,7 @@ for (const sport of ["football", "basketball", "handball"]) {
 		assert.deepEqual(result.observations.source, {
 			sha: f.expected.commit,
 			tree: f.expected.tree,
+			parents: [f.expected.pullBase],
 		});
 		assert.equal(
 			result.observations.sourceWorkflow.sha,
@@ -432,5 +439,45 @@ test("transport failure is not a successful source observation", () => {
 		prepareReleaseSource(f.expected, () => {
 			throw new Error("unavailable");
 		}),
+	);
+});
+
+test("refuses missing or invalid independently captured base before any GET", () => {
+	for (const base of [undefined, "main", "9".repeat(39)]) {
+		const f = fixture();
+		Object.assign(f.expected, { pullBase: base });
+		assert.throws(() => prepareReleaseSource(f.expected, f.get));
+		assert.deepEqual(f.calls, []);
+	}
+});
+
+test("refuses any nonmatching sole source parent before subsequent GETs", () => {
+	for (const parents of [
+		undefined,
+		[],
+		[{ sha: sha("9") }],
+		[{ sha: "main" }],
+		[{ sha: sha("4") }, { sha: sha("4") }],
+		[{ sha: sha("4") }, { sha: sha("9") }],
+		[null],
+		{ sha: sha("4") },
+	]) {
+		const f = fixture();
+		Object.assign(f.source, { parents });
+		assert.throws(() => prepareReleaseSource(f.expected, f.get));
+		assert.deepEqual(f.calls, [
+			repo,
+			`${repo}/pulls/456`,
+			`${repo}/git/commits/${f.expected.commit}`,
+		]);
+	}
+});
+
+test("does not infer the captured source parent from the mutable PR base or runtime ancestry", () => {
+	const f = fixture();
+	Object.assign(f.pull.base, { sha: sha("9") });
+	assert.deepEqual(
+		prepareReleaseSource(f.expected, f.get).observations.source.parents,
+		[f.expected.pullBase],
 	);
 });
