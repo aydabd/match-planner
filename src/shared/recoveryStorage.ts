@@ -154,9 +154,10 @@ async function openScopedRecord(
 						// One native atomic replacement; never clear before attempting it.
 						records.setItem(key, raw);
 					} catch (error) {
-						return error instanceof Error && error.name === "QuotaExceededError"
-							? { kind: "quota" }
-							: { kind: "unavailable" };
+						if (error instanceof Error && error.name === "QuotaExceededError")
+							return { kind: "quota" };
+						unconfirmedMutation = true;
+						return { kind: "unavailable" };
 					}
 					return acknowledges(raw)
 						? { kind: "written" }
@@ -168,6 +169,7 @@ async function openScopedRecord(
 					try {
 						records.removeItem(key);
 					} catch {
+						unconfirmedMutation = true;
 						return { kind: "unavailable" };
 					}
 					return acknowledges(null)
