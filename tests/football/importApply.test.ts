@@ -5,6 +5,10 @@ import {
 	withDevelopment,
 } from "../../src/core/playerNotes.js";
 import { newRoster } from "../../src/core/storage.js";
+import {
+	STORAGE_KEYS,
+	teamScoped,
+} from "../../src/sports/football/appStorage.js";
 import { loadDraft } from "../../src/ui/draftStorage.js";
 import { importTeam } from "../../src/ui/importApply.js";
 import { loadMatchFiles } from "../../src/ui/matchFileStorage.js";
@@ -14,6 +18,7 @@ import {
 	createTeam,
 	listTeams,
 	switchTeam,
+	TeamStorageError,
 } from "../../src/ui/teamStorage.js";
 import { makeMatchFile } from "../support/matchFiles.js";
 import { useMemoryStorage } from "../support/memoryStorage.js";
@@ -40,7 +45,7 @@ const note = (text: string) =>
 	});
 
 describe("importTeam", () => {
-	useMemoryStorage();
+	const { storage } = useMemoryStorage();
 
 	it("merges team-less files into the active team", () => {
 		const outcome = importTeam(group(null, ["a", "b"]), null);
@@ -112,6 +117,21 @@ describe("importTeam", () => {
 		expect(loadMatchFiles().map((m) => m.audit.matchId)).toEqual(["a"]);
 		switchTeam(mine);
 		expect(loadMatchFiles().map((m) => m.audit.matchId)).toEqual(["mine"]);
+	});
+
+	it("refuses the new-team import when a prior destination draft exists", () => {
+		importTeam(group(null, ["mine"]), null);
+		const mine = activeTeamId();
+		const orphan = teamScoped(STORAGE_KEYS.draft, INCOMING);
+		storage().setItem(orphan, "existing draft");
+		expect(() =>
+			importTeam(null, group(INCOMING, ["a"], "Lag A"), "new"),
+		).toThrow(TeamStorageError);
+		expect(activeTeamId()).toBe(mine);
+		expect(loadMatchFiles().map((file) => file.audit.matchId)).toEqual([
+			"mine",
+		]);
+		expect(storage().getItem(orphan)).toBe("existing draft");
 	});
 
 	it('"merge" leaves nothing out and makes the team take on the files\' id', () => {

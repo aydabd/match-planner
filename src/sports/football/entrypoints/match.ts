@@ -8,7 +8,7 @@ import {
 	loadMatchSetup,
 	parseSavedMatchSetup,
 } from "../../../ui/matchSetupStorage.js";
-import { initPage } from "../../../ui/page.js";
+import { initPage, showStorageUnavailable } from "../../../ui/page.js";
 import {
 	footballPageUrl,
 	practiceActive,
@@ -17,10 +17,11 @@ import {
 } from "../../../ui/practice.js";
 import {
 	captureSavedSession,
-	clearSession,
 	discardSavedSession,
 	isCurrentSavedSession,
 	loadSession,
+	type SavedSessionSelection,
+	SessionStorageError,
 } from "../../../ui/sessionStorage.js";
 import { activeTeamId } from "../../../ui/teamStorage.js";
 import { TEXT } from "../../../ui/text.js";
@@ -40,7 +41,14 @@ async function matchPage(): Promise<void> {
 		practiceRoute === "match";
 	const active = practice && practiceActive();
 	const allowed = !practice || active;
-	const selection = allowed ? captureSavedSession() : null;
+	let selection: SavedSessionSelection | null;
+	try {
+		selection = allowed ? captureSavedSession() : null;
+	} catch (error) {
+		if (!(error instanceof SessionStorageError)) throw error;
+		showStorageUnavailable(TEXT.sessionStorageUnavailable);
+		return;
+	}
 	const teamId = selection?.teamId ?? null;
 	const session = selection ? loadSession(selection) : null;
 	const snapshot = teamId === null ? null : readMatchStartSnapshot(teamId);
@@ -92,7 +100,7 @@ async function matchPage(): Promise<void> {
 			confirmWithSecondTap(discard, {
 				confirmLabel: TEXT.match.confirmDeleteInvalidSaved,
 				onConfirm: () => {
-					if (discardSavedSession(selection))
+					if (selection && discardSavedSession(selection))
 						location.href = footballPageUrl("start");
 					else if (copy) copy.textContent = TEXT.match.invalidSavedChanged;
 				},
@@ -106,7 +114,6 @@ async function matchPage(): Promise<void> {
 		const match = createMatchView(
 			{
 				onExitToSetup: () => {
-					clearSession();
 					location.href = footballPageUrl("start");
 				},
 				onShowReport: (stored) => {

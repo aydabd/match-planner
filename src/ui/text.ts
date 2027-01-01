@@ -69,6 +69,10 @@ export const TEXT = {
 		"Den här avslutade matchens sparade rapport kan inte bekräftas. Ingen ny historik skrivs över.",
 	teamStorageBlocked:
 		"Lagets uppgifter kunde inte sparas. Kontrollera lagringen och försök igen.",
+	teamRegistryUnavailable:
+		"Lagets sparade uppgifter kunde inte läsas eller bekräftas. Inga uppgifter ersätts. Kontrollera lagringen och försök igen.",
+	sessionStorageUnavailable:
+		"Den sparade matchen kunde inte läsas eller bekräftas. Inga matchuppgifter ersätts. Kontrollera lagringen och försök igen.",
 	reportStorageBlocked:
 		"Rapporten kunde inte sparas. Kontrollera lagringen och välj Visa matchrapport för att försöka igen.",
 	matchHistoryStorageBlocked:
@@ -1223,5 +1227,9 @@ export const TEXT = {
 			"Tryck igen för att nollställa – ny match, tidigare frånvaro rensas",
 		resetBlocked:
 			"Matchen kan inte nollställas. Ändra trupp eller format för att starta en ny match.",
+		resetStorageBlocked:
+			"Matchen kunde inte nollställas. Kontrollera lagringen och försök igen.",
+		liveStorageBlocked:
+			"Matchens ändringar kunde inte sparas. De kan gå förlorade vid omladdning. Kontrollera lagringen.",
 	},
 } as const;

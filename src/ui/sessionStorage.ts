@@ -29,14 +29,13 @@ import {
 	clearMatchStartIntent,
 	readItem,
 	readItemChecked,
-	removeItem,
+	removeItemChecked,
 	replaceItemChecked,
 	STORAGE_KEYS,
 	teamScoped,
-	writeItem,
 } from "../sports/football/appStorage.js";
 import { getFormat } from "../sports/football/formations.js";
-import { activeTeamId } from "./teamStorage.js";
+import { tryActiveTeamId } from "./teamStorage.js";
 
 export type { MutableAssignment, TempSwap };
 
@@ -114,36 +113,45 @@ export interface MatchSession {
 	tactics?: TacticalAudit;
 }
 
-export function saveSession(session: MatchSession): void {
-	writeItem(
-		teamScoped(STORAGE_KEYS.session, activeTeamId()),
-		JSON.stringify(session),
-	);
+export function saveSession(
+	session: MatchSession,
+	captured?: SavedSessionSelection,
+): boolean {
+	const teamId = tryActiveTeamId();
+	if (teamId === null || (captured && captured.teamId !== teamId)) return false;
+	const key = teamScoped(STORAGE_KEYS.session, teamId);
+	const saved = readItemChecked(key);
+	if (saved === null || (captured && captured.raw !== saved.value))
+		return false;
+	return replaceItemChecked(key, saved.value, JSON.stringify(session));
 }
 
 export function saveCompletedSession(
 	teamId: string,
 	session: MatchSession,
-): boolean {
+	expectedRaw: string | null,
+): string | null {
 	if (
-		activeTeamId() !== teamId ||
+		tryActiveTeamId() !== teamId ||
 		!session.completionAudit ||
 		session.clock.phase !== "finished"
 	)
-		return false;
+		return null;
 	const key = teamScoped(STORAGE_KEYS.session, teamId);
 	const saved = readItemChecked(key);
-	if (saved === null) return false;
+	if (saved === null || saved.value !== expectedRaw) return null;
 	const value = JSON.stringify(session);
 	const candidate = decodeSavedSession(value);
-	if (!candidate?.completionAudit) return false;
+	if (!candidate?.completionAudit) return null;
 	if (saved.value !== null) {
 		const prior = decodeSavedSession(saved.value);
-		if (!prior || prior.matchId !== session.matchId) return false;
+		if (!prior || prior.matchId !== session.matchId) return null;
 		if (prior.clock.phase === "finished")
-			return JSON.stringify(prior) === JSON.stringify(candidate);
+			return JSON.stringify(prior) === JSON.stringify(candidate)
+				? saved.value
+				: null;
 	}
-	return replaceItemChecked(key, saved.value, value);
+	return replaceItemChecked(key, saved.value, value) ? value : null;
 }
 
 /** Limited rules come with their plan, and free rules without one. */
@@ -282,23 +290,28 @@ function withLoadInARow(session: MatchSession | null): MatchSession | null {
 	return { ...session, schedulerPlayers: players };
 }
 
+export class SessionStorageError extends Error {}
+
 export type SavedSessionSelection = Readonly<{
 	teamId: string;
 	raw: string | null;
 }>;
 
 export function captureSavedSession(): SavedSessionSelection {
-	const teamId = activeTeamId();
-	return { teamId, raw: readItem(teamScoped(STORAGE_KEYS.session, teamId)) };
+	const teamId = tryActiveTeamId();
+	if (teamId === null) throw new SessionStorageError();
+	const saved = readItemChecked(teamScoped(STORAGE_KEYS.session, teamId));
+	if (saved === null) throw new SessionStorageError();
+	return { teamId, raw: saved.value };
 }
 
 export function isCurrentSavedSession(
 	selection: SavedSessionSelection,
 ): boolean {
 	return (
-		activeTeamId() === selection.teamId &&
-		readItem(teamScoped(STORAGE_KEYS.session, selection.teamId)) ===
-			selection.raw
+		tryActiveTeamId() === selection.teamId &&
+		readItemChecked(teamScoped(STORAGE_KEYS.session, selection.teamId))
+			?.value === selection.raw
 	);
 }
 
@@ -306,18 +319,48 @@ export function hasSavedSession(): boolean {
 	return captureSavedSession().raw !== null;
 }
 
+export function clearSession(captured: SavedSessionSelection): boolean {
+	return (
+		isCurrentSavedSession(captured) &&
+		clearMatchStartIntent(captured.teamId) &&
+		removeItemChecked(
+			teamScoped(STORAGE_KEYS.session, captured.teamId),
+			captured.raw,
+		)
+	);
+}
+
 export function discardSavedSession(captured: SavedSessionSelection): boolean {
-	if (captured.raw === null || !isCurrentSavedSession(captured)) return false;
-	const key = teamScoped(STORAGE_KEYS.session, captured.teamId);
-	clearMatchStartIntent(captured.teamId);
-	removeItem(key);
-	return readItem(key) === null;
+	return captured.raw !== null && clearSession(captured);
+}
+
+export function clearSessionForMatch(
+	teamId: string,
+	matchId: string,
+	expectedRaw: string | null,
+): boolean {
+	if (tryActiveTeamId() !== teamId) return false;
+	const saved = readItemChecked(teamScoped(STORAGE_KEYS.session, teamId));
+	if (saved === null || saved.value !== expectedRaw) return false;
+	if (saved.value !== null) {
+		const session = decodeSavedSession(saved.value);
+		if (
+			!session ||
+			(session.matchId !== matchId && session.matchId !== undefined)
+		)
+			return false;
+	}
+	return clearSession({ teamId, raw: saved.value });
 }
 
 export function loadSession(
-	selection = captureSavedSession(),
+	selection?: SavedSessionSelection,
 ): MatchSession | null {
-	return decodeSavedSession(selection.raw);
+	if (selection) return decodeSavedSession(selection.raw);
+	const teamId = tryActiveTeamId();
+	return teamId === null
+		? null
+		: decodeSavedSession(readItem(teamScoped(STORAGE_KEYS.session, teamId)));
 }
 
 export function decodeSavedSession(raw: string | null): MatchSession | null {
@@ -400,10 +443,4 @@ export function decodeSavedSession(raw: string | null): MatchSession | null {
 	} catch {
 		return null;
 	}
-}
-
-export function clearSession(): void {
-	const teamId = activeTeamId();
-	clearMatchStartIntent(teamId);
-	removeItem(teamScoped(STORAGE_KEYS.session, teamId));
 }

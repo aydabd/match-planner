@@ -16,11 +16,67 @@ import {
 	otherTeamIds,
 	renameTeam,
 	switchTeam,
+	tryActiveTeamId,
 } from "../../src/ui/teamStorage.js";
 import { useMemoryStorage } from "../support/memoryStorage.js";
 
 describe("teamStorage", () => {
 	const { storage } = useMemoryStorage();
+
+	it.each([
+		"",
+		"{bad",
+		'{"schemaVersion":2}',
+		'{"schemaVersion":1,"teams":[{"id":"old","name":"Old"}],"activeTeamId":"missing"}',
+	])(
+		"preserves an unreadable or invalid registry instead of initializing another team: %s",
+		(raw) => {
+			storage().setItem(STORAGE_KEYS.teams, raw);
+			expect(() => listTeams()).toThrow();
+			expect(() => createTeamWithId("imported", "Imported")).toThrow();
+			expect(() => createTeam("New")).toThrow();
+			expect(storage().getItem(STORAGE_KEYS.teams)).toBe(raw);
+		},
+	);
+
+	it("does not return an unacknowledged default team", () => {
+		vi.spyOn(storage(), "setItem").mockImplementation(() => {});
+		expect(() => activeTeamId()).toThrow();
+		expect(storage().getItem(STORAGE_KEYS.teams)).toBeNull();
+	});
+
+	it.each([
+		STORAGE_KEYS.draft,
+		STORAGE_KEYS.session,
+		STORAGE_KEYS.matchSetup,
+		STORAGE_KEYS.reports,
+		STORAGE_KEYS.matches,
+		STORAGE_KEYS.playerNotes,
+		STORAGE_KEYS.driveFolderId,
+		STORAGE_KEYS.driveFolderName,
+		STORAGE_KEYS.matchStartIntent,
+	])("refuses an occupied imported team destination: %s", (kind) => {
+		const prior = activeTeamId();
+		const registry = storage().getItem(STORAGE_KEYS.teams);
+		const target = teamScoped(kind, "orphan");
+		storage().setItem(target, "existing");
+		expect(() => createTeamWithId("orphan", "Imported")).toThrow();
+		expect(storage().getItem(STORAGE_KEYS.teams)).toBe(registry);
+		expect(storage().getItem(target)).toBe("existing");
+		expect(activeTeamId()).toBe(prior);
+	});
+
+	it("refuses imported creation if a destination read is denied", () => {
+		const prior = activeTeamId();
+		const target = teamScoped(STORAGE_KEYS.reports, "orphan");
+		const get = storage().getItem.bind(storage());
+		vi.spyOn(storage(), "getItem").mockImplementation((key) => {
+			if (key === target) throw new Error("SecurityError");
+			return get(key);
+		});
+		expect(() => createTeamWithId("orphan", "Imported")).toThrow();
+		expect(activeTeamId()).toBe(prior);
+	});
 
 	it("creates a default team on first use, and it is the active one", () => {
 		const teams = listTeams();
@@ -80,6 +136,12 @@ describe("teamStorage", () => {
 		} finally {
 			vi.unstubAllGlobals();
 		}
+	});
+
+	it("does not hide missing secure randomness behind the optional storage read", () => {
+		vi.stubGlobal("crypto", undefined);
+		expect(() => tryActiveTeamId()).toThrow();
+		expect(storage().getItem(STORAGE_KEYS.teams)).toBeNull();
 	});
 
 	it("keeps returning the same default team across calls", () => {
