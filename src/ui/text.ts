@@ -1041,6 +1041,11 @@ export const TEXT = {
 
 		unknownElapsed:
 			"Tiden sedan matchen sparades är okänd. Klockan är pausad utan att lägga till tid.",
+		periodBlocked:
+			"Nästa period kan inte startas. Kontrollera målvakt och uppställning. Inget har ändrats.",
+		periodSparseOffer:
+			"Inget fullt lag kan föreslås. Bekräfta om den nuvarande uppställningen ska fortsätta.",
+		periodSparseContinue: "Starta nästa period med nuvarande uppställning",
 		invalidActual:
 			"Klockan är pausad. Uppställningen stämmer inte. Kontrollera vilka som faktiskt spelar.",
 		invalidSavedTitle: "Sparad match behöver åtgärdas",
@@ -1117,7 +1122,7 @@ export const TEXT = {
 		keeperInGoal: (name: string) => `${name} står i mål. Vem ska ta över?`,
 		goalkeeperOption: (name: string) => `${name} (målvakt)`,
 		keeperChangeBlocked: (name: string) =>
-			`${name} kan inte gå i mål just nu: ingen på bänken får ta hens plats på planen. Välj någon annan eller vänta till nästa byte.`,
+			`${name} kan inte gå i mål just nu: ett direkt byte kan inte göras utan att välja en annan spelare. Välj en annan målvakt eller ändra uppställningen först.`,
 
 		// Pitch, bench and playtime
 		zoneName(zoneId: string): string {

@@ -25,6 +25,21 @@ function commitIdentity(value: unknown, commit: string, tree: string) {
 	return { sha: commit, tree };
 }
 
+function sourceIdentity(
+	value: unknown,
+	expected: ReleaseSourceObservationExpectation,
+) {
+	const source = commitIdentity(value, expected.commit, expected.tree);
+	const parents = record(value).parents;
+	if (
+		!Array.isArray(parents) ||
+		parents.length !== 1 ||
+		record(parents[0]).sha !== expected.pullBase
+	)
+		throw new Error("Merged release source sole parent mismatch");
+	return { ...source, parents: [expected.pullBase] };
+}
+
 function treeEntries(value: unknown, tree: string) {
 	const observed = record(value);
 	if (
@@ -122,10 +137,9 @@ export function prepareReleaseSource(
 		expected,
 		get(`${repo}/pulls/${expected.pullNumber}`),
 	);
-	const source = commitIdentity(
+	const source = sourceIdentity(
 		get(`${repo}/git/commits/${expected.commit}`),
-		expected.commit,
-		expected.tree,
+		expected,
 	);
 	const runtimeCommit = commitIdentity(
 		get(`${repo}/git/commits/${expected.runtimeCommit}`),
