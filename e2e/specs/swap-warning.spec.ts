@@ -171,9 +171,7 @@ test.describe("Limited new-match reset", () => {
 		await match.resetMatch();
 		await expect(match.time).toHaveText("00:00");
 		await expect(match.keeper).toHaveText("Hugo");
-		await expect(match.outOfMatch).not.toContainText(
-			"Alva spelar inte mer idag",
-		);
+		await expect(match.outOfMatch).toBeHidden();
 		const reset = await savedMatch(page);
 		expect(reset.matchId).not.toBe(original.matchId);
 		expect(reset.keeperId).toBe(original.keeperId);
