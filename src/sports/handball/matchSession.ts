@@ -175,7 +175,7 @@ export function availabilityObservation(
 		goalkeeper: state.goalkeeper,
 	};
 }
-function validateLineup(
+export function validateLineup(
 	profile: HandballProfile,
 	roster: readonly number[],
 	lineup: readonly number[],
