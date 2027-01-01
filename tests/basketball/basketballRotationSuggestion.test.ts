@@ -1,12 +1,16 @@
 import { expect, it } from "vitest";
+import { createEasyBasketballController } from "../../src/sports/basketball/clockController.js";
 import {
 	applyBasketballAction as apply,
 	type BasketballSession,
 	createBasketballSession as create,
 } from "../../src/sports/basketball/matchSession.js";
 import {
+	confirmEasyRotation,
 	confirmRotation,
+	projectEasyRotation,
 	projectRotation,
+	suggestEasyRotation,
 	suggestRotation,
 } from "../../src/sports/basketball/rotationSuggestion.js";
 
@@ -132,4 +136,118 @@ it("projects only in the last running minute of a non-final period without fabri
 	);
 	const noBench = elapsed(start(create([1, 2, 3], [3, 2, 1], blue)), 180);
 	expect(projectRotation(noBench).kind).toBe("no-change");
+});
+
+function availabilityMatch() {
+	let now = 0;
+	const controller = createEasyBasketballController(
+		{
+			kind: "fresh",
+			profileId: orange,
+			selected: [1, 3, 7, 9, 12, 15],
+			expectedLater: [20],
+			observed: {
+				1: "available",
+				3: "available",
+				7: "available",
+				9: "available",
+				12: "available",
+				15: "unknown",
+				20: "notArrived",
+			},
+			lineup: [1, 3, 7, 9],
+		},
+		() => now,
+	);
+	return {
+		...controller,
+		at: (seconds: number) => {
+			now = seconds * 1000;
+		},
+	};
+}
+
+it("ranks only explicitly available players and confirms a proposal at the actual period pause", () => {
+	const c = availabilityMatch();
+	expect(suggestEasyRotation(c.read()).kind).toBe("unavailable");
+	c.dispatch({ type: "start-period" });
+	c.at(179);
+	expect(projectEasyRotation(c.read()).kind).toBe("unavailable");
+	c.at(180);
+	expect(projectEasyRotation(c.read())).toEqual({
+		kind: "projection",
+		outgoing: [9],
+		incoming: [12],
+	});
+	c.at(240);
+	expect(projectEasyRotation(c.read()).kind).toBe("unavailable");
+	c.dispatch({ type: "end-period" });
+	const proposed = suggestEasyRotation(c.read());
+	expect(proposed).toMatchObject({
+		kind: "proposal",
+		lineup: [12, 1, 3, 7],
+		outgoing: [9],
+		incoming: [12],
+	});
+	if (proposed.kind !== "proposal") throw Error("missing proposal");
+	const next = c.dispatch(confirmEasyRotation(c.read(), proposed));
+	expect(next.session.substitutions).toMatchObject([
+		{
+			elapsedSeconds: 240,
+			outgoing: [9],
+			incoming: [12],
+			assessment: "rule-matched",
+		},
+	]);
+	expect(suggestEasyRotation(c.read()).kind).toBe("no-change");
+});
+
+it("invalidates even a bench-only arrival that leaves the actual court unchanged", () => {
+	const c = availabilityMatch();
+	c.dispatch({ type: "start-period" });
+	c.at(240);
+	c.dispatch({ type: "end-period" });
+	const before = c.read().session.lineup;
+	const proposal = suggestEasyRotation(c.read());
+	if (proposal.kind !== "proposal") throw Error("missing proposal");
+	c.dispatch({ type: "observe", id: 20, status: "available" });
+	expect(c.read().session.lineup).toEqual(before);
+	expect(() => confirmEasyRotation(c.read(), proposal)).toThrow();
+	expect(() =>
+		c.dispatch({
+			type: "set-lineup",
+			lineup: proposal.lineup,
+			expectedEligibilityRevision: proposal.expectedEligibilityRevision,
+		}),
+	).toThrow();
+	const refreshed = suggestEasyRotation(c.read());
+	expect(refreshed).toMatchObject({ kind: "proposal", incoming: [12, 20] });
+	if (refreshed.kind !== "proposal") throw Error("missing refreshed proposal");
+	expect(() =>
+		confirmEasyRotation(c.read(), { ...refreshed, lineup: [1, 3, 7, 20] }),
+	).toThrow();
+	expect(() =>
+		confirmEasyRotation(c.read(), { ...refreshed, incoming: [15] }),
+	).toThrow();
+	const next = c.dispatch(confirmEasyRotation(c.read(), refreshed));
+	expect(next.session.lineup).toContain(20);
+});
+
+it("requires explicit vacancy handling and never suggests an ineligible or automatic return", () => {
+	const c = availabilityMatch();
+	c.dispatch({ type: "start-period" });
+	c.at(180);
+	c.dispatch({ type: "observe", id: 3, status: "unavailable" });
+	expect(c.read().session.lineup).toEqual([1, 7, 9]);
+	expect(projectEasyRotation(c.read())).toEqual({ kind: "vacancy" });
+	c.dispatch({ type: "observe", id: 12, status: "unavailable" });
+	expect(projectEasyRotation(c.read())).toEqual({ kind: "insufficient" });
+	c.at(240);
+	c.dispatch({ type: "end-period" });
+	expect(suggestEasyRotation(c.read())).toEqual({ kind: "insufficient" });
+	c.dispatch({ type: "observe", id: 3, status: "available" });
+	expect(c.read().session.lineup).toEqual([1, 7, 9]);
+	expect(suggestEasyRotation(c.read())).toEqual({ kind: "vacancy" });
+	c.dispatch({ type: "set-lineup", lineup: [1, 3, 7, 9] });
+	expect(suggestEasyRotation(c.read()).kind).toBe("no-change");
 });

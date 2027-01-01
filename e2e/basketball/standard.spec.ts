@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { selectOrangeU11 } from "./profileFixture.js";
+import { confirmEasyRoster, selectOrangeU11 } from "./profileFixture.js";
 
 const profile = "basketball.standard-senior-smaland-blekinge-2026-27.v1";
 const fibaProfile = "basketball.standard-senior-fiba-2026-v1-1.v1";
@@ -219,7 +219,7 @@ test(
 		);
 		await selectOrangeU11(page);
 		await btn(page, "Spara match lokalt").click();
-		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await confirmEasyRoster(page);
 		const original = await page.evaluate(
 			() => Object.values(sessionStorage)[0],
 		);
@@ -768,7 +768,7 @@ test(
 	async ({ page }) => {
 		await page.goto("./");
 		await selectOrangeU11(page);
-		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await confirmEasyRoster(page);
 		const toggle = btn(page, "Planera placeringar");
 		const suggest = btn(page, "Föreslå placeringar");
 		const apply = btn(page, "Bekräfta placeringar");
@@ -797,7 +797,7 @@ test(
 		await page.getByRole("tab", { name: "Start", exact: true }).click();
 		await selectOrangeU11(page);
 		page.once("dialog", (dialog) => dialog.accept());
-		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await confirmEasyRoster(page);
 		await expect(toggle).toHaveAttribute("aria-pressed", "false");
 		await expect(page.locator("#plan-markers button")).toHaveCount(0);
 		await toggle.click();
@@ -1218,7 +1218,7 @@ test(
 		);
 		await selectOrangeU11(page);
 		await expect(off).toBeVisible();
-		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await confirmEasyRoster(page);
 		await page.getByRole("tab", { name: "Start", exact: true }).click();
 		await expect(off).toBeHidden();
 		await expect(btn(page, "Spara match lokalt")).toBeVisible();

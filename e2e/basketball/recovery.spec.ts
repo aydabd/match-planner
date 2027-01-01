@@ -1,6 +1,54 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import {
+	createBasketballController,
+	createEasyBasketballController,
+} from "../../src/sports/basketball/clockController.js";
+import { MAX_EASY_AVAILABILITY_EVENTS } from "../../src/sports/basketball/easyAvailability.js";
+import { EASY_BASKET_ORANGE_U11 } from "../../src/sports/basketball/policy.js";
+import {
+	encodeBasketballSnapshot,
+	encodeEasyBasketballSnapshot,
+} from "../../src/sports/basketball/recoverySnapshot.js";
+import { disabledSchematicPlan } from "../../src/sports/basketball/schematicPlan.js";
+import { emptyTacticalHistory } from "../../src/sports/basketball/tacticalHistory.js";
 import { canonicalBasketballFixture } from "./canonicalFixture.js";
-import { selectOrangeU11 } from "./profileFixture.js";
+import { confirmEasyRoster, selectOrangeU11 } from "./profileFixture.js";
+
+const developmentKey =
+	"matchplanner:recovery:v1:http://localhost:4174:/:basketball:development";
+async function seedLegacyMatch(page: Page, key: string, version: 1 | 4) {
+	const controller = createBasketballController(
+		[1, 2, 3, 4, 5, 6, 7, 8],
+		[1, 2, 3, 4],
+		() => 0,
+		EASY_BASKET_ORANGE_U11.id,
+	);
+	const facts = {
+		confirmed: true,
+		checkpoint: controller.checkpoint(await page.evaluate(() => Date.now())),
+		plan: disabledSchematicPlan,
+		rotationEnabled: false,
+	};
+	const raw = encodeBasketballSnapshot(
+		version === 1
+			? { schemaVersion: 1, ...facts }
+			: {
+					schemaVersion: 4,
+					...facts,
+					identity: {
+						schemaVersion: 2,
+						matchId: "e52212ef-90c0-49d5-9d0b-a5bf5bb141c1",
+					},
+					tacticalHistory: emptyTacticalHistory("complete"),
+				},
+	);
+	await page.evaluate(({ key, raw }) => sessionStorage.setItem(key, raw), {
+		key,
+		raw,
+	});
+	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+}
 
 const START = new Date("2026-09-05T09:00:00");
 test.beforeEach(async ({ page }) => {
@@ -32,9 +80,7 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
 	await expect(page.locator("#recovery-status")).toContainText("bekräftat lag");
 	expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	await page
 		.getByRole("button", { name: "Planera placeringar", exact: true })
 		.click();
@@ -72,7 +118,7 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 	expect(saved).toHaveLength(1);
 	expect(saved[0]).not.toContain("Fiction");
 	expect(JSON.parse(saved[0] ?? "null")).toMatchObject({
-		schemaVersion: 4,
+		schemaVersion: 6,
 		tacticalHistory: {
 			coverage: "complete",
 			revisions: [{ sequence: 1 }, { sequence: 2 }],
@@ -119,7 +165,7 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 	);
 	expect(recreated).toMatchObject({
 		tacticalHistory: { coverage: "unknown-prefix", revisions: [] },
-		checkpoint: { state: { elapsedSeconds: 15 } },
+		checkpoint: { elapsedMs: 15000 },
 	});
 	await page.getByRole("button", { name: "Radera sparad match" }).click();
 	await expect(page.locator("#recovery-status")).toContainText("raderats");
@@ -138,9 +184,7 @@ test("running recovery asks for continuity and does not invent time from an unve
 		"Local nested mount is deliberately denied",
 	);
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	await page.locator("#start").click();
 	await page.clock.fastForward(12000);
 	await page.reload();
@@ -157,7 +201,7 @@ test("running recovery asks for continuity and does not invent time from an unve
 	await expect(status).toBeInViewport();
 	await expect(
 		page.getByRole("button", {
-			name: "Bekräfta att klockan gick och uppställningen var oförändrad",
+			name: "Bekräfta klocka, uppställning och tillgänglighet",
 		}),
 	).toBeInViewport();
 	await expect(
@@ -170,7 +214,7 @@ test("running recovery asks for continuity and does not invent time from an unve
 	);
 	await page
 		.getByRole("button", {
-			name: "Bekräfta att klockan gick och uppställningen var oförändrad",
+			name: "Bekräfta klocka, uppställning och tillgänglighet",
 		})
 		.click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:15");
@@ -223,9 +267,7 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		await canonicalBasketballFixture(context);
 	await page.goto(`${origin}${production}`);
 	await selectOrangeU11(page);
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	expect(await page.evaluate(() => localStorage.length)).toBe(0);
 	await page.getByRole("tab", { name: "Start", exact: true }).click();
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
@@ -249,7 +291,7 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	expect(before.local).toHaveLength(1);
 	expect(before.session).toBe(0);
 	expect(JSON.parse(before.local[0]?.[1] ?? "null")).toMatchObject({
-		schemaVersion: 4,
+		schemaVersion: 6,
 		identity: { schemaVersion: 2, matchId: initialId },
 	});
 	const second = await context.newPage();
@@ -281,9 +323,7 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	);
 	await second.getByRole("button", { name: "Spara match lokalt" }).click();
 	await selectOrangeU11(second);
-	await second
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(second);
 	expect(await second.evaluate(() => Object.entries(localStorage))).toEqual(
 		prodValue,
 	);
@@ -302,6 +342,17 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	await second
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();
+	expect(await second.evaluate(() => Object.values(sessionStorage)[0])).toBe(
+		previewSnapshot,
+	);
+	await second.getByRole("button", { name: "Radera sparad match" }).click();
+	await expect(second.locator("#recovery-status")).toContainText("raderats");
+	await confirmEasyRoster(second);
+	await second.getByRole("tab", { name: "Start", exact: true }).click();
+	await second.getByRole("button", { name: "Spara match lokalt" }).click();
+	await expect(second.locator("#recovery-status")).toContainText(
+		"sparad lokalt",
+	);
 	const nextMatchId = await second.evaluate(
 		() =>
 			JSON.parse(Object.values(sessionStorage)[0]).identity.matchId as string,
@@ -319,21 +370,11 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 		prodValue,
 	);
 	// A real numeric v1-shaped record remains restorable but gets no new identity.
-	await second.evaluate(
-		({ raw, origin }) => {
-			const snapshot = JSON.parse(raw);
-			snapshot.schemaVersion = 1;
-			delete snapshot.identity;
-			delete snapshot.tacticalHistory;
-			sessionStorage.setItem(
-				`matchplanner:recovery:v1:${origin}:/match-planner:basketball:preview:42:${"b".repeat(40)}`,
-				JSON.stringify(snapshot),
-			);
-		},
-		{ raw: previewSnapshot, origin },
+	await seedLegacyMatch(
+		second,
+		`matchplanner:recovery:v1:${origin}:/match-planner:basketball:preview:42:${"b".repeat(40)}`,
+		1,
 	);
-	await second.getByRole("button", { name: "Återuppta sparad match" }).click();
-	await expect(second.getByTestId("elapsed")).toHaveText("00:00");
 	const readLegacy = () =>
 		second.evaluate(() =>
 			JSON.parse(
@@ -362,8 +403,17 @@ test("isolated built bytes prove production tab recovery, contention, and previe
 	await second
 		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
 		.click();
+	expect(await readLegacy()).toEqual(legacyUpdated);
+	await second.getByRole("button", { name: "Radera sparad match" }).click();
+	await expect(second.locator("#recovery-status")).toContainText("raderats");
+	await confirmEasyRoster(second);
+	await second.getByRole("tab", { name: "Start", exact: true }).click();
+	await second.getByRole("button", { name: "Spara match lokalt" }).click();
+	await expect(second.locator("#recovery-status")).toContainText(
+		"sparad lokalt",
+	);
 	const newSnapshot = await readLegacy();
-	expect(newSnapshot.schemaVersion).toBe(4);
+	expect(newSnapshot.schemaVersion).toBe(6);
 	expect(newSnapshot.identity.matchId).toMatch(
 		/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 	);
@@ -385,9 +435,7 @@ test("restored byteskontroll recomputes from confirmed match time without stale 
 	);
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	await page.getByRole("button", { name: "Visa bytesförslag" }).click();
 	await page.locator("#start").click();
 	await page.clock.fastForward(181000);
@@ -472,10 +520,7 @@ test("damaged optional audit preserves the valid restored match until explicit n
 		new URL(page.url()).pathname !== "/",
 		"Local nested mount is deliberately denied",
 	);
-	await page.getByRole("button", { name: "Spara match lokalt" }).click();
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await seedLegacyMatch(page, developmentKey, 4);
 	await page.locator("#start").click();
 	await page.clock.fastForward(12000);
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
@@ -526,10 +571,7 @@ test("near-cap damaged audit pauses writes but current actual changes can be sav
 		new URL(page.url()).pathname !== "/",
 		"Local nested mount is deliberately denied",
 	);
-	await page.getByRole("button", { name: "Spara match lokalt" }).click();
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await seedLegacyMatch(page, developmentKey, 4);
 	await page.locator("#start").click();
 	await page.clock.fastForward(12000);
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
@@ -626,9 +668,7 @@ for (const replaceRoster of [false, true]) {
 				.click();
 		};
 		await page.getByRole("button", { name: "Spara match lokalt" }).click();
-		await page
-			.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-			.click();
+		await confirmEasyRoster(page);
 		await commitPlan();
 		const prior = await page.evaluate(() => Object.values(sessionStorage)[0]);
 		await start.click();
@@ -643,9 +683,7 @@ for (const replaceRoster of [false, true]) {
 		if (replaceRoster) {
 			await page.getByLabel("Antal spelare", { exact: true }).fill("9");
 			page.once("dialog", (dialog) => dialog.accept());
-			await page
-				.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-				.click();
+			await confirmEasyRoster(page);
 			await commitPlan();
 			await start.click();
 		}
@@ -699,12 +737,7 @@ test("Easy damaged future audit cannot become available when actual time catches
 		"Local nested mount is deliberately denied",
 	);
 	const recoveryStatus = page.locator("#recovery-status");
-	await page.getByRole("button", { name: "Spara match lokalt" }).click();
-	await expect(recoveryStatus).toContainText("bekräftat lag");
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
-	await expect(recoveryStatus).toContainText("sparad lokalt");
+	await seedLegacyMatch(page, developmentKey, 4);
 	await page.locator("#start").click();
 	await page.clock.fastForward(12000);
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
@@ -794,7 +827,7 @@ test("Easy damaged future audit cannot become available when actual time catches
 	await expect(page.locator("#tactical-revisions li")).toHaveCount(0);
 });
 
-test("pre-match selected names never persist and recovery contains only contiguous selected match IDs", {
+test("pre-match selected names never persist and recovery retains stable selected match IDs", {
 	tag: ["@business", "@critical"],
 	annotation: [{ type: "requirement", description: "#473" }],
 }, async ({ page }) => {
@@ -821,12 +854,10 @@ test("pre-match selected names never persist and recovery contains only contiguo
 		})
 		.uncheck();
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	await expect(
 		page.getByRole("button", {
-			name: "Spelare 2: Three Fiction på plan",
+			name: "Spelare 3: Three Fiction på plan",
 			exact: true,
 		}),
 	).toBeVisible();
@@ -835,7 +866,7 @@ test("pre-match selected names never persist and recovery contains only contiguo
 	).toHaveCount(0);
 	await expect(
 		page.getByRole("button", {
-			name: "Spelare 5: Six Fiction på bänk",
+			name: "Spelare 6: Six Fiction på bänk",
 			exact: true,
 		}),
 	).toBeVisible();
@@ -845,10 +876,9 @@ test("pre-match selected names never persist and recovery contains only contiguo
 	await expect(page.locator("#recovery-status")).toContainText("sparad lokalt");
 	const raw = await page.evaluate(() => Object.values(sessionStorage)[0]);
 	expect(raw).not.toContain("Fiction");
-	const checkpoint = JSON.parse(raw).checkpoint.state;
-	expect(checkpoint.players.map((player: { id: number }) => player.id)).toEqual(
-		[1, 2, 3, 4, 5],
-	);
+	const checkpoint = JSON.parse(raw).checkpoint;
+	expect(checkpoint.baseline.selected).toEqual([1, 3, 4, 5, 6]);
+	expect(checkpoint.baseline.expectedLater).toEqual([]);
 	await page.reload();
 	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:10");
@@ -856,4 +886,89 @@ test("pre-match selected names never persist and recovery contains only contiguo
 	await expect(page.locator("#bench button")).toHaveCount(1);
 	await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
 	await expect(page.locator("#participation tr")).toHaveCount(5);
+});
+
+test("ready observed capacity preserves active saved identity until explicit discard", {
+	tag: ["@business", "@critical"],
+	annotation: [{ type: "requirement", description: "#473" }],
+}, async ({ page }) => {
+	test.skip(
+		new URL(page.url()).pathname !== "/",
+		"Local nested mount is deliberately denied",
+	);
+	const controller = createEasyBasketballController(
+		{
+			kind: "fresh",
+			profileId: EASY_BASKET_ORANGE_U11.id,
+			selected: [1, 2, 3, 4, 5],
+			expectedLater: [],
+			observed: {
+				1: "available",
+				2: "available",
+				3: "available",
+				4: "available",
+				5: "available",
+			},
+			lineup: [1, 2, 3, 4],
+		},
+		() => 0,
+	);
+	for (let index = 0; index < MAX_EASY_AVAILABILITY_EVENTS; index++) {
+		controller.dispatch({
+			type: "observe",
+			id: 5,
+			status: index % 2 === 0 ? "unavailable" : "available",
+		});
+	}
+	const raw = encodeEasyBasketballSnapshot({
+		schemaVersion: 6,
+		confirmed: true,
+		identity: {
+			schemaVersion: 2,
+			matchId: "e52212ef-90c0-49d5-9d0b-a5bf5bb141c1",
+		},
+		checkpoint: controller.checkpoint(await page.evaluate(() => Date.now())),
+		plan: disabledSchematicPlan,
+		rotationEnabled: false,
+		tacticalHistory: emptyTacticalHistory("complete"),
+	});
+	await page.evaluate(({ key, raw }) => sessionStorage.setItem(key, raw), {
+		key: developmentKey,
+		raw,
+	});
+	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	await page.getByRole("button", { name: "Ändra tillgänglighet" }).click();
+	await page.getByRole("button", { name: "Ta ur spel: Spelare 5" }).click();
+	await page.getByRole("tab", { name: "Start", exact: true }).click();
+	await expect(page.locator("#recovery-status")).toContainText("för stor");
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	await page.clock.fastForward(1000);
+	await expect(page.locator("#roster-notice")).toContainText(
+		"Avsluta lokal sparning",
+	);
+	await expect(
+		page.getByRole("button", { name: "Bekräfta tillgänglighet" }),
+	).toBeHidden();
+	expect(
+		await page.evaluate((key) => sessionStorage.getItem(key), developmentKey),
+	).toBe(raw);
+	await page.getByRole("tab", { name: "Match", exact: true }).click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	await expect(
+		page.getByRole("button", { name: "Bekräfta på plats: Spelare 5" }),
+	).toBeVisible();
+	await page.getByRole("tab", { name: "Start", exact: true }).click();
+	await page.getByRole("button", { name: "Radera sparad match" }).click();
+	await expect(page.locator("#recovery-status")).toContainText("raderats");
+	expect(
+		await page.evaluate((key) => sessionStorage.getItem(key), developmentKey),
+	).toBeNull();
+	await confirmEasyRoster(page);
+	await expect(
+		page.getByRole("button", { name: "Spelare 6 på bänk" }),
+	).toBeVisible();
 });

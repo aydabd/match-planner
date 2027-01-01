@@ -2,6 +2,7 @@ import type {
 	RecoveryLease,
 	RecoveryOpenResult,
 } from "../../shared/recoveryStorage.js";
+import type { AvailabilityProjection } from "./easyAvailability.js";
 import {
 	BasketballHistoryConflict,
 	emptyBasketballHistoryEnvelope,
@@ -9,6 +10,7 @@ import {
 	updateBasketballHistoryEnvelope,
 } from "./historyEnvelope.js";
 import { isBasketballIdentity } from "./matchIdentity.js";
+import { easyBasketballMatchReport } from "./matchReport.js";
 import type { BasketballSession } from "./matchSession.js";
 import {
 	basketballMatchFacts,
@@ -145,13 +147,15 @@ export function createBasketballHistoryFlow(options: HistoryOptions) {
 		},
 		save(
 			scope: Scope,
-			session: BasketballSession,
+			source: BasketballSession | AvailabilityProjection,
 			identity: BasketballSnapshotIdentity,
 			playedOn: string,
 			coverage: "observed" | "incomplete",
 		): WriteResult {
 			if (!lease || raw === undefined) return "unavailable";
+			const session = "session" in source ? source.session : source;
 			if (
+				(coverage !== "observed" && coverage !== "incomplete") ||
 				session.phase !== "complete" ||
 				session.profileId !== scope.profileId ||
 				identity.schemaVersion !== 2 ||
@@ -167,7 +171,9 @@ export function createBasketballHistoryFlow(options: HistoryOptions) {
 						matchId: identity.matchId,
 						playedOn,
 					},
-					coverage,
+					"session" in source && !easyBasketballMatchReport(source).comparable
+						? "incomplete"
+						: coverage,
 				);
 				return update({ kind: "append", scope, record });
 			} catch {

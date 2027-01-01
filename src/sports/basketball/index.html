@@ -78,6 +78,12 @@
             <p id="roster-notice" role="status"></p>
           </section>
           <button type="submit" class="setup-submit" id="confirm-roster" disabled>Bekräfta trupp och fortsätt</button>
+          <section class="setup-card" id="easy-availability-setup" aria-labelledby="easy-availability-title" hidden>
+            <h3 id="easy-availability-title" tabindex="-1">Dagens tillgänglighet</h3>
+            <button type="button" id="easy-availability-all"></button>
+            <div id="easy-availability-rows"></div>
+            <button type="button" id="easy-availability-confirm" disabled></button>
+          </section>
         </fieldset>
       </form>
       <details id="setup-guidance" class="setup-card" hidden>
@@ -117,6 +123,10 @@
         <button id="resume" type="button">Återuppta klockan</button>
         <button id="end" type="button">Avsluta period</button>
         <button id="report-action" type="button" hidden>Visa matchrapport</button>
+      </div>
+      <div id="easy-live-availability" hidden>
+        <button type="button" id="easy-live-toggle" aria-expanded="false" aria-controls="easy-live-rows"></button>
+        <div id="easy-live-rows" hidden></div>
       </div>
       <section id="standard-clock-controls" hidden aria-labelledby="standard-clock-title">
         <h3 id="standard-clock-title">Officiell matchklocka</h3>
@@ -257,7 +267,7 @@
       </dl>
       <p id="report-time-explanation">Spelad tid och vila räknas från registrerad matchtid, inte pauser mellan perioder.</p>
       <table>
-        <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th></tr></thead>
+        <thead><tr><th scope="col">Spelare</th><th scope="col">Speltid</th><th scope="col">Vilotid</th><th scope="col" data-easy-availability-column hidden>Inte på plats</th><th scope="col" data-easy-availability-column hidden>Ej tillgänglig</th><th scope="col" data-easy-availability-column hidden>Okänd</th></tr></thead>
         <tbody id="participation"></tbody>
       </table>
       </div>
@@ -269,7 +279,7 @@
         <div><dt>Ej bedömda</dt><dd id="report-unassessed"></dd></div>
       </dl>
       <details open><summary>Registrerade byten</summary>
-      <ul id="substitutions" aria-label="Registrerade byten"></ul></details>
+      <ul id="substitutions" aria-label="Registrerade byten"></ul><ul id="easy-observed-trace" aria-label="Observerad tillgänglighet och uppställning" hidden></ul></details>
       </div>
       <section id="tactical-report" aria-labelledby="tactical-report-title">
         <p id="tactical-coverage"></p>

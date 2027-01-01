@@ -290,6 +290,19 @@ table {
 	width: 100%;
 	font-variant-numeric: tabular-nums;
 }
+@media (max-width: 420px) {
+	#report-participation
+		table:has([data-easy-availability-column]:not([hidden])) {
+		table-layout: fixed;
+		font-size: 0.875rem;
+	}
+	#report-participation
+		table:has([data-easy-availability-column]:not([hidden]))
+		:is(th, td) {
+		padding: 0.35rem 0.125rem;
+		overflow-wrap: anywhere;
+	}
+}
 th,
 td {
 	padding: 0.5rem 0.25rem;
@@ -965,6 +978,27 @@ summary:focus-visible {
 	display: grid;
 	gap: 0.5rem;
 }
+
+#easy-availability-rows,
+#easy-live-rows {
+	display: grid;
+	gap: 0.65rem;
+	margin-block: 0.75rem;
+}
+
+#easy-availability-rows label,
+#easy-live-rows > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+#easy-live-rows[hidden] {
+	display: none;
+}
+
 #roster-selection-rows label,
 #standard-sync-lineup label,
 #standard-sync-boundary:not([hidden]),

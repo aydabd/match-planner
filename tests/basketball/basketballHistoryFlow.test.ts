@@ -3,6 +3,7 @@ import type {
 	RecoveryLease,
 	RecoveryOpenResult,
 } from "../../src/shared/recoveryStorage.js";
+import { createEasyBasketballController } from "../../src/sports/basketball/clockController.js";
 import { createBasketballHistoryFlow } from "../../src/sports/basketball/historyFlow.js";
 import {
 	applyBasketballAction as act,
@@ -379,4 +380,106 @@ it("requires fresh history reconciliation after an unacknowledged mutation", asy
 	expect(flow.deleteAll()).toBe("unavailable");
 	expect(lease.remove).toHaveBeenCalledOnce();
 	expect(raw()).toBe(actual);
+});
+
+function finishAvailability(missedOpportunity: boolean, vacancy = false) {
+	let now = 0;
+	const controller = createEasyBasketballController(
+		{
+			kind: "fresh",
+			profileId: scope.profileId,
+			selected: [1, 3, 7, 9, 12],
+			expectedLater: [20],
+			observed: {
+				1: "available",
+				3: "available",
+				7: "available",
+				9: "available",
+				12: "available",
+				20: missedOpportunity ? "notArrived" : "available",
+			},
+			lineup: [1, 3, 7, 9],
+		},
+		() => now,
+	);
+	for (let period = 1; period <= 8; period++) {
+		controller.dispatch({ type: "start-period" });
+		if (period === 1 && missedOpportunity) {
+			now = 5000;
+			controller.dispatch({
+				type: "observe",
+				id: 3,
+				status: "unavailable",
+				...(vacancy ? {} : { coverId: 12 }),
+			});
+			now = 10000;
+			if (vacancy)
+				controller.dispatch({ type: "set-lineup", lineup: [1, 12, 7, 9] });
+			controller.dispatch({ type: "observe", id: 3, status: "available" });
+			controller.dispatch({ type: "observe", id: 20, status: "available" });
+		}
+		now = period * 240000;
+		controller.dispatch({ type: "end-period" });
+	}
+	return controller.read();
+}
+
+it("archives availability-aware matches with missed opportunity as explicitly incomplete even when the coach requests measured totals", async () => {
+	const { flow, raw } = fixture();
+	await prepare(flow);
+	const measured = finishAvailability(true);
+	expect(
+		measured.session.players.reduce(
+			(sum, player) => sum + player.playedSeconds,
+			0,
+		),
+	).toBe(7680);
+	expect(flow.save(scope, measured, identity, "2026-12-28", "observed")).toBe(
+		"written",
+	);
+	expect(raw()).not.toContain("playedSeconds");
+	expect(raw()).not.toContain("participation");
+	expect(flow.statistics(scope, { from: "", to: "" })).toEqual({
+		completedMatches: 0,
+		incompleteMatches: 1,
+		measured: null,
+	});
+});
+
+it("retains complete v1 archive semantics only for equivalent measured full-court all-present opportunity", async () => {
+	const { flow } = fixture();
+	await prepare(flow);
+	const measured = finishAvailability(false);
+	expect(flow.save(scope, measured, identity, "2026-12-28", "observed")).toBe(
+		"written",
+	);
+	expect(flow.statistics(scope, { from: "", to: "" })).toMatchObject({
+		completedMatches: 1,
+		incompleteMatches: 0,
+		measured: {
+			matchSeconds: 1920,
+			playedOpportunities: 4,
+			selectedOpportunities: 6,
+		},
+	});
+});
+
+it("cannot fabricate a full-court denominator even if passed only the sparse actual session", async () => {
+	const { flow } = fixture();
+	await prepare(flow);
+	const measured = finishAvailability(true, true);
+	expect(
+		measured.session.players.reduce(
+			(sum, player) => sum + player.playedSeconds,
+			0,
+		),
+	).toBe(7675);
+	expect(
+		flow.save(scope, measured.session, identity, "2026-12-28", "observed"),
+	).toBe("written");
+	expect(flow.statistics(scope, { from: "", to: "" })).toEqual({
+		completedMatches: 0,
+		incompleteMatches: 1,
+		measured: null,
+	});
 });

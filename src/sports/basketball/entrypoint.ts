@@ -3,15 +3,29 @@ import {
 	openBrowserHistory,
 	openBrowserRecovery,
 } from "../../shared/browserRecovery.js";
-import { createBasketballController } from "./clockController.js";
+import {
+	createBasketballController,
+	createEasyBasketballController,
+	type EasyCoachAction,
+} from "./clockController.js";
+import type {
+	AvailabilityProjection,
+	EasyAvailabilityBaseline,
+	ObservedEligibility,
+} from "./easyAvailability.js";
 import { MAX_BASKETBALL_HISTORY_CHARACTERS } from "./historyEnvelope.js";
 import { createBasketballHistoryFlow } from "./historyFlow.js";
 import { isBasketballIdentity } from "./matchIdentity.js";
-import type { BasketballAction, BasketballSession } from "./matchSession.js";
+import {
+	type BasketballSession,
+	MAX_EASY_ROSTER_SIZE,
+} from "./matchSession.js";
 import { parseBasketballHistory } from "./matchStatistics.js";
 import {
 	basketballView,
 	duration,
+	easyBasketballView,
+	easyRotationListView,
 	rotationAnnouncementView,
 	rotationListView,
 } from "./matchView.js";
@@ -46,6 +60,7 @@ import {
 	encodeBasketballSnapshot,
 	encodeDamagedBasketballSnapshot,
 	encodeDamagedSeniorBasketballSnapshot,
+	encodeEasyBasketballSnapshot,
 	encodeSeniorBasketballSnapshot,
 	MAX_BASKETBALL_SNAPSHOT_LENGTH,
 	readBasketballTacticalAudit,
@@ -55,18 +70,26 @@ import {
 } from "./recoverySnapshot.js";
 import {
 	appendRosterName,
+	type EasyRosterSelection,
 	playerLabel,
+	prepareEasyAvailability,
+	projectEasyRosterSelection,
 	projectRosterSelection,
 	type RosterDraftRow,
 	rosterLabels,
 	rosterSelectionMessages,
+	sameEasyRosterMembership,
 	sameRosterMembership,
 } from "./rosterLabels.js";
 import {
+	confirmEasyRotation,
 	confirmRotation,
+	type EasyRotationProposal,
 	previewLeadSeconds,
+	projectEasyRotation,
 	projectRotation,
 	type RotationProposal,
+	suggestEasyRotation,
 	suggestRotation,
 } from "./rotationSuggestion.js";
 import {
@@ -116,6 +139,7 @@ function mountBasketballHistory(
 	config: Omit<BrowserRecoveryConfig, "maxCharacters">,
 	current: () => {
 		session: BasketballSession;
+		availability: AvailabilityProjection | undefined;
 		identity: BasketballSnapshotIdentity;
 	} | null,
 	practice: {
@@ -485,7 +509,7 @@ function mountBasketballHistory(
 			report(
 				flow.save(
 					scope,
-					match.session,
+					match.availability ?? match.session,
 					match.identity,
 					date.value,
 					coverage.value,
@@ -578,7 +602,6 @@ function mount() {
 	const selectionRows = element("roster-selection-rows");
 	const selectionCount = element("roster-selection-count");
 	setText(element("roster-selection-title"), rosterSelectionMessages.title);
-	setText(element("roster-selection-note"), rosterSelectionMessages.renumber);
 	const minus = element<HTMLButtonElement>("count-minus");
 	const plus = element<HTMLButtonElement>("count-plus");
 	function page(id: string) {
@@ -642,7 +665,6 @@ function mount() {
 		});
 	}
 	labelMode.value = "numbered";
-	const maxParticipants = 20; // UI capacity, not a competition rule.
 	const profileChoice = element<HTMLSelectElement>("profile");
 	const profileTitle = element("profile-title");
 	const profileFormat = element("format");
@@ -656,7 +678,7 @@ function mount() {
 	for (const profile of STANDARD_BASKETBALL_PROFILES)
 		profileChoice.add(new Option(profile.title, profile.id));
 	profileChoice.value = "";
-	count.max = String(maxParticipants);
+	count.max = String(MAX_EASY_ROSTER_SIZE);
 	count.value = "8";
 	const form = element<HTMLFormElement>("roster");
 	const setup = element<HTMLFieldSetElement>("setup");
@@ -758,7 +780,36 @@ function mount() {
 			profile.id,
 		);
 	}
-	let controller = newController(count.valueAsNumber, EASY_BASKET_ORANGE_U11);
+	type EasyController =
+		| { kind: "legacy"; actual: ReturnType<typeof createBasketballController> }
+		| {
+				kind: "availability";
+				actual: ReturnType<typeof createEasyBasketballController>;
+		  };
+	let controller: EasyController = {
+		kind: "legacy",
+		actual: newController(count.valueAsNumber, EASY_BASKET_ORANGE_U11),
+	};
+	function availability(): AvailabilityProjection | undefined {
+		return controller.kind === "availability"
+			? controller.actual.read()
+			: undefined;
+	}
+	function easySession(): BasketballSession {
+		return controller.kind === "availability"
+			? controller.actual.read().session
+			: controller.actual.read();
+	}
+	function easyView(
+		state: BasketballSession,
+		next: ReturnType<typeof proposal> | null,
+		eventPlayer: (id: number) => string = String,
+	) {
+		const actual = availability();
+		return actual
+			? easyBasketballView(actual, next, eventPlayer)
+			: basketballView(state, next, eventPlayer);
+	}
 	let standard: StandardMatch | undefined;
 	let standardDraft: readonly number[] | undefined;
 	const standardEstimate = createStandardCoachEstimate(() => performance.now());
@@ -799,7 +850,7 @@ function mount() {
 	const isSeniorSelected = () => selectedStandard() !== undefined;
 	const confirmedStandard = () =>
 		standard && standardBasketballProfile(standard.read().session.profileId);
-	const maxRoster = () => selectedStandard()?.maxRoster ?? maxParticipants;
+	const maxRoster = () => selectedStandard()?.maxRoster ?? MAX_EASY_ROSTER_SIZE;
 	const standardRemaining = element<HTMLInputElement>(
 		"standard-clock-remaining",
 	);
@@ -833,7 +884,7 @@ function mount() {
 	let lastAssociatedRaw: string | undefined;
 	let recoveryAuditBlock: "audit-headroom" | "audit-conflict" | undefined;
 	let rotationEnabled = false;
-	let rotationProposal: RotationProposal | undefined;
+	let rotationProposal: RotationProposal | EasyRotationProposal | undefined;
 	let rotationNoChange = false;
 	let draftBase: SchematicPlan = plan;
 	let draftControls: readonly { player: number; select: HTMLSelectElement }[] =
@@ -847,10 +898,183 @@ function mount() {
 	let nextNamedId = 1;
 	let excludedNumbers = new Set<number>();
 	let confirmedSelection: ReturnType<typeof projectRosterSelection>;
+	let confirmedEasySelection: EasyRosterSelection | undefined;
+	let recoveredRows: readonly RosterDraftRow[] | undefined;
+	let pendingEasySelection: EasyRosterSelection | undefined;
+	let preparedEasy: EasyAvailabilityBaseline | undefined;
+	const expectedLater = new Set<number>();
+	const availabilityText = {
+		stableIds: "Spelarna behåller sina nummer.",
+		recoveryConflict:
+			"Avsluta lokal sparning och hantera den sparade matchen före en ny trupp.",
+		lineup: "Uppställning",
+		allPresent: "Alla valda på plats",
+		confirm: "Bekräfta tillgänglighet",
+		choose: "Välj status",
+		expected: (id: number, name: string) =>
+			`Spelare ${id}${name.trim() ? `: ${name.trim()}` : ""} väntas senare`,
+		vacancy: "Välj en avbytare för en ledig plats.",
+		player: (name: string) => `${name} tillgänglighet`,
+		status: {
+			unknown: "Okänd",
+			notArrived: "Inte på plats",
+			available: "På plats",
+			unavailable: "Ej tillgänglig",
+		},
+	} as const;
+	setText(element("roster-selection-note"), availabilityText.stableIds);
+	const preparation = element("easy-availability-setup");
+	const availabilityRows = element("easy-availability-rows");
+	const availabilityConfirm = element<HTMLButtonElement>(
+		"easy-availability-confirm",
+	);
+	const availabilityAll = element<HTMLButtonElement>("easy-availability-all");
+	availabilityConfirm.textContent = availabilityText.confirm;
+	availabilityAll.textContent = availabilityText.allPresent;
+	const availabilityInputs = new Map<number, HTMLSelectElement>();
+	const liveAvailability = element("easy-live-availability");
+	const liveAvailabilityToggle = element<HTMLButtonElement>("easy-live-toggle");
+	const liveAvailabilityRows = element("easy-live-rows");
+	const liveText = {
+		change: "Ändra tillgänglighet",
+		withdraw: "Ta ur spel",
+		arrive: "Bekräfta på plats",
+	} as const;
+	liveAvailabilityToggle.textContent = liveText.change;
+	liveAvailabilityToggle.addEventListener("click", () => {
+		liveAvailabilityRows.hidden = !liveAvailabilityRows.hidden;
+		liveAvailabilityToggle.setAttribute(
+			"aria-expanded",
+			String(!liveAvailabilityRows.hidden),
+		);
+		paintLiveAvailability();
+	});
+	function paintLiveAvailability() {
+		const actual = !standard && confirmed ? availability() : undefined;
+		liveAvailability.hidden = !actual || actual.session.phase === "complete";
+		if (!actual || liveAvailabilityRows.hidden) return;
+		liveAvailabilityRows.replaceChildren(
+			...actual.session.players.map(({ id }) => {
+				const row = document.createElement("div");
+				const status = actual.observed[id];
+				if (!status) throw new Error("Missing observation");
+				const caption = document.createElement("span");
+				caption.textContent = `${label(id)}: ${availabilityText.status[status]}`;
+				const button = document.createElement("button");
+				button.type = "button";
+				const action =
+					status === "available" ? liveText.withdraw : liveText.arrive;
+				button.textContent = action;
+				button.setAttribute("aria-label", `${action}: ${label(id)}`);
+				button.addEventListener("click", () => {
+					dispatch({
+						type: "observe",
+						id,
+						status: status === "available" ? "unavailable" : "available",
+					});
+					liveAvailabilityRows
+						.querySelector<HTMLButtonElement>(`[data-player="${id}"]`)
+						?.focus();
+				});
+				button.dataset.player = String(id);
+				row.append(caption, button);
+				return row;
+			}),
+		);
+	}
+
+	function clearPreparation() {
+		pendingEasySelection = undefined;
+		preparedEasy = undefined;
+		preparation.hidden = true;
+		availabilityInputs.clear();
+		availabilityRows.replaceChildren();
+	}
+	function easySelection() {
+		const profile = proposedProfile();
+		return (
+			profile &&
+			projectEasyRosterSelection(
+				labelMode.value,
+				draftRows(),
+				[...expectedLater].filter((id) =>
+					draftRows().some((row) => row.id === id && !row.selected),
+				),
+				profile.id,
+			)
+		);
+	}
+	function readPreparation() {
+		const current = easySelection();
+		if (
+			!pendingEasySelection ||
+			!current ||
+			!sameEasyRosterMembership(pendingEasySelection, current) ||
+			[...current.labels].some(
+				([id, name]) => pendingEasySelection?.labels.get(id) !== name,
+			)
+		)
+			return undefined;
+		const observed: Record<number, ObservedEligibility> = {};
+		for (const [id, input] of availabilityInputs) {
+			if (
+				!Object.getOwnPropertyDescriptor(availabilityText.status, input.value)
+			)
+				return undefined;
+			observed[id] = input.value as ObservedEligibility;
+		}
+		const baseline = prepareEasyAvailability(current, observed);
+		return baseline &&
+			baseline.lineup.length === basketballProfile(baseline.profileId).onCourt
+			? baseline
+			: undefined;
+	}
+	function refreshPreparation() {
+		availabilityConfirm.disabled = !readPreparation();
+	}
+	function showPreparation(selection: EasyRosterSelection) {
+		clearPreparation();
+		pendingEasySelection = selection;
+		for (const id of [...selection.selected, ...selection.expectedLater]) {
+			const row = document.createElement("label");
+			const input = document.createElement("select");
+			row.textContent = availabilityText.player(
+				playerLabel(selection.labels, id),
+			);
+			input.add(new Option(availabilityText.choose, ""));
+			for (const [key, name] of Object.entries(availabilityText.status))
+				input.add(new Option(name, key));
+			input.addEventListener("change", refreshPreparation);
+			row.append(input);
+			availabilityRows.append(row);
+			availabilityInputs.set(id, input);
+		}
+		preparation.hidden = false;
+		refreshPreparation();
+		element("easy-availability-title").focus();
+	}
+	availabilityAll.addEventListener("click", () => {
+		if (!pendingEasySelection) return;
+		for (const [id, input] of availabilityInputs)
+			input.value = pendingEasySelection.selected.includes(id)
+				? "available"
+				: "notArrived";
+		refreshPreparation();
+	});
+	availabilityConfirm.addEventListener("click", () => {
+		preparedEasy = readPreparation();
+		if (preparedEasy) form.requestSubmit();
+	});
 
 	const recoveryEnable = element<HTMLButtonElement>("recovery-enable");
 	const recoveryResume = element<HTMLButtonElement>("recovery-resume");
 	const recoveryConfirm = element<HTMLButtonElement>("recovery-confirm");
+	const recoveryConfirmLegacy = recoveryConfirm.textContent ?? "";
+	const easyRecoveryContinuity = {
+		status:
+			"Klockan var igång. Bekräfta att klockan gick hela tiden med oförändrad uppställning och tillgänglighet.",
+		button: "Bekräfta klocka, uppställning och tillgänglighet",
+	} as const;
 	const recoveryCancel = element<HTMLButtonElement>("recovery-cancel");
 	const recoveryDiscard = element<HTMLButtonElement>("recovery-discard");
 	const recoveryMessages: Record<RecoveryStatus, string> = {
@@ -894,8 +1118,15 @@ function mount() {
 	};
 	const history = mountBasketballHistory(
 		storageConfig,
-		() =>
-			confirmed && !standard ? { session: controller.read(), identity } : null,
+		() => {
+			if (!confirmed || standard) return null;
+			const current = availability();
+			return {
+				session: current?.session ?? easySession(),
+				availability: current,
+				identity,
+			};
+		},
 		practice,
 		() => Boolean(standard) || isSeniorSelected(),
 	);
@@ -931,11 +1162,23 @@ function mount() {
 				throw new BasketballAuditHeadroomError();
 			}
 			if (!confirmed) return undefined;
+			if (controller.kind === "availability") {
+				if (!tacticalHistory) throw new BasketballAuditHeadroomError();
+				return encodeEasyBasketballSnapshot({
+					schemaVersion: 6,
+					identity,
+					confirmed: true,
+					checkpoint: controller.actual.checkpoint(Date.now()),
+					plan,
+					rotationEnabled,
+					tacticalHistory,
+				});
+			}
 			const core = {
 				schemaVersion: 4,
 				identity,
 				confirmed: true,
-				checkpoint: controller.checkpoint(Date.now()),
+				checkpoint: controller.actual.checkpoint(Date.now()),
 				plan,
 				rotationEnabled,
 			};
@@ -956,7 +1199,11 @@ function mount() {
 				"Spelad tid och vila räknas från registrerad matchtid, inte pauser mellan perioder.",
 			);
 			element("report-matched").closest("dl")?.removeAttribute("hidden");
-			controller = restored;
+			controller = { kind: "legacy", actual: restored };
+			confirmedEasySelection = undefined;
+			recoveredRows = undefined;
+			clearPreparation();
+			expectedLater.clear();
 			identity =
 				snapshot.schemaVersion === 4
 					? snapshot.identity
@@ -969,7 +1216,7 @@ function mount() {
 			excludedNumbers = new Set();
 			newName.value = "";
 			labelMode.value = "numbered";
-			const state = controller.read();
+			const state = easySession();
 			count.value = String(state.players.length);
 			profileChoice.value = state.profileId;
 			confirmedSelection = draftSelection();
@@ -992,6 +1239,64 @@ function mount() {
 			paintPlan();
 			paintLineup();
 			showTab(pages.match);
+		},
+		restoreEasy: ({ controller: restored, snapshot }) => {
+			const state = restored.read().session;
+			const {
+				selected,
+				expectedLater: expected,
+				profileId,
+			} = snapshot.checkpoint.baseline;
+			const selection: EasyRosterSelection = {
+				mode: "numbered",
+				profileId,
+				selected,
+				expectedLater: expected,
+				labels: new Map(),
+			};
+			return () => {
+				standard = undefined;
+				standardDraft = undefined;
+				seniorHistory = undefined;
+				seniorDamagedRaw = undefined;
+				resetStandardEstimate();
+				controller = { kind: "availability", actual: restored };
+				identity = snapshot.identity;
+				confirmed = true;
+				confirmedLabels = new Map();
+				namedDraft = [];
+				excludedNumbers = new Set();
+				expectedLater.clear();
+				for (const id of expected) expectedLater.add(id);
+				recoveredRows = [...selected, ...expected].map((id) => ({
+					id,
+					name: "",
+					selected: selected.includes(id),
+				}));
+				newName.value = "";
+				labelMode.value = "numbered";
+				count.value = String(state.players.length);
+				profileChoice.value = profileId;
+				confirmedSelection = undefined;
+				confirmedEasySelection = selection;
+				clearPreparation();
+				plan = snapshot.plan;
+				tacticalHistory = snapshot.tacticalHistory;
+				damagedAudit = undefined;
+				rotationEnabled = snapshot.rotationEnabled;
+				outgoing = undefined;
+				clearRotation();
+				refreshRotation();
+				for (const id of ["match-unconfirmed", "report-unconfirmed"])
+					element(id).hidden = true;
+				for (const id of ["match-content", "report-content"])
+					element(id).hidden = false;
+				paintNameInputs();
+				paintSetup();
+				paintPlan();
+				paintLineup();
+				showTab(pages.match);
+			};
 		},
 		standardNeedsSync: () => standard?.needsSync() ?? false,
 		seniorSelected: () => Boolean(standard) || isSeniorSelected(),
@@ -1065,7 +1370,9 @@ function mount() {
 			if (
 				!confirmed ||
 				standard ||
-				!sameBasketballRecoveryRecord(identity, raw, lastAssociatedRaw)
+				!(controller.kind === "availability"
+					? raw === lastAssociatedRaw
+					: sameBasketballRecoveryRecord(identity, raw, lastAssociatedRaw))
 			)
 				return;
 			tacticalHistory = emptyTacticalHistory("unknown-prefix");
@@ -1081,6 +1388,7 @@ function mount() {
 			recoveryModeLocked =
 				view.active &&
 				(Boolean(standard) ||
+					view.canDiscard ||
 					view.status === "saved" ||
 					view.status === "standard-sync" ||
 					nextBlock !== undefined);
@@ -1089,7 +1397,18 @@ function mount() {
 				paintTacticalHistory();
 			}
 			const focused = document.activeElement;
-			setText(recoveryStatus, recoveryMessages[view.status]);
+			setText(
+				recoveryStatus,
+				view.easyContinuity
+					? easyRecoveryContinuity.status
+					: recoveryMessages[view.status],
+			);
+			setText(
+				recoveryConfirm,
+				view.easyContinuity
+					? easyRecoveryContinuity.button
+					: recoveryConfirmLegacy,
+			);
 			recoveryEnable.hidden = view.canCancel;
 			recoveryResume.hidden = view.canCancel && !view.canResume;
 			recoveryConfirm.hidden = !view.canConfirmContinuity;
@@ -1133,6 +1452,7 @@ function mount() {
 		return confirmedLabels.size === 0 ? String(id) : label(id);
 	}
 	function numberedRows(): readonly RosterDraftRow[] {
+		if (recoveredRows) return recoveredRows;
 		const size = count.valueAsNumber;
 		if (!Number.isInteger(size) || size < 1 || size > maxRoster()) return [];
 		return Array.from({ length: size }, (_, i) => ({
@@ -1157,7 +1477,12 @@ function mount() {
 		);
 	}
 	function draftLabels() {
-		if (proposedProfile()) return draftSelection()?.labels;
+		if (proposedProfile())
+			return confirmed &&
+				controller.kind === "legacy" &&
+				sameRosterMembership(confirmedSelection, draftSelection())
+				? draftSelection()?.labels
+				: easySelection()?.labels;
 		return rosterLabels(
 			labelMode.value,
 			rosterSize(),
@@ -1169,11 +1494,13 @@ function mount() {
 			confirmed &&
 			!standard &&
 			Boolean(proposedProfile()) &&
-			!sameRosterMembership(confirmedSelection, draftSelection())
+			(controller.kind === "availability"
+				? !sameEasyRosterMembership(confirmedEasySelection, easySelection())
+				: !sameRosterMembership(confirmedSelection, draftSelection()))
 		);
 	}
 	function labelsPending(next = draftLabels()) {
-		if ((standard?.read().session.phase ?? controller.read().phase) !== "ready")
+		if ((standard?.read().session.phase ?? easySession().phase) !== "ready")
 			return false;
 		return (
 			membershipPending() ||
@@ -1184,7 +1511,9 @@ function mount() {
 	}
 	function rosterSize() {
 		if (proposedProfile())
-			return draftRows().filter((row) => row.selected).length;
+			return draftRows().filter(
+				(row) => row.selected || expectedLater.has(row.id),
+			).length;
 		return labelMode.value === "named"
 			? namedDraft.length
 			: count.valueAsNumber;
@@ -1204,7 +1533,7 @@ function mount() {
 		selectionRows.replaceChildren();
 		if (rosterSelection.hidden) return;
 		const named = labelMode.value === "named";
-		for (const [index, row] of draftRows().entries()) {
+		for (const row of draftRows()) {
 			const label = document.createElement("label");
 			const input = document.createElement("input");
 			input.type = "checkbox";
@@ -1217,16 +1546,38 @@ function mount() {
 							? { ...candidate, selected: input.checked }
 							: candidate,
 					);
+				else if (recoveredRows)
+					recoveredRows = recoveredRows.map((candidate) =>
+						candidate.id === row.id
+							? { ...candidate, selected: input.checked }
+							: candidate,
+					);
 				else if (input.checked) excludedNumbers.delete(row.id);
 				else excludedNumbers.add(row.id);
+				expectedLater.delete(row.id);
+				clearPreparation();
 				paintSelectionCount();
 				paintClock();
 			});
-			label.append(
-				input,
-				rosterSelectionMessages.selection(index + 1, row.name),
-			);
+			label.append(input, rosterSelectionMessages.selection(row.id, row.name));
 			selectionRows.append(label);
+			const laterLabel = document.createElement("label");
+			const later = document.createElement("input");
+			later.type = "checkbox";
+			later.checked = !row.selected && expectedLater.has(row.id);
+			later.disabled = row.selected;
+			input.addEventListener("change", () => {
+				later.disabled = input.checked;
+				later.checked = false;
+			});
+			later.addEventListener("change", () => {
+				if (later.checked) expectedLater.add(row.id);
+				else expectedLater.delete(row.id);
+				clearPreparation();
+				paintClock();
+			});
+			laterLabel.append(later, availabilityText.expected(row.id, row.name));
+			selectionRows.append(laterLabel);
 		}
 		paintSelectionCount();
 	}
@@ -1242,7 +1593,7 @@ function mount() {
 			return;
 		}
 		for (const [index, row] of namedDraft.entries()) {
-			const id = index + 1;
+			const id = proposedProfile() ? row.id : index + 1;
 			const field = document.createElement("div");
 			const label = document.createElement("label");
 			const input = document.createElement("input");
@@ -1264,6 +1615,7 @@ function mount() {
 						? { ...candidate, name: input.value }
 						: candidate,
 				);
+				clearPreparation();
 				paintSelection();
 				paintClock();
 			});
@@ -1274,6 +1626,8 @@ function mount() {
 			remove.addEventListener("click", () => {
 				if (setup.disabled) return;
 				namedDraft = namedDraft.filter((candidate) => candidate.id !== row.id);
+				expectedLater.delete(row.id);
+				clearPreparation();
 				paintNameInputs();
 				paintClock();
 				newName.focus();
@@ -1299,6 +1653,7 @@ function mount() {
 			return;
 		}
 		namedDraft = [...namedDraft, { id: nextNamedId++, name, selected: true }];
+		clearPreparation();
 		newName.value = "";
 		paintNameInputs();
 		paintClock();
@@ -1323,8 +1678,7 @@ function mount() {
 					Math.min(maxRoster(), count.valueAsNumber + step),
 				),
 			);
-			paintSelection();
-			paintClock();
+			count.dispatchEvent(new Event("input", { bubbles: true }));
 		});
 	}
 
@@ -1399,7 +1753,7 @@ function mount() {
 		const confirmedId = confirmed
 			? standard
 				? standard.read().session.profileId
-				: controller.read().profileId
+				: easySession().profileId
 			: undefined;
 		const selectedId = (selectedStandard() ?? proposedProfile())?.id;
 		const guidance = basketballPolicyGuidance({ confirmedId, selectedId });
@@ -1469,7 +1823,7 @@ function mount() {
 			);
 			return;
 		}
-		const profile = basketballProfile(controller.read().profileId);
+		const profile = basketballProfile(easySession().profileId);
 		const display = basketballProfileView(profile);
 		setText(profileTitle, display.title);
 		setText(profileFormat, display.format);
@@ -1494,8 +1848,20 @@ function mount() {
 		);
 	}
 	function paintParticipationRows(
-		players: readonly { id: number; played: string; rest: string }[],
+		players: readonly {
+			id: number;
+			played: string;
+			rest: string;
+			notArrived?: string;
+			unavailable?: string;
+			unknown?: string;
+		}[],
 	) {
+		const actual = !standard && availability() !== undefined;
+		for (const header of document.querySelectorAll<HTMLElement>(
+			"[data-easy-availability-column]",
+		))
+			header.hidden = !actual;
 		participation.replaceChildren(
 			...players.map((player) => {
 				const row = document.createElement("tr"),
@@ -1507,6 +1873,18 @@ function mount() {
 				played.textContent = player.played;
 				rest.textContent = player.rest;
 				row.append(name, played, rest);
+				if (actual)
+					for (const value of [
+						player.notArrived,
+						player.unavailable,
+						player.unknown,
+					]) {
+						const cell = document.createElement("td");
+						if (value === undefined)
+							throw new Error("Missing actual time bucket");
+						cell.textContent = value;
+						row.append(cell);
+					}
 				return row;
 			}),
 		);
@@ -1886,10 +2264,10 @@ function mount() {
 			paintStandard();
 			return;
 		}
-		const state = controller.read();
+		const state = easySession();
 		setText(element("elapsed-label"), "Spelad tid");
 		setText(element("remaining-label"), "Kvar i perioden");
-		const view = basketballView(state, proposal());
+		const view = easyView(state, proposal());
 		setText(elapsed, confirmed ? view.elapsed : "—");
 		setText(remaining, confirmed ? view.remaining : "—");
 		setText(period, confirmed ? view.period : "—");
@@ -1923,6 +2301,12 @@ function mount() {
 			notice = "Avsluta lokal sparning före byte av matchformat.";
 		else if (!isSeniorSelected() && !proposedProfile())
 			notice = "Välj en stödd matchprofil.";
+		else if (
+			confirmed &&
+			recoveryModeLocked &&
+			(view.profilePending || view.rosterPending || pendingLabels)
+		)
+			notice = availabilityText.recoveryConflict;
 		else if (confirmed && view.profilePending)
 			notice = "Bekräfta matchprofilen på Start före matchstart.";
 		else if (labelMode.value === "numbered" && !count.validity.valid) {
@@ -1979,7 +2363,10 @@ function mount() {
 						standard.needsSync(),
 						eventLabel,
 					).canEdit
-				: controller.read().phase !== "complete")
+				: easySession().phase !== "complete" &&
+					(!availability() ||
+						easySession().lineup.length ===
+							basketballProfile(easySession().profileId).onCourt))
 		);
 	}
 	function canSuggestPlan() {
@@ -2089,7 +2476,7 @@ function mount() {
 						standard.needsSync(),
 					)
 				: tacticalHistory &&
-					reversibleTacticalRevision(tacticalHistory, plan, controller.read()));
+					reversibleTacticalRevision(tacticalHistory, plan, easySession()));
 		tacticalEmpty.hidden = current?.revisions.length !== 0;
 		tacticalRevisions.hidden = !current || current.revisions.length === 0;
 		tacticalRevisions.replaceChildren(
@@ -2130,10 +2517,33 @@ function mount() {
 			plan,
 			base,
 			draft,
-			controller.read(),
+			easySession(),
 		);
-		plan = accepted.plan;
-		tacticalHistory = accepted.history;
+		if (controller.kind === "availability") {
+			const actual = controller.actual;
+			if (
+				!recovery.commitOptional(
+					() =>
+						encodeEasyBasketballSnapshot({
+							schemaVersion: 6,
+							confirmed: true,
+							identity,
+							checkpoint: actual.checkpoint(Date.now()),
+							plan: accepted.plan,
+							rotationEnabled,
+							tacticalHistory: accepted.history,
+						}),
+					() => {
+						plan = accepted.plan;
+						tacticalHistory = accepted.history;
+					},
+				)
+			)
+				throw new Error("Tactical plan not saved");
+		} else {
+			plan = accepted.plan;
+			tacticalHistory = accepted.history;
+		}
 	}
 	function paintPlan() {
 		const locked = !canPlan();
@@ -2189,7 +2599,7 @@ function mount() {
 	}
 	planToggle.addEventListener("click", () => {
 		if (!canPlan()) return;
-		const lineup = standard?.read().session.lineup ?? controller.read().lineup;
+		const lineup = standard?.read().session.lineup ?? easySession().lineup;
 		const nextPlan = plan.enabled
 			? disabledSchematicPlan
 			: enableSchematicPlan(lineup);
@@ -2284,7 +2694,7 @@ function mount() {
 				const result = reverseTacticalRevision(
 					tacticalHistory,
 					plan,
-					controller.read(),
+					easySession(),
 				);
 				plan = result.plan;
 				tacticalHistory = result.history;
@@ -2318,15 +2728,20 @@ function mount() {
 		(planToggle.disabled ? reportAction : planToggle).focus();
 	});
 	function paintLineup(focusId?: number) {
-		const state = standard?.read().session ?? controller.read();
+		const state = standard?.read().session ?? easySession();
 		const view = standard
 			? standardMatchView(
 					standard.read().session,
 					standard.needsSync(),
 					eventLabel,
 				)
-			: basketballView(controller.read(), null, eventLabel);
+			: easyView(easySession(), null, eventLabel);
 		const current = state.lineup;
+		const observed = !standard ? availability() : undefined;
+		const vacancy =
+			observed !== undefined && current.length < observed.eligibility.required;
+		if (vacancy) outgoing = undefined;
+		paintLiveAvailability();
 		function playerButton(id: number, onCourt: boolean) {
 			const button = document.createElement("button");
 			button.type = "button";
@@ -2353,8 +2768,11 @@ function mount() {
 			button.disabled =
 				!confirmed ||
 				!view.canEdit ||
+				(vacancy && onCourt) ||
+				(observed !== undefined && observed.observed[id] !== "available") ||
 				(!onCourt &&
 					outgoing === undefined &&
+					!vacancy &&
 					!(
 						standard &&
 						current.length <
@@ -2407,6 +2825,7 @@ function mount() {
 					paintLineup(id);
 				} else if (
 					outgoing !== undefined ||
+					vacancy ||
 					(standard &&
 						current.length <
 							standardBasketballProfile(standard.read().session.profileId)
@@ -2450,7 +2869,11 @@ function mount() {
 		}
 		const courtButtons = current.map((id) => playerButton(id, true));
 		const benchButtons = state.players
-			.filter((p) => !current.includes(p.id))
+			.filter(
+				(p) =>
+					!current.includes(p.id) &&
+					(!observed || observed.observed[p.id] === "available"),
+			)
 			.map((p) => playerButton(p.id, false));
 		const assigned: HTMLButtonElement[] = [];
 		const unassigned: HTMLButtonElement[] = [];
@@ -2514,14 +2937,16 @@ function mount() {
 			selection,
 			!view.canEdit
 				? "Laguppställningen är låst."
-				: outgoing === undefined
-					? standard &&
-						current.length <
-							standardBasketballProfile(standard.read().session.profileId)
-								.onCourt
-						? "Välj en avbytare för en ledig plats eller spelare på plan."
-						: "Välj en spelare på plan."
-					: `${label(outgoing)} vald. ${canSwap ? "Välj en placerad spelare för att byta plats eller en avbytare." : "Välj en avbytare."}`,
+				: vacancy
+					? availabilityText.vacancy
+					: outgoing === undefined
+						? standard &&
+							current.length <
+								standardBasketballProfile(standard.read().session.profileId)
+									.onCourt
+							? "Välj en avbytare för en ledig plats eller spelare på plan."
+							: "Välj en spelare på plan."
+						: `${label(outgoing)} vald. ${canSwap ? "Välj en placerad spelare för att byta plats eller en avbytare." : "Välj en avbytare."}`,
 		);
 		if (focusId !== undefined)
 			[...courtButtons, ...benchButtons]
@@ -2531,9 +2956,21 @@ function mount() {
 			(outgoing === undefined && standardDraft === undefined) || !view.canEdit;
 		lastEvent.dataset.assessment = standard
 			? ""
-			: (controller.read().substitutions[
-					controller.read().substitutions.length - 1
-				]?.assessment ?? "");
+			: (easySession().substitutions[easySession().substitutions.length - 1]
+					?.assessment ?? "");
+		const actualEvents =
+			!standard && controller.kind === "availability"
+				? controller.actual.observedActions()
+				: undefined;
+		const trace = element("easy-observed-trace");
+		trace.hidden = !actualEvents;
+		trace.replaceChildren(
+			...(actualEvents ?? []).map((event) => {
+				const item = document.createElement("li");
+				item.textContent = `${duration(event.at)} · ${event.type === "observed" ? `${label(event.id)}: ${availabilityText.status[event.status]}` : availabilityText.lineup} · ${event.lineup.map(label).join(", ")}`;
+				return item;
+			}),
+		);
 		setText(lastEvent, view.events[view.events.length - 1] ?? "");
 		substitutions.replaceChildren(
 			...view.events.map((event) => {
@@ -2554,17 +2991,21 @@ function mount() {
 	function clearRotation() {
 		rotationProposal = undefined;
 		rotationNoChange = false;
+		delete rotationAnnouncement.dataset.proposalKey;
 	}
 	function refreshRotation() {
 		clearRotation();
 		if (standard || !rotationEnabled || !confirmed) return;
-		const suggestion = suggestRotation(controller.read());
+		const current = availability();
+		const suggestion = current
+			? suggestEasyRotation(current)
+			: suggestRotation(easySession());
 		if (suggestion.kind === "proposal") rotationProposal = suggestion;
 		else rotationNoChange = suggestion.kind === "no-change";
 	}
 	function activeRotationMessage(
 		state: BasketballSession,
-		preview: ReturnType<typeof projectRotation>,
+		preview: ReturnType<typeof projectEasyRotation>,
 	) {
 		const profile = basketballProfile(state.profileId);
 		if (state.period === profile.periods)
@@ -2585,23 +3026,38 @@ function mount() {
 		rotationReminderTime.hidden = time === undefined;
 		setText(rotationReminderTime, time === undefined ? "" : duration(time));
 	}
-	function paintRotation(state = controller.read(), announce = true) {
+	function paintRotation(state = easySession(), announce = true) {
 		const available = state.phase === "period-pause";
 		rotationToggle.disabled = !confirmed || state.phase === "complete";
 		rotationToggle.setAttribute("aria-pressed", String(rotationEnabled));
 		rotationDetails.hidden = !rotationEnabled;
 		rotationRefresh.hidden = !available;
 
-		const preview = rotationEnabled
-			? projectRotation(state)
-			: ({ kind: "unavailable" } as const);
-		const list = rotationListView(
-			state,
-			rotationEnabled,
-			preview,
-			rotationProposal,
-			label,
-		);
+		const current = availability();
+		const legacyPreview =
+			rotationEnabled && !current
+				? projectRotation(state)
+				: ({ kind: "unavailable" } as const);
+		const preview =
+			current && rotationEnabled ? projectEasyRotation(current) : legacyPreview;
+		const list = current
+			? easyRotationListView(
+					current,
+					rotationEnabled,
+					rotationProposal && "expectedEligibilityRevision" in rotationProposal
+						? rotationProposal
+						: undefined,
+					label,
+				)
+			: rotationListView(
+					state,
+					rotationEnabled,
+					legacyPreview,
+					rotationProposal && "base" in rotationProposal
+						? rotationProposal
+						: undefined,
+					label,
+				);
 		rotationApply.hidden = list?.kind !== "confirmable";
 		rotationLists.hidden = list === null;
 		const key = JSON.stringify(list);
@@ -2704,8 +3160,7 @@ function mount() {
 		setText(rotationStatus, message);
 	}
 	rotationToggle.addEventListener("click", () => {
-		if (!confirmed || standard || controller.read().phase === "complete")
-			return;
+		if (!confirmed || standard || easySession().phase === "complete") return;
 		rotationEnabled = !rotationEnabled;
 		refreshRotation();
 		paintRotation();
@@ -2718,7 +3173,11 @@ function mount() {
 	rotationApply.addEventListener("click", () => {
 		if (standard || !rotationEnabled || !rotationProposal) return;
 		try {
-			dispatch(confirmRotation(controller.read(), rotationProposal));
+			const current = availability();
+			if (current && "expectedEligibilityRevision" in rotationProposal)
+				dispatch(confirmEasyRotation(current, rotationProposal));
+			else if (!current && "base" in rotationProposal)
+				dispatch(confirmRotation(easySession(), rotationProposal));
 		} catch {
 			clearRotation();
 			paintRotation();
@@ -2728,22 +3187,29 @@ function mount() {
 	function showError() {
 		setText(status, "Matchen kunde inte uppdateras. Kontrollera matchtiden.");
 	}
-	function dispatch(
-		action: Exclude<BasketballAction, { type: "advance-clock" }>,
-		focusId?: number,
-	) {
+	function dispatch(action: EasyCoachAction, focusId?: number) {
 		try {
 			if (!confirmed || standard) return;
 			if (
 				action.type === "start-period" &&
-				(!basketballView(controller.read(), proposal()).canStart ||
+				(!easyView(easySession(), proposal()).canStart ||
 					labelsPending() ||
 					(labelMode.value === "named" && newName.value.trim() !== ""))
 			)
 				return;
-			const next = controller.dispatch(action);
+			const next =
+				controller.kind === "availability"
+					? controller.actual.dispatch(action).session
+					: action.type === "observe"
+						? undefined
+						: controller.actual.dispatch(action);
+			if (!next) return;
 			if (action.type === "end-period") refreshRotation();
-			else if (action.type === "start-period" || action.type === "set-lineup")
+			else if (
+				action.type === "start-period" ||
+				action.type === "set-lineup" ||
+				action.type === "observe"
+			)
 				clearRotation();
 			paintRotation();
 			updatePlanLineup(next.lineup);
@@ -2774,7 +3240,7 @@ function mount() {
 		if (
 			(standard
 				? standard.read().session.phase !== "ready"
-				: !basketballView(controller.read(), null).canSetup) ||
+				: !easyView(easySession(), null).canSetup) ||
 			!profile ||
 			!nextLabels ||
 			(labelMode.value === "named" && newName.value.trim() !== "") ||
@@ -2783,7 +3249,7 @@ function mount() {
 			size > maxRoster()
 		)
 			return;
-		const view = basketballView(controller.read(), proposal());
+		const view = easyView(easySession(), proposal());
 		if (
 			standard &&
 			profile.id === standard.read().session.profileId &&
@@ -2806,14 +3272,26 @@ function mount() {
 		}
 		if (
 			confirmed &&
+			!preparedEasy &&
 			(standard
 				? !seniorHistory || seniorHistory.revisions.length > 0
 				: !tacticalHistory || tacticalHistory.revisions.length > 0) &&
 			!window.confirm(tacticalMessages.newSession)
 		)
 			return;
+		if (confirmed && recoveryModeLocked && !("regulationPeriods" in profile)) {
+			setText(rosterNotice, availabilityText.recoveryConflict);
+			clearPreparation();
+			return;
+		}
+		if (!("regulationPeriods" in profile) && !preparedEasy) {
+			const selection = easySelection();
+			if (selection) showPreparation(selection);
+			return;
+		}
 		if (labelMode.value === "numbered") {
 			namedDraft = [];
+			nextNamedId = 1;
 			newName.value = "";
 			paintNameInputs();
 		}
@@ -2829,7 +3307,14 @@ function mount() {
 		} else {
 			standard = undefined;
 			standardDraft = undefined;
-			controller = newController(size, profile);
+			if (!preparedEasy) return;
+			controller = {
+				kind: "availability",
+				actual: createEasyBasketballController(
+					preparedEasy,
+					practice?.active ? practice.clock.now : () => performance.now(),
+				),
+			};
 			setText(
 				element("report-time-explanation"),
 				"Spelad tid och vila räknas från registrerad matchtid, inte pauser mellan perioder.",
@@ -2852,6 +3337,10 @@ function mount() {
 			excludedNumbers = new Set();
 		}
 		confirmedSelection = nextSelection;
+		confirmedEasySelection = standard ? undefined : pendingEasySelection;
+		clearPreparation();
+		liveAvailabilityRows.hidden = true;
+		liveAvailabilityToggle.setAttribute("aria-expanded", "false");
 
 		confirmedLabels = nextLabels;
 		if (standard) resetStandardInputs();
@@ -2876,6 +3365,7 @@ function mount() {
 		showTab(pages.match);
 	});
 	profileChoice.addEventListener("change", () => {
+		clearPreparation();
 		recovery.refreshView();
 		resetStandardEstimate();
 		paintSetup();
@@ -2883,10 +3373,16 @@ function mount() {
 		paintClock();
 	});
 	count.addEventListener("input", () => {
+		recoveredRows = undefined;
+		for (const id of expectedLater)
+			if (id > count.valueAsNumber) expectedLater.delete(id);
+		clearPreparation();
 		paintSelection();
 		paintClock();
 	});
 	labelMode.addEventListener("change", () => {
+		clearPreparation();
+		expectedLater.clear();
 		paintNameInputs();
 		paintClock();
 	});
@@ -2951,7 +3447,7 @@ function mount() {
 				return;
 			}
 			checkpoint.hidden = false;
-			const state = controller.read();
+			const state = easySession();
 			const disabled =
 				!confirmed ||
 				!state.clockRunning ||
@@ -2986,10 +3482,7 @@ function mount() {
 						coverage: "confirmed-lineup",
 					});
 				}
-			} else if (
-				practice.active &&
-				practice.clock.advance(controller.read(), 30)
-			)
+			} else if (practice.active && practice.clock.advance(easySession(), 30))
 				paintClock(true);
 			updatePractice();
 		});
@@ -3005,7 +3498,7 @@ function mount() {
 					});
 			} else if (
 				practice.active &&
-				practice.clock.advance(controller.read(), "boundary")
+				practice.clock.advance(easySession(), "boundary")
 			)
 				paintClock(true);
 			updatePractice();
@@ -3015,7 +3508,7 @@ function mount() {
 				practice.active &&
 				!standard &&
 				rotationEnabled &&
-				practice.clock.advance(controller.read(), "rotation")
+				practice.clock.advance(easySession(), "rotation")
 			)
 				paintClock(true);
 			updatePractice();
@@ -3089,7 +3582,10 @@ function mount() {
 			recoveryActions.closest("section")?.setAttribute("hidden", "");
 			history.enablePractice?.();
 			if (!("regulationPeriods" in profile))
-				controller = newController(rosterSize(), profile);
+				controller = {
+					kind: "legacy",
+					actual: newController(rosterSize(), profile),
+				};
 			paintSetup();
 			paintClock();
 			updatePractice();

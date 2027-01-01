@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { createEasyBasketballController } from "../../src/sports/basketball/clockController.js";
 import {
 	applyBasketballAction,
 	createBasketballSession,
@@ -1073,4 +1074,51 @@ it("rejects a stale captured senior draft after unseen membership change or same
 			senior.readSeniorTacticalHistory(refreshed.history, current),
 		).toEqual(refreshed.history);
 	}
+});
+
+it("cannot append or reverse a planned tactical revision for an actual sparse Easy lineup", () => {
+	const { session, plan, history, draft } = fixture();
+	const accepted = commitTacticalDraft(history, plan, plan, draft, session);
+	const controller = createEasyBasketballController(
+		{
+			kind: "fresh",
+			profileId: session.profileId,
+			selected: [1, 2, 3, 4, 5, 6],
+			expectedLater: [],
+			observed: {
+				1: "available",
+				2: "available",
+				3: "available",
+				4: "available",
+				5: "available",
+				6: "available",
+			},
+			lineup: [1, 2, 3, 4],
+		},
+		() => 0,
+	);
+	controller.dispatch({ type: "start-period" });
+	controller.dispatch({ type: "observe", id: 4, status: "unavailable" });
+	const sparse = controller.read().session;
+	const sparsePlan = reconcileSchematicPlan(accepted.plan, sparse.lineup);
+	if (!sparsePlan.enabled) throw Error("missing sparse display plan");
+	expect(() =>
+		commitTacticalDraft(
+			accepted.history,
+			sparsePlan,
+			sparsePlan,
+			[{ player: 1, spot: "middle-left" }],
+			sparse,
+		),
+	).toThrow();
+	const impossible = {
+		...accepted.history,
+		revisions: accepted.history.revisions.map((revision) => ({
+			...revision,
+			lineup: sparse.lineup,
+		})),
+	};
+	expect(() =>
+		reverseTacticalRevision(impossible, sparsePlan, sparse),
+	).toThrow();
 });

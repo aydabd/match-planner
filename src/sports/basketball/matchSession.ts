@@ -4,6 +4,8 @@ import {
 	basketballProfile,
 } from "./policy.js";
 
+export const MAX_EASY_ROSTER_SIZE = 20;
+
 type Phase = "ready" | "active-period" | "period-pause" | "complete";
 
 interface Participation {

@@ -83,7 +83,10 @@ function append(
 	session: BasketballSession,
 	reversal?: number,
 ): { plan: SchematicPlan; history: TacticalHistory } {
-	if (session.phase === "complete")
+	if (
+		session.phase === "complete" ||
+		session.lineup.length !== basketballProfile(session.profileId).onCourt
+	)
 		throw new Error("Tactical plan unavailable");
 	const decision = acceptedDraft(
 		plan,
@@ -131,6 +134,7 @@ export function reversibleTacticalRevision(
 ) {
 	const latest = history.revisions[history.revisions.length - 1];
 	return session.phase !== "complete" &&
+		session.lineup.length === basketballProfile(session.profileId).onCourt &&
 		latest &&
 		plan.enabled &&
 		sameLineup(plan.lineup, session.lineup) &&

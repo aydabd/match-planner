@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { createBasketballController } from "../../src/sports/basketball/clockController.js";
+import {
+	createBasketballController,
+	createEasyBasketballController,
+} from "../../src/sports/basketball/clockController.js";
 import {
 	STANDARD_BASKETBALL_PROFILES,
 	type StandardBasketballProfileId,
@@ -10,8 +13,11 @@ import {
 	BasketballAuditHeadroomError,
 	encodeBasketballSnapshot,
 	encodeDamagedBasketballSnapshot,
+	encodeEasyBasketballSnapshot,
+	isEasyRecoveryContinuation,
 	MAX_BASKETBALL_SNAPSHOT_LENGTH,
 	parseBasketballSnapshot,
+	parseEasyBasketballSnapshot,
 	readBasketballTacticalAudit,
 	sameBasketballRecoveryRecord,
 } from "../../src/sports/basketball/recoverySnapshot.js";
@@ -19,6 +25,7 @@ import {
 	applySchematicDraft,
 	disabledSchematicPlan,
 	enableSchematicPlan,
+	reconcileSchematicPlan,
 } from "../../src/sports/basketball/schematicPlan.js";
 import {
 	applyStandardBasketballJournalAction,
@@ -1228,4 +1235,227 @@ it("senior deletion matches only the same actual roster and profile plus canonic
 			f.actualRaw,
 		),
 	).toBe(false);
+});
+
+function easySnapshotFixture() {
+	let now = 0;
+	const controller = createEasyBasketballController(
+		{
+			kind: "fresh",
+			profileId: "basketball.easy-basket-orange-u11.v1",
+			selected: [1, 3, 7, 9, 12],
+			expectedLater: [20],
+			observed: {
+				1: "available",
+				3: "available",
+				7: "available",
+				9: "available",
+				12: "available",
+				20: "notArrived",
+			},
+			lineup: [1, 3, 7, 9],
+		},
+		() => now,
+	);
+	controller.dispatch({ type: "start-period" });
+	now = 1250;
+	const session = controller.read().session;
+	const initialPlan = enableSchematicPlan(session.lineup);
+	const revision = commitTacticalDraft(
+		emptyTacticalHistory("complete"),
+		initialPlan,
+		initialPlan,
+		[{ player: 1, spot: "middle-left" }],
+		session,
+	);
+	controller.dispatch({ type: "observe", id: 3, status: "unavailable" });
+	now = 1875;
+	return {
+		schemaVersion: 6 as const,
+		confirmed: true as const,
+		identity: { schemaVersion: 2 as const, matchId: null },
+		checkpoint: controller.checkpoint(10000),
+		plan: reconcileSchematicPlan(
+			revision.plan,
+			controller.read().session.lineup,
+		),
+		rotationEnabled: true,
+		tacticalHistory: revision.history,
+	};
+}
+
+it("v6 round-trips the actual availability recording separately from accepted planned tactics", () => {
+	const value = easySnapshotFixture();
+	const raw = encodeEasyBasketballSnapshot(value);
+	const parsed = parseEasyBasketballSnapshot(raw);
+	expect(parsed).toEqual({ kind: "valid", snapshot: value });
+	expect(Object.keys(JSON.parse(raw).checkpoint).sort()).toEqual([
+		"baseline",
+		"elapsedMs",
+		"events",
+		"savedWallMs",
+	]);
+	expect(JSON.parse(raw).checkpoint.baseline.selected).toEqual([
+		1, 3, 7, 9, 12,
+	]);
+	expect(JSON.parse(raw).checkpoint.baseline.expectedLater).toEqual([20]);
+	expect(JSON.parse(raw).tacticalHistory).toEqual(value.tacticalHistory);
+	expect(
+		encodeEasyBasketballSnapshot(
+			parsed.kind === "valid" ? parsed.snapshot : null,
+		),
+	).toBe(raw);
+});
+
+it("v6 refuses oversized, duplicate-key, noncanonical and unsupported saved payloads", () => {
+	const raw = encodeEasyBasketballSnapshot(easySnapshotFixture());
+	for (const bad of [
+		null,
+		"{",
+		" ".repeat(MAX_BASKETBALL_SNAPSHOT_LENGTH + 1),
+		` ${raw}`,
+		raw.replace('"schemaVersion":6', '"schemaVersion":6,"schemaVersion":6'),
+		raw.replace(
+			'"status":"unavailable"',
+			'"status":"unavailable","status":"unavailable"',
+		),
+		raw.replace('"elapsedMs":1875', '"elapsedMs":1875.0'),
+	])
+		expect(parseEasyBasketballSnapshot(bad)).toEqual({ kind: "invalid" });
+	expect(
+		parseEasyBasketballSnapshot(
+			raw.replace('"schemaVersion":6', '"schemaVersion":7'),
+		),
+	).toEqual({ kind: "unsupported" });
+});
+
+it("v6 rejects untrusted extra fields, mismatched time, incompatible profiles and malformed tactical facts", () => {
+	const value = easySnapshotFixture();
+	const bad = [
+		{ ...value, name: "synthetic" },
+		{ ...value, confirmed: false },
+		{ ...value, identity: { schemaVersion: 2, matchId: "bogus" } },
+		{ ...value, rotationEnabled: null },
+		{ ...value, checkpoint: { ...value.checkpoint, elapsedMs: 0 } },
+		{ ...value, checkpoint: { ...value.checkpoint, session: {} } },
+		{
+			...value,
+			checkpoint: {
+				...value.checkpoint,
+				baseline: {
+					...value.checkpoint.baseline,
+					profileId: "basketball.standard-senior-smaland-blekinge-2026-27.v1",
+				},
+			},
+		},
+		{ ...value, plan: { ...value.plan, lineup: [1, 3, 7, 9] } },
+		{
+			...value,
+			tacticalHistory: {
+				...value.tacticalHistory,
+				revisions: value.tacticalHistory.revisions.map((revision) => ({
+					...revision,
+					lineup: [1, 7, 9],
+				})),
+			},
+		},
+		{
+			...value,
+			tacticalHistory: {
+				...value.tacticalHistory,
+				revisions: value.tacticalHistory.revisions.map((revision) => ({
+					...revision,
+					name: "synthetic",
+				})),
+			},
+		},
+	];
+	for (const item of bad) {
+		expect(() => encodeEasyBasketballSnapshot(item)).toThrow();
+		expect(parseEasyBasketballSnapshot(JSON.stringify(item))).toEqual({
+			kind: "invalid",
+		});
+	}
+});
+
+it("v6 preserves the validated prior v4 tactical history and played-time checkpoint without silently inferring old rest", () => {
+	const old = fixture();
+	const before = enableSchematicPlan(old.checkpoint.state.lineup);
+	const accepted = commitTacticalDraft(
+		emptyTacticalHistory("complete"),
+		before,
+		before,
+		[{ player: 5, spot: "lower-middle" }],
+		old.checkpoint.state,
+	);
+	const legacy = createEasyBasketballController(
+		{
+			kind: "legacy",
+			profileId: old.checkpoint.state.profileId,
+			selected: old.checkpoint.state.players.map((player) => player.id),
+			expectedLater: [],
+			observed: {
+				1: "available",
+				2: "available",
+				3: "available",
+				4: "available",
+				5: "available",
+			},
+			lineup: old.checkpoint.state.lineup,
+			checkpoint: old.checkpoint,
+		},
+		() => 0,
+	);
+	const value = {
+		...easySnapshotFixture(),
+		checkpoint: legacy.checkpoint(11000),
+		plan: accepted.plan,
+		tacticalHistory: accepted.history,
+	};
+	expect(legacy.read().seconds[5]).toMatchObject({
+		played: 0,
+		unknown: 1,
+		rest: 0,
+	});
+	expect(
+		parseEasyBasketballSnapshot(encodeEasyBasketballSnapshot(value)),
+	).toEqual({ kind: "valid", snapshot: value });
+	expect(() =>
+		encodeEasyBasketballSnapshot({
+			...value,
+			checkpoint: { ...value.checkpoint, savedWallMs: 9999 },
+		}),
+	).toThrow();
+	expect(() =>
+		encodeEasyBasketballSnapshot({
+			...value,
+			checkpoint: { ...value.checkpoint, elapsedMs: 1000 },
+		}),
+	).toThrow();
+});
+
+it("a v6 continuation preserves the exact accepted planned prefix independently of the current optional configuration", () => {
+	const value = easySnapshotFixture();
+	const previous = encodeEasyBasketballSnapshot(value);
+	const candidate = encodeEasyBasketballSnapshot({
+		...value,
+		rotationEnabled: false,
+	});
+	expect(isEasyRecoveryContinuation(previous, candidate)).toBe(true);
+	const removed = encodeEasyBasketballSnapshot({
+		...value,
+		tacticalHistory: emptyTacticalHistory("complete"),
+	});
+	expect(isEasyRecoveryContinuation(previous, removed)).toBe(false);
+	const changed = encodeEasyBasketballSnapshot({
+		...value,
+		tacticalHistory: {
+			...value.tacticalHistory,
+			revisions: value.tacticalHistory.revisions.map((revision) => ({
+				...revision,
+				after: [{ player: 1, spot: "middle-right" }],
+			})),
+		},
+	});
+	expect(isEasyRecoveryContinuation(previous, changed)).toBe(false);
 });
