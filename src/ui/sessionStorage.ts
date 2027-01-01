@@ -65,6 +65,7 @@ export interface LimitedSession {
 	notice: DeviationRule[] | null;
 	/** The kickoff lineup, so a reset starts the same match again. */
 	kickoff: MutableAssignment;
+	kickoffKeeperId?: string | null;
 }
 
 /**
