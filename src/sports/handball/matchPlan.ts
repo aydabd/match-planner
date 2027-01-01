@@ -599,7 +599,10 @@ export function amendMatchRoster(
 			ready.used.has(command.incoming)
 		)
 			return rejected;
-		if (history.amendments.length >= MAX_ROSTER_AMENDMENTS)
+		if (
+			history.amendments.length >= MAX_ROSTER_AMENDMENTS ||
+			history.revisions.length >= MAX_REVISIONS
+		)
 			return { kind: "full", history, session };
 		const { outgoing, incoming } = command;
 		const roster = Object.freeze(

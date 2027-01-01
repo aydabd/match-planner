@@ -637,3 +637,45 @@ it("binds a prepared replacement to the accepted history, not just its revision 
 		"amended",
 	);
 });
+
+it("reserves capacity for explicit reapplication before amending the roster", () => {
+	const { session, history, draft } = fixture();
+	let current = history;
+	for (let prior = 1; prior < 63; prior++) {
+		const result = applyMatchPlan(current, matchId, session, {
+			...draft,
+			prior,
+			goalkeeper: prior % 2 === 0 ? 101 : 9,
+		});
+		expect(result.kind).toBe("accepted");
+		current = result.history;
+	}
+	const amended = amendMatchRoster(
+		current,
+		matchId,
+		session,
+		prepareRosterAmendment(current, session, 99, 102),
+	);
+	expect(amended.kind).toBe("amended");
+	const reapplied = applyMatchPlan(
+		amended.history,
+		matchId,
+		amended.session,
+		restoreMatchPlanDraft(amended.history),
+	);
+	expect(reapplied.kind).toBe("accepted");
+	expect(reapplied.history.revisions).toHaveLength(64);
+	const last = applyMatchPlan(current, matchId, session, {
+		...draft,
+		prior: 63,
+		goalkeeper: 9,
+	});
+	expect(last.kind).toBe("accepted");
+	const command = prepareRosterAmendment(last.history, session, 99, 102);
+	const before = structuredClone({ history: last.history, session });
+	const result = amendMatchRoster(last.history, matchId, session, command);
+	expect(result).toEqual({ kind: "full", history: last.history, session });
+	expect(result.history).toBe(last.history);
+	expect(result.session).toBe(session);
+	expect({ history: last.history, session }).toEqual(before);
+});
