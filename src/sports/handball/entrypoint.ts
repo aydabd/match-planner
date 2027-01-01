@@ -1843,8 +1843,6 @@ function mount() {
 	);
 	const availabilityPanel = element("availability-panel");
 	const availabilityEntry = element<HTMLButtonElement>("availability-entry");
-	element("bench-title").textContent = AVAILABILITY_TEXT.benchGroup;
-	element("waiting-title").textContent = AVAILABILITY_TEXT.waitingGroup;
 	let availabilitySelected: number | undefined;
 	let availabilitySignature = "";
 	function selectedEntry() {
@@ -1875,9 +1873,8 @@ function mount() {
 		availabilityPanel.hidden =
 			!confirmed ||
 			(!ready && (!view.canEdit || availabilitySelected === undefined));
-		element("availability-title").textContent = ready
-			? AVAILABILITY_TEXT.readyTitle
-			: AVAILABILITY_TEXT.contextTitle;
+		element("availability-ready-title").hidden = !ready;
+		element("availability-live-title").hidden = ready;
 		element("availability-picker").hidden = !ready;
 		const entrant = selectedEntry();
 		availabilityEntry.hidden = entrant === undefined;

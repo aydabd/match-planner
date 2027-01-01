@@ -12,10 +12,6 @@ export const ELIGIBILITY_LABELS: Record<EligibilityAssessment, string> = {
 	"confirmed-at-time": "Bekräftad tillgänglighet vid händelsen",
 };
 export const AVAILABILITY_TEXT = {
-	benchGroup: "Tillgänglig bänk",
-	waitingGroup: "Inte anlänt, ej tillgänglig eller okänd",
-	contextTitle: "Registrerad spelarstatus",
-	readyTitle: "Dagens tillgänglighet",
 	entry: "Registrera inträde",
 	deviationEntry: "Registrera observerad avvikelse",
 	prepareLineup: "Börja med dagens tillgänglighet.",

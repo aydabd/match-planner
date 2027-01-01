@@ -182,7 +182,7 @@
       <h2 id="lineup-title">Laguppställning</h2>
       <p id="roster-notice" role="status"></p>
       <section id="availability-panel" aria-labelledby="availability-title" hidden>
-        <h3 id="availability-title"></h3>
+        <h3 id="availability-title"><span id="availability-ready-title">Dagens tillgänglighet</span><span id="availability-live-title" hidden>Registrerad spelarstatus</span></h3>
         <button type="button" id="availability-bulk">Bekräfta övriga okända spelare som tillgängliga</button>
         <div class="field" id="availability-picker"><label for="availability-player">Spelare för tillgänglighet</label><select id="availability-player"></select></div>
         <p id="availability-current" role="status"></p>
@@ -266,10 +266,12 @@
       </div>
       </div>
       <div class="bench-panel">
-      <h3 id="bench-title"></h3>
-      <div class="players" id="bench" role="group" aria-labelledby="bench-title"></div>
+      <fieldset class="bench-group">
+        <legend>Tillgänglig bänk</legend>
+        <div class="players" id="bench"></div>
+      </fieldset>
       <section id="waiting-zone" aria-labelledby="waiting-title" hidden>
-        <h4 id="waiting-title"></h4>
+        <h4 id="waiting-title">Inte anlänt, ej tillgänglig eller okänd</h4>
         <div class="players" id="waiting"></div>
       </section>
       <div id="availability-context-slot"></div>

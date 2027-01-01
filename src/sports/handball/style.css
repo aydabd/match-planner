@@ -1024,6 +1024,17 @@ input[aria-invalid="true"] {
 	font-size: 0.75em;
 }
 
+.bench-group {
+	display: block;
+	margin-top: 1rem;
+}
+.bench-group legend {
+	font-size: 1.1rem;
+	font-weight: 700;
+	line-height: 1.2;
+	margin-bottom: 0.4rem;
+	padding: 0;
+}
 #waiting-zone {
 	border-top: 1px solid var(--accent);
 	margin-top: 0.75rem;
