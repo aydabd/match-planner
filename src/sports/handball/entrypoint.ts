@@ -1492,6 +1492,7 @@ function mount() {
 		proposal = undefined;
 		proposalRoster = undefined;
 		availabilityPlayer.value = "";
+		availabilitySelected = undefined;
 		availabilitySignature = "";
 		outgoing = undefined;
 		coachSyncedAt = estimateSyncedAt = undefined;
@@ -1840,15 +1841,59 @@ function mount() {
 	const availabilityShortcut = element<HTMLButtonElement>(
 		"availability-shortcut",
 	);
+	const availabilityPanel = element("availability-panel");
+	const availabilityEntry = element<HTMLButtonElement>("availability-entry");
+	element("bench-title").textContent = AVAILABILITY_TEXT.benchGroup;
+	element("waiting-title").textContent = AVAILABILITY_TEXT.waitingGroup;
+	let availabilitySelected: number | undefined;
 	let availabilitySignature = "";
+	function selectedEntry() {
+		if (state.phase === "ready" || !currentView().canEdit) return;
+		const participant = state.players.find(
+			(p) => p.id === availabilitySelected,
+		);
+		if (!participant || state.lineup.includes(participant.id)) return;
+		if (outgoing !== undefined && !state.lineup.includes(outgoing)) return;
+		if (
+			outgoing === undefined &&
+			state.lineup.length >= getHandballProfile(state.profileId).onCourt
+		)
+			return;
+		return participant;
+	}
 	function renderAvailability(view: ReturnType<typeof handballView>) {
-		element("availability-panel").hidden = !confirmed;
+		const ready = state.phase === "ready";
+		if (ready) {
+			if (
+				availabilityPanel.parentElement === element("availability-context-slot")
+			)
+				element("starting-proposal").before(availabilityPanel);
+		} else if (
+			availabilityPanel.parentElement !== element("availability-context-slot")
+		)
+			element("availability-context-slot").append(availabilityPanel);
+		availabilityPanel.hidden =
+			!confirmed ||
+			(!ready && (!view.canEdit || availabilitySelected === undefined));
+		element("availability-title").textContent = ready
+			? AVAILABILITY_TEXT.readyTitle
+			: AVAILABILITY_TEXT.contextTitle;
+		element("availability-picker").hidden = !ready;
+		const entrant = selectedEntry();
+		availabilityEntry.hidden = entrant === undefined;
+		availabilityEntry.disabled = availabilityEntry.hidden;
+		availabilityEntry.textContent =
+			entrant?.availability === "available"
+				? AVAILABILITY_TEXT.entry
+				: AVAILABILITY_TEXT.deviationEntry;
 		availabilityShortcut.hidden =
 			!confirmed ||
 			!view.canEdit ||
 			(state.phase !== "active-half" && state.phase !== "half-pause");
 		availabilityShortcut.disabled = availabilityShortcut.hidden;
-		const selected = availabilityPlayer.value;
+		const selected = ready
+			? availabilityPlayer.value
+			: String(availabilitySelected ?? "");
 		const oncourt = state.players
 			.filter(
 				(p) =>
@@ -1878,10 +1923,10 @@ function mount() {
 						),
 				),
 			);
-			availabilityPlayer.value = selected || "";
+			if (ready) availabilityPlayer.value = selected;
 		}
 		const player = state.players.find((p) => String(p.id) === selected);
-		availabilityPlayer.disabled = !view.canEdit || !confirmed;
+		availabilityPlayer.disabled = !ready || !view.canEdit || !confirmed;
 		for (const to of ["available", "expected", "unavailable"] as const) {
 			const button = availabilityButtons[to];
 			button.hidden = to === "expected" && state.phase !== "ready";
@@ -1908,7 +1953,20 @@ function mount() {
 		from: Availability,
 		to: Exclude<Availability, "unknown">,
 	) {
-		if (!currentView().canEdit || !ids.length) return;
+		if (
+			!currentView().canEdit ||
+			!ids.length ||
+			from === to ||
+			(to === "expected" && state.phase !== "ready")
+		)
+			return;
+		if (
+			ids.some(
+				(id) =>
+					!state.players.some((p) => p.id === id && p.availability === from),
+			)
+		)
+			return;
 		const elapsedSeconds = observedTime();
 		if (elapsedSeconds === undefined) return;
 		const remove =
@@ -1930,31 +1988,65 @@ function mount() {
 			return;
 		apply(
 			availabilityObservation(state, ids, from, to, elapsedSeconds, remove),
+			state.phase !== "ready" && ids.length === 1 ? ids[0] : undefined,
 		);
 	}
-	availabilityShortcut.addEventListener("click", () =>
-		availabilityPlayer.focus(),
-	);
+	availabilityShortcut.addEventListener("click", () => {
+		if (!currentView().canEdit) return;
+		if (outgoing !== undefined || availabilitySelected !== undefined) {
+			outgoing = undefined;
+			availabilitySelected = undefined;
+			clearObservationInputs();
+			render();
+		}
+		const target =
+			document.querySelector<HTMLButtonElement>(
+				"#bench button:not(:disabled)",
+			) ??
+			document.querySelector<HTMLButtonElement>(
+				"#waiting button:not(:disabled)",
+			) ??
+			document.querySelector<HTMLButtonElement>(
+				"#on-court button[data-player-id]:not(:disabled)",
+			);
+		target?.focus();
+	});
+	availabilityEntry.addEventListener("click", () => {
+		const entrant = selectedEntry();
+		if (!entrant) return;
+		updateLineup(
+			[...state.lineup.filter((id) => id !== outgoing), entrant.id],
+			state.goalkeeper,
+			entrant.id,
+		);
+	});
 	availabilityPlayer.addEventListener("change", () =>
 		renderAvailability(currentView()),
 	);
 	for (const to of ["available", "expected", "unavailable"] as const)
 		availabilityButtons[to].addEventListener("click", () => {
-			const player = state.players.find(
-				(p) => String(p.id) === availabilityPlayer.value,
+			const player = state.players.find((p) =>
+				state.phase === "ready"
+					? String(p.id) === availabilityPlayer.value
+					: p.id === availabilitySelected,
 			);
 			if (player) registerAvailability([player.id], player.availability, to);
 		});
-	availabilityBulk.addEventListener("click", () =>
+	availabilityBulk.addEventListener("click", () => {
+		if (state.phase !== "ready") return;
 		registerAvailability(
 			state.players
 				.filter((p) => p.availability === "unknown")
 				.map((p) => p.id),
 			"unknown",
 			"available",
-		),
-	);
+		);
+	});
 	let outgoing: number | undefined;
+	function clearObservationInputs() {
+		for (const select of [possession, exitOrder, exception])
+			select.value = "unknown";
+	}
 	function showError(message = "", invalidOfficialTime = false) {
 		if (invalidOfficialTime) official.setAttribute("aria-invalid", "true");
 		else official.removeAttribute("aria-invalid");
@@ -1996,8 +2088,24 @@ function mount() {
 		}
 		element("clock-options").hidden = !view.canAbandon;
 		remove.disabled = !view.canEdit || outgoing === undefined;
-		cancelSelection.disabled = remove.disabled;
+		cancelSelection.disabled =
+			!view.canEdit ||
+			(outgoing === undefined && availabilitySelected === undefined);
 		cancelSelection.hidden = cancelSelection.disabled;
+		const outsideContext =
+			state.phase !== "ready" &&
+			availabilitySelected !== undefined &&
+			!state.lineup.includes(availabilitySelected);
+		if (
+			outsideContext &&
+			cancelSelection.parentElement !== availabilityEntry.parentElement
+		)
+			availabilityEntry.after(cancelSelection);
+		else if (
+			!outsideContext &&
+			cancelSelection.parentElement === availabilityEntry.parentElement
+		)
+			element("attack-suggest").after(cancelSelection);
 		keeper.disabled = !view.canEdit;
 		const senior = profile.substitutions === "exit-order";
 		exitOrder.disabled = !view.canObserve;
@@ -2222,6 +2330,7 @@ function mount() {
 			`Målvakt: ${view.goalkeeperLabel}${typeof state.goalkeeper === "number" && names.length ? ` · ${names[state.goalkeeper - 1]}` : ""}`;
 		const board = element("on-court");
 		const bench = element("bench");
+		const waiting = element("waiting");
 		function playerButton(id: number, onCourt: boolean) {
 			const button = document.createElement("button");
 			button.type = "button";
@@ -2245,22 +2354,50 @@ function mount() {
 				"aria-label",
 				`${button.textContent} ${onCourt ? "på plan" : "utanför plan"}`,
 			);
+			const ready = state.phase === "ready";
+			const eligible =
+				!state.recoveryPending && player?.availability === "available";
 			if (onCourt) button.setAttribute("aria-pressed", String(outgoing === id));
-			else if (outgoing !== undefined) button.dataset.incomingChoice = "true";
+			else {
+				if (!ready)
+					button.setAttribute(
+						"aria-pressed",
+						String(availabilitySelected === id),
+					);
+				if (outgoing !== undefined && (ready || eligible))
+					button.dataset.incomingChoice = "true";
+			}
 			button.disabled =
 				!view.canEdit ||
-				(!onCourt &&
+				(ready &&
+					!onCourt &&
 					outgoing === undefined &&
 					state.lineup.length >= profile.onCourt);
 			button.addEventListener("click", () => {
+				if (
+					!button.isConnected ||
+					!currentView().canEdit ||
+					state.lineup.includes(id) !== onCourt
+				)
+					return;
+				const currentPlayer = state.players.find((p) => p.id === id);
+				if (!currentPlayer) return;
 				if (onCourt) {
 					if (outgoing !== undefined && attack.handleExchange(outgoing, id)) {
 						outgoing = undefined;
+						availabilitySelected = undefined;
 						render(id);
 						saveRecovery();
 						return;
 					}
 					outgoing = outgoing === id ? undefined : id;
+					availabilitySelected = state.phase === "ready" ? undefined : outgoing;
+					render(id);
+				} else if (
+					state.phase !== "ready" &&
+					(outgoing === undefined || currentPlayer.availability !== "available")
+				) {
+					availabilitySelected = availabilitySelected === id ? undefined : id;
 					render(id);
 				} else {
 					const lineup = state.lineup.filter((player) => player !== outgoing);
@@ -2330,6 +2467,7 @@ function mount() {
 						)
 							return;
 						outgoing = undefined;
+						availabilitySelected = undefined;
 						render(selectedPlayer);
 						saveRecovery();
 					});
@@ -2346,11 +2484,18 @@ function mount() {
 		);
 		element("unassigned-zone").hidden = layout.unassigned.length === 0;
 
-		bench.replaceChildren(
-			...(confirmed ? state.players : [])
-				.filter(({ id }) => !state.lineup.includes(id))
-				.map(({ id }) => playerButton(id, false)),
+		const outside = (confirmed ? state.players : []).filter(
+			({ id }) => !state.lineup.includes(id),
 		);
+		const eligible = outside.filter(
+			(p) => !state.recoveryPending && p.availability === "available",
+		);
+		const notEligible = outside.filter((p) => !eligible.includes(p));
+		bench.replaceChildren(...eligible.map(({ id }) => playerButton(id, false)));
+		waiting.replaceChildren(
+			...notEligible.map(({ id }) => playerButton(id, false)),
+		);
+		element("waiting-zone").hidden = notEligible.length === 0;
 		element("eligibility-assessments").textContent = Object.entries(
 			view.eligibilityAssessments,
 		)
@@ -2403,6 +2548,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			const button = [
 				...board.querySelectorAll("button"),
 				...bench.querySelectorAll("button"),
+				...waiting.querySelectorAll("button"),
 			].find((node) => node.dataset.playerId === String(focusId));
 			if (button && !button.disabled) button.focus();
 			else if (!keeper.disabled) keeper.focus();
@@ -2498,8 +2644,15 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			keeper.value = String(state.goalkeeper);
 			return;
 		}
-		if (action.type !== "observe-availability" || action.remove)
+		if (
+			action.type !== "observe-availability" ||
+			action.remove ||
+			state.phase !== "ready"
+		) {
 			outgoing = undefined;
+			clearObservationInputs();
+		}
+		availabilitySelected = undefined;
 		if (
 			state.phase !== "active-half" ||
 			state.clock !== "running" ||
@@ -2534,9 +2687,6 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		showError();
 		if (action.type === "observe-availability") clearEventAnnouncement();
 		official.value = duration(state.elapsedSeconds);
-		if (action.type !== "observe-availability" || action.remove)
-			for (const select of [possession, exitOrder, exception])
-				select.value = "unknown";
 		render(
 			focusId,
 			action.type !== "recover-sync" &&
@@ -2925,6 +3075,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			attack.reset();
 			proposalRoster = undefined;
 			availabilityPlayer.value = "";
+			availabilitySelected = undefined;
 			availabilitySignature = "";
 			proposal = undefined;
 			reviewProfile = undefined;
@@ -2987,9 +3138,11 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		apply({ type: "abandon", elapsedSeconds: state.elapsedSeconds }),
 	);
 	cancelSelection.addEventListener("click", () => {
-		if (!currentView().canEdit || outgoing === undefined) return;
-		const previous = outgoing;
+		if (!currentView().canEdit) return;
+		const previous = availabilitySelected ?? outgoing;
+		if (previous === undefined) return;
 		outgoing = undefined;
+		availabilitySelected = undefined;
 		render(previous);
 	});
 	remove.addEventListener("click", () => {

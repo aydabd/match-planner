@@ -645,6 +645,7 @@ input[aria-invalid="true"] {
 }
 #on-court button,
 #bench button,
+#waiting button,
 #selection,
 #keeper-status,
 #start-proposal-summary,
@@ -1021,4 +1022,16 @@ input[aria-invalid="true"] {
 .availability-badge {
 	display: block;
 	font-size: 0.75em;
+}
+
+#waiting-zone {
+	border-top: 1px solid var(--accent);
+	margin-top: 0.75rem;
+}
+#availability-context-slot #availability-panel {
+	margin-top: 0.75rem;
+	border: 1px solid var(--accent);
+	border-radius: 0.4rem;
+	padding: 0.5rem;
+	overflow-wrap: anywhere;
 }

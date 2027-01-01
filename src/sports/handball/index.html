@@ -131,7 +131,7 @@
         <button id="resume" type="button">Återuppta klockan</button>
         <button id="end" type="button">Avsluta halvlek</button>
         <button id="clock-report" type="button" hidden>Visa matchrapport</button>
-        <button id="availability-shortcut" type="button" aria-controls="availability-panel" hidden disabled>Ändra tillgänglighet</button>
+        <button id="availability-shortcut" type="button" aria-controls="on-court bench waiting-zone" hidden disabled>Ändra tillgänglighet</button>
       </div>
       <details class="secondary-controls" id="clock-options">
         <summary>Fler klockåtgärder</summary>
@@ -182,14 +182,15 @@
       <h2 id="lineup-title">Laguppställning</h2>
       <p id="roster-notice" role="status"></p>
       <section id="availability-panel" aria-labelledby="availability-title" hidden>
-        <h3 id="availability-title">Dagens tillgänglighet</h3>
+        <h3 id="availability-title"></h3>
         <button type="button" id="availability-bulk">Bekräfta övriga okända spelare som tillgängliga</button>
-        <div class="field"><label for="availability-player">Spelare för tillgänglighet</label><select id="availability-player"></select></div>
+        <div class="field" id="availability-picker"><label for="availability-player">Spelare för tillgänglighet</label><select id="availability-player"></select></div>
         <p id="availability-current" role="status"></p>
         <div class="actions">
           <button type="button" id="availability-available"></button>
           <button type="button" id="availability-expected"></button>
           <button type="button" id="availability-unavailable"></button>
+          <button type="button" id="availability-entry" hidden></button>
         </div>
         <p class="hint">Bekräfta faktiskt observerad tillgänglighet. Detta är inte ett beslut om spelbehörighet. Återkomst ändrar inte laguppställningen automatiskt.</p>
       </section>
@@ -265,8 +266,13 @@
       </div>
       </div>
       <div class="bench-panel">
-      <h3>Utanför plan</h3>
-      <div class="players" id="bench"></div>
+      <h3 id="bench-title"></h3>
+      <div class="players" id="bench" role="group" aria-labelledby="bench-title"></div>
+      <section id="waiting-zone" aria-labelledby="waiting-title" hidden>
+        <h4 id="waiting-title"></h4>
+        <div class="players" id="waiting"></div>
+      </section>
+      <div id="availability-context-slot"></div>
       <div class="actions bench-actions">
         <button id="remove" type="button">Ta bort vald spelare</button>
       </div>
