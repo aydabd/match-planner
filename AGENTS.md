@@ -69,13 +69,16 @@ or `task.yml` for everything else, from a one-line fix to a multi-PR slice of wo
 - **The issue is the plan.** Fill in "Implementation plan" as an ordered `- [ ] step` checklist
   before implementation starts; leave it blank only for work too small to need one. Check items off,
   in the issue, as they land, instead of keeping a separate plan file.
-- **To start work**, read the issue: `gh issue view <N>`. Then follow the normal worktree and
-  stacked-PR flow above, using the issue's own validation command to know when you're done.
+- **To start work**, follow the [dependency order in #173](https://github.com/aydabd/match-planner/issues/173)
+  and the [board execution contract in #278](https://github.com/aydabd/match-planner/issues/278).
+  Read the selected issue (`gh issue view <N>`), then follow the worktree and stacked-PR flow
+  above, using the issue's own validation command.
 - **As you go**, keep the issue current: comment with real progress, tick off finished plan items,
   and update Scope if it changed. Don't invent labels or issue states — the checklist and comments
   are the source of truth for status, not a label taxonomy.
-- **When you open the PR**, link back with `Closes #N` and leave no unchecked plan item open in the
-  issue before it merges.
+- **When you open the PR**, link the issue according to the #278 contract; close it only when
+  all acceptance items are proven.
+- **Before finishing work**, reconcile the issue and authorized project board under #278.
 
 ## Machine-readable GitHub agent comments
 
