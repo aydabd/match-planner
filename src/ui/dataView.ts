@@ -37,11 +37,14 @@ import {
 import { pickFolder } from "./drivePicker.js";
 import { loadSeasonData } from "./historyData.js";
 import { setUpImport } from "./importView.js";
-import { loadMatchFiles } from "./matchFileStorage.js";
+import {
+	MatchFileStorageError,
+	requireMatchFiles,
+} from "./matchFileStorage.js";
 import { renderTeamSwitcher } from "./page.js";
 import { createPlacementPanel } from "./placementChoice.js";
 import { loadPlayerNotes } from "./playerNotesStorage.js";
-import { activeTeamId } from "./teamStorage.js";
+import { activeTeamId, TeamStorageError } from "./teamStorage.js";
 import { TEXT } from "./text.js";
 
 /**
@@ -80,6 +83,9 @@ function setUpDriveBackup(callbacks: {
 
 	/** The sentence for why a backup or restore did not go through. */
 	function driveFailure(err: unknown): string {
+		if (err instanceof TeamStorageError) return TEXT.teamStorageBlocked;
+		if (err instanceof MatchFileStorageError)
+			return TEXT.matchHistoryStorageBlocked;
 		if (err instanceof SecurePackageError) return t.wrongPassword;
 		if (err instanceof DriveFolderError) return t.folderRefused[err.reason];
 		if (err instanceof PasswordTooShortError) {
@@ -258,6 +264,7 @@ function setUpDriveBackup(callbacks: {
 			callbacks.refresh();
 		} catch (err) {
 			status.textContent = driveFailure(err);
+			if (activeTeamId() !== before) callbacks.teamChanged();
 		} finally {
 			restoreBtn.disabled = false;
 			restoreTeamBtn.disabled = false;
@@ -300,10 +307,18 @@ function setUpSecureExport(): void {
 			status.textContent = t.passwordTooShort(LIMITS.minPasswordLength);
 			return;
 		}
+		let matches: ExportBundle["matches"];
+		try {
+			matches = requireMatchFiles();
+		} catch (error) {
+			if (!(error instanceof MatchFileStorageError)) throw error;
+			status.textContent = TEXT.matchHistoryStorageBlocked;
+			return;
+		}
 		const bundle: ExportBundle = {
 			schemaVersion: EXPORT_BUNDLE_VERSION,
 			roster: loadDraft(),
-			matches: loadMatchFiles(),
+			matches,
 			playerNotes: loadPlayerNotes(),
 		};
 		const pkg = await encryptJson(passwordInput.value, bundle);

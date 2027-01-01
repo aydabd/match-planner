@@ -1,5 +1,5 @@
 import { loadDraft } from "./draftStorage.js";
-import { loadMatchFiles } from "./matchFileStorage.js";
+import { hasStoredMatchData } from "./matchFileStorage.js";
 import { loadPlayerNotes } from "./playerNotesStorage.js";
 
 /**
@@ -9,7 +9,7 @@ import { loadPlayerNotes } from "./playerNotesStorage.js";
  */
 export function activeTeamIsEmpty(): boolean {
 	return (
-		loadMatchFiles().length === 0 &&
+		!hasStoredMatchData() &&
 		loadPlayerNotes().players.length === 0 &&
 		loadDraft().players.length === 0
 	);

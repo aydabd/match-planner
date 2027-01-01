@@ -1,12 +1,21 @@
 import type { TeamRecords } from "../application/ports/teamRecords.js";
 import { LIMITS } from "../core/limits.js";
 import { formatTime } from "../core/match.js";
-import { matchFileName, matchFileToJson } from "../core/matchFile.js";
+import {
+	type MatchFile,
+	matchFileName,
+	matchFileToJson,
+	sameMatchFacts,
+	withDeviationNote,
+} from "../core/matchFile.js";
 import { assessPlaytime } from "../core/playtimeAssessment.js";
 import { reportForExport, type StoredReport } from "../core/report.js";
 import { SOURCES } from "../sports/football/policy.js";
 import { rosterLabels } from "../sports/football/rosterLabels.js";
-import { loadMatchFiles } from "./matchFileStorage.js";
+import {
+	MatchFileStorageError,
+	requireMatchFiles,
+} from "./matchFileStorage.js";
 import { practiceActive, practiceRoute } from "./practice.js";
 import { loadReports } from "./reportStorage.js";
 import {
@@ -99,6 +108,8 @@ export function createReportList(callbacks: {
  */
 export function createReportView(records: TeamRecords): ReportView {
 	let shown: StoredReport | null = null;
+	let shownTeam: string | null = null;
+	let shownFile: MatchFile | null = null;
 	const practicing =
 		import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" &&
 		practiceRoute === "report" &&
@@ -110,9 +121,25 @@ export function createReportView(records: TeamRecords): ReportView {
 	function show(stored: StoredReport): void {
 		shown = stored;
 		status.textContent = "";
-		const matchFile = loadMatchFiles().find(
-			(f) => f.audit.matchId === stored.matchId,
-		);
+		const teamId = activeTeamId();
+		shownTeam = teamId;
+		let matchFile: MatchFile | null = null;
+		try {
+			if (stored.historyStatus === "failed")
+				status.textContent = TEXT.matchHistoryStorageBlocked;
+			else {
+				if (stored.historyStatus !== "notApplicable")
+					matchFile =
+						requireMatchFiles(teamId).find(
+							(f) => f.audit.matchId === stored.matchId,
+						) ?? null;
+				if (!matchFile) status.textContent = TEXT.report.historyNotKept;
+			}
+		} catch (error) {
+			if (!(error instanceof MatchFileStorageError)) throw error;
+			status.textContent = TEXT.matchHistoryStorageBlocked;
+		}
+		shownFile = matchFile;
 		matchFileSaveBtn.disabled = !matchFile;
 		const { report } = stored;
 		const nameOf = (id: string) =>
@@ -133,7 +160,7 @@ export function createReportView(records: TeamRecords): ReportView {
 					: TEXT.report.feedback(item, nameOf);
 			feedback.append(li);
 		}
-		const assessment = assessPlaytime(matchFile);
+		const assessment = assessPlaytime(matchFile ?? undefined);
 		const recommendation = document.createElement("li");
 		if (assessment.status === "assessed") {
 			recommendation.textContent = TEXT.report.playtimeRecommendation(
@@ -298,7 +325,7 @@ export function createReportView(records: TeamRecords): ReportView {
 					? "is-late"
 					: "",
 		);
-		showDeviations(stored);
+		showDeviations(stored, teamId, matchFile);
 	}
 
 	/**
@@ -307,7 +334,11 @@ export function createReportView(records: TeamRecords): ReportView {
 	 * match file, keyed by the swap's id, so it travels with exports and
 	 * Drive backups; the report itself is not changed.
 	 */
-	function showDeviations(stored: StoredReport): void {
+	function showDeviations(
+		stored: StoredReport,
+		teamId: string,
+		matchFile: MatchFile | null,
+	): void {
 		const { deviations, rules } = stored.report.substitutions;
 		const nameOf = (id: string) =>
 			stored.report.players.find((p) => p.id === id)?.name ?? id;
@@ -316,9 +347,8 @@ export function createReportView(records: TeamRecords): ReportView {
 			rules,
 			deviations.length,
 		);
-		const notes =
-			loadMatchFiles().find((f) => f.audit.matchId === stored.matchId)
-				?.deviationNotes ?? [];
+		let expected = matchFile;
+		const notes = expected?.deviationNotes ?? [];
 		const list = byId("reportDeviations");
 		list.replaceChildren(
 			...deviations.map((d) => {
@@ -361,12 +391,21 @@ export function createReportView(records: TeamRecords): ReportView {
 						message.textContent = TEXT.report.deviationNoteEmpty;
 						return;
 					}
-					const saved = await records.saveDeviationNote(activeTeamId(), {
+					const change = {
 						matchId: stored.matchId,
 						eventId: d.eventId,
 						note,
 						writtenAt: new Date().toISOString(),
-					});
+					};
+					const before = expected;
+					const saved = await records.saveDeviationNote(teamId, change, before);
+					if (saved && before)
+						expected = withDeviationNote(
+							before,
+							change.eventId,
+							change.note,
+							change.writtenAt,
+						);
 					message.textContent = saved
 						? TEXT.report.deviationNoteSaved
 						: TEXT.report.deviationNoteNotKept;
@@ -410,11 +449,19 @@ export function createReportView(records: TeamRecords): ReportView {
 
 	// The match file for the shown report, if this device still keeps it.
 	matchFileSaveBtn.addEventListener("click", () => {
-		if (practicing) return;
-		const file = loadMatchFiles().find(
-			(f) => f.audit.matchId === shown?.matchId,
-		);
-		if (file) download(matchFileName(file), matchFileToJson(file));
+		if (practicing || !shownFile || !shownTeam) return;
+		try {
+			if (activeTeamId() !== shownTeam) throw new MatchFileStorageError();
+			const file = requireMatchFiles(shownTeam).find(
+				(f) => f.audit.matchId === shownFile?.audit.matchId,
+			);
+			if (!file || !sameMatchFacts(file, shownFile))
+				throw new MatchFileStorageError();
+			download(matchFileName(file), matchFileToJson(file));
+		} catch (error) {
+			if (!(error instanceof MatchFileStorageError)) throw error;
+			status.textContent = TEXT.matchHistoryStorageBlocked;
+		}
 	});
 
 	if (practicing)

@@ -104,7 +104,7 @@ describe("11v11 kickoff intent", () => {
 	it("does not migrate an outstanding intent with a team, and clears both storage markers", async () => {
 		const team = activeTeamId();
 		const token = await issue();
-		moveTeamScopedData(team, "adopted");
+		moveTeamScopedData(team, "adopted", () => true);
 		expect(await consume("adopted", token)).toBe(false);
 		expect(await consume(team, token)).toBe(false);
 		saveDraft(draft);

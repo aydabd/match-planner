@@ -23,6 +23,7 @@ export interface Applied {
  * changes nothing the second time.
  */
 export function applyTeamData(data: TeamData): Applied {
+	const { newMatches } = keepMatchFiles(data.matches);
 	let notes = loadPlayerNotes();
 	const before = JSON.stringify(notes);
 	for (const incoming of data.notes) notes = mergePlayerNotes(notes, incoming);
@@ -33,6 +34,5 @@ export function applyTeamData(data: TeamData): Applied {
 	const squadTaken = squad !== null && loadDraft().players.length === 0;
 	if (squadTaken && squad) saveDraft(squad);
 
-	const { newMatches } = keepMatchFiles(data.matches);
 	return { added: newMatches, notesChanged, squadTaken };
 }

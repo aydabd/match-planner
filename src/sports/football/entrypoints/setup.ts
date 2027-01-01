@@ -3,7 +3,10 @@ import { rosterToJson } from "../../../core/storage.js";
 import { teamSizeOf } from "../formations.js";
 import "../../../ui/style.css";
 import { saveDraft } from "../../../ui/draftStorage.js";
-import { keepMatchFiles } from "../../../ui/matchFileStorage.js";
+import {
+	keepMatchFiles,
+	MatchFileStorageError,
+} from "../../../ui/matchFileStorage.js";
 import { parseSavedMatchSetup } from "../../../ui/matchSetupStorage.js";
 import { initPage, renderTeamSwitcher } from "../../../ui/page.js";
 import {
@@ -17,6 +20,7 @@ import { createReportList } from "../../../ui/report.js";
 import { createRosterView } from "../../../ui/roster.js";
 import { hasSavedSession } from "../../../ui/sessionStorage.js";
 import { activeTeamId, renameTeam } from "../../../ui/teamStorage.js";
+import { TEXT } from "../../../ui/text.js";
 import {
 	clearMatchStartIntent,
 	clearPractice,
@@ -59,7 +63,17 @@ function setupPage(): void {
 				renameTeam(activeTeamId(), fixture.teamName);
 				renderTeamSwitcher();
 			}
-			if (fixture.matches.length > 0) keepMatchFiles(fixture.matches);
+			try {
+				if (fixture.matches.length > 0) keepMatchFiles(fixture.matches);
+			} catch (error) {
+				if (!(error instanceof MatchFileStorageError)) throw error;
+				const status = document.getElementById("startMatchError");
+				if (status) {
+					status.textContent = TEXT.matchHistoryStorageBlocked;
+					status.hidden = false;
+				}
+				return;
+			}
 			saveDraft(fixture.roster);
 		}
 	}

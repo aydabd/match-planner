@@ -6,7 +6,11 @@ import {
 	matchSecond,
 } from "../core/matchClock.js";
 import type { DeviationRule } from "../core/report.js";
-import type { MatchDetails } from "../core/storage.js";
+import {
+	type FileAudit,
+	type MatchDetails,
+	parseAudit,
+} from "../core/storage.js";
 import {
 	parseSubstitutionRules,
 	type SubstitutionRules,
@@ -24,7 +28,9 @@ import type {
 import {
 	clearMatchStartIntent,
 	readItem,
+	readItemChecked,
 	removeItem,
+	replaceItemChecked,
 	STORAGE_KEYS,
 	teamScoped,
 	writeItem,
@@ -82,6 +88,7 @@ export interface MatchSession {
 	lastTickMs?: number;
 	/** Identifies this match in its report; absent in older saved matches. */
 	matchId?: string;
+	completionAudit?: FileAudit;
 	formatId: string;
 	plan: MatchPlan;
 	clock: MatchClock;
@@ -112,6 +119,31 @@ export function saveSession(session: MatchSession): void {
 		teamScoped(STORAGE_KEYS.session, activeTeamId()),
 		JSON.stringify(session),
 	);
+}
+
+export function saveCompletedSession(
+	teamId: string,
+	session: MatchSession,
+): boolean {
+	if (
+		activeTeamId() !== teamId ||
+		!session.completionAudit ||
+		session.clock.phase !== "finished"
+	)
+		return false;
+	const key = teamScoped(STORAGE_KEYS.session, teamId);
+	const saved = readItemChecked(key);
+	if (saved === null) return false;
+	const value = JSON.stringify(session);
+	const candidate = decodeSavedSession(value);
+	if (!candidate?.completionAudit) return false;
+	if (saved.value !== null) {
+		const prior = decodeSavedSession(saved.value);
+		if (!prior || prior.matchId !== session.matchId) return false;
+		if (prior.clock.phase === "finished")
+			return JSON.stringify(prior) === JSON.stringify(candidate);
+	}
+	return replaceItemChecked(key, saved.value, value);
 }
 
 /** Limited rules come with their plan, and free rules without one. */
@@ -299,6 +331,19 @@ export function decodeSavedSession(raw: string | null): MatchSession | null {
 				: null,
 		);
 		if (!session) return null;
+		if (session.completionAudit !== undefined) {
+			if (
+				session.clock.phase !== "finished" ||
+				typeof session.matchId !== "string" ||
+				session.matchId.length === 0 ||
+				session.matchId.length > 100
+			)
+				return null;
+			const audit = parseAudit(session.completionAudit);
+			if (!audit || new Date(audit.createdAt).toISOString() !== audit.createdAt)
+				return null;
+			session.completionAudit = audit;
+		}
 		const state: SchedulerState = {
 			format: getFormat(session.formatId),
 			rotationSeconds: session.plan.rotationSeconds,

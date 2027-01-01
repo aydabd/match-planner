@@ -398,6 +398,8 @@ function feedbackFor(
 }
 
 /** A finished match's report as kept on the device and exported to a file. */
+export type MatchHistoryStatus = "kept" | "notApplicable" | "failed";
+
 export interface StoredReport {
 	schemaVersion: 1;
 	/** Identifies the match; a report is never stored twice for one match. */
@@ -409,6 +411,7 @@ export interface StoredReport {
 	formatLabel: string;
 	match: MatchDetails;
 	report: MatchReport;
+	historyStatus?: MatchHistoryStatus;
 	tactics?: TacticalAudit;
 }
 
@@ -456,6 +459,13 @@ const isNumbers = (value: unknown): boolean =>
 /** Whether an unknown value has every field the report screen reads. */
 export function isStoredReport(value: unknown): value is StoredReport {
 	if (!isRecord(value) || value.schemaVersion !== 1) return false;
+	if (
+		value.historyStatus !== undefined &&
+		value.historyStatus !== "kept" &&
+		value.historyStatus !== "notApplicable" &&
+		value.historyStatus !== "failed"
+	)
+		return false;
 	const { report, match } = value;
 	if (
 		typeof value.matchId !== "string" ||

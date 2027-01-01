@@ -65,6 +65,14 @@ function clock(seconds: number): string {
 }
 
 export const TEXT = {
+	legacyCompletionUnavailable:
+		"Den här avslutade matchens sparade rapport kan inte bekräftas. Ingen ny historik skrivs över.",
+	teamStorageBlocked:
+		"Lagets uppgifter kunde inte sparas. Kontrollera lagringen och försök igen.",
+	reportStorageBlocked:
+		"Rapporten kunde inte sparas. Kontrollera lagringen och välj Visa matchrapport för att försöka igen.",
+	matchHistoryStorageBlocked:
+		"Matchhistoriken kunde inte sparas eller läsas. Kontrollera lagringen och försök igen.",
 	sportTitle: "Fotboll",
 	previewNotice:
 		"Förhandsvisning – använd endast fiktiva spelare. Testdata sparas i den här fliken, inte i den vanliga appen.",
@@ -561,8 +569,10 @@ export const TEXT = {
 		saveDeviationNote: "Spara förklaring",
 		deviationNoteSaved: "Förklaringen är sparad med matchen.",
 		deviationNoteEmpty: "Skriv en förklaring först.",
+		historyNotKept:
+			"Ingen sparad matchfil finns för den här rapporten. Matchen ingår inte i spelarhistoriken.",
 		deviationNoteNotKept:
-			"Matchen finns inte sparad på den här enheten, så förklaringen kan inte sparas här.",
+			"Förklaringen kunde inte sparas. Öppna rapporten på nytt och försök igen.",
 		unnamedMatch: "Match",
 		listItem: (when: string, opponent: string) => `${when} · ${opponent}`,
 		periodColumn: (period: number) => `Period ${period}`,

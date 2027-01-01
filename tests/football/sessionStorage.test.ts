@@ -17,6 +17,7 @@ import {
 	isCurrentSavedSession,
 	loadSession,
 	type MatchSession,
+	saveCompletedSession,
 	saveSession,
 } from "../../src/ui/sessionStorage.js";
 import {
@@ -77,6 +78,101 @@ describe("match session storage", () => {
 			}),
 		);
 		expect(loadSession()).toBeNull();
+	});
+
+	const completionAudit = {
+		createdAt: "2026-09-05T13:00:00.000Z",
+		createdBy: "Coach",
+		appVersion: "1.0.0",
+	};
+	const finished = () =>
+		session({
+			matchId: "finished",
+			clock: {
+				phase: "finished",
+				period: 2,
+				periodElapsed: 42,
+				rotationElapsed: 42,
+			},
+			completionAudit,
+		});
+
+	it("reads a finished session's exact completion audit and accepts legacy absence", () => {
+		const complete = finished();
+		expect(
+			decodeSavedSession(JSON.stringify(complete))?.completionAudit,
+		).toEqual(completionAudit);
+		const { completionAudit: _legacy, ...legacy } = complete;
+		expect(
+			decodeSavedSession(JSON.stringify(legacy))?.completionAudit,
+		).toBeUndefined();
+	});
+
+	it.each([
+		null,
+		{},
+		{ ...completionAudit, createdAt: "invalid" },
+		{ ...completionAudit, appVersion: "" },
+		{ ...completionAudit, createdBy: 42 },
+	])("refuses malformed terminal audit %j", (audit) => {
+		expect(
+			decodeSavedSession(
+				JSON.stringify({ ...finished(), completionAudit: audit }),
+			),
+		).toBeNull();
+	});
+
+	it("refuses a completion audit on a running or unidentified session", () => {
+		expect(
+			decodeSavedSession(
+				JSON.stringify(session({ matchId: "running", completionAudit })),
+			),
+		).toBeNull();
+		expect(
+			decodeSavedSession(JSON.stringify({ ...finished(), matchId: undefined })),
+		).toBeNull();
+	});
+
+	it("requires exact terminal acknowledgement and never replaces an unrelated saved match", () => {
+		const team = activeTeamId();
+		saveSession(session({ matchId: "other" }));
+		const raw = storage().getItem(key());
+		expect(saveCompletedSession(team, finished())).toBe(false);
+		expect(storage().getItem(key())).toBe(raw);
+		saveSession(session({ matchId: "finished" }));
+		expect(saveCompletedSession(team, finished())).toBe(true);
+		expect(loadSession()?.completionAudit).toEqual(completionAudit);
+		const saved = storage().getItem(key());
+		const reloaded = loadSession();
+		if (!reloaded) throw new Error("Missing terminal session");
+		expect(saveCompletedSession(team, reloaded)).toBe(true);
+		expect(storage().getItem(key())).toBe(saved);
+		vi.spyOn(storage(), "setItem").mockImplementation(() => {});
+		expect(
+			saveCompletedSession(team, {
+				...finished(),
+				completionAudit: {
+					...completionAudit,
+					createdAt: "2026-09-05T14:00:00.000Z",
+				},
+			}),
+		).toBe(false);
+		expect(storage().getItem(key())).toBe(saved);
+	});
+
+	it("refuses an unacknowledged first terminal write and never adopts an audit into a legacy finished session", () => {
+		const team = activeTeamId();
+		saveSession(session({ matchId: "finished" }));
+		const before = storage().getItem(key());
+		const ignored = vi.spyOn(storage(), "setItem").mockImplementation(() => {});
+		expect(saveCompletedSession(team, finished())).toBe(false);
+		expect(storage().getItem(key())).toBe(before);
+		ignored.mockRestore();
+		const { completionAudit: _legacy, ...legacy } = finished();
+		saveSession(legacy);
+		const raw = storage().getItem(key());
+		expect(saveCompletedSession(team, finished())).toBe(false);
+		expect(storage().getItem(key())).toBe(raw);
 	});
 
 	it("returns nothing when no match has been saved", () => {

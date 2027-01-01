@@ -20,7 +20,7 @@ import {
 import { useMemoryStorage } from "../support/memoryStorage.js";
 
 describe("teamStorage", () => {
-	useMemoryStorage();
+	const { storage } = useMemoryStorage();
 
 	it("creates a default team on first use, and it is the active one", () => {
 		const teams = listTeams();
@@ -119,6 +119,54 @@ describe("teamStorage", () => {
 	});
 
 	describe("adoptTeamId (#135)", () => {
+		it("does not overwrite an occupied destination history", () => {
+			const old = activeTeamId();
+			const source = teamScoped(STORAGE_KEYS.matches, old);
+			const destination = teamScoped(STORAGE_KEYS.matches, "orphan");
+			writeItem(source, "[old]");
+			writeItem(destination, "[future]");
+			expect(adoptTeamId("orphan")).toBe(false);
+			expect(activeTeamId()).toBe(old);
+			expect(readItem(source)).toBe("[old]");
+			expect(readItem(destination)).toBe("[future]");
+		});
+
+		it("does not abandon source history when registry acknowledgement fails", () => {
+			const old = activeTeamId();
+			const source = teamScoped(STORAGE_KEYS.matches, old);
+			writeItem(source, "[old]");
+			const set = storage().setItem.bind(storage());
+			const failing = vi
+				.spyOn(storage(), "setItem")
+				.mockImplementation((key, value) => {
+					if (key === STORAGE_KEYS.teams) throw new Error("QuotaExceededError");
+					set(key, value);
+				});
+			expect(adoptTeamId("new")).toBe(false);
+			expect(activeTeamId()).toBe(old);
+			expect(readItem(source)).toBe("[old]");
+			failing.mockRestore();
+			expect(adoptTeamId("new")).toBe(true);
+			expect(readItem(source)).toBeNull();
+			expect(readItem(teamScoped(STORAGE_KEYS.matches, "new"))).toBe("[old]");
+		});
+
+		it("does not remove source history if its checked move fails", () => {
+			const old = activeTeamId();
+			const source = teamScoped(STORAGE_KEYS.matches, old);
+			const destination = teamScoped(STORAGE_KEYS.matches, "new");
+			writeItem(source, "[old]");
+			const set = storage().setItem.bind(storage());
+			vi.spyOn(storage(), "setItem").mockImplementation((key, value) => {
+				if (key === destination) throw new Error("QuotaExceededError");
+				set(key, value);
+			});
+			expect(adoptTeamId("new")).toBe(false);
+			expect(activeTeamId()).toBe(old);
+			expect(readItem(source)).toBe("[old]");
+			expect(readItem(destination)).toBeNull();
+		});
+
 		it("gives the active team the new id and moves its saved data along", () => {
 			const old = activeTeamId();
 			writeItem(teamScoped(STORAGE_KEYS.matches, old), "[matches]");
@@ -175,6 +223,18 @@ describe("teamStorage", () => {
 	it("reports the active team's name", () => {
 		createTeam("P11 7v7");
 		expect(activeTeamName()).toBe("P11 7v7");
+	});
+
+	it("refuses new imported team creation when its registry write is not acknowledged", () => {
+		const prior = activeTeamId();
+		const set = storage().setItem.bind(storage());
+		vi.spyOn(storage(), "setItem").mockImplementation((key, value) => {
+			if (key !== STORAGE_KEYS.teams) set(key, value);
+		});
+		expect(() =>
+			createTeamWithId("33333333-3333-4333-8333-333333333333", "New"),
+		).toThrow();
+		expect(activeTeamId()).toBe(prior);
 	});
 
 	it("creates a team with a given id, named, and makes it active", () => {

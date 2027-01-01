@@ -158,17 +158,58 @@ export function teamScoped(key: StorageKey, teamId: string): string {
 
 /**
  * Move everything saved for team `oldId` to team `newId` (#135: a device
- * adopting the id a Drive folder belongs to), leaving nothing under the
- * old id.
+ * adopting the id a Drive folder belongs to). Keep source data until the
+ * new copies and identity are acknowledged.
  */
-export function moveTeamScopedData(oldId: string, newId: string): boolean {
-	const oldCleared = clearMatchStartIntent(oldId);
-	const newCleared = clearMatchStartIntent(newId);
-	if (!oldCleared || !newCleared) return false;
+export function moveTeamScopedData(
+	oldId: string,
+	newId: string,
+	commitIdentity: () => boolean,
+): boolean {
+	const entries: {
+		source: string;
+		destination: string;
+		value: string | null;
+	}[] = [];
 	for (const key of TEAM_SCOPED_KEYS) {
-		const value = readItem(teamScoped(key, oldId));
-		if (value !== null) writeItem(teamScoped(key, newId), value);
-		removeItem(teamScoped(key, oldId));
+		const source = teamScoped(key, oldId);
+		const destination = teamScoped(key, newId);
+		const previous = readItemChecked(source);
+		const target = readItemChecked(destination);
+		if (
+			previous === null ||
+			target === null ||
+			(target.value !== null && target.value !== previous.value)
+		)
+			return false;
+		entries.push({ source, destination, value: previous.value });
+	}
+	if (!clearMatchStartIntent(oldId) || !clearMatchStartIntent(newId))
+		return false;
+	for (const { source, destination, value } of entries) {
+		if (readItemChecked(source)?.value !== value) return false;
+		const target = readItemChecked(destination);
+		if (target === null) return false;
+		if (target.value === value) continue;
+		if (
+			target.value !== null ||
+			value === null ||
+			!replaceItemChecked(destination, null, value)
+		)
+			return false;
+	}
+	if (
+		entries.some(
+			({ source, destination, value }) =>
+				readItemChecked(source)?.value !== value ||
+				readItemChecked(destination)?.value !== value,
+		)
+	)
+		return false;
+	if (!commitIdentity()) return false;
+	for (const { source, value } of entries) {
+		if (value !== null && readItemChecked(source)?.value === value)
+			removeItem(source);
 	}
 	return true;
 }
@@ -337,6 +378,32 @@ export async function consumeMatchStartIntent(
 			tab === `${candidate}:${await snapshotDigest(candidate, snapshot)}` &&
 			sameSnapshot(readMatchStartSnapshot(teamId), snapshot)
 		);
+	} catch {
+		return false;
+	}
+}
+
+export function readItemChecked(key: string): { value: string | null } | null {
+	try {
+		const scoped = storedKey(key);
+		return scoped === null ? null : { value: storage().getItem(scoped) };
+	} catch {
+		return null;
+	}
+}
+
+export function replaceItemChecked(
+	key: string,
+	expected: string | null,
+	value: string,
+): boolean {
+	try {
+		const scoped = storedKey(key);
+		if (scoped === null) return false;
+		const saved = storage();
+		if (saved.getItem(scoped) !== expected) return false;
+		saved.setItem(scoped, value);
+		return saved.getItem(scoped) === value;
 	} catch {
 		return false;
 	}

@@ -5,6 +5,10 @@ import {
 } from "../../src/core/playerNotes.js";
 import { newRoster } from "../../src/core/storage.js";
 import type { TeamData } from "../../src/core/teamData.js";
+import {
+	STORAGE_KEYS,
+	teamScoped,
+} from "../../src/sports/football/appStorage.js";
 import { applyTeamData } from "../../src/ui/applyTeamData.js";
 import { loadDraft, saveDraft } from "../../src/ui/draftStorage.js";
 import { loadMatchFiles } from "../../src/ui/matchFileStorage.js";
@@ -12,6 +16,7 @@ import {
 	loadPlayerNotes,
 	savePlayerNotes,
 } from "../../src/ui/playerNotesStorage.js";
+import { activeTeamId } from "../../src/ui/teamStorage.js";
 import { makeMatchFile } from "../support/matchFiles.js";
 import { useMemoryStorage } from "../support/memoryStorage.js";
 
@@ -33,7 +38,24 @@ const data = (partial: Partial<TeamData>): TeamData => ({
 });
 
 describe("applyTeamData", () => {
-	useMemoryStorage();
+	const { storage } = useMemoryStorage();
+
+	it("does not apply squad or notes when the match history cannot be written", () => {
+		const key = teamScoped(STORAGE_KEYS.matches, activeTeamId());
+		storage().setItem(key, "[null]");
+		expect(() =>
+			applyTeamData(
+				data({
+					matches: [makeMatchFile({ matchId: "new" })],
+					notes: [note("new")],
+					squads: [squad("New", "2026-09-01T00:00:00.000Z")],
+				}),
+			),
+		).toThrow();
+		expect(loadDraft().players).toEqual([]);
+		expect(loadPlayerNotes()).toEqual(EMPTY_PLAYER_NOTES_FILE);
+		expect(storage().getItem(key)).toBe("[null]");
+	});
 
 	it("counts only the matches that are new", () => {
 		const m1 = makeMatchFile({ matchId: "m1" });

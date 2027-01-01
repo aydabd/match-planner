@@ -27,8 +27,9 @@ import {
 import { byId } from "./domHelpers.js";
 import { DRIVE_CLIENT_ID } from "./driveConfig.js";
 import { importTeam } from "./importApply.js";
+import { MatchFileStorageError } from "./matchFileStorage.js";
 import { createPlacementPanel } from "./placementChoice.js";
-import { activeTeamId } from "./teamStorage.js";
+import { activeTeamId, TeamStorageError } from "./teamStorage.js";
 import { TEXT } from "./text.js";
 
 /** What has been chosen and unlocked so far, until "Läs in" or a new choice. */
@@ -276,8 +277,26 @@ export function setUpImport(callbacks: {
 				? (named[0] ?? null)
 				: (named.find((g) => g.teamId === teamSelect.value) ?? null);
 		const before = activeTeamId();
-		const outcome = importTeam(loose, team, choice);
 		messages.replaceChildren();
+		let outcome: ReturnType<typeof importTeam>;
+		try {
+			outcome = importTeam(loose, team, choice);
+		} catch (error) {
+			if (
+				!(error instanceof MatchFileStorageError) &&
+				!(error instanceof TeamStorageError)
+			)
+				throw error;
+			addItem(
+				messages,
+				error instanceof TeamStorageError
+					? TEXT.teamStorageBlocked
+					: TEXT.matchHistoryStorageBlocked,
+				true,
+			);
+			if (activeTeamId() !== before) callbacks.teamChanged();
+			return;
+		}
 		if (outcome.kind === "ask") {
 			placement.ask(
 				{ source: "files", name: outcome.name, counts: outcome.counts },

@@ -192,6 +192,13 @@ export function matchFileToJson(file: MatchFile): string {
 	return JSON.stringify(file, null, 2);
 }
 
+export function sameMatchFacts(a: MatchFile, b: MatchFile): boolean {
+	return (
+		matchFileToJson({ ...a, deviationNotes: [] }) ===
+		matchFileToJson({ ...b, deviationNotes: [] })
+	);
+}
+
 /** e.g. match-2026-09-05-ifk.json; the date is the match date or save date. */
 export function matchFileName(file: MatchFile): string {
 	const date = (file.match.date || file.audit.createdAt).slice(0, 10);

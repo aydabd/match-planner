@@ -15,6 +15,10 @@ import {
 	securePackageToJson,
 } from "../../src/core/securePackage.js";
 import { newRoster } from "../../src/core/storage.js";
+import {
+	STORAGE_KEYS,
+	teamScoped,
+} from "../../src/sports/football/appStorage.js";
 import { loadDraft, saveDraft } from "../../src/ui/draftStorage.js";
 import {
 	createDriveBackup,
@@ -80,6 +84,70 @@ function device() {
 	};
 }
 type Device = ReturnType<typeof device>;
+
+describe("Drive match history protection", () => {
+	it("does not update a remote match from a stale local archive", async () => {
+		const drive = new FakeDrive();
+		await device().run(async () => {
+			const match = withSwap(makeMatchFile({ matchId: "m1" }));
+			match.setup.substitutions = {
+				kind: "limited",
+				substitutesIn: 5,
+				occasions: 3,
+				reEntry: false,
+			};
+			keepMatchFiles([match]);
+			await createDriveBackup(drive.client()).backup(ROOT, PASSWORD);
+			const matchEntry = [...drive.files].find(([, file]) =>
+				file.name.startsWith("match-"),
+			);
+			if (!matchEntry) throw new Error("Missing remote match");
+			const [remoteId] = matchEntry;
+			keepMatchFiles([
+				{
+					...match,
+					deviationNotes: [
+						{
+							matchId: "m1",
+							eventId: "swap-1",
+							note: "local",
+							writtenAt: "2026-09-05T13:00:00.000Z",
+						},
+					],
+				},
+			]);
+			const key = teamScoped(STORAGE_KEYS.matches, activeTeamId());
+			const client = drive.client();
+			const updateFile = vi.fn(client.updateFile);
+			await expect(
+				createDriveBackup({
+					...client,
+					updateFile,
+					downloadJson: async (id) => {
+						const value = await client.downloadJson(id);
+						if (id === remoteId) localStorage.setItem(key, "[null]");
+						return value;
+					},
+				}).backup(ROOT, PASSWORD),
+			).rejects.toThrow();
+			expect(updateFile.mock.calls.some(([id]) => id === remoteId)).toBe(false);
+			expect(localStorage.getItem(key)).toBe("[null]");
+		});
+	});
+
+	it("refuses an unreadable local match archive before creating remote records", async () => {
+		const drive = new FakeDrive();
+		await device().run(async () => {
+			const key = teamScoped(STORAGE_KEYS.matches, activeTeamId());
+			localStorage.setItem(key, "[null]");
+			await expect(
+				createDriveBackup(drive.client()).backup(ROOT, PASSWORD),
+			).rejects.toThrow();
+			expect(drive.files.size).toBe(0);
+			expect(localStorage.getItem(key)).toBe("[null]");
+		});
+	});
+});
 
 describe("Drive fixture device isolation (#327)", () => {
 	it("keeps overlapping devices isolated across awaits and cleanup", async () => {

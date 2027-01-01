@@ -7,13 +7,14 @@ import {
 } from "../core/importTeam.js";
 import type { TeamData } from "../core/teamData.js";
 import { type Applied, applyTeamData } from "./applyTeamData.js";
-import { loadMatchFiles } from "./matchFileStorage.js";
+import { loadMatchFiles, requireMatchFiles } from "./matchFileStorage.js";
 import { activeTeamIsEmpty } from "./teamEmpty.js";
 import {
 	activeTeamId,
 	adoptTeamId,
 	createTeamWithId,
 	otherTeamIds,
+	TeamStorageError,
 } from "./teamStorage.js";
 
 export type ImportOutcome =
@@ -80,17 +81,28 @@ export function importTeam(
 					counts: previewMerge(local, combined(loose, team)),
 				};
 			}
-			if (choice === "new") createTeamWithId(placement.teamId, team.name);
-			else if (!adoptTeamId(placement.teamId)) {
-				return { kind: "refused", reason: "belongsToOtherLocalTeam" };
+			if (choice === "new") {
+				if (requireMatchFiles(placement.teamId).length > 0)
+					throw new TeamStorageError();
+				createTeamWithId(placement.teamId, team.name);
+			} else {
+				requireMatchFiles();
+				if (!adoptTeamId(placement.teamId)) {
+					if (otherTeamIds().includes(placement.teamId))
+						return { kind: "refused", reason: "belongsToOtherLocalTeam" };
+					throw new TeamStorageError();
+				}
 			}
 		}
 		if (
 			placement.action === "adopt" &&
 			!adoptTeamId(placement.teamId, team.name)
 		) {
-			return { kind: "refused", reason: "belongsToOtherLocalTeam" };
+			if (otherTeamIds().includes(placement.teamId))
+				return { kind: "refused", reason: "belongsToOtherLocalTeam" };
+			throw new TeamStorageError();
 		}
+		if (activeTeamId() !== team.teamId) throw new TeamStorageError();
 	}
 	const data = combined(loose, team);
 	const offered = new Set(data.matches.map((m) => m.audit.matchId)).size;

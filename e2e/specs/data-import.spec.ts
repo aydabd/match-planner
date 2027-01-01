@@ -1,6 +1,7 @@
 import { LIMITS } from "../../src/core/limits.js";
 import { matchFileToJson } from "../../src/core/matchFile.js";
 import { newRoster, rosterToJson } from "../../src/core/storage.js";
+import { STORAGE_KEYS } from "../../src/sports/football/appStorage.js";
 import { makeMatchFile, NAMES } from "../../tests/support/matchFiles.js";
 import { expect, test } from "../fixtures.js";
 import { DataPage } from "../pages/DataPage.js";
@@ -107,6 +108,43 @@ test.describe("Data page: import by contents (#154)", () => {
 		await data.importApplyButton.click();
 		await expect(data.messages).toHaveText(["Inget nytt att läsa in."]);
 		await expect(data.count).toHaveText("2 matcher över 1 månad.");
+	});
+
+	test("refuses an import or full export over unsupported match history without erasing it", {
+		tag: ["@business", "@critical"],
+		annotation: {
+			type: "requirement",
+			description:
+				"https://github.com/aydabd/match-planner/issues/503#issuecomment-8272281243",
+		},
+	}, async ({ data, page }) => {
+		await data.goto();
+		const raw = '[{"schemaVersion":99}]';
+		const key = await page.evaluate(
+			({ teams, matches, raw }) => {
+				const saved = localStorage.getItem(teams);
+				if (saved === null) throw new Error("Missing test team");
+				const parsed: { activeTeamId: string } = JSON.parse(saved);
+				const key = `${matches}:${parsed.activeTeamId}`;
+				localStorage.setItem(key, raw);
+				return key;
+			},
+			{ teams: STORAGE_KEYS.teams, matches: STORAGE_KEYS.matches, raw },
+		);
+		await data.chooseFiles([match("new", 1), squad]);
+		await data.importApplyButton.click();
+		await expect(data.messages).toHaveText([
+			"Matchhistoriken kunde inte sparas eller läsas. Kontrollera lagringen och försök igen.",
+		]);
+		await expect(data.importApplyButton).toBeEnabled();
+		await data.secureExportPasswordInput.fill(PASSWORD);
+		await data.secureExportButton.click();
+		await expect(data.secureExportStatus).toHaveText(
+			"Matchhistoriken kunde inte sparas eller läsas. Kontrollera lagringen och försök igen.",
+		);
+		expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(
+			raw,
+		);
 	});
 
 	test("plain match and squad files import without any password field", async ({

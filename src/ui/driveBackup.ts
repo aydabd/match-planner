@@ -34,7 +34,12 @@ import { applyTeamData } from "./applyTeamData.js";
 import { deviceId } from "./deviceStorage.js";
 import { loadDraft } from "./draftStorage.js";
 import type { DriveClient } from "./driveClient.js";
-import { keepMatchFiles, loadMatchFiles } from "./matchFileStorage.js";
+import {
+	keepMatchFiles,
+	loadMatchFiles,
+	MatchFileStorageError,
+	requireMatchFiles,
+} from "./matchFileStorage.js";
 import { loadPlayerNotes } from "./playerNotesStorage.js";
 import { activeTeamIsEmpty } from "./teamEmpty.js";
 import {
@@ -43,6 +48,7 @@ import {
 	adoptTeamId,
 	createTeamWithId,
 	otherTeamIds,
+	TeamStorageError,
 } from "./teamStorage.js";
 
 /**
@@ -228,8 +234,20 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 	): Promise<BackupResult> {
 		// A team with nothing saved has nothing to put in Drive; do not clutter
 		// the coach's root folder with an empty team folder.
-		if (activeTeamIsEmpty()) return { uploaded: 0, stateSaved: false };
 		const teamId = activeTeamId();
+		const localMatches = requireMatchFiles(teamId);
+		const assertCurrent = (expected: MatchFile): void => {
+			const current = requireMatchFiles(teamId).find(
+				(file) => file.audit.matchId === expected.audit.matchId,
+			);
+			if (JSON.stringify(current) !== JSON.stringify(expected))
+				throw new MatchFileStorageError();
+		};
+		if (activeTeamIsEmpty()) return { uploaded: 0, stateSaved: false };
+		const teamName = activeTeamName();
+		const roster = loadDraft();
+		const playerNotes = loadPlayerNotes();
+		if (activeTeamId() !== teamId) throw new TeamStorageError();
 		// Two phones making this team's folder at the same moment leave two;
 		// every phone uses the one that sorts first, so they converge.
 		const own = (await teamFolders(rootId))
@@ -255,12 +273,12 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 			folderId,
 			marker && { name: teamMarkerName(teamId), fileId: marker.fileId },
 			teamMarkerName(teamId),
-			{ schemaVersion: 1, kind: "team", teamId, teamName: activeTeamName() },
+			{ schemaVersion: 1, kind: "team", teamId, teamName },
 			password,
 		);
 
 		const localByName = new Map<string, MatchFile>();
-		for (const match of loadMatchFiles()) {
+		for (const match of localMatches) {
 			localByName.set(
 				await driveFileName("match", teamId, match.audit.matchId),
 				match,
@@ -277,11 +295,10 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 				teamId,
 				match,
 			};
-			await client.createFile(
-				folderId,
-				await payloadFileName(payload),
-				await seal(password, payload),
-			);
+			const name = await payloadFileName(payload);
+			const encrypted = await seal(password, payload);
+			assertCurrent(match);
+			await client.createFile(folderId, name, encrypted);
 		}
 
 		// A match with limited swaps can get the coach's notes on its
@@ -294,22 +311,21 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 			if (!entry) continue;
 			const payload = await ownPayload(password, entry, teamId);
 			if (payload?.kind !== "match") continue;
+			assertCurrent(local);
 			const [merged] = mergeMatchFiles([local], [payload.match]).files;
 			if (!merged) continue;
+			if (JSON.stringify(merged) !== JSON.stringify(local))
+				keepMatchFiles([payload.match], teamId);
 			if (JSON.stringify(merged) !== JSON.stringify(payload.match)) {
-				await client.updateFile(
-					entry.fileId,
-					await seal(password, { ...payload, match: merged }),
-				);
+				const encrypted = await seal(password, { ...payload, match: merged });
+				assertCurrent(merged);
+				await client.updateFile(entry.fileId, encrypted);
 				notesSynced = true;
 			}
-			if (JSON.stringify(merged) !== JSON.stringify(local))
-				keepMatchFiles([payload.match]);
 		}
 
 		const device = deviceId();
 		let stateSaved = notesSynced;
-		const roster = loadDraft();
 		if (roster.players.length > 0) {
 			const name = await driveFileName("squad", teamId, device);
 			stateSaved =
@@ -321,7 +337,6 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 					password,
 				)) || stateSaved;
 		}
-		const playerNotes = loadPlayerNotes();
 		if (playerNotes.players.length > 0) {
 			const name = await driveFileName("notes", teamId, device);
 			stateSaved =
@@ -366,6 +381,7 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 		adopt: boolean,
 		alreadyOpened?: OpenedMarker | null,
 	): Promise<RestoreResult> {
+		const priorTeamId = activeTeamId();
 		const opened =
 			alreadyOpened === undefined
 				? await openMarker(folder, password)
@@ -373,10 +389,15 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 		// A folder with no marker yet (a backup still being written) has
 		// nothing to verify the password against, so nothing is taken from it.
 		if (opened === null) return NOTHING;
+		if (activeTeamId() !== priorTeamId) throw new TeamStorageError();
+		if (adopt) requireMatchFiles(priorTeamId);
 		if (adopt && !adoptTeamId(folder.teamId, opened.name)) {
-			throw new DriveFolderError("belongsToOtherLocalTeam");
+			if (otherTeamIds().includes(folder.teamId))
+				throw new DriveFolderError("belongsToOtherLocalTeam");
+			throw new TeamStorageError();
 		}
-		const teamId = activeTeamId();
+		const teamId = folder.teamId;
+		if (activeTeamId() !== teamId) throw new TeamStorageError();
 		const listing = opened.entries;
 
 		let ignored = 0;
@@ -384,7 +405,7 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 		// Matches with limited swaps are read again even when this device has
 		// them, so notes on their deviations written elsewhere arrive (#171);
 		// keeping them merges the notes.
-		for (const match of loadMatchFiles()) {
+		for (const match of requireMatchFiles(teamId)) {
 			if (match.setup.substitutions.kind === "limited") continue;
 			localNames.add(await driveFileName("match", teamId, match.audit.matchId));
 		}
@@ -409,6 +430,7 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 			else ignored++;
 		}
 
+		if (activeTeamId() !== teamId) throw new TeamStorageError();
 		const applied = applyTeamData({ matches, notes, squads });
 		return {
 			downloaded: applied.added,
@@ -424,11 +446,14 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 		chosenTeamId?: string,
 		placement?: PlacementChoice,
 	): Promise<RestoreOutcome> {
+		const priorTeamId = activeTeamId();
+		const folders = await teamFolders(rootId);
+		if (activeTeamId() !== priorTeamId) throw new TeamStorageError();
 		const choice = chooseTeamFolder({
-			localTeamId: activeTeamId(),
+			localTeamId: priorTeamId,
 			localIsEmpty: activeTeamIsEmpty(),
 			otherLocalTeamIds: otherTeamIds(),
-			folders: await teamFolders(rootId),
+			folders,
 		});
 		switch (choice.action) {
 			case "none":
@@ -451,6 +476,7 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 				};
 			case "choose": {
 				const unlocked = await unlockedTeams(choice.teams, password);
+				if (activeTeamId() !== priorTeamId) throw new TeamStorageError();
 				const chosen =
 					unlocked.length === 1
 						? unlocked[0]
@@ -473,6 +499,7 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 				// chooses, deliberately, what happens (#154). Only the teams the
 				// password opens are candidates.
 				const unlocked = await unlockedTeams(choice.teams, password);
+				if (activeTeamId() !== priorTeamId) throw new TeamStorageError();
 				const chosen =
 					unlocked.length === 1
 						? unlocked[0]
@@ -489,9 +516,18 @@ export function createDriveBackup(client: DriveClient): DriveBackup {
 						counts: await matchCounts(folder.teamId, opened),
 					};
 				}
-				if (placement === "new") createTeamWithId(folder.teamId, opened.name);
-				else if (!adoptTeamId(folder.teamId)) {
-					throw new DriveFolderError("belongsToOtherLocalTeam");
+				if (activeTeamId() !== priorTeamId) throw new TeamStorageError();
+				if (placement === "new") {
+					if (requireMatchFiles(folder.teamId).length > 0)
+						throw new TeamStorageError();
+					createTeamWithId(folder.teamId, opened.name);
+				} else {
+					requireMatchFiles();
+					if (!adoptTeamId(folder.teamId)) {
+						if (otherTeamIds().includes(folder.teamId))
+							throw new DriveFolderError("belongsToOtherLocalTeam");
+						throw new TeamStorageError();
+					}
 				}
 				return {
 					kind: "restored",

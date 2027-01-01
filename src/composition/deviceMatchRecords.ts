@@ -1,9 +1,13 @@
 import { createDeviceMatchRecords } from "../adapters/device/matchRecords.js";
-import { keepMatchFiles, loadMatchFiles } from "../ui/matchFileStorage.js";
-import { saveReport } from "../ui/reportStorage.js";
+import {
+	keepCompletedMatchFile,
+	loadMatchFiles,
+} from "../ui/matchFileStorage.js";
+import { loadReports, saveReport } from "../ui/reportStorage.js";
 
 export const deviceMatchRecords = createDeviceMatchRecords({
-	keepMatchFiles,
+	keepCompletedMatchFile,
 	loadMatchFiles,
 	saveReport,
+	loadReports,
 });

@@ -6,31 +6,48 @@ import {
 	type MatchFile,
 	matchFileToJson,
 	parseMatchFile,
+	sameMatchFacts,
 } from "../../core/matchFile.js";
-import type { StoredReport } from "../../core/report.js";
+import type { MatchHistoryStatus, StoredReport } from "../../core/report.js";
 
 interface DeviceRecords {
 	loadMatchFiles(teamId: string): MatchFile[];
-	keepMatchFiles(files: readonly MatchFile[], teamId: string): unknown;
-	saveReport(report: StoredReport, teamId: string): void;
+	keepCompletedMatchFile(file: MatchFile, teamId: string): void;
+	saveReport(report: StoredReport, teamId: string): boolean;
+	loadReports(teamId: string): StoredReport[];
 }
 
 export function createDeviceMatchRecords(
 	records: DeviceRecords,
 ): MatchCompletion & MatchHistory {
 	return {
+		savedReportFor(teamId, matchId) {
+			return (
+				records
+					.loadReports(teamId)
+					.find((report) => report.matchId === matchId) ?? null
+			);
+		},
 		keepCompletedMatch(teamId, report, file) {
-			records.saveReport(report, teamId);
+			let historyStatus: MatchHistoryStatus = "notApplicable";
 			if (file) {
 				try {
-					records.keepMatchFiles(
-						[parseMatchFile(JSON.parse(matchFileToJson(file)))],
-						teamId,
-					);
+					const validated = parseMatchFile(JSON.parse(matchFileToJson(file)));
+					records.keepCompletedMatchFile(validated, teamId);
+					const saved = records
+						.loadMatchFiles(teamId)
+						.find((f) => f.audit.matchId === validated.audit.matchId);
+					historyStatus =
+						saved && sameMatchFacts(saved, validated) ? "kept" : "failed";
 				} catch {
-					// Preserve the report even if the match never kicked off.
+					historyStatus = "failed";
 				}
 			}
+			const reportSaved = records.saveReport(
+				{ ...report, historyStatus },
+				teamId,
+			);
+			return { historyStatus, reportSaved };
 		},
 		async filesFor(teamId) {
 			return records.loadMatchFiles(teamId);
