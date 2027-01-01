@@ -236,6 +236,76 @@ export function createHandballSession(
 	});
 }
 
+export const MAX_HANDBALL_ROSTER_AMENDMENTS = 64;
+
+export function replaceReadyHandballMember(
+	state: HandballSession,
+	usedIds: ReadonlySet<number>,
+	outgoing: number,
+	incoming: number,
+): HandballSession {
+	if (
+		state.phase !== "ready" ||
+		state.recoveryPending ||
+		state.half !== 0 ||
+		state.clock !== "stopped" ||
+		state.elapsedSeconds !== 0 ||
+		state.measuredSeconds !== 0 ||
+		state.unknownGoalkeeperSeconds !== 0 ||
+		state.participationQuality !== "measured" ||
+		!Number.isSafeInteger(incoming) ||
+		incoming <= 0 ||
+		usedIds.has(incoming) ||
+		!state.players.some((p) => p.id === outgoing) ||
+		state.players.some(
+			(p) =>
+				p.id === incoming ||
+				p.playedSeconds !== 0 ||
+				p.goalkeeperSeconds !== 0 ||
+				p.eligibleBenchSeconds !== 0 ||
+				p.expectedSeconds !== 0 ||
+				p.unavailableSeconds !== 0 ||
+				p.unknownAvailabilitySeconds !== 0,
+		)
+	)
+		throw new Error("Invalid ready handball roster amendment");
+	const roster = state.players.map((p) =>
+		p.id === outgoing ? incoming : p.id,
+	);
+	const lineup = Object.freeze(state.lineup.filter((id) => id !== outgoing));
+	const goalkeeper =
+		state.goalkeeper === outgoing ? "unknown" : state.goalkeeper;
+	const replacement = createHandballSession(
+		roster,
+		lineup,
+		goalkeeper,
+		state.profileId,
+	).players.find((p) => p.id === incoming);
+	if (!replacement) throw new Error("Invalid handball replacement");
+	const events = Object.freeze(
+		state.events.map((event) => {
+			if (
+				event.type !== "availability" ||
+				event.half !== 0 ||
+				event.elapsedSeconds !== 0
+			)
+				throw new Error("Invalid ready handball observations");
+			return Object.freeze({ ...event, ids: Object.freeze([...event.ids]) });
+		}),
+	);
+	return Object.freeze({
+		...state,
+		lineup,
+		goalkeeper,
+		events,
+		players: Object.freeze(
+			state.players.map((p) =>
+				Object.freeze({ ...(p.id === outgoing ? replacement : p) }),
+			),
+		),
+	});
+}
+
 function livePhase(phase: Phase): phase is LivePhase {
 	return phase === "active-half" || phase === "half-pause";
 }

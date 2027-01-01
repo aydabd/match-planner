@@ -1,8 +1,9 @@
 import { isHandballIdentity } from "./matchIdentity.js";
 import {
 	type Availability,
-	createHandballSession,
 	type HandballSession,
+	MAX_HANDBALL_ROSTER_AMENDMENTS,
+	replaceReadyHandballMember,
 	validateLineup,
 } from "./matchSession.js";
 import {
@@ -12,7 +13,6 @@ import {
 } from "./policy.js";
 
 const MAX_REVISIONS = 64;
-const MAX_ROSTER_AMENDMENTS = 64;
 export type PlannedParticipation =
 	| "unknown"
 	| "available"
@@ -315,7 +315,7 @@ function rosterTimeline(history: MatchPlanHistory) {
 		!Object.isFrozen(history.initialRoster) ||
 		!Object.isFrozen(history.amendments) ||
 		!Object.isFrozen(history.revisions) ||
-		!plainList(history.amendments, MAX_ROSTER_AMENDMENTS) ||
+		!plainList(history.amendments, MAX_HANDBALL_ROSTER_AMENDMENTS) ||
 		!plainList(history.revisions, MAX_REVISIONS)
 	)
 		return undefined;
@@ -477,10 +477,6 @@ function readyState(history: MatchPlanHistory, session: HandballSession) {
 	const observed = new Map<number, Availability>(
 		timeline.initial.map((id) => [id, "unknown"]),
 	);
-	const events: Extract<
-		HandballSession["events"][number],
-		{ type: "availability" }
-	>[] = [];
 	let amendment = 0;
 	for (let index = 0; index <= session.events.length; index++) {
 		while (history.amendments[amendment]?.afterEventCount === index) {
@@ -514,7 +510,6 @@ function readyState(history: MatchPlanHistory, session: HandballSession) {
 		)
 			return undefined;
 		for (const id of ids) observed.set(id, event.to);
-		events.push(event);
 	}
 	if (amendment !== history.amendments.length) return undefined;
 	for (const [index, player] of session.players.entries()) {
@@ -542,7 +537,7 @@ function readyState(history: MatchPlanHistory, session: HandballSession) {
 		)
 			return undefined;
 	}
-	return { used: timeline.used, events };
+	return { used: timeline.used };
 }
 function amendmentGeneration(
 	history: MatchPlanHistory,
@@ -600,26 +595,18 @@ export function amendMatchRoster(
 		)
 			return rejected;
 		if (
-			history.amendments.length >= MAX_ROSTER_AMENDMENTS ||
+			history.amendments.length >= MAX_HANDBALL_ROSTER_AMENDMENTS ||
 			history.revisions.length >= MAX_REVISIONS
 		)
 			return { kind: "full", history, session };
 		const { outgoing, incoming } = command;
-		const roster = Object.freeze(
-			history.scope.roster.map((id) => (id === outgoing ? incoming : id)),
+		const amendedSession = replaceReadyHandballMember(
+			session,
+			ready.used,
+			outgoing,
+			incoming,
 		);
-		const lineup = Object.freeze(
-			session.lineup.filter((id) => id !== outgoing),
-		);
-		const goalkeeper =
-			session.goalkeeper === outgoing ? "unknown" : session.goalkeeper;
-		const replacement = createHandballSession(
-			roster,
-			lineup,
-			goalkeeper,
-			session.profileId,
-		).players.find((p) => p.id === incoming);
-		if (!replacement) return rejected;
+		const roster = Object.freeze(amendedSession.players.map((p) => p.id));
 		const fact = Object.freeze({
 			type: "roster-amendment",
 			half: 0,
@@ -634,16 +621,6 @@ export function amendMatchRoster(
 			rosterRevision: history.scope.rosterRevision + 1,
 			roster,
 		});
-		const players = Object.freeze(
-			session.players.map((p) =>
-				Object.freeze({ ...(p.id === outgoing ? replacement : p) }),
-			),
-		);
-		const events = Object.freeze(
-			ready.events.map((event) =>
-				Object.freeze({ ...event, ids: Object.freeze([...event.ids]) }),
-			),
-		);
 		return {
 			kind: "amended",
 			history: Object.freeze({
@@ -651,13 +628,7 @@ export function amendMatchRoster(
 				scope,
 				amendments: Object.freeze([...history.amendments, fact]),
 			}),
-			session: Object.freeze({
-				...session,
-				players,
-				lineup,
-				goalkeeper,
-				events,
-			}),
+			session: amendedSession,
 		};
 	} catch {
 		return rejected;
