@@ -1,0 +1,1 @@
+import{J as e}from"./page-CHPP5g6Z.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
