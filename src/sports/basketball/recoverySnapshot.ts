@@ -20,8 +20,11 @@ import {
 	type StandardBasketballRecording,
 } from "./standardRecoveryJournal.js";
 import {
+	emptySeniorTacticalHistory,
 	emptyTacticalHistory,
+	readSeniorTacticalHistory,
 	readTacticalHistory,
+	type SeniorTacticalHistory,
 	type TacticalHistory,
 } from "./tacticalHistory.js";
 
@@ -61,6 +64,21 @@ const record = (value: unknown): value is Record<string, unknown> =>
 function fields(value: Record<string, unknown>, keys: readonly string[]) {
 	const own = Object.keys(value);
 	return own.length === keys.length && keys.every((key) => own.includes(key));
+}
+
+function readSnapshotIdentity(
+	identity: unknown,
+): BasketballSnapshotIdentity | undefined {
+	if (!record(identity)) return undefined;
+	if (identity.schemaVersion === 1 && fields(identity, ["schemaVersion"]))
+		return { schemaVersion: 1 };
+	if (
+		identity.schemaVersion === 2 &&
+		fields(identity, ["schemaVersion", "matchId"]) &&
+		(identity.matchId === null || isBasketballIdentity(identity.matchId))
+	)
+		return { schemaVersion: 2, matchId: identity.matchId };
+	return undefined;
 }
 
 function readPlan(
@@ -154,21 +172,8 @@ function readSnapshot(value: unknown): SnapshotResult {
 		rotationEnabled: value.rotationEnabled,
 	};
 	if (version === 4) {
-		const identity = value.identity;
-		if (
-			!record(identity) ||
-			!(
-				(identity.schemaVersion === 1 && fields(identity, ["schemaVersion"])) ||
-				(identity.schemaVersion === 2 &&
-					fields(identity, ["schemaVersion", "matchId"]) &&
-					(identity.matchId === null || isBasketballIdentity(identity.matchId)))
-			)
-		)
-			return { kind: "invalid" };
-		const parsedIdentity: BasketballSnapshotIdentity =
-			identity.schemaVersion === 1
-				? { schemaVersion: 1 }
-				: { schemaVersion: 2, matchId: identity.matchId as string | null };
+		const parsedIdentity = readSnapshotIdentity(value.identity);
+		if (!parsedIdentity) return { kind: "invalid" };
 		return {
 			kind: "valid",
 			snapshot: {
@@ -418,4 +423,209 @@ export function parseStandardBasketballSnapshot(
 	} catch {
 		return { kind: "invalid" };
 	}
+}
+
+type SeniorTacticalAudit =
+	| {
+			readonly kind: "available";
+			readonly plan: SchematicPlan;
+			readonly history: SeniorTacticalHistory;
+	  }
+	| { readonly kind: "damaged"; readonly stored: { readonly raw?: string } };
+export interface SeniorBasketballSnapshot {
+	readonly schemaVersion: 5;
+	readonly identity: BasketballSnapshotIdentity;
+	readonly actual: StandardBasketballSnapshot;
+	readonly audit: SeniorTacticalAudit;
+}
+type SeniorSnapshotResult =
+	| { readonly kind: "valid"; readonly snapshot: SeniorBasketballSnapshot }
+	| { readonly kind: "invalid" | "unsupported" };
+
+function readSeniorTactics(
+	value: unknown,
+	recording: StandardBasketballRecording,
+) {
+	if (!record(value) || !fields(value, ["plan", "history"])) return undefined;
+	const plan = readPlan(value.plan, recording.session.lineup);
+	const history = readSeniorTacticalHistory(value.history, recording);
+	return plan && history ? { plan, history } : undefined;
+}
+
+function seniorCore(identity: BasketballSnapshotIdentity, actualRaw: string) {
+	const core = `{"schemaVersion":5,"identity":${JSON.stringify(identity)},"actual":${actualRaw}}`;
+	if (core.length > MAX_BASKETBALL_SNAPSHOT_LENGTH)
+		throw new Error("Oversized senior basketball snapshot");
+	return core;
+}
+function seniorTacticalPrefix(core: string) {
+	return `${core.slice(0, -1)},"tactical":`;
+}
+function withSeniorTactics(core: string, tacticalRaw?: string) {
+	if (tacticalRaw === undefined) return core;
+	const raw = `${seniorTacticalPrefix(core)}${tacticalRaw}}`;
+	if (raw.length > MAX_BASKETBALL_SNAPSHOT_LENGTH)
+		throw new BasketballAuditHeadroomError();
+	return raw;
+}
+
+export function encodeSeniorBasketballSnapshot(
+	recording: StandardBasketballRecording,
+	savedWallMs: number,
+	identityValue: unknown,
+	plan: unknown,
+	history: unknown,
+): string {
+	const identity = readSnapshotIdentity(identityValue);
+	if (!identity) throw new Error("Invalid senior basketball identity");
+	const core = seniorCore(
+		identity,
+		encodeStandardBasketballSnapshot(recording, savedWallMs),
+	);
+	const tactical = readSeniorTactics({ plan, history }, recording);
+	if (!tactical) throw new Error("Invalid senior tactical audit");
+	return withSeniorTactics(core, JSON.stringify(tactical));
+}
+
+/** A valid exact v3 core is recoverable even when the optional tactical tail is damaged. */
+export function parseSeniorBasketballSnapshot(
+	raw: unknown,
+): SeniorSnapshotResult {
+	if (typeof raw !== "string" || raw.length > MAX_BASKETBALL_SNAPSHOT_LENGTH)
+		return { kind: "invalid" };
+	try {
+		const value: unknown = JSON.parse(raw);
+		if (!record(value)) return { kind: "invalid" };
+		if (
+			typeof value.schemaVersion === "number" &&
+			Number.isSafeInteger(value.schemaVersion) &&
+			value.schemaVersion > 5
+		)
+			return { kind: "unsupported" };
+		const hasTactics = Object.keys(value).includes("tactical");
+		if (
+			value.schemaVersion !== 5 ||
+			!fields(value, [
+				"schemaVersion",
+				"identity",
+				"actual",
+				...(hasTactics ? ["tactical"] : []),
+			])
+		)
+			return { kind: "invalid" };
+		const identity = readSnapshotIdentity(value.identity);
+		if (!identity || !record(value.actual)) return { kind: "invalid" };
+		const actualRaw = JSON.stringify(value.actual);
+		const actual = parseStandardBasketballSnapshot(actualRaw);
+		if (actual.kind !== "valid") return { kind: actual.kind };
+		const core = seniorCore(identity, actualRaw);
+		const snapshot = {
+			schemaVersion: 5 as const,
+			identity,
+			actual: actual.snapshot,
+		};
+		if (!hasTactics)
+			return raw === core
+				? {
+						kind: "valid",
+						snapshot: { ...snapshot, audit: { kind: "damaged", stored: {} } },
+					}
+				: { kind: "invalid" };
+		const prefix = seniorTacticalPrefix(core);
+		if (!raw.startsWith(prefix) || !raw.endsWith("}"))
+			return { kind: "invalid" };
+		const tacticalRaw = raw.slice(prefix.length, -1);
+		JSON.parse(tacticalRaw);
+		const tactical = readSeniorTactics(
+			value.tactical,
+			actual.snapshot.recording,
+		);
+		const audit: SeniorTacticalAudit =
+			tactical && JSON.stringify(tactical) === tacticalRaw
+				? { kind: "available", ...tactical }
+				: { kind: "damaged", stored: { raw: tacticalRaw } };
+		return { kind: "valid", snapshot: { ...snapshot, audit } };
+	} catch {
+		return { kind: "invalid" };
+	}
+}
+
+/** Reparse an associated stored record, never accept a standalone untrusted audit literal. */
+export function encodeDamagedSeniorBasketballSnapshot(
+	recording: StandardBasketballRecording,
+	savedWallMs: number,
+	identityValue: unknown,
+	priorRaw: unknown,
+): string {
+	const identity = readSnapshotIdentity(identityValue);
+	const prior = parseSeniorBasketballSnapshot(priorRaw);
+	if (
+		!identity ||
+		prior.kind !== "valid" ||
+		prior.snapshot.audit.kind !== "damaged" ||
+		JSON.stringify(prior.snapshot.identity) !== JSON.stringify(identity) ||
+		prior.snapshot.actual.profileId !== recording.session.profileId ||
+		JSON.stringify(prior.snapshot.actual.recording.journal.roster) !==
+			JSON.stringify(recording.journal.roster)
+	)
+		throw new Error("Invalid retained senior tactical audit scope");
+	const core = seniorCore(
+		identity,
+		encodeStandardBasketballSnapshot(recording, savedWallMs),
+	);
+	const tacticalRaw = prior.snapshot.audit.stored.raw;
+	if (tacticalRaw !== undefined) {
+		const tactical = readSeniorTactics(JSON.parse(tacticalRaw), recording);
+		if (tactical && JSON.stringify(tactical) === tacticalRaw)
+			throw new BasketballAuditConflictError();
+	}
+	return withSeniorTactics(core, tacticalRaw);
+}
+
+export function sameSeniorRecoveryRecord(
+	recording: StandardBasketballRecording,
+	identity: BasketballSnapshotIdentity,
+	raw: string,
+	associatedRaw?: string,
+): boolean {
+	const senior = parseSeniorBasketballSnapshot(raw);
+	const legacy =
+		senior.kind === "valid" ? undefined : parseStandardBasketballSnapshot(raw);
+	const actual =
+		senior.kind === "valid"
+			? senior.snapshot.actual
+			: legacy?.kind === "valid"
+				? legacy.snapshot
+				: undefined;
+	if (
+		!actual ||
+		actual.profileId !== recording.session.profileId ||
+		JSON.stringify(actual.recording.journal.roster) !==
+			JSON.stringify(recording.journal.roster)
+	)
+		return false;
+	const saved =
+		senior.kind === "valid"
+			? senior.snapshot.identity
+			: ({ schemaVersion: 1 } as const);
+	const currentId = identity.schemaVersion === 2 ? identity.matchId : null;
+	const savedId = saved.schemaVersion === 2 ? saved.matchId : null;
+	return currentId !== null || savedId !== null
+		? currentId !== null && currentId === savedId
+		: raw === associatedRaw;
+}
+
+export function readStandardBasketballTacticalAudit(
+	snapshot: StandardBasketballSnapshot | SeniorBasketballSnapshot,
+): SeniorTacticalAudit {
+	return snapshot.schemaVersion === 5
+		? snapshot.audit
+		: {
+				kind: "available",
+				plan: disabledSchematicPlan,
+				history: emptySeniorTacticalHistory(
+					"unknown-prefix",
+					snapshot.recording,
+				),
+			};
 }

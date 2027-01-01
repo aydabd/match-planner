@@ -19,10 +19,10 @@ sequenceDiagram
     B->>S: setupPage()
     S->>P: initPage(start)
     alt Denied preview route
-        P-->>C: Alert; return false
+        P-->>C: Alert, then return false
         S->>S: Return before accessing match storage
     else Inactive practice route
-        P-->>C: Show practice invitation; return false
+        P-->>C: Show practice invitation, then return false
         S->>S: Return before accessing match storage
     else Route allowed
         S->>I: clearMatchStartIntent(teamId)
@@ -44,7 +44,7 @@ sequenceDiagram
             C->>S: F02 Start selected roster and setup
             S->>D: hasSavedSession()
             alt Saved raw record now exists
-                S->>B: Navigate to Match; callback returns false
+                S->>B: Navigate to Match (callback returns false)
             else 11v11
                 alt Active team has changed
                     S-->>C: Stay on Start (callback false)
@@ -58,7 +58,7 @@ sequenceDiagram
                         I->>I: Generate random token and snapshot digest
                         I->>L: Recheck snapshot and marker absence
                         I->>T: Write token plus digest
-                        I->>L: Write opaque token; verify both markers and snapshot
+                        I->>L: Write opaque token, then verify both markers and snapshot
                         alt Token confirmed and team unchanged
                             I-->>S: Token
                             S->>B: Navigate to Match?start=token
@@ -91,22 +91,22 @@ sequenceDiagram
     B->>M: F03 Load /match/ with optional start query
     M->>P: initPage(match)
     alt Denied preview route
-        P-->>C: Alert; return false
+        P-->>C: Alert, then return false
         M->>M: Return before capture or draft reads
     else Inactive practice route
-        P-->>C: Show practice invitation; return false
+        P-->>C: Show practice invitation, then return false
         M->>M: Return before capture or draft reads
     else Route allowed
         M->>D: captureSavedSession()
         D->>I: readItem(active-team raw session)
         D-->>M: Captured team and raw record
         M->>D: loadSession(selection)
-        D->>D: decodeSavedSession(raw); validate actual assignment
+        D->>D: decodeSavedSession(raw), then validate actual assignment
         D-->>M: Decoded session or null
         M->>I: readMatchStartSnapshot(teamId)
-        Note over M: Parse draft only with start; 11v11 parses captured setup; other formats call loadMatchSetup()
+        Note over M: Parse draft only with start. 11v11 parses captured setup. Other formats call loadMatchSetup()
         M->>I: consumeMatchStartIntent(teamId, start, snapshot)
-        I->>I: Read and consume matching markers; verify removal, token, snapshot and digest
+        I->>I: Read and consume matching markers, then verify removal, token, snapshot and digest
         I-->>M: Boolean confirmation
         Note over M: Confirmed start also requires unchanged active team
         M->>D: isCurrentSavedSession(selection)
@@ -117,7 +117,7 @@ sequenceDiagram
                 M->>B: history.replaceState removes start query
             end
             alt Raw record exists but cannot be decoded
-                M-->>C: F04 Block match; preserve raw record; show discard control
+                M-->>C: F04 Block match, preserve raw record and show discard control
                 C->>M: First discard tap
                 M-->>C: confirmWithSecondTap requests confirmation
                 C->>M: Second confirmation tap
@@ -131,15 +131,15 @@ sequenceDiagram
                         M->>B: Navigate to Start
                     else readItem returns a record
                         D-->>M: false
-                        M-->>C: Show changed-record message; remain blocked
+                        M-->>C: Show changed-record message and remain blocked
                     end
                 else Captured record stale or absent
                     D-->>M: false
-                    M-->>C: Show changed-record message; remain blocked
+                    M-->>C: Show changed-record message and remain blocked
                 end
             else Valid session exists
                 M->>V: F05 resume(session, selection)
-                V->>D: Check captured team/raw; loadLive rechecks before persistence
+                V->>D: Check captured team/raw (loadLive rechecks before persistence)
                 alt Cannot load current selection
                     V-->>M: false
                     M->>B: Reload
@@ -148,22 +148,22 @@ sequenceDiagram
                     alt Not saved running, not playing or invalid actual assignment
                         V->>V: Return without counting away time
                     else Invalid or future wall-clock anchor
-                        V-->>C: Show unknown elapsed notice; return
+                        V-->>C: Show unknown elapsed notice, then return
                     else Active practice
-                        V->>V: Set away to zero; reanchor clock; start timer
+                        V->>V: Set away to zero, reanchor clock and start timer
                     else Ordinary route
-                        V->>V: Start timer; count elapsed seconds within match limits
+                        V->>V: Start timer and count elapsed seconds within match limits
                     end
                     V-->>C: Restore actual match
                 end
-            else No saved record; valid draft/setup; permitted start
+            else No saved record, valid draft/setup and permitted start
                 M->>V: F06 start(draft, setup, selection)
-                V->>D: Verify current empty selection; loadLive rechecks after async preparation
+                V->>D: Verify current empty selection (loadLive rechecks after async preparation)
                 alt Selection changed
                     V-->>M: false
                     M->>B: Reload
                 else Loaded
-                    V-->>C: Prepared lineup; await kickoff
+                    V-->>C: Prepared lineup, await kickoff
                 end
             else No eligible match
                 M-->>C: F07 Empty state / Back to Start

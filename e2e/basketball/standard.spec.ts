@@ -10,6 +10,34 @@ const requirement = {
 };
 const btn = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true });
+async function savedRecoveryRaw(page: Page) {
+	await expect(page.locator("#recovery-status")).toContainText(
+		"Matchen sparad lokalt",
+	);
+	return page.evaluate(() => {
+		const key = Object.keys(sessionStorage)[0];
+		const raw = key && sessionStorage.getItem(key);
+		if (!raw) throw new Error("Missing acknowledged recovery record");
+		return raw;
+	});
+}
+async function failNextRecoveryWrite(page: Page) {
+	await page.evaluate(() => {
+		const native = Storage.prototype.setItem;
+		const key = Object.keys(sessionStorage)[0];
+		if (!key || !sessionStorage.getItem(key))
+			throw new Error("Missing recovery record for quota fixture");
+		Storage.prototype.setItem = function (name, value) {
+			if (this === sessionStorage && name === key) {
+				Storage.prototype.setItem = native;
+				const failure = new Error("Synthetic storage quota failure");
+				failure.name = "QuotaExceededError";
+				throw failure;
+			}
+			native.call(this, name, value);
+		};
+	});
+}
 async function observe(
 	page: Page,
 	remaining: string,
@@ -213,16 +241,31 @@ test(
 		await observe(page, "600", "running", "unknown");
 		await observe(page, "540", "running", "confirmed-lineup");
 		const savedBeforePlan = await page.evaluate(() =>
-			Object.entries(sessionStorage),
+			JSON.parse(Object.values(sessionStorage)[0] ?? "null"),
 		);
 		await btn(page, "Planera placeringar").click();
 		await btn(page, "Föreslå placeringar").click();
 		await btn(page, "Bekräfta placeringar").click();
 		await expect(page.locator("#plan-markers button")).toHaveCount(5);
-		expect(await page.evaluate(() => Object.entries(sessionStorage))).toEqual(
-			savedBeforePlan,
-		);
+		await expect
+			.poll(() =>
+				page.evaluate(() =>
+					JSON.parse(Object.values(sessionStorage)[0] ?? "null"),
+				),
+			)
+			.toMatchObject({
+				schemaVersion: 5,
+				actual: { journal: savedBeforePlan.actual.journal },
+				tactical: {
+					history: {
+						revisions: [expect.objectContaining({ provenance: "planned" })],
+					},
+				},
+			});
 		await page.reload();
+		const pendingRaw = await page.evaluate(
+			() => Object.values(sessionStorage)[0],
+		);
 		await expect(page.getByLabel("Matchprofil", { exact: true })).toHaveValue(
 			"",
 		);
@@ -246,10 +289,10 @@ test(
 		await expect(btn(page, "Planera placeringar")).toBeDisabled();
 		await expect(btn(page, "Planera placeringar")).toHaveAttribute(
 			"aria-pressed",
-			"false",
+			"true",
 		);
-		await expect(page.locator("#plan-markers button")).toHaveCount(0);
-		await expect(page.locator("#plan-status")).toContainText("återställs inte");
+		await expect(page.locator("#plan-markers button")).toHaveCount(5);
+		await expect(page.locator("#tactical-revisions li")).toHaveCount(1);
 		await page
 			.getByLabel("Kvar på officiell klocka (sekunder)", { exact: true })
 			.fill("480");
@@ -263,10 +306,41 @@ test(
 		await btn(page, "Bekräfta aktuellt läge").click();
 		await expect(page.locator("#status")).toContainText("måste motsvara");
 		await expect(btn(page, "Registrera klockobservation")).toBeHidden();
+		expect(await page.evaluate(() => Object.values(sessionStorage)[0])).toBe(
+			pendingRaw,
+		);
+		await page.reload();
+		expect(await page.evaluate(() => Object.values(sessionStorage)[0])).toBe(
+			pendingRaw,
+		);
+		await btn(page, "Återuppta sparad match").click();
+		await page
+			.getByLabel("Kvar på officiell klocka (sekunder)", { exact: true })
+			.fill("480");
+		await page
+			.getByLabel("Officiell klocka", { exact: true })
+			.selectOption("stopped");
 		await actualPeriod.fill("1");
 		await btn(page, "Bekräfta aktuellt läge").click();
 		await expect(page.getByTestId("elapsed")).toHaveText("01:00");
 		await expect(btn(page, "Planera placeringar")).toBeEnabled();
+		const pendingJournal = JSON.parse(JSON.parse(pendingRaw).actual.journal);
+		const synchronizedJournal = JSON.parse(
+			JSON.parse(await savedRecoveryRaw(page)).actual.journal,
+		);
+		expect(synchronizedJournal).toEqual({
+			...pendingJournal,
+			actions: [
+				...pendingJournal.actions,
+				{
+					type: "resynchronize",
+					period: 1,
+					elapsedTicks: 1200,
+					clock: "stopped",
+					lineup: [1, 2, 3, 4, 5],
+				},
+			],
+		});
 		await observe(page, "480", "running", "unknown");
 		await observe(page, "0", "stopped", "confirmed-lineup");
 		await btn(page, "Avsluta period").click();
@@ -542,9 +616,9 @@ test(
 		await expect(page.locator("#plan-rule-source a")).toHaveCount(0);
 		await expect(page.locator("#standard-plan-note")).toBeVisible();
 		await expect(page.locator("#standard-plan-note")).toContainText(
-			"ingen planhistorik",
+			"inte observationer",
 		);
-		await expect(page.locator("#tactical-reverse")).toBeHidden();
+		await expect(page.locator("#tactical-reverse")).toBeDisabled();
 		await suggest.click();
 		await expect(markers).toHaveCount(0);
 		await apply.click();
@@ -610,7 +684,12 @@ test(
 				.getByLabel("Bekräfta registrerad klocktid för bytet", { exact: true })
 				.check();
 			await btn(page, "Registrera ändring").click();
-			await expect(marker(incoming)).toHaveAttribute("data-spot", spot ?? "");
+			if (opportunity === "confirmed")
+				await expect(marker(incoming)).toHaveAttribute("data-spot", spot ?? "");
+			else {
+				await expect(marker(incoming)).toHaveCount(0);
+				await expect(btn(page, `Spelare ${incoming} på plan`)).toBeVisible();
+			}
 		}
 		await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
 		await expect(page.locator("#standard-measured")).toHaveText("01:00");
@@ -717,6 +796,7 @@ test(
 		await apply.click();
 		await page.getByRole("tab", { name: "Start", exact: true }).click();
 		await selectOrangeU11(page);
+		page.once("dialog", (dialog) => dialog.accept());
 		await btn(page, "Bekräfta trupp och fortsätt").click();
 		await expect(toggle).toHaveAttribute("aria-pressed", "false");
 		await expect(page.locator("#plan-markers button")).toHaveCount(0);
@@ -887,3 +967,264 @@ for (const selectedProfile of [profile, fibaProfile])
 			await expect(estimate).toHaveText("—");
 		},
 	);
+
+test(
+	"senior confirmed placements and their planned history remain separate from actual play",
+	requirement,
+	async ({ page }) => {
+		await page.goto("./");
+		await page
+			.getByLabel("Matchprofil", { exact: true })
+			.selectOption(fibaProfile);
+		await page
+			.getByRole("spinbutton", { name: "Antal spelare", exact: true })
+			.fill("8");
+		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await btn(page, "Planera placeringar").click();
+		await btn(page, "Föreslå placeringar").click();
+		await btn(page, "Bekräfta placeringar").click();
+		await expect(page.locator("#plan-markers button")).toHaveCount(5);
+		await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
+		await expect(page.locator("#tactical-revisions li")).toHaveCount(1);
+		await expect(page.locator("#tactical-revisions li")).toContainText(
+			"Ej observerad",
+		);
+		await page.getByRole("tab", { name: "Match", exact: true }).click();
+		await expect(page.locator("#last-event")).toHaveText("");
+		await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+		await btn(page, "Ångra senaste planändring").click();
+		await expect(page.locator("#plan-markers button")).toHaveCount(0);
+		await expect(page.locator("#tactical-revisions li")).toHaveCount(2);
+		await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	},
+);
+
+test(
+	"senior optional quota failure retains actual and plan until coach explicitly turns recovery off",
+	requirement,
+	async ({ page }) => {
+		await page.goto("./");
+		test.skip(
+			new URL(page.url()).pathname !== "/",
+			"Local nested mount is deliberately denied",
+		);
+		await page
+			.getByLabel("Matchprofil", { exact: true })
+			.selectOption(fibaProfile);
+		await page
+			.getByRole("spinbutton", { name: "Antal spelare", exact: true })
+			.fill("8");
+		await btn(page, "Spara match lokalt").click();
+		await expect(page.locator("#recovery-status")).toContainText(
+			"bekräftat lag",
+		);
+		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await btn(page, "Planera placeringar").click();
+		await btn(page, "Föreslå placeringar").click();
+		const raw = await savedRecoveryRaw(page);
+		await failNextRecoveryWrite(page);
+		await btn(page, "Bekräfta placeringar").click();
+		await expect(page.locator("#plan-markers button")).toHaveCount(0);
+		expect(await page.evaluate(() => Object.values(sessionStorage)[0])).toBe(
+			raw,
+		);
+		await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+		await btn(page, "Starta matchen").click();
+		await observe(page, "600", "running", "unknown");
+		await observe(page, "590", "stopped", "confirmed-lineup");
+		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+		expect(await page.evaluate(() => Object.values(sessionStorage)[0])).toBe(
+			raw,
+		);
+		await page.getByRole("tab", { name: "Start", exact: true }).click();
+		await expect(page.locator("#recovery-status")).toContainText(
+			"sparutrymme är fullt",
+		);
+		await btn(page, "Avsluta lokal sparning (behåll sparad match)").click();
+		await expect(btn(page, "Spara match lokalt")).toBeVisible();
+		await page.getByRole("tab", { name: "Match", exact: true }).click();
+		await btn(page, "Föreslå placeringar").click();
+		await btn(page, "Bekräfta placeringar").click();
+		await expect(page.locator("#plan-markers button")).toHaveCount(5);
+		expect(await page.evaluate(() => Object.values(sessionStorage)[0])).toBe(
+			raw,
+		);
+		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+	},
+);
+
+test(
+	"senior explicit matching deletion retains actual play and permits memory-only planning",
+	requirement,
+	async ({ page }) => {
+		await page.goto("./");
+		test.skip(
+			new URL(page.url()).pathname !== "/",
+			"Local nested mount is deliberately denied",
+		);
+		await page
+			.getByLabel("Matchprofil", { exact: true })
+			.selectOption(fibaProfile);
+		await btn(page, "Spara match lokalt").click();
+		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await savedRecoveryRaw(page);
+		await btn(page, "Starta matchen").click();
+		await observe(page, "600", "running", "unknown");
+		await observe(page, "590", "stopped", "confirmed-lineup");
+		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+		await btn(page, "Planera placeringar").click();
+		await btn(page, "Föreslå placeringar").click();
+		await btn(page, "Bekräfta placeringar").click();
+		await expect(page.locator("#plan-markers button")).toHaveCount(5);
+		const marker = (id: number) =>
+			page
+				.locator("#plan-markers")
+				.getByRole("button", { name: new RegExp(`^Spelare ${id} `) });
+		const firstSpot = await marker(1).getAttribute("data-spot");
+		const secondSpot = await marker(2).getAttribute("data-spot");
+		const original = JSON.parse(await savedRecoveryRaw(page));
+		expect(original.tactical.history.revisions).toHaveLength(1);
+		await page.getByRole("tab", { name: "Start", exact: true }).click();
+		await btn(page, "Radera sparad match").click();
+		await expect(page.locator("#recovery-status")).toContainText("raderats");
+		await expect(btn(page, "Spara match lokalt")).toBeVisible();
+		await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
+		await expect(page.locator("#tactical-coverage")).toContainText(
+			"Tidigare planbeslut är okända",
+		);
+		await expect(page.locator("#tactical-revisions li")).toHaveCount(0);
+		await page.getByRole("tab", { name: "Match", exact: true }).click();
+		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+		await expect(page.locator("#plan-markers button")).toHaveCount(5);
+		await expect(marker(1)).toHaveAttribute("data-spot", firstSpot ?? "");
+		await expect(marker(2)).toHaveAttribute("data-spot", secondSpot ?? "");
+		await marker(1).click();
+		await marker(2).click();
+		await expect(marker(1)).toHaveAttribute("data-spot", secondSpot ?? "");
+		await expect(marker(2)).toHaveAttribute("data-spot", firstSpot ?? "");
+		await expect(page.locator("#plan-markers button")).toHaveCount(5);
+		await expect(page.locator("#tactical-revisions li")).toHaveCount(1);
+		expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+		await page.getByRole("tab", { name: "Start", exact: true }).click();
+		await btn(page, "Spara match lokalt").click();
+		expect(JSON.parse(await savedRecoveryRaw(page))).toMatchObject({
+			actual: { journal: original.actual.journal },
+			tactical: {
+				history: {
+					coverage: "unknown-prefix",
+					revisions: [expect.objectContaining({ provenance: "planned" })],
+				},
+			},
+		});
+	},
+);
+
+test(
+	"senior damaged audit preserves the exact prior bytes until synchronization and explicit restart",
+	requirement,
+	async ({ page }) => {
+		await page.goto("./");
+		test.skip(
+			new URL(page.url()).pathname !== "/",
+			"Local nested mount is deliberately denied",
+		);
+		await page
+			.getByLabel("Matchprofil", { exact: true })
+			.selectOption(fibaProfile);
+		await btn(page, "Spara match lokalt").click();
+		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await savedRecoveryRaw(page);
+		await btn(page, "Starta matchen").click();
+		await observe(page, "600", "running", "unknown");
+		await observe(page, "590", "stopped", "confirmed-lineup");
+		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+		await savedRecoveryRaw(page);
+		await page.reload();
+		const damaged = await page.evaluate(() => {
+			const key = Object.keys(sessionStorage)[0];
+			if (!key) throw new Error("Missing saved match key");
+			const raw = sessionStorage.getItem(key);
+			if (!raw) throw new Error("Missing saved match");
+			const prefix = raw.slice(
+				0,
+				raw.indexOf(',"tactical":') + ',"tactical":'.length,
+			);
+			const next = `${prefix}{ "damaged": true }}`;
+			sessionStorage.setItem(key, next);
+			return next;
+		});
+		await btn(page, "Återuppta sparad match").click();
+		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+		await expect(btn(page, "Påbörja ny planhistorik")).toBeHidden();
+		expect(await page.evaluate(() => Object.values(sessionStorage)[0])).toBe(
+			damaged,
+		);
+		await page
+			.getByLabel("Aktuell officiell period", { exact: true })
+			.fill("1");
+		await page
+			.getByLabel("Kvar på officiell klocka (sekunder)", { exact: true })
+			.fill("590");
+		await page
+			.getByLabel("Officiell klocka", { exact: true })
+			.selectOption("stopped");
+		await btn(page, "Bekräfta aktuellt läge").click();
+		const beforeRestart = await page.evaluate(
+			() => Object.values(sessionStorage)[0],
+		);
+		expect(beforeRestart.endsWith(',"tactical":{ "damaged": true }}')).toBe(
+			true,
+		);
+		await expect(btn(page, "Påbörja ny planhistorik")).toBeVisible();
+		await btn(page, "Påbörja ny planhistorik").click();
+		const restarted = await page.evaluate(() =>
+			JSON.parse(Object.values(sessionStorage)[0]),
+		);
+		expect(restarted.actual.journal).toEqual(
+			JSON.parse(beforeRestart).actual.journal,
+		);
+		expect(restarted.tactical.history).toMatchObject({
+			coverage: "unknown-prefix",
+			revisions: [],
+		});
+		await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+	},
+);
+
+test(
+	"confirmed Easy setup after a Senior capture failure restores existing Easy recovery controls",
+	requirement,
+	async ({ page }) => {
+		await page.goto("./");
+		test.skip(
+			new URL(page.url()).pathname !== "/",
+			"Local nested mount is deliberately denied",
+		);
+		await page
+			.getByLabel("Matchprofil", { exact: true })
+			.selectOption(fibaProfile);
+		await btn(page, "Spara match lokalt").click();
+		await btn(page, "Bekräfta trupp och fortsätt").click();
+		const raw = await savedRecoveryRaw(page);
+		await failNextRecoveryWrite(page);
+		await btn(page, "Spelare 1 på plan").click();
+		await btn(page, "Spelare 6 på bänk").click();
+		await page.getByRole("tab", { name: "Start", exact: true }).click();
+		const off = btn(page, "Avsluta lokal sparning (behåll sparad match)");
+		await expect(off).toBeEnabled();
+		await expect(page.locator("#recovery-status")).toContainText(
+			"sparutrymme är fullt",
+		);
+		await selectOrangeU11(page);
+		await expect(off).toBeVisible();
+		await btn(page, "Bekräfta trupp och fortsätt").click();
+		await page.getByRole("tab", { name: "Start", exact: true }).click();
+		await expect(off).toBeHidden();
+		await expect(btn(page, "Spara match lokalt")).toBeVisible();
+		await expect(btn(page, "Återuppta sparad match")).toBeVisible();
+		expect(await page.evaluate(() => Object.values(sessionStorage)[0])).toBe(
+			raw,
+		);
+	},
+);
