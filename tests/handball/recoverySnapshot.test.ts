@@ -1,17 +1,25 @@
 import { expect, it } from "vitest";
 import {
 	applyHandballAction,
+	availabilityObservation,
 	createHandballSession,
 	markHandballSessionRecovered,
 } from "../../src/sports/handball/matchSession.js";
-import { MAX_HANDBALL_JOURNAL_ACTIONS } from "../../src/sports/handball/recoveryJournal.js";
+import {
+	appendOrderedHandballAction,
+	beginOrderedHandballJournal,
+	MAX_HANDBALL_JOURNAL_ACTIONS,
+	prepareOrderedHandballAction,
+} from "../../src/sports/handball/recoveryJournal.js";
 import {
 	encodeHandballSnapshot,
+	encodePlanningHandballSnapshot,
 	type HandballRecoverySnapshot,
 	handballSnapshotFits,
 	handballSnapshotIdentity,
 	MAX_HANDBALL_SNAPSHOT_BYTES,
 	readHandballSnapshot,
+	readPlanningHandballSnapshot,
 	sameHandballRecoveryIdentity,
 } from "../../src/sports/handball/recoverySnapshot.js";
 
@@ -456,3 +464,299 @@ it("retains a bounded damaged audit until growth would exceed the exact envelope
 	).toThrow();
 	expect(raw).toBe(JSON.stringify(nearCap));
 });
+
+it("recovers accepted numeric plans at actual historical anchors without enabling runtime v4", () => {
+	const matchId = "a1234567-1234-4123-8123-123456789abc";
+	const journal = beginOrderedHandballJournal(
+		matchId,
+		JSON.stringify({ ...snapshot.journal, actions: [] }),
+	);
+	const plan = {
+		actionIndex: 0,
+		participation: Object.fromEntries(
+			snapshot.journal.roster.map((id) => [id, "available"]),
+		),
+		lineup: snapshot.journal.lineup,
+		goalkeeper: 1,
+	};
+	const raw = JSON.stringify({
+		version: 4,
+		confirmed: true,
+		journal: JSON.parse(journal),
+		attackPlan: { enabled: false, placements: {} },
+		review: snapshot.review,
+		acceptedPlans: [plan],
+	});
+	expect(readHandballSnapshot(raw)).toEqual({ status: "unsupported" });
+	expect(readPlanningHandballSnapshot(raw)).toMatchObject({
+		status: "valid",
+		session: setup(),
+		planning: {
+			status: "valid",
+			history: { revisions: [{ sequence: 1, prior: 0, lineup: plan.lineup }] },
+			anchors: [0],
+		},
+	});
+});
+
+const planningId = "a1234567-1234-4123-8123-123456789abc";
+const readyOrdered = () =>
+	beginOrderedHandballJournal(
+		planningId,
+		JSON.stringify({ ...snapshot.journal, actions: [] }),
+	);
+function appendPlanning(
+	raw: string,
+	action: Parameters<typeof prepareOrderedHandballAction>[1],
+) {
+	return appendOrderedHandballAction(
+		raw,
+		prepareOrderedHandballAction(raw, action),
+	);
+}
+const accepted = (
+	actionIndex = 0,
+	roster: readonly number[] = snapshot.journal.roster,
+	lineup: readonly number[] = snapshot.journal.lineup,
+	goalkeeper = 1,
+) => ({
+	actionIndex,
+	participation: Object.fromEntries(
+		roster.map((id) => [id, "available"] as const),
+	),
+	lineup,
+	goalkeeper,
+});
+function v4(raw: string, fields: object = {}) {
+	return {
+		version: 4,
+		confirmed: true,
+		journal: JSON.parse(raw),
+		attackPlan: { enabled: false, placements: {} },
+		review: snapshot.review,
+		...fields,
+	} as const;
+}
+it("reconstructs r1 and r2 around an actual roster replacement without storing the roster ledger twice", () => {
+	const raw = appendPlanning(readyOrdered(), {
+		type: "roster-amendment",
+		outgoing: 8,
+		incoming: 9,
+	});
+	const first = accepted(),
+		second = accepted(1, [1, 2, 3, 4, 5, 6, 7, 9]);
+	const input = v4(raw, { acceptedPlans: [first, second] });
+	const result = readPlanningHandballSnapshot(JSON.stringify(input));
+	expect(result).toMatchObject({
+		status: "valid",
+		planning: {
+			status: "valid",
+			anchors: [0, 1],
+			history: {
+				amendments: [
+					{
+						afterEventCount: 0,
+						priorPlanSequence: 1,
+						outgoing: 8,
+						incoming: 9,
+					},
+				],
+				revisions: [
+					{ sequence: 1, scope: { roster: first.lineup.concat([8]) } },
+					{ sequence: 2, scope: { roster: [1, 2, 3, 4, 5, 6, 7, 9] } },
+				],
+			},
+		},
+		session: {
+			players: expect.arrayContaining([{ ...setup().players[7], id: 9 }]),
+		},
+	});
+	if (result.status !== "valid" || !("currentAttack" in result))
+		throw new Error("Expected valid v4");
+	expect(
+		JSON.parse(encodePlanningHandballSnapshot(result.snapshot, result.session)),
+	).toEqual(input);
+});
+it("preserves independent actual recovery and exact quarantined fields, rejects repeated no-op and future anchors", () => {
+	const raw = appendPlanning(readyOrdered(), start);
+	for (const field of [
+		{ bad: true },
+		[accepted(), accepted()],
+		[accepted(1)],
+		[accepted(2)],
+	]) {
+		const result = readPlanningHandballSnapshot(
+			JSON.stringify(v4(raw, { acceptedPlans: field })),
+		);
+		expect(result).toMatchObject({
+			status: "valid",
+			session: applyHandballAction(setup(), start),
+			planning: { status: "damaged", raw: JSON.stringify(field) },
+		});
+		if (result.status !== "valid") throw new Error("Expected actual recovery");
+		expect(result.snapshot).not.toHaveProperty("acceptedPlans");
+	}
+	expect(readPlanningHandballSnapshot(JSON.stringify(v4(raw)))).toMatchObject({
+		status: "valid",
+		planning: { status: "unknown" },
+	});
+	expect(
+		readPlanningHandballSnapshot(
+			JSON.stringify({
+				...snapshot,
+				journal: { ...snapshot.journal, actions: [] },
+				attackPlan: { enabled: false, placements: {} },
+			}),
+		),
+	).toMatchObject({ status: "valid", planning: { status: "unconfirmed" } });
+	expect(readPlanningHandballSnapshot(JSON.stringify(snapshot))).toMatchObject({
+		status: "valid",
+		planning: { status: "unknown" },
+	});
+});
+it("validates tactical eligibility at a historical legacy-v2 prefix and cannot use a retired player at a later anchor", () => {
+	const observed = availabilityObservation(
+		setup(),
+		[8],
+		"unknown",
+		"available",
+		0,
+		false,
+	);
+	const prefix = beginOrderedHandballJournal(
+		planningId,
+		JSON.stringify({ ...snapshot.journal, version: 2, actions: [observed] }),
+	);
+	const raw = appendPlanning(prefix, {
+		type: "roster-amendment",
+		outgoing: 2,
+		incoming: 9,
+	});
+	const tactic = {
+		coverage: "complete",
+		revisions: [
+			{
+				sequence: 1,
+				prior: 0,
+				actionIndex: 0,
+				provenance: "planned",
+				before: {},
+				after: { V6: 2 },
+			},
+		],
+	};
+	expect(
+		readPlanningHandballSnapshot(
+			JSON.stringify(
+				v4(raw, { acceptedPlans: [accepted()], tacticalHistory: tactic }),
+			),
+		),
+	).toMatchObject({
+		status: "valid",
+		planning: { status: "valid", anchors: [0] },
+		tactical: { status: "valid", history: tactic },
+	});
+	const late = {
+		...tactic,
+		revisions: [{ ...tactic.revisions[0], actionIndex: 2 }],
+	};
+	expect(
+		readPlanningHandballSnapshot(
+			JSON.stringify(v4(raw, { tacticalHistory: late })),
+		),
+	).toMatchObject({
+		status: "valid",
+		tactical: { status: "damaged", raw: JSON.stringify(late) },
+	});
+});
+
+it("retains distinct same-anchor plan revisions but cannot amend after full revision capacity", () => {
+	const revisions = Array.from({ length: 64 }, (_, i) =>
+		accepted(
+			0,
+			snapshot.journal.roster,
+			snapshot.journal.lineup,
+			i % 2 === 0 ? 1 : 2,
+		),
+	);
+	const full = readPlanningHandballSnapshot(
+		JSON.stringify(v4(readyOrdered(), { acceptedPlans: revisions })),
+	);
+	if (full.status !== "valid" || full.planning?.status !== "valid")
+		throw new Error("Expected valid full plan history");
+	expect(full.planning.history.revisions).toHaveLength(64);
+	expect(full.planning.history.revisions[63]).toMatchObject({
+		sequence: 64,
+		prior: 63,
+		goalkeeper: 2,
+	});
+	const amended = appendPlanning(readyOrdered(), {
+		type: "roster-amendment",
+		outgoing: 8,
+		incoming: 9,
+	});
+	expect(
+		readPlanningHandballSnapshot(
+			JSON.stringify(v4(amended, { acceptedPlans: revisions })),
+		),
+	).toMatchObject({
+		status: "valid",
+		planning: { status: "damaged" },
+		session: {
+			players: expect.arrayContaining([{ ...setup().players[7], id: 9 }]),
+		},
+	});
+});
+
+it.each(["acceptedPlans", "tacticalHistory"] as const)(
+	"cannot encode a recovered snapshot with quarantined %s",
+	(field) => {
+		const invalid = { damaged: true };
+		const result = readPlanningHandballSnapshot(
+			JSON.stringify(v4(readyOrdered(), { [field]: invalid })),
+		);
+		if (result.status !== "valid" || !("currentAttack" in result))
+			throw new Error("Expected actual recovery");
+		expect(result.session).toEqual(setup());
+		expect(
+			field === "acceptedPlans" ? result.planning : result.tactical,
+		).toEqual({ status: "damaged", raw: JSON.stringify(invalid) });
+		expect(result.snapshot.quarantine).toEqual({
+			[field]: JSON.stringify(invalid),
+		});
+		expect(() =>
+			encodePlanningHandballSnapshot(result.snapshot, result.session),
+		).toThrow("Invalid planning handball snapshot");
+	},
+);
+
+it.each([
+	{ enabled: true, placements: { V6: 8 } },
+	{ enabled: false, placements: { V6: 2 } },
+	undefined,
+])(
+	"recovers actual journal without guessing a damaged or missing current attack plan: %j",
+	(attackPlan) => {
+		const raw = appendPlanning(readyOrdered(), {
+			type: "roster-amendment",
+			outgoing: 8,
+			incoming: 9,
+		});
+		const result = readPlanningHandballSnapshot(
+			JSON.stringify(v4(raw, { attackPlan })),
+		);
+		if (result.status !== "valid" || !("currentAttack" in result))
+			throw new Error("Expected actual recovery");
+		expect(result.session.players.map((player) => player.id)).toContain(9);
+		expect(result.snapshot).not.toHaveProperty("attackPlan");
+		expect(result).toHaveProperty(
+			"currentAttack",
+			attackPlan === undefined
+				? { status: "unknown" }
+				: { status: "damaged", raw: JSON.stringify(attackPlan) },
+		);
+		expect(() =>
+			encodePlanningHandballSnapshot(result.snapshot, result.session),
+		).toThrow("Invalid planning handball snapshot");
+	},
+);
