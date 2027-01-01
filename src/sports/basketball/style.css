@@ -724,10 +724,6 @@ ul {
 	gap: 0.25rem;
 }
 #roster-selection-rows label {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-	min-height: 44px;
 	overflow-wrap: anywhere;
 }
 
@@ -750,7 +746,6 @@ main .history-grid select {
 	box-sizing: border-box;
 }
 #roster-selection-rows input {
-	width: auto;
 	flex-shrink: 0;
 }
 #roster-names input {
@@ -970,6 +965,7 @@ summary:focus-visible {
 	display: grid;
 	gap: 0.5rem;
 }
+#roster-selection-rows label,
 #standard-sync-lineup label,
 #standard-sync-boundary:not([hidden]),
 #standard-substitution label:has(input[type="checkbox"]) {
@@ -978,6 +974,7 @@ summary:focus-visible {
 	gap: 0.5rem;
 	min-height: 48px;
 }
+#roster-selection-rows input[type="checkbox"],
 #standard-sync-lineup input[type="checkbox"],
 #standard-sync-boundary input[type="checkbox"],
 #standard-substitution input[type="checkbox"] {
