@@ -14,7 +14,10 @@ import type {
 	ObservedEligibility,
 } from "./easyAvailability.js";
 import { MAX_BASKETBALL_HISTORY_CHARACTERS } from "./historyEnvelope.js";
-import { createBasketballHistoryFlow } from "./historyFlow.js";
+import {
+	type BasketballHistorySource,
+	createBasketballHistoryFlow,
+} from "./historyFlow.js";
 import { isBasketballIdentity } from "./matchIdentity.js";
 import {
 	type BasketballSession,
@@ -139,8 +142,7 @@ declare const __BASKETBALL_VERSION__: string;
 function mountBasketballHistory(
 	config: Omit<BrowserRecoveryConfig, "maxCharacters">,
 	current: () => {
-		session: BasketballSession;
-		availability: AvailabilityProjection | undefined;
+		source: BasketballHistorySource;
 		identity: BasketballSnapshotIdentity;
 	} | null,
 	practice: {
@@ -294,11 +296,15 @@ function mountBasketballHistory(
 			date.value = "";
 			coverage.value = "";
 		}
+		const session =
+			match?.source.kind === "availability"
+				? match.source.projection.session
+				: match?.source.session;
 		const eligible = Boolean(
 			scope &&
 				match &&
-				match.session.phase === "complete" &&
-				match.session.profileId === scope.profileId &&
+				session?.phase === "complete" &&
+				session.profileId === scope.profileId &&
 				match.identity.schemaVersion === 2 &&
 				isBasketballIdentity(match.identity.matchId),
 		);
@@ -510,7 +516,7 @@ function mountBasketballHistory(
 			report(
 				flow.save(
 					scope,
-					match.availability ?? match.session,
+					match.source,
 					match.identity,
 					date.value,
 					coverage.value,
@@ -1160,10 +1166,11 @@ function mount() {
 		storageConfig,
 		() => {
 			if (!confirmed || standard) return null;
-			const current = availability();
 			return {
-				session: current?.session ?? easySession(),
-				availability: current,
+				source:
+					controller.kind === "availability"
+						? { kind: "availability", projection: controller.actual.read() }
+						: { kind: "legacy", session: controller.actual.read() },
 				identity,
 			};
 		},

@@ -39,6 +39,10 @@ type HistoryStatus =
 type WriteResult =
 	ReturnType<RecoveryLease["write"]>["kind"] | "unchanged" | "conflict";
 
+export type BasketballHistorySource =
+	| { kind: "legacy"; session: BasketballSession }
+	| { kind: "availability"; projection: AvailabilityProjection };
+
 interface HistoryOptions {
 	open(): Promise<RecoveryOpenResult>;
 	uuid(): string | null;
@@ -147,22 +151,27 @@ export function createBasketballHistoryFlow(options: HistoryOptions) {
 		},
 		save(
 			scope: Scope,
-			source: BasketballSession | AvailabilityProjection,
+			source: BasketballHistorySource,
 			identity: BasketballSnapshotIdentity,
 			playedOn: string,
 			coverage: "observed" | "incomplete",
 		): WriteResult {
 			if (!lease || raw === undefined) return "unavailable";
-			const session = "session" in source ? source.session : source;
-			if (
-				(coverage !== "observed" && coverage !== "incomplete") ||
-				session.phase !== "complete" ||
-				session.profileId !== scope.profileId ||
-				identity.schemaVersion !== 2 ||
-				!isBasketballIdentity(identity.matchId)
-			)
-				return "invalid";
 			try {
+				if (source.kind !== "legacy" && source.kind !== "availability")
+					return "invalid";
+				const session =
+					source.kind === "availability"
+						? source.projection.session
+						: source.session;
+				if (
+					(coverage !== "observed" && coverage !== "incomplete") ||
+					session.phase !== "complete" ||
+					session.profileId !== scope.profileId ||
+					identity.schemaVersion !== 2 ||
+					!isBasketballIdentity(identity.matchId)
+				)
+					return "invalid";
 				const record = basketballMatchFacts(
 					session,
 					{
@@ -171,7 +180,8 @@ export function createBasketballHistoryFlow(options: HistoryOptions) {
 						matchId: identity.matchId,
 						playedOn,
 					},
-					"session" in source && !easyBasketballMatchReport(source).comparable
+					source.kind === "availability" &&
+						!easyBasketballMatchReport(source.projection).comparable
 						? "incomplete"
 						: coverage,
 				);

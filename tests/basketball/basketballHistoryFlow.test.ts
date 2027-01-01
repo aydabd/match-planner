@@ -18,13 +18,16 @@ const scope = {
 	profileId: "basketball.easy-basket-orange-u11.v1",
 } as const;
 const identity = { schemaVersion: 2, matchId: id(3) } as const;
-const ready = createBasketballSession(
-	[1, 2, 3, 4, 5],
-	[1, 2, 3, 4],
-	scope.profileId,
-);
+const ready = {
+	kind: "legacy",
+	session: createBasketballSession(
+		[1, 2, 3, 4, 5],
+		[1, 2, 3, 4],
+		scope.profileId,
+	),
+} as const;
 function finish() {
-	let state = ready;
+	let state = ready.session;
 	for (let period = 1; period <= 8; period++) {
 		state = act(state, { type: "start-period" });
 		state = act(state, { type: "advance-clock", elapsedSeconds: period * 240 });
@@ -32,7 +35,7 @@ function finish() {
 		if (period === 4)
 			state = act(state, { type: "set-lineup", lineup: [1, 2, 3, 5] });
 	}
-	return state;
+	return { kind: "legacy", session: state } as const;
 }
 function fixture(initial?: string) {
 	let raw = initial;
@@ -434,9 +437,15 @@ it("archives availability-aware matches with missed opportunity as explicitly in
 			0,
 		),
 	).toBe(7680);
-	expect(flow.save(scope, measured, identity, "2026-12-28", "observed")).toBe(
-		"written",
-	);
+	expect(
+		flow.save(
+			scope,
+			{ kind: "availability", projection: measured },
+			identity,
+			"2026-12-28",
+			"observed",
+		),
+	).toBe("written");
 	expect(raw()).not.toContain("playedSeconds");
 	expect(raw()).not.toContain("participation");
 	expect(flow.statistics(scope, { from: "", to: "" })).toEqual({
@@ -450,9 +459,15 @@ it("retains complete v1 archive semantics only for equivalent measured full-cour
 	const { flow } = fixture();
 	await prepare(flow);
 	const measured = finishAvailability(false);
-	expect(flow.save(scope, measured, identity, "2026-12-28", "observed")).toBe(
-		"written",
-	);
+	expect(
+		flow.save(
+			scope,
+			{ kind: "availability", projection: measured },
+			identity,
+			"2026-12-28",
+			"observed",
+		),
+	).toBe("written");
 	expect(flow.statistics(scope, { from: "", to: "" })).toMatchObject({
 		completedMatches: 1,
 		incompleteMatches: 0,
@@ -464,7 +479,7 @@ it("retains complete v1 archive semantics only for equivalent measured full-cour
 	});
 });
 
-it("cannot fabricate a full-court denominator even if passed only the sparse actual session", async () => {
+it("cannot fabricate a full-court denominator from a sparse availability projection", async () => {
 	const { flow } = fixture();
 	await prepare(flow);
 	const measured = finishAvailability(true, true);
@@ -475,11 +490,41 @@ it("cannot fabricate a full-court denominator even if passed only the sparse act
 		),
 	).toBe(7675);
 	expect(
-		flow.save(scope, measured.session, identity, "2026-12-28", "observed"),
+		flow.save(
+			scope,
+			{ kind: "availability", projection: measured },
+			identity,
+			"2026-12-28",
+			"observed",
+		),
 	).toBe("written");
 	expect(flow.statistics(scope, { from: "", to: "" })).toEqual({
 		completedMatches: 0,
 		incompleteMatches: 1,
 		measured: null,
 	});
+});
+
+it("rejects raw availability sessions that omit measured exclusion despite full-court seconds", async () => {
+	const { flow, raw } = fixture();
+	await prepare(flow);
+	const measured = finishAvailability(true);
+	expect(measured.seconds[3]?.unavailable).toBe(5);
+	expect(
+		measured.session.players.reduce(
+			(sum, player) => sum + player.playedSeconds,
+			0,
+		),
+	).toBe(7680);
+	const before = raw();
+	for (const source of [
+		measured.session,
+		{ kind: "availability", session: measured.session },
+		{ kind: "unknown", session: measured.session },
+	]) {
+		expect(
+			flow.save(scope, source as never, identity, "2026-12-28", "observed"),
+		).toBe("invalid");
+		expect(raw()).toBe(before);
+	}
 });
