@@ -124,6 +124,34 @@ describe("device match completion and history", () => {
 		expect(activeTeamId()).toBe(beta);
 	});
 
+	it("recovers only the requested saved report after switching teams", () => {
+		const alpha = activeTeamId();
+		const beta = createTeam("Beta").id;
+		const alphaFile = makeMatchFile({ matchId: "same", seed: 1 });
+		const betaFile = makeMatchFile({ matchId: "same", seed: 2 });
+		const unrelated = makeMatchFile({ matchId: "other" });
+		const alphaReport = reportOf(alphaFile);
+		const betaReport = reportOf(betaFile);
+		deviceMatchRecords.keepCompletedMatch(alpha, alphaReport, alphaFile);
+		deviceMatchRecords.keepCompletedMatch(beta, betaReport, null);
+		deviceMatchRecords.keepCompletedMatch(
+			alpha,
+			reportOf(unrelated),
+			unrelated,
+		);
+		expect(activeTeamId()).toBe(beta);
+		expect(deviceMatchRecords.savedReportFor(alpha, "same")).toEqual({
+			...alphaReport,
+			historyStatus: "kept",
+		});
+		expect(deviceMatchRecords.savedReportFor(beta, "same")).toEqual({
+			...betaReport,
+			historyStatus: "notApplicable",
+		});
+		expect(deviceMatchRecords.savedReportFor(beta, "other")).toBeNull();
+		expect(deviceMatchRecords.savedReportFor(alpha, "unknown")).toBeNull();
+	});
+
 	it("keeps reports but excludes missing or invalid match files", async () => {
 		const team = activeTeamId();
 		const missing = makeMatchFile({ matchId: "missing" });
