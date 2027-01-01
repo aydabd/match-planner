@@ -203,9 +203,11 @@ function mountBasketballHistory(
 					quota: "Sparutrymmet är fullt. Inget ändrades.",
 					oversized: "Historiken är för stor. Inget ändrades.",
 					released: "Historiken har stängts. Inget ändrades.",
-					unavailable: "Historiken är inte tillgänglig. Inget ändrades.",
+					unavailable:
+						"Historiken är inte tillgänglig. Resultatet kunde inte bekräftas. Öppna historiken på nytt.",
 				} as Record<string, string>
-			)[result] ?? "Åtgärden kunde inte genomföras.";
+			)[flow.view().status === "unavailable" ? "unavailable" : result] ??
+			"Åtgärden kunde inte genomföras.";
 		refresh();
 	}
 	function contextLabel() {

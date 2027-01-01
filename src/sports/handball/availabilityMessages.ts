@@ -26,7 +26,7 @@ export const AVAILABILITY_TEXT = {
 		"Bekräfta faktiskt observerad startuppställning? Detta är inte ett beslut om spelbehörighet.",
 	unavailable:
 		"Status kunde inte registreras. Kontrollera aktuell officiell tid och spelarstatus.",
-	storageFailure: "Status kunde inte sparas. Tidigare matchdata är oförändrad.",
+	storageFailure: "Status kunde inte sparas. Sparresultatet är inte bekräftat.",
 	capacity:
 		"Status kunde inte sparas inom lagringsgränsen. Tidigare matchdata är oförändrad.",
 	deviation:

@@ -270,6 +270,82 @@ describe.each([
 		await lease.release();
 	});
 
+	it.each([false, true])(
+		"rejects an ignored write and quarantines mutations until reopen (existing=%s)",
+		async (existing) => {
+			const { deps, persistent } = fixture();
+			const lease = await ready(deps);
+			if (existing) expect(lease.write("old")).toEqual({ kind: "written" });
+			persistent.records.set("other", "untouched");
+			persistent.setItem.mockImplementationOnce(() => {});
+			expect(lease.write("new")).toEqual({ kind: "unavailable" });
+			expect(lease.read()).toEqual(
+				existing ? { kind: "record", raw: "old" } : { kind: "empty" },
+			);
+			const writes = persistent.setItem.mock.calls.length;
+			expect(lease.write("later")).toEqual({ kind: "unavailable" });
+			expect(lease.remove()).toEqual({ kind: "unavailable" });
+			expect(persistent.setItem).toHaveBeenCalledTimes(writes);
+			expect(persistent.removeItem).not.toHaveBeenCalled();
+			expect(persistent.records.get("other")).toBe("untouched");
+			await lease.release();
+			const reopened = await ready(deps);
+			expect(reopened.write("new")).toEqual({ kind: "written" });
+			expect(reopened.write("new")).toEqual({ kind: "written" });
+			await reopened.release();
+		},
+	);
+
+	it("reports an unconfirmed write without rolling back actual stored bytes", async () => {
+		const { deps, persistent } = fixture();
+		const lease = await ready(deps);
+		expect(lease.write("old")).toEqual({ kind: "written" });
+		persistent.getItem.mockImplementationOnce(() => {
+			throw new DOMException("read denied", "QuotaExceededError");
+		});
+		expect(lease.write("new")).toEqual({ kind: "unavailable" });
+		expect(persistent.records.get(lease.key)).toBe("new");
+		expect(lease.write("later")).toEqual({ kind: "unavailable" });
+		expect(persistent.setItem).toHaveBeenCalledTimes(2);
+		expect(persistent.removeItem).not.toHaveBeenCalled();
+		await lease.release();
+		const reopened = await ready(deps);
+		expect(reopened.read()).toEqual({ kind: "record", raw: "new" });
+		await reopened.release();
+	});
+
+	it.each([false, true])(
+		"requires empty readback for deletion (native deletion occurred=%s)",
+		async (deleted) => {
+			const { deps, persistent } = fixture();
+			const lease = await ready(deps);
+			expect(lease.write("old")).toEqual({ kind: "written" });
+			persistent.records.set("other", "untouched");
+			if (deleted) {
+				persistent.getItem.mockImplementationOnce(() => {
+					throw new Error("read denied");
+				});
+			} else persistent.removeItem.mockImplementationOnce(() => {});
+			expect(lease.remove()).toEqual({ kind: "unavailable" });
+			expect(persistent.records.get(lease.key)).toBe(
+				deleted ? undefined : "old",
+			);
+			expect(lease.remove()).toEqual({ kind: "unavailable" });
+			expect(lease.write("later")).toEqual({ kind: "unavailable" });
+			expect(persistent.removeItem).toHaveBeenCalledOnce();
+			expect(persistent.setItem).toHaveBeenCalledOnce();
+			expect(persistent.records.get("other")).toBe("untouched");
+			await lease.release();
+			const reopened = await ready(deps);
+			expect(reopened.read()).toEqual(
+				deleted ? { kind: "empty" } : { kind: "record", raw: "old" },
+			);
+			expect(reopened.remove()).toEqual({ kind: "deleted" });
+			expect(reopened.remove()).toEqual({ kind: "deleted" });
+			await reopened.release();
+		},
+	);
+
 	it("reports failing reads and deletes, and deletes only its scoped key", async () => {
 		const { deps, persistent } = fixture();
 		const lease = await ready(deps);

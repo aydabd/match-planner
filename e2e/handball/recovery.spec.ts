@@ -698,6 +698,97 @@ async function savedReadyTactics(page: Page) {
 	return entry;
 }
 
+test("unacknowledged availability write pauses saving but not actual match timing", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description: "#411 acknowledged recovery",
+	},
+}, async ({ page }) => {
+	const [key, prior] = await savedReadyTactics(page);
+	await page.locator("#match-tab").click();
+	await page.getByLabel("Spelare för tillgänglighet").selectOption("8");
+	await page.evaluate((key) => {
+		const native = Storage.prototype.getItem;
+		Storage.prototype.getItem = function (name) {
+			if (name === key) {
+				Storage.prototype.getItem = native;
+				throw new Error("Synthetic readback unavailable");
+			}
+			return native.call(this, name);
+		};
+	}, key);
+	await page.getByRole("button", { name: "Tillgänglig", exact: true }).click();
+	await expect(page.locator("#error")).toContainText(
+		"Status kunde inte sparas",
+	);
+	await expect(page.locator("#availability-current")).toContainText("Okänd");
+	await expect(page.locator("#recovery-match-status")).toContainText(
+		"sparning är pausad",
+	);
+	const uncertain = await page.evaluate(
+		(key) => sessionStorage.getItem(key),
+		key,
+	);
+	expect(uncertain).not.toBe(prior);
+	page.once("dialog", (dialog) => dialog.accept());
+	await page.locator("#start").click();
+	await page.locator("#official-time").fill("00:30");
+	await page.locator("#observe").click();
+	await expect(page.locator("#elapsed")).toHaveText("00:30");
+	expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
+		uncertain,
+	);
+	await page.locator("#start-tab").click();
+	await page.locator("#recovery-open").click();
+	await expect(page.locator("#recovery-status")).toContainText(
+		"En sparad match finns",
+	);
+});
+
+test("ignored recovery deletion cannot recreate the record on further match actions", {
+	tag: ["@business", "@critical"],
+	annotation: { type: "requirement", description: "#411 acknowledged discard" },
+}, async ({ page }) => {
+	const [key, raw] = await savedReadyTactics(page);
+	await page.evaluate((key) => {
+		const native = Storage.prototype.removeItem;
+		Storage.prototype.removeItem = function (name) {
+			if (name === key) {
+				Storage.prototype.removeItem = native;
+				return;
+			}
+			native.call(this, name);
+		};
+	}, key);
+	await page.locator("#recovery-discard").click();
+	await expect(page.locator("#recovery-status")).toContainText(
+		"Kunde inte radera",
+	);
+	await expect(page.locator("#recovery-open")).toBeVisible();
+	expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
+		raw,
+	);
+	await page.locator("#match-tab").click();
+	page.once("dialog", (dialog) => dialog.accept());
+	await page.locator("#start").click();
+	await page.locator("#official-time").fill("00:30");
+	await page.locator("#observe").click();
+	await expect(page.locator("#elapsed")).toHaveText("00:30");
+	expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
+		raw,
+	);
+	await page.locator("#start-tab").click();
+	await page.locator("#recovery-open").click();
+	await page.locator("#recovery-discard").click();
+	await expect(page.locator("#recovery-status")).toContainText(
+		"Sparad match raderad",
+	);
+	expect(
+		await page.evaluate((key) => sessionStorage.getItem(key), key),
+	).toBeNull();
+});
+
 test("full and damaged plan audit preserve ordinary facts and require explicit recovery decisions", {
 	tag: ["@business", "@critical"],
 	annotation: {

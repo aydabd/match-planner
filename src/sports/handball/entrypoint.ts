@@ -542,9 +542,11 @@ function mountHandballHistory(
 					quota: "Sparutrymmet är fullt. Inget ändrades.",
 					oversized: "Historiken är för stor. Inget ändrades.",
 					released: "Historiken har stängts. Inget ändrades.",
-					unavailable: "Historiken är inte tillgänglig. Inget ändrades.",
+					unavailable:
+						"Historiken är inte tillgänglig. Resultatet kunde inte bekräftas. Öppna historiken på nytt.",
 				} as Record<string, string>
-			)[result] ?? "Åtgärden kunde inte genomföras.";
+			)[flow.view().status === "unavailable" ? "unavailable" : result] ??
+			"Åtgärden kunde inte genomföras.";
 		refresh();
 	}
 	function contextLabel() {
@@ -1335,7 +1337,8 @@ function mount() {
 				return undefined;
 			}
 			const failure = `Matchen kunde inte sparas (${result.kind}). Tidigare data kan vara inaktuell.`;
-			recoveryMessage(failure, focus);
+			if (result.kind === "unavailable") pauseRecovery(failure, focus);
+			else recoveryMessage(failure, focus);
 			return failure;
 		} catch {
 			const failure =
@@ -1343,6 +1346,11 @@ function mount() {
 			recoveryMessage(failure, focus);
 			return failure;
 		}
+	}
+	function pauseRecovery(failure: string, focus = false) {
+		releaseRecovery();
+		recoveryInterruption = `${failure} Lokal sparning är pausad. Öppna sparningen på nytt under Start.`;
+		recoveryMessage(recoveryInterruption, focus);
 	}
 	function releaseRecovery() {
 		generation++;
@@ -1420,7 +1428,9 @@ function mount() {
 		if (!lease) return;
 		const result = lease.remove();
 		if (result.kind !== "deleted") {
-			recoveryMessage(`Kunde inte radera sparad match (${result.kind}).`, true);
+			const failure = `Kunde inte radera sparad match (${result.kind}).`;
+			if (result.kind === "unavailable") pauseRecovery(failure, true);
+			else recoveryMessage(failure, true);
 			return;
 		}
 		if (
@@ -2458,6 +2468,8 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 					);
 					const result = lease.write(raw);
 					if (result.kind !== "written") {
+						if (result.kind === "unavailable")
+							pauseRecovery(AVAILABILITY_TEXT.storageFailure);
 						showError(AVAILABILITY_TEXT.storageFailure);
 						return;
 					}
