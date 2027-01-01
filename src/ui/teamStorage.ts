@@ -13,11 +13,10 @@ import {
 } from "../core/teams.js";
 import {
 	moveTeamScopedData,
-	readItem,
 	readItemChecked,
 	replaceItemChecked,
 	STORAGE_KEYS,
-	writeItem,
+	teamScopeEmpty,
 } from "../sports/football/appStorage.js";
 
 export class TeamStorageError extends Error {}
@@ -31,100 +30,112 @@ function newTeamId(): string {
 	return randomId();
 }
 
-function loadTeamsFile(): TeamsFile {
-	const raw = readItem(STORAGE_KEYS.teams);
-	if (!raw) return EMPTY_TEAMS_FILE;
+interface TeamRegistry {
+	file: TeamsFile;
+	raw: string | null;
+}
+
+function loadRegistry(): TeamRegistry {
+	const saved = readItemChecked(STORAGE_KEYS.teams);
+	if (saved === null) throw new TeamStorageError();
 	try {
-		return parseTeamsFile(JSON.parse(raw));
+		return {
+			file:
+				saved.value === null
+					? EMPTY_TEAMS_FILE
+					: parseTeamsFile(JSON.parse(saved.value)),
+			raw: saved.value,
+		};
 	} catch {
-		return EMPTY_TEAMS_FILE;
+		throw new TeamStorageError();
 	}
 }
 
-function saveTeamsFile(file: TeamsFile): void {
-	writeItem(STORAGE_KEYS.teams, teamsFileToJson(file));
+function saveRegistry(expected: string | null, file: TeamsFile): TeamRegistry {
+	const raw = teamsFileToJson(file);
+	try {
+		parseTeamsFile(JSON.parse(raw));
+	} catch {
+		throw new TeamStorageError();
+	}
+	if (!replaceItemChecked(STORAGE_KEYS.teams, expected, raw))
+		throw new TeamStorageError();
+	return { file, raw };
 }
 
-/**
- * Every team the coach has. Creates one default team, silently, the first
- * time this is called with none saved yet - a coach who has never heard of
- * teams still lands somewhere.
- */
 export function listTeams(): Team[] {
-	return ensureDefaultTeam().teams;
+	return ensureDefaultTeam().file.teams;
 }
 
-/** The id of the team currently being worked on. Never null once a team exists. */
 export function activeTeamId(): string {
-	const id = ensureDefaultTeam().activeTeamId;
-	if (id === null) {
-		throw new Error("No active team after ensureDefaultTeam()");
-	}
+	const id = ensureDefaultTeam().file.activeTeamId;
+	if (id === null) throw new TeamStorageError();
 	return id;
 }
 
-function ensureDefaultTeam(): TeamsFile {
-	const file = loadTeamsFile();
-	if (file.teams.length > 0 && file.activeTeamId !== null) return file;
-	const team: Team = { id: newTeamId(), name: DEFAULT_TEAM_NAME };
-	const withDefault = withActiveTeam(withTeam(file, team), team.id);
-	saveTeamsFile(withDefault);
-	return withDefault;
+export function tryActiveTeamId(): string | null {
+	try {
+		return activeTeamId();
+	} catch (error) {
+		if (!(error instanceof TeamStorageError)) throw error;
+		return null;
+	}
 }
 
-/** Create a new team, make it the active one, and return it. */
+function addTeam(registry: TeamRegistry, team: Team): TeamRegistry {
+	if (
+		registry.file.teams.some((t) => t.id === team.id) ||
+		!teamScopeEmpty(team.id)
+	)
+		throw new TeamStorageError();
+	return saveRegistry(
+		registry.raw,
+		withActiveTeam(withTeam(registry.file, team), team.id),
+	);
+}
+
+function ensureDefaultTeam(): TeamRegistry {
+	const registry = loadRegistry();
+	if (registry.file.teams.length > 0) return registry;
+	return addTeam(registry, { id: newTeamId(), name: DEFAULT_TEAM_NAME });
+}
+
 export function createTeam(name: string): Team {
 	const team: Team = { id: newTeamId(), name };
-	saveTeamsFile(withActiveTeam(withTeam(loadTeamsFile(), team), team.id));
+	addTeam(loadRegistry(), team);
 	return team;
 }
 
-/**
- * Create a team with a given id (the id of files being imported, #154) and
- * make it the active one. Throws, changing nothing, if a team already has
- * that id, so two teams can never share one.
- */
+/** Import explicitly into an empty destination, never into orphaned records. */
 export function createTeamWithId(id: string, name: string): Team {
-	const file = ensureDefaultTeam();
-	if (file.teams.some((t) => t.id === id)) {
-		throw new Error("A team with this id already exists");
-	}
 	const team: Team = {
 		id,
 		name: name.trim().slice(0, LIMITS.teamNameLength) || IMPORTED_TEAM_NAME,
 	};
-	const expected = checkedTeamRegistry(file);
-	if (
-		!replaceItemChecked(
-			STORAGE_KEYS.teams,
-			expected,
-			teamsFileToJson(withActiveTeam(withTeam(file, team), id)),
-		)
-	)
-		throw new TeamStorageError();
+	addTeam(loadRegistry(), team);
 	return team;
 }
 
-/** Make `teamId` the active team. A no-op if no team has that id. */
 export function switchTeam(teamId: string): void {
-	const file = ensureDefaultTeam();
+	const { file, raw } = ensureDefaultTeam();
 	if (!file.teams.some((t) => t.id === teamId)) return;
-	saveTeamsFile(withActiveTeam(file, teamId));
+	saveRegistry(raw, withActiveTeam(file, teamId));
 }
 
 export function renameTeam(teamId: string, name: string): void {
-	saveTeamsFile(withRenamedTeam(ensureDefaultTeam(), teamId, name));
+	const { file, raw } = ensureDefaultTeam();
+	saveRegistry(raw, withRenamedTeam(file, teamId, name));
 }
 
 /** The name of the active team. */
 export function activeTeamName(): string {
-	const file = ensureDefaultTeam();
+	const { file } = ensureDefaultTeam();
 	return file.teams.find((t) => t.id === file.activeTeamId)?.name ?? "";
 }
 
 /** The ids of every team except the active one. */
 export function otherTeamIds(): string[] {
-	const file = ensureDefaultTeam();
+	const { file } = ensureDefaultTeam();
 	return file.teams.map((t) => t.id).filter((id) => id !== file.activeTeamId);
 }
 
@@ -135,39 +146,17 @@ export function otherTeamIds(): string[] {
  * Returns false, changing nothing, if
  * another team on this device already has that id.
  */
-function checkedTeamRegistry(file: TeamsFile): string {
-	const expected = readItemChecked(STORAGE_KEYS.teams);
-	if (expected === null || expected.value === null)
-		throw new TeamStorageError();
-	try {
-		if (
-			teamsFileToJson(parseTeamsFile(JSON.parse(expected.value))) !==
-			teamsFileToJson(file)
-		)
-			throw new TeamStorageError();
-	} catch {
-		throw new TeamStorageError();
-	}
-	return expected.value;
-}
-
 export function adoptTeamId(newId: string, name?: string): boolean {
-	const file = ensureDefaultTeam();
-	const oldId = activeTeamId();
-	if (newId === oldId) return true;
-	let changed: TeamsFile;
 	try {
-		changed = withTeamIdChanged(file, oldId, newId, name);
+		const { file, raw } = ensureDefaultTeam();
+		const oldId = file.activeTeamId;
+		if (oldId === null) return false;
+		if (newId === oldId) return true;
+		const changed = withTeamIdChanged(file, oldId, newId, name);
+		return moveTeamScopedData(oldId, newId, () =>
+			replaceItemChecked(STORAGE_KEYS.teams, raw, teamsFileToJson(changed)),
+		);
 	} catch {
 		return false;
 	}
-	let expected: string;
-	try {
-		expected = checkedTeamRegistry(file);
-	} catch {
-		return false;
-	}
-	return moveTeamScopedData(oldId, newId, () =>
-		replaceItemChecked(STORAGE_KEYS.teams, expected, teamsFileToJson(changed)),
-	);
 }

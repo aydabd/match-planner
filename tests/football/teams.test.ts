@@ -35,6 +35,33 @@ describe("TeamsFile - parsing and round trip", () => {
 		["wrong schemaVersion", JSON.stringify({ schemaVersion: 2, teams: [] })],
 		["teams not a list", JSON.stringify({ schemaVersion: 1, teams: "nope" })],
 		[
+			"duplicate team IDs",
+			JSON.stringify({
+				schemaVersion: 1,
+				teams: [
+					{ id: "t1", name: "One" },
+					{ id: "t1", name: "Two" },
+				],
+				activeTeamId: "t1",
+			}),
+		],
+		[
+			"a missing active team",
+			JSON.stringify({
+				schemaVersion: 1,
+				teams: [{ id: "t1", name: "One" }],
+				activeTeamId: null,
+			}),
+		],
+		[
+			"a dangling active team",
+			JSON.stringify({
+				schemaVersion: 1,
+				teams: [],
+				activeTeamId: "not-there",
+			}),
+		],
+		[
 			"a team missing a name",
 			JSON.stringify({ schemaVersion: 1, teams: [{ id: "t1" }] }),
 		],

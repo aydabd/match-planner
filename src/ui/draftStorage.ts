@@ -12,7 +12,7 @@ import {
 	writeItem,
 } from "../sports/football/appStorage.js";
 import { DEFAULT_FORMAT } from "../sports/football/formations.js";
-import { activeTeamId } from "./teamStorage.js";
+import { tryActiveTeamId } from "./teamStorage.js";
 
 /** A new squad: no players, the default format and its default minutes. */
 export function emptyDraft(): RosterFile {
@@ -31,14 +31,16 @@ export function parseSavedDraft(raw: string | null): RosterFile | null {
 
 /** Load the saved draft, or an empty squad for editing if none is readable. */
 export function loadDraft(): RosterFile {
+	const teamId = tryActiveTeamId();
+	if (teamId === null) return emptyDraft();
 	return (
-		parseSavedDraft(readItem(teamScoped(STORAGE_KEYS.draft, activeTeamId()))) ??
+		parseSavedDraft(readItem(teamScoped(STORAGE_KEYS.draft, teamId))) ??
 		emptyDraft()
 	);
 }
 
 export function saveDraft(roster: RosterFile): void {
-	const teamId = activeTeamId();
-	if (!clearMatchStartIntent(teamId)) return;
+	const teamId = tryActiveTeamId();
+	if (teamId === null || !clearMatchStartIntent(teamId)) return;
 	writeItem(teamScoped(STORAGE_KEYS.draft, teamId), rosterToJson(roster));
 }

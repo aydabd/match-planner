@@ -97,7 +97,7 @@ import { aheadOfSquad, proposalFor, rulesForMatch } from "./matchProposal.js";
 import type { MatchSetupChoices } from "./matchSetupStorage.js";
 import { nextPracticeName, practiceActive, practiceRoute } from "./practice.js";
 import {
-	clearSession,
+	clearSessionForMatch,
 	isCurrentSavedSession,
 	type LimitedSession,
 	type MatchSession,
@@ -108,7 +108,7 @@ import {
 	saveSession,
 	type TempSwap,
 } from "./sessionStorage.js";
-import { activeTeamId } from "./teamStorage.js";
+import { tryActiveTeamId } from "./teamStorage.js";
 import { TEXT } from "./text.js";
 
 interface Els {
@@ -318,6 +318,7 @@ export function createMatchView(
 	let practiceCheckpointButton: HTMLButtonElement | null = null;
 	let live: LiveMatch | null = null;
 	let liveTeamId: string | null = null;
+	let lastSessionRaw: string | null = null;
 	let legacyCompletionId: string | null = null;
 	let savedCompletion: StoredReport | null = null;
 	let completionSnapshot: {
@@ -550,14 +551,19 @@ export function createMatchView(
 		els.previewBody.replaceChildren(...nodes);
 	}
 
+	function showLiveStorageBlocked(): void {
+		if (caughtUpTimer !== null) clearTimeout(caughtUpTimer);
+		caughtUpTimer = null;
+		if (els.clockNotice.textContent !== TEXT.match.liveStorageBlocked)
+			els.clockNotice.textContent = TEXT.match.liveStorageBlocked;
+	}
+
 	function persist(): boolean {
-		if (
-			!live ||
-			!validActual() ||
-			liveTeamId === null ||
-			activeTeamId() !== liveTeamId
-		)
+		if (!live || !validActual()) return false;
+		if (liveTeamId === null || tryActiveTeamId() !== liveTeamId) {
+			showLiveStorageBlocked();
 			return false;
+		}
 		const session: MatchSession = {
 			schemaVersion: 2,
 			running: live.running,
@@ -584,9 +590,23 @@ export function createMatchView(
 				? {}
 				: { completionAudit: live.completionAudit }),
 		};
-		if (live.clock.phase === "finished")
-			return saveCompletedSession(liveTeamId, session);
-		saveSession(session);
+		if (live.clock.phase === "finished") {
+			const acknowledged = saveCompletedSession(
+				liveTeamId,
+				session,
+				lastSessionRaw,
+			);
+			if (acknowledged === null) return false;
+			lastSessionRaw = acknowledged;
+			return true;
+		}
+		if (!saveSession(session, { teamId: liveTeamId, raw: lastSessionRaw })) {
+			showLiveStorageBlocked();
+			return false;
+		}
+		lastSessionRaw = JSON.stringify(session);
+		if (els.clockNotice.textContent === TEXT.match.liveStorageBlocked)
+			els.clockNotice.textContent = "";
 		return true;
 	}
 
@@ -2464,7 +2484,7 @@ export function createMatchView(
 		if (
 			live?.clock.phase !== "finished" ||
 			liveTeamId === null ||
-			activeTeamId() !== liveTeamId
+			tryActiveTeamId() !== liveTeamId
 		) {
 			els.clockNotice.textContent = TEXT.teamStorageBlocked;
 			return;
@@ -2497,7 +2517,7 @@ export function createMatchView(
 			};
 		}
 		const { teamId, report, file } = completionSnapshot;
-		if (activeTeamId() !== teamId) {
+		if (tryActiveTeamId() !== teamId) {
 			els.clockNotice.textContent = TEXT.teamStorageBlocked;
 			return;
 		}
@@ -2904,7 +2924,7 @@ export function createMatchView(
 		const pendingAtClick = live.pendingSwap;
 		const snapshot = (current: LiveMatch): string =>
 			JSON.stringify([
-				activeTeamId(),
+				tryActiveTeamId(),
 				current.matchId,
 				current.clock.phase,
 				current.clock.period,
@@ -3242,8 +3262,8 @@ export function createMatchView(
 			if (live?.clock.phase !== "finished") return;
 			if (
 				liveTeamId === null ||
-				activeTeamId() !== liveTeamId ||
-				(completionSnapshot && activeTeamId() !== completionSnapshot.teamId)
+				tryActiveTeamId() !== liveTeamId ||
+				(completionSnapshot && tryActiveTeamId() !== completionSnapshot.teamId)
 			) {
 				els.clockNotice.textContent = TEXT.teamStorageBlocked;
 				return;
@@ -3306,6 +3326,16 @@ export function createMatchView(
 		});
 		els.backToSetupBtn.addEventListener("click", () => {
 			els.matchMenu.open = false;
+			if (
+				!live ||
+				liveTeamId === null ||
+				!clearSessionForMatch(liveTeamId, live.matchId, lastSessionRaw)
+			) {
+				els.clockNotice.textContent = TEXT.match.resetStorageBlocked;
+				return;
+			}
+			lastSessionRaw = null;
+			stopTimer();
 			callbacks.onExitToSetup();
 		});
 		els.policyLink.addEventListener("click", () => {
@@ -3417,7 +3447,15 @@ export function createMatchView(
 						)
 					: undefined;
 				els.matchMenu.open = false;
-				clearSession();
+				if (
+					liveTeamId === null ||
+					!clearSessionForMatch(liveTeamId, live.matchId, lastSessionRaw)
+				) {
+					els.clockNotice.textContent = TEXT.match.resetStorageBlocked;
+					if (focused) els.matchMenu.querySelector("summary")?.focus();
+					return;
+				}
+				lastSessionRaw = null;
 				stopTimer();
 				live.matchId = matchId;
 				delete live.completionAudit;
@@ -3461,6 +3499,7 @@ export function createMatchView(
 		if (!isCurrentSavedSession(selection)) return false;
 		live = next;
 		liveTeamId = selection.teamId;
+		lastSessionRaw = selection.raw;
 		legacyCompletionId = null;
 		savedCompletion = null;
 		completionSnapshot = null;
@@ -3653,7 +3692,8 @@ export function createMatchView(
 			if (
 				counted > 0 &&
 				els.clockNotice.textContent !== TEXT.matchHistoryStorageBlocked &&
-				els.clockNotice.textContent !== TEXT.reportStorageBlocked
+				els.clockNotice.textContent !== TEXT.reportStorageBlocked &&
+				els.clockNotice.textContent !== TEXT.match.liveStorageBlocked
 			)
 				showCaughtUp(counted);
 		} else {
@@ -3664,11 +3704,13 @@ export function createMatchView(
 
 	/** Tell the coach how much time the clock caught up, for a moment. */
 	function showCaughtUp(seconds: number): void {
-		els.clockNotice.textContent = TEXT.match.caughtUp(formatTime(seconds));
+		const notice = TEXT.match.caughtUp(formatTime(seconds));
+		els.clockNotice.textContent = notice;
 		// A newer notice must not be cleared by an older timer.
 		if (caughtUpTimer !== null) clearTimeout(caughtUpTimer);
 		caughtUpTimer = setTimeout(() => {
-			els.clockNotice.textContent = "";
+			if (els.clockNotice.textContent === notice)
+				els.clockNotice.textContent = "";
 			caughtUpTimer = null;
 		}, 20_000);
 	}

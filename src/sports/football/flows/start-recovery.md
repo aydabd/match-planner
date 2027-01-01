@@ -1,6 +1,6 @@
 # Match start and recovery
 
-Implemented behavior reviewed at [139060b0](https://github.com/aydabd/match-planner/commit/139060b01fb9d22741aa4e747ed2bb8511e9e925). Team-scoped app storage uses localStorage in production and namespaced sessionStorage in previews. These sequences contain no backend calls. The setup diagram covers normal start intent and saved-session redirection; practice-fixture initialization is a separate journey.
+Current behavior follows the linked source. Earlier implementation reviewed at [139060b0](https://github.com/aydabd/match-planner/commit/139060b01fb9d22741aa4e747ed2bb8511e9e925); the checked-storage branches were subsequently extended under [#503](https://github.com/aydabd/match-planner/issues/503). Team-scoped app storage uses localStorage in production and namespaced sessionStorage in previews. These sequences contain no backend calls. The setup diagram covers normal start intent and saved-session redirection; practice-fixture initialization is a separate journey.
 
 ## Setup and start intent
 
@@ -24,26 +24,35 @@ sequenceDiagram
     else Inactive practice route
         P-->>C: Show practice invitation, then return false
         S->>S: Return before accessing match storage
+    else Team registry unavailable or invalid
+        P-->>C: Storage alert, then return false
+        S->>S: Return without replacing the registry
     else Route allowed
         S->>I: clearMatchStartIntent(teamId)
         S->>D: hasSavedSession()
         D->>D: captureSavedSession()
-        D->>I: readItem(team-scoped session)
+        D->>I: readItemChecked(team-scoped session)
         I->>L: Read raw session
-        alt Saved raw record exists
+        alt Read unavailable
+            S-->>C: Storage alert, no start
+        else Saved raw record exists
             S->>B: Navigate to Match without start token
         else No saved raw record
             opt Browser restores Start from back-forward cache
                 B->>S: pageshow (persisted)
                 S->>I: clearMatchStartIntent(teamId)
                 S->>D: hasSavedSession()
-                opt Saved raw record now exists
+                alt Read unavailable
+                    S-->>C: Storage alert
+                else Saved raw record now exists
                     S->>B: Navigate to Match
                 end
             end
             C->>S: F02 Start selected roster and setup
             S->>D: hasSavedSession()
-            alt Saved raw record now exists
+            alt Read unavailable
+                S-->>C: Storage alert, callback returns false
+            else Saved raw record now exists
                 S->>B: Navigate to Match (callback returns false)
             else 11v11
                 alt Active team has changed
@@ -96,9 +105,15 @@ sequenceDiagram
     else Inactive practice route
         P-->>C: Show practice invitation, then return false
         M->>M: Return before capture or draft reads
+    else Team registry unavailable or invalid
+        P-->>C: Storage alert, then return false
     else Route allowed
         M->>D: captureSavedSession()
-        D->>I: readItem(active-team raw session)
+        D->>I: readItemChecked(active-team raw session)
+        alt Read unavailable
+            D-->>M: SessionStorageError
+            M-->>C: Storage alert, no start or reload
+        else Read acknowledged
         D-->>M: Captured team and raw record
         M->>D: loadSession(selection)
         D->>D: decodeSavedSession(raw), then validate actual assignment
@@ -124,14 +139,18 @@ sequenceDiagram
                 M->>D: discardSavedSession(captured)
                 alt Captured raw record exists and team/raw still match
                     D->>I: clearMatchStartIntent(teamId)
-                    D->>I: removeItem(team-scoped session)
-                    D->>I: readItem(team-scoped session)
-                    alt readItem returns null
-                        D-->>M: true
-                        M->>B: Navigate to Start
-                    else readItem returns a record
+                    alt Kickoff intent removal acknowledged
+                        D->>I: removeItemChecked(team-scoped session, captured raw)
+                        alt Exact removal acknowledged
+                            D-->>M: true
+                            M->>B: Navigate to Start
+                        else Changed, ignored or unavailable
+                            D-->>M: false
+                            M-->>C: Show changed-record message and remain blocked
+                        end
+                    else Kickoff intent removal not acknowledged
                         D-->>M: false
-                        M-->>C: Show changed-record message and remain blocked
+                        M-->>C: Remain blocked, preserve saved session
                     end
                 else Captured record stale or absent
                     D-->>M: false
@@ -169,21 +188,22 @@ sequenceDiagram
                 M-->>C: F07 Empty state / Back to Start
             end
         end
+        end
     end
 ```
 
 ## Source and verification
 
-| Step | Implementation                                                                                                                                                                                     | Test evidence                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| F01  | [initPage](../../../ui/page.ts), [setupPage](../entrypoints/setup.ts), [hasSavedSession](../../../ui/sessionStorage.ts)                                                                            | [Cross-page journeys](../../../../e2e/specs/cross-page-journeys.spec.ts); [resume](../../../../e2e/specs/resume.spec.ts). Persisted Start pageshow and early preview route guard are source-derived; no dedicated branch verification identified.                                                                                                                                                                                          |
-| F02  | [setupPage.onStartMatch](../entrypoints/setup.ts), [issueMatchStartIntent and snapshotDigest](../appStorage.ts)                                                                                    | [Intent tests](../../../../tests/football/matchStartIntent.test.ts): “consumes only a fresh token from this team and tab, exactly once”; “does not issue if the saved pair changes while its digest is being computed”. [Setup E2E](../../../../e2e/specs/setup.spec.ts): unconfirmed, stale, changed and imported squad; rejected storage write; different saved duration.                                                                |
-| F03  | [initPage](../../../ui/page.ts), [matchPage](../entrypoints/match.ts), [consumeMatchStartIntent](../appStorage.ts), [captureSavedSession and isCurrentSavedSession](../../../ui/sessionStorage.ts) | [Intent tests](../../../../tests/football/matchStartIntent.test.ts): “does not consume if the captured pair changes during asynchronous verification”. [Resume E2E](../../../../e2e/specs/resume.spec.ts): initial replacement of valid and invalid records.                                                                                                                                                                               |
-| F04  | [matchPage](../entrypoints/match.ts), [discardSavedSession and decodeSavedSession](../../../ui/sessionStorage.ts), [readItem and removeItem](../appStorage.ts)                                     | [Session tests](../../../../tests/football/sessionStorage.test.ts): discard refuses same-team replacement and team switch; corrupt actual assignments preserve raw bytes. [Resume E2E](../../../../e2e/specs/resume.spec.ts): blocked recovery discard refuses replacement after first confirmation. **Gap:** dedicated discard removal/read-failure verification is missing ([#392](https://github.com/aydabd/match-planner/issues/392)). |
-| F05  | [matchPage](../entrypoints/match.ts), [createMatchView.resume, loadLive and continueRunningClock](../../../ui/match.ts)                                                                            | [Resume E2E](../../../../e2e/specs/resume.spec.ts): running, paused, away-time accounting, invalid actual assignment, stale rest metadata, unknown wall-clock anchor. Active-practice zero-away behavior is source-derived; no dedicated branch verification identified.                                                                                                                                                                   |
-| F06  | [createMatchView.start and loadLive](../../../ui/match.ts)                                                                                                                                         | [Setup E2E](../../../../e2e/specs/setup.spec.ts): explicit 11v11 duration; start shows format and swap interval; kickoff remains coach-controlled. [Cross-page journeys](../../../../e2e/specs/cross-page-journeys.spec.ts) verify non-11v11 navigation; exact start=1 query is source-derived.                                                                                                                                            |
-| F07  | [matchPage](../entrypoints/match.ts)                                                                                                                                                               | [Match page E2E](../../../../e2e/specs/match-page.spec.ts): no active match shows empty state and return link. [Setup E2E](../../../../e2e/specs/setup.spec.ts): stale/unconfirmed kickoff cannot start a match.                                                                                                                                                                                                                           |
+| Step | Implementation                                                                                                                                                                                     | Test evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F01  | [initPage](../../../ui/page.ts), [setupPage](../entrypoints/setup.ts), [hasSavedSession](../../../ui/sessionStorage.ts)                                                                            | [Cross-page journeys](../../../../e2e/specs/cross-page-journeys.spec.ts); [resume](../../../../e2e/specs/resume.spec.ts). Persisted Start pageshow and early preview route guard are source-derived; no dedicated branch verification identified.                                                                                                                                                                                                                                 |
+| F02  | [setupPage.onStartMatch](../entrypoints/setup.ts), [issueMatchStartIntent and snapshotDigest](../appStorage.ts)                                                                                    | [Intent tests](../../../../tests/football/matchStartIntent.test.ts): “consumes only a fresh token from this team and tab, exactly once”; “does not issue if the saved pair changes while its digest is being computed”. [Setup E2E](../../../../e2e/specs/setup.spec.ts): unconfirmed, stale, changed and imported squad; rejected storage write; different saved duration.                                                                                                       |
+| F03  | [initPage](../../../ui/page.ts), [matchPage](../entrypoints/match.ts), [consumeMatchStartIntent](../appStorage.ts), [captureSavedSession and isCurrentSavedSession](../../../ui/sessionStorage.ts) | [Intent tests](../../../../tests/football/matchStartIntent.test.ts): “does not consume if the captured pair changes during asynchronous verification”. [Resume E2E](../../../../e2e/specs/resume.spec.ts): initial replacement of valid and invalid records, and denied session reads on Match and Start.                                                                                                                                                                         |
+| F04  | [matchPage](../entrypoints/match.ts), [discardSavedSession and decodeSavedSession](../../../ui/sessionStorage.ts), [readItemChecked and removeItemChecked](../appStorage.ts)                       | [Session tests](../../../../tests/football/sessionStorage.test.ts): discard refuses same-team replacement and team switch; corrupt actual assignments preserve raw bytes. [Resume E2E](../../../../e2e/specs/resume.spec.ts): blocked recovery discard refuses replacement after first confirmation. Session tests also check ignored intent/session removal and denied session reads; [resume](../../../../e2e/specs/resume.spec.ts) covers denied reads and checked reset/exit. |
+| F05  | [matchPage](../entrypoints/match.ts), [createMatchView.resume, loadLive and continueRunningClock](../../../ui/match.ts)                                                                            | [Resume E2E](../../../../e2e/specs/resume.spec.ts): running, paused, away-time accounting, invalid actual assignment, stale rest metadata, unknown wall-clock anchor. Active-practice zero-away behavior is source-derived; no dedicated branch verification identified.                                                                                                                                                                                                          |
+| F06  | [createMatchView.start and loadLive](../../../ui/match.ts)                                                                                                                                         | [Setup E2E](../../../../e2e/specs/setup.spec.ts): explicit 11v11 duration; start shows format and swap interval; kickoff remains coach-controlled. [Cross-page journeys](../../../../e2e/specs/cross-page-journeys.spec.ts) verify non-11v11 navigation; exact start=1 query is source-derived.                                                                                                                                                                                   |
+| F07  | [matchPage](../entrypoints/match.ts)                                                                                                                                                               | [Match page E2E](../../../../e2e/specs/match-page.spec.ts): no active match shows empty state and return link. [Setup E2E](../../../../e2e/specs/setup.spec.ts): stale/unconfirmed kickoff cannot start a match.                                                                                                                                                                                                                                                                  |
 
-The linked implementation and tests were inspected at the stated source revision; they were not re-executed for this document. Historical protected verification: [PR #500 run 52957639481](https://github.com/aydabd/match-planner/actions/runs/52957639481), tested commit `20eae07366b5b6f69b5148c775c13409a78b6392`, tree `f368934df85cb86d6118c53770984b0b109a95d3`, with Check and phone/tablet browser jobs passing. This is historical evidence, not a new verification of `139060b0`.
+Historical protected verification: [PR #500 run 52957639481](https://github.com/aydabd/match-planner/actions/runs/52957639481), tested commit `20eae07366b5b6f69b5148c775c13409a78b6392`, tree `f368934df85cb86d6118c53770984b0b109a95d3`, with Check and phone/tablet browser jobs passing. This is historical evidence, not a new verification of `139060b0`.
 
-A null read in F04 can also indicate unavailable storage; it is not proof of durable deletion. Update these sequences and their evidence mapping in the same owning change whenever the behavior changes.
+A confirmed null value is distinct from an unavailable read. Checked removal confirms the exact captured record and absence on read-back; it is not a multi-key transaction. Update these sequences and their evidence mapping in the same owning change whenever the behavior changes.

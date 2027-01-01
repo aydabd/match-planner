@@ -16,6 +16,7 @@ import {
 	createTeam,
 	listTeams,
 	switchTeam,
+	TeamStorageError,
 } from "./teamStorage.js";
 import { TEXT } from "./text.js";
 
@@ -144,6 +145,19 @@ export function renderTeamSwitcher(): void {
 	const container = document.getElementById("teamSwitcher");
 	if (!container) return;
 	const t = TEXT.teamSwitcher;
+	const status = document.createElement("p");
+	status.setAttribute("role", "status");
+	status.hidden = true;
+	function changeTeam(action: () => void): void {
+		try {
+			action();
+			location.reload();
+		} catch (error) {
+			if (!(error instanceof TeamStorageError)) throw error;
+			status.textContent = TEXT.teamStorageBlocked;
+			status.hidden = false;
+		}
+	}
 
 	const select = document.createElement("select");
 	select.id = "teamSwitcherSelect";
@@ -170,8 +184,7 @@ export function renderTeamSwitcher(): void {
 	});
 	switchBtn.addEventListener("click", () => {
 		if (practicing) return;
-		switchTeam(select.value);
-		location.reload();
+		changeTeam(() => switchTeam(select.value));
 	});
 
 	const newTeamBtn = document.createElement("button");
@@ -214,11 +227,10 @@ export function renderTeamSwitcher(): void {
 		if (practicing) return;
 		const name = nameInput.value.trim();
 		if (name === "") return;
-		createTeam(name);
-		location.reload();
+		changeTeam(() => createTeam(name));
 	});
 
-	container.replaceChildren(select, switchBtn, newTeamBtn, form);
+	container.replaceChildren(select, switchBtn, newTeamBtn, form, status);
 }
 
 function registerServiceWorker(): void {
@@ -230,6 +242,13 @@ function registerServiceWorker(): void {
 				// offline support is a nice-to-have, not required for the app to work
 			});
 	});
+}
+
+export function showStorageUnavailable(message: string): void {
+	const notice = document.createElement("p");
+	notice.textContent = message;
+	notice.setAttribute("role", "alert");
+	document.getElementById("app")?.replaceChildren(notice);
 }
 
 /**
@@ -269,6 +288,21 @@ export function initPage(
 			el.remove();
 	}
 	renderSportBanner();
+	if (
+		!(
+			import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" &&
+			practiceRoute &&
+			!practiceActive()
+		)
+	) {
+		try {
+			activeTeamId();
+		} catch (error) {
+			if (!(error instanceof TeamStorageError)) throw error;
+			showStorageUnavailable(TEXT.teamRegistryUnavailable);
+			return false;
+		}
+	}
 	if (import.meta.env.VITE_MATCHPLANNER_PREVIEW === "1" && practiceRoute) {
 		guardPracticePage();
 		const nav = document.getElementById("pageNav");

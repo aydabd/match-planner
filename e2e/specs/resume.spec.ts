@@ -20,6 +20,131 @@ async function backdateSave(page: Page, minutes: number): Promise<void> {
 }
 
 test.describe("Resuming after the page reloads", () => {
+	test("denied session reads block match and setup without replacing the saved record", {
+		tag: ["@business", "@critical"],
+	}, async ({ startedMatch: match, page }) => {
+		const { key, raw } = await page.evaluate(
+			({ teams, session }) => {
+				const team = localStorage.getItem(teams);
+				if (team === null) throw new Error("Missing test team");
+				const key = `${session}:${(JSON.parse(team) as { activeTeamId: string }).activeTeamId}`;
+				const raw = localStorage.getItem(key);
+				localStorage.setItem("test-denied-session", "1");
+				return { key, raw };
+			},
+			{ teams: STORAGE_KEYS.teams, session: STORAGE_KEYS.session },
+		);
+		expect(raw).not.toBeNull();
+		await page.addInitScript((key) => {
+			const get = Storage.prototype.getItem;
+			Storage.prototype.getItem = function (name) {
+				if (name === key && get.call(this, "test-denied-session") === "1")
+					throw new Error("Storage unavailable");
+				return get.call(this, name);
+			};
+		}, key);
+		await page.reload();
+		const alert = page.locator("#app").getByRole("alert");
+		await expect(alert).toHaveText(
+			"Den sparade matchen kunde inte läsas eller bekräftas. Inga matchuppgifter ersätts. Kontrollera lagringen och försök igen.",
+		);
+		await expect(match.root).toHaveCount(0);
+		await page.goto("./");
+		await expect(alert).toBeVisible();
+		await page.evaluate(() => localStorage.removeItem("test-denied-session"));
+		expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(
+			raw,
+		);
+	});
+
+	test("a stale live match cannot discard a different active team's session", {
+		tag: ["@business", "@critical"],
+	}, async ({ startedMatch: match, page }) => {
+		const { key, raw, otherKey, otherRaw } = await page.evaluate(
+			({ teams, session }) => {
+				const stored = localStorage.getItem(teams);
+				if (stored === null) throw new Error("Missing test team");
+				const registry = JSON.parse(stored) as {
+					schemaVersion: 1;
+					activeTeamId: string;
+					teams: { id: string; name: string }[];
+				};
+				const key = `${session}:${registry.activeTeamId}`;
+				const raw = localStorage.getItem(key);
+				if (raw === null) throw new Error("Missing session");
+				const otherKey = `${session}:other`;
+				const otherRaw = JSON.stringify({
+					...(JSON.parse(raw) as MatchSession),
+					matchId: "other-match",
+				});
+				localStorage.setItem(otherKey, otherRaw);
+				localStorage.setItem(
+					teams,
+					JSON.stringify({
+						...registry,
+						activeTeamId: "other",
+						teams: [...registry.teams, { id: "other", name: "Other" }],
+					}),
+				);
+				return { key, raw, otherKey, otherRaw };
+			},
+			{ teams: STORAGE_KEYS.teams, session: STORAGE_KEYS.session },
+		);
+		await match.editSquad();
+		await expect(match.root).toBeVisible();
+		await expect(page.locator("#clockNotice")).toHaveText(
+			"Matchen kunde inte nollställas. Kontrollera lagringen och försök igen.",
+		);
+		expect(
+			await page.evaluate(
+				({ key, otherKey }) => [
+					localStorage.getItem(key),
+					localStorage.getItem(otherKey),
+				],
+				{ key, otherKey },
+			),
+		).toEqual([raw, otherRaw]);
+	});
+
+	test("live play visibly reports a rejected session write until storage acknowledges recovery", {
+		tag: ["@business", "@critical"],
+	}, async ({ startedMatch: match, page }) => {
+		const { key, raw } = await page.evaluate(
+			({ teams, session }) => {
+				const team = localStorage.getItem(teams);
+				if (team === null) throw new Error("Missing test team");
+				const key = `${session}:${(JSON.parse(team) as { activeTeamId: string }).activeTeamId}`;
+				const raw = localStorage.getItem(key);
+				localStorage.setItem("test-denied-live-write", "1");
+				const set = Storage.prototype.setItem;
+				Storage.prototype.setItem = function (name, value) {
+					if (name === key && this.getItem("test-denied-live-write") === "1")
+						return;
+					set.call(this, name, value);
+				};
+				return { key, raw };
+			},
+			{ teams: STORAGE_KEYS.teams, session: STORAGE_KEYS.session },
+		);
+		expect(raw).not.toBeNull();
+		await match.startClock();
+		await match.play(1);
+		await expect(page.locator("#clockNotice")).toHaveText(
+			"Matchens ändringar kunde inte sparas. De kan gå förlorade vid omladdning. Kontrollera lagringen.",
+		);
+		expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(
+			raw,
+		);
+		await page.evaluate(() =>
+			localStorage.removeItem("test-denied-live-write"),
+		);
+		await match.play(1);
+		await expect(page.locator("#clockNotice")).toHaveText("");
+		expect(
+			await page.evaluate((key) => localStorage.getItem(key), key),
+		).not.toBe(raw);
+	});
+
 	test("a running match keeps running where it was", async ({
 		startedMatch: match,
 		page,
@@ -70,6 +195,40 @@ test.describe("Resuming after the page reloads", () => {
 		await expect(match.pauseButton).toBeVisible();
 		await expect(page.locator("#clockNotice")).toHaveText(
 			"Klockan fortsatte medan sidan var borta och har räknat in 03:00.",
+		);
+	});
+
+	test("catch-up cannot hide an unacknowledged live session", {
+		tag: ["@business", "@critical"],
+	}, async ({ startedMatch: match, page }) => {
+		await match.startClock();
+		await match.play(4);
+		await backdateSave(page, 3);
+		const key = await page.evaluate(
+			({ teams, session }) => {
+				const raw = localStorage.getItem(teams);
+				if (raw === null) throw new Error("Missing test team");
+				return `${session}:${(JSON.parse(raw) as { activeTeamId: string }).activeTeamId}`;
+			},
+			{ teams: STORAGE_KEYS.teams, session: STORAGE_KEYS.session },
+		);
+		await page.addInitScript((key) => {
+			const set = Storage.prototype.setItem;
+			Storage.prototype.setItem = function (name, value) {
+				if (name === key) return;
+				set.call(this, name, value);
+			};
+		}, key);
+		await page.reload();
+		await expect(match.time).toHaveText("07:00");
+		const notice = page.locator("#clockNotice");
+		await expect(notice).toHaveText(
+			"Matchens ändringar kunde inte sparas. De kan gå förlorade vid omladdning. Kontrollera lagringen.",
+		);
+		await match.pauseButton.click();
+		await page.clock.fastForward(21_000);
+		await expect(notice).toHaveText(
+			"Matchens ändringar kunde inte sparas. De kan gå förlorade vid omladdning. Kontrollera lagringen.",
 		);
 	});
 
@@ -221,6 +380,29 @@ test.describe("Resuming after the page reloads", () => {
 			"Matchhistoriken kunde inte sparas eller läsas. Kontrollera lagringen och försök igen.",
 		);
 		await page.evaluate((key) => localStorage.removeItem(key), key);
+		const finishedRaw = await page.evaluate((sessionKey) => {
+			const raw = localStorage.getItem(sessionKey);
+			const remove = Storage.prototype.removeItem;
+			Storage.prototype.removeItem = function (name) {
+				if (name === sessionKey) return;
+				remove.call(this, name);
+			};
+			return raw;
+		}, sessionKey);
+		expect(finishedRaw).not.toBeNull();
+		await match.resetMatch();
+		await expect(page.locator("#clockNotice")).toHaveText(
+			"Matchen kunde inte nollställas. Kontrollera lagringen och försök igen.",
+		);
+		await expect(match.showReportButton).toBeVisible();
+		expect(
+			await page.evaluate(
+				(sessionKey) => localStorage.getItem(sessionKey),
+				sessionKey,
+			),
+		).toBe(finishedRaw);
+		await page.reload();
+		await expect(match.showReportButton).toBeVisible();
 		await match.resetMatch();
 		const secondId = await page.evaluate((sessionKey) => {
 			const raw = localStorage.getItem(sessionKey);

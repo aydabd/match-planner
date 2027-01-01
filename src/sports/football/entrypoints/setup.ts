@@ -8,7 +8,11 @@ import {
 	MatchFileStorageError,
 } from "../../../ui/matchFileStorage.js";
 import { parseSavedMatchSetup } from "../../../ui/matchSetupStorage.js";
-import { initPage, renderTeamSwitcher } from "../../../ui/page.js";
+import {
+	initPage,
+	renderTeamSwitcher,
+	showStorageUnavailable,
+} from "../../../ui/page.js";
 import {
 	footballPageUrl,
 	practiceActive,
@@ -18,7 +22,10 @@ import {
 } from "../../../ui/practice.js";
 import { createReportList } from "../../../ui/report.js";
 import { createRosterView } from "../../../ui/roster.js";
-import { hasSavedSession } from "../../../ui/sessionStorage.js";
+import {
+	hasSavedSession,
+	SessionStorageError,
+} from "../../../ui/sessionStorage.js";
 import { activeTeamId, renameTeam } from "../../../ui/teamStorage.js";
 import { TEXT } from "../../../ui/text.js";
 import {
@@ -31,18 +38,31 @@ import {
 	teamScoped,
 } from "../appStorage.js";
 
+function savedSessionState(): boolean | null {
+	try {
+		return hasSavedSession();
+	} catch (error) {
+		if (!(error instanceof SessionStorageError)) throw error;
+		showStorageUnavailable(TEXT.sessionStorageUnavailable);
+		return null;
+	}
+}
+
 function setupPage(): void {
 	if (!initPage("start")) return;
 	const teamId = activeTeamId();
 	clearMatchStartIntent(teamId);
-	if (hasSavedSession()) {
+	const saved = savedSessionState();
+	if (saved === null) return;
+	if (saved) {
 		location.href = footballPageUrl("match");
 		return;
 	}
 	window.addEventListener("pageshow", (event) => {
 		if (event.persisted) {
 			clearMatchStartIntent(teamId);
-			if (hasSavedSession()) location.href = footballPageUrl("match");
+			if (savedSessionState() === true)
+				location.href = footballPageUrl("match");
 		}
 	});
 	const practicing =
@@ -90,12 +110,15 @@ function setupPage(): void {
 	reportList.refreshList();
 
 	createRosterView(
+		teamId,
 		{
 			// The squad is already saved as the draft (src/ui/draftStorage.ts) as
 			// the coach edits it; /match/ reads it from there to start the match,
 			// since only that page has the match screen's DOM.
 			onStartMatch: async (roster, setup) => {
-				if (hasSavedSession()) {
+				const saved = savedSessionState();
+				if (saved === null) return false;
+				if (saved) {
 					location.href = footballPageUrl("match");
 					return false;
 				}

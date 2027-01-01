@@ -80,6 +80,16 @@ export function parseTeamsFile(data: unknown): TeamsFile {
 			code: "activeTeamId",
 		});
 	}
+	if (new Set(teams.map((team) => team.id)).size !== teams.length) {
+		throw new TeamsError("Duplicate team IDs", { code: "teams" });
+	}
+	if (
+		teams.length === 0
+			? data.activeTeamId !== null
+			: !teams.some((team) => team.id === data.activeTeamId)
+	) {
+		throw new TeamsError("Invalid active team", { code: "activeTeamId" });
+	}
 	return { schemaVersion: 1, teams, activeTeamId: data.activeTeamId };
 }
 

@@ -11,6 +11,7 @@ import { getFormat } from "../../src/sports/football/formations.js";
 import {
 	captureSavedSession,
 	clearSession,
+	clearSessionForMatch,
 	decodeSavedSession,
 	discardSavedSession,
 	hasSavedSession,
@@ -137,27 +138,49 @@ describe("match session storage", () => {
 		const team = activeTeamId();
 		saveSession(session({ matchId: "other" }));
 		const raw = storage().getItem(key());
-		expect(saveCompletedSession(team, finished())).toBe(false);
+		expect(
+			saveCompletedSession(team, finished(), captureSavedSession().raw),
+		).toBeNull();
 		expect(storage().getItem(key())).toBe(raw);
 		saveSession(session({ matchId: "finished" }));
-		expect(saveCompletedSession(team, finished())).toBe(true);
+		expect(
+			saveCompletedSession(team, finished(), captureSavedSession().raw),
+		).toBe(JSON.stringify(finished()));
 		expect(loadSession()?.completionAudit).toEqual(completionAudit);
 		const saved = storage().getItem(key());
 		const reloaded = loadSession();
 		if (!reloaded) throw new Error("Missing terminal session");
-		expect(saveCompletedSession(team, reloaded)).toBe(true);
+		expect(saveCompletedSession(team, reloaded, saved)).toBe(saved);
 		expect(storage().getItem(key())).toBe(saved);
 		vi.spyOn(storage(), "setItem").mockImplementation(() => {});
 		expect(
-			saveCompletedSession(team, {
-				...finished(),
-				completionAudit: {
-					...completionAudit,
-					createdAt: "2026-09-05T14:00:00.000Z",
+			saveCompletedSession(
+				team,
+				{
+					...finished(),
+					completionAudit: {
+						...completionAudit,
+						createdAt: "2026-09-05T14:00:00.000Z",
+					},
 				},
-			}),
-		).toBe(false);
+				saved,
+			),
+		).toBeNull();
 		expect(storage().getItem(key())).toBe(saved);
+	});
+
+	it("returns the exact acknowledged bytes of a noncanonical finished record and refuses stale raw", () => {
+		const teamId = activeTeamId();
+		const pretty = JSON.stringify(finished(), null, 2);
+		storage().setItem(key(), pretty);
+		expect(
+			saveCompletedSession(teamId, finished(), JSON.stringify(finished())),
+		).toBeNull();
+		const captured = saveCompletedSession(teamId, finished(), pretty);
+		expect(captured).toBe(pretty);
+		expect(storage().getItem(key())).toBe(pretty);
+		if (captured === null) throw new Error("Missing acknowledged raw");
+		expect(clearSessionForMatch(teamId, "finished", captured)).toBe(true);
 	});
 
 	it("refuses an unacknowledged first terminal write and never adopts an audit into a legacy finished session", () => {
@@ -165,13 +188,17 @@ describe("match session storage", () => {
 		saveSession(session({ matchId: "finished" }));
 		const before = storage().getItem(key());
 		const ignored = vi.spyOn(storage(), "setItem").mockImplementation(() => {});
-		expect(saveCompletedSession(team, finished())).toBe(false);
+		expect(
+			saveCompletedSession(team, finished(), captureSavedSession().raw),
+		).toBeNull();
 		expect(storage().getItem(key())).toBe(before);
 		ignored.mockRestore();
 		const { completionAudit: _legacy, ...legacy } = finished();
 		saveSession(legacy);
 		const raw = storage().getItem(key());
-		expect(saveCompletedSession(team, finished())).toBe(false);
+		expect(
+			saveCompletedSession(team, finished(), captureSavedSession().raw),
+		).toBeNull();
 		expect(storage().getItem(key())).toBe(raw);
 	});
 
@@ -223,6 +250,98 @@ describe("match session storage", () => {
 		if (current.raw === null) throw new Error("Missing replacement");
 		expect(discardSavedSession(current)).toBe(true);
 		expect(storage().getItem(key())).toBeNull();
+	});
+
+	it.each(["session", "matchStartIntent"] as const)(
+		"discard does not acknowledge ignored %s removal",
+		(kind) => {
+			saveSession(finished());
+			const captured = captureSavedSession();
+			const intent = teamScoped(STORAGE_KEYS.matchStartIntent, captured.teamId);
+			storage().setItem(intent, "pending");
+			const blocked = teamScoped(STORAGE_KEYS[kind], captured.teamId);
+			const remove = storage().removeItem.bind(storage());
+			vi.spyOn(storage(), "removeItem").mockImplementation((key) => {
+				if (key !== blocked) remove(key);
+			});
+			expect(discardSavedSession(captured)).toBe(false);
+			expect(storage().getItem(key())).toBe(captured.raw);
+			if (kind === "matchStartIntent")
+				expect(storage().getItem(intent)).toBe("pending");
+		},
+	);
+
+	it("resets only the current match, and only after removal is acknowledged", () => {
+		const teamId = activeTeamId();
+		saveSession(finished());
+		const raw = storage().getItem(key());
+		expect(clearSessionForMatch(teamId, "different", null)).toBe(false);
+		expect(clearSessionForMatch("other-team", "finished", null)).toBe(false);
+		const remove = storage().removeItem.bind(storage());
+		const ignored = vi
+			.spyOn(storage(), "removeItem")
+			.mockImplementation(() => {});
+		expect(clearSessionForMatch(teamId, "finished", raw)).toBe(false);
+		expect(storage().getItem(key())).toBe(raw);
+		ignored.mockImplementation(remove);
+		expect(clearSessionForMatch(teamId, "finished", raw)).toBe(true);
+		expect(storage().getItem(key())).toBeNull();
+	});
+
+	it("acknowledges only a saved update of the captured match record", () => {
+		const teamId = activeTeamId();
+		saveSession(session({ matchId: "finished" }));
+		const before = captureSavedSession();
+		const changed = session({ matchId: "finished", rotationIndex: 3 });
+		expect(saveSession(changed, before)).toBe(true);
+		const actual = captureSavedSession();
+		expect(actual.raw).not.toBe(before.raw);
+		expect(saveSession(session({ matchId: "finished" }), before)).toBe(false);
+		expect(saveCompletedSession(teamId, finished(), before.raw)).toBeNull();
+		expect(storage().getItem(key())).toBe(actual.raw);
+		expect(saveCompletedSession(teamId, finished(), actual.raw)).toBe(
+			JSON.stringify(finished()),
+		);
+	});
+
+	it("refuses a newer same-match record rather than claiming its bytes as the live view's own", () => {
+		const teamId = activeTeamId();
+		saveSession(finished());
+		const captured = captureSavedSession();
+		const newer = JSON.stringify({
+			...finished(),
+			match: { opponent: "Other", venue: "", date: "" },
+		});
+		storage().setItem(key(), newer);
+		expect(clearSessionForMatch(teamId, "finished", captured.raw)).toBe(false);
+		expect(storage().getItem(key())).toBe(newer);
+	});
+
+	it("does not interpret a denied session read as confirmed absence", () => {
+		const sessionKey = key();
+		const get = storage().getItem.bind(storage());
+		vi.spyOn(storage(), "getItem").mockImplementation((key) => {
+			if (key === sessionKey) throw new Error("SecurityError");
+			return get(key);
+		});
+		expect(() => captureSavedSession()).toThrow();
+		expect(() => hasSavedSession()).toThrow();
+	});
+
+	it("refuses an inaccessible session and allows only the exact original legacy match", () => {
+		const teamId = activeTeamId();
+		saveSession(session());
+		const raw = storage().getItem(key());
+		const sessionKey = key();
+		const get = storage().getItem.bind(storage());
+		const denied = vi.spyOn(storage(), "getItem").mockImplementation((key) => {
+			if (key === sessionKey) throw new Error("SecurityError");
+			return get(key);
+		});
+		expect(clearSessionForMatch(teamId, "generated", raw)).toBe(false);
+		denied.mockRestore();
+		expect(clearSessionForMatch(teamId, "generated", "old-record")).toBe(false);
+		expect(clearSessionForMatch(teamId, "generated", raw)).toBe(true);
 	});
 
 	it("discard refuses a team switch and preserves both records", () => {
@@ -277,7 +396,7 @@ describe("match session storage", () => {
 			...actual,
 			tactics: { status: "damaged" },
 		});
-		clearSession();
+		clearSession(captureSavedSession());
 		expect(loadSession()).toBeNull();
 	});
 
@@ -427,7 +546,7 @@ describe("match session storage", () => {
 
 	it("forgets the match after clearing", () => {
 		saveSession(session());
-		clearSession();
+		clearSession(captureSavedSession());
 		expect(loadSession()).toBeNull();
 		expect(storage().getItem(key())).toBeNull();
 	});
@@ -500,6 +619,6 @@ describe("match session storage", () => {
 		vi.stubGlobal("localStorage", new BrokenStorage());
 		expect(() => saveSession(session())).not.toThrow();
 		expect(loadSession()).toBeNull();
-		expect(() => clearSession()).not.toThrow();
+		expect(clearSession({ teamId: "unavailable", raw: null })).toBe(false);
 	});
 });

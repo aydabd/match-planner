@@ -1,4 +1,5 @@
 import { matchFileToJson } from "../../src/core/matchFile.js";
+import { STORAGE_KEYS } from "../../src/sports/football/appStorage.js";
 import { makeMatchFile, NAMES } from "../../tests/support/matchFiles.js";
 import { expect, test } from "../fixtures.js";
 
@@ -19,6 +20,39 @@ test.describe("Teams", () => {
 		await setup.open();
 		await expect(teamSwitcher.select.locator("option")).toHaveCount(1);
 		await expect(teamSwitcher.newTeamButton).toBeVisible();
+	});
+
+	test("protects an unreadable team registry and existing roster on reload", {
+		tag: ["@business", "@critical"],
+	}, async ({ setup, page }) => {
+		await setup.open();
+		await setup.addPlayers(["Alva"]);
+		const { draftKey, draft } = await page.evaluate(
+			({ teams, draft }) => {
+				const raw = localStorage.getItem(teams);
+				if (raw === null) throw new Error("Missing test team");
+				const { activeTeamId } = JSON.parse(raw) as { activeTeamId: string };
+				const draftKey = `${draft}:${activeTeamId}`;
+				const saved = localStorage.getItem(draftKey);
+				localStorage.setItem(teams, '{"schemaVersion":99}');
+				return { draftKey, draft: saved };
+			},
+			{ teams: STORAGE_KEYS.teams, draft: STORAGE_KEYS.draft },
+		);
+		expect(draft).not.toBeNull();
+		await page.reload();
+		await expect(page.locator("#app").getByRole("alert")).toHaveText(
+			"Lagets sparade uppgifter kunde inte läsas eller bekräftas. Inga uppgifter ersätts. Kontrollera lagringen och försök igen.",
+		);
+		expect(
+			await page.evaluate(
+				(key) => localStorage.getItem(key),
+				STORAGE_KEYS.teams,
+			),
+		).toBe('{"schemaVersion":99}');
+		expect(
+			await page.evaluate((key) => localStorage.getItem(key), draftKey),
+		).toBe(draft);
 	});
 
 	test("creates a second team, empty, and keeps the two squads apart", async ({

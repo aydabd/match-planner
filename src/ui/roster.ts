@@ -41,6 +41,7 @@ export interface RosterViewCallbacks {
  * loaded when the view is created, not when the module is imported.
  */
 export function createRosterView(
+	teamId: string,
 	callbacks: RosterViewCallbacks,
 	records: TeamRecords,
 ): void {
@@ -577,13 +578,17 @@ export function createRosterView(
 		{
 			confirmLabel: TEXT.setup.confirmStartOver,
 			onConfirm: () => {
+				if (!clearSession({ teamId, raw: null })) {
+					startMatchError.textContent = TEXT.sessionStorageUnavailable;
+					startMatchError.hidden = false;
+					return;
+				}
 				draft = emptyDraft();
 				elevenDuration = "";
 				formationValid = true;
 				formationPicker.reset(draft.formatId);
 				hideSquadPassword();
 				clearImportError();
-				clearSession();
 				persist();
 			},
 		},

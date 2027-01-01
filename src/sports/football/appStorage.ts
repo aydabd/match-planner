@@ -156,6 +156,12 @@ export function teamScoped(key: StorageKey, teamId: string): string {
 	return `${key}:${teamId}`;
 }
 
+export function teamScopeEmpty(teamId: string): boolean {
+	return [...TEAM_SCOPED_KEYS, STORAGE_KEYS.matchStartIntent].every(
+		(key) => readItemChecked(teamScoped(key, teamId))?.value === null,
+	);
+}
+
 /**
  * Move everything saved for team `oldId` to team `newId` (#135: a device
  * adopting the id a Drive folder belongs to). Keep source data until the
@@ -404,6 +410,22 @@ export function replaceItemChecked(
 		if (saved.getItem(scoped) !== expected) return false;
 		saved.setItem(scoped, value);
 		return saved.getItem(scoped) === value;
+	} catch {
+		return false;
+	}
+}
+
+export function removeItemChecked(
+	key: string,
+	expected: string | null,
+): boolean {
+	try {
+		const scoped = storedKey(key);
+		if (scoped === null) return false;
+		const saved = storage();
+		if (saved.getItem(scoped) !== expected) return false;
+		if (expected !== null) saved.removeItem(scoped);
+		return saved.getItem(scoped) === null;
 	} catch {
 		return false;
 	}
