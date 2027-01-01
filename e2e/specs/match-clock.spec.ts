@@ -171,3 +171,40 @@ test.describe("Running the match clock", () => {
 		await expect(match.playtime("Greta")).toHaveText("00:00");
 	});
 });
+
+test("explicitly continues the unchanged sparse group when the next full rotation is impossible", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "#392 A2a explicit safe sparse period",
+	},
+}, async ({ startedMatch: match, page }) => {
+	await match.startClock();
+	for (const name of ["Alva", "Bo", "Cleo"])
+		await match.takeOutForRestOfMatch(name);
+	await expect(match.pitchPlayers).toHaveCount(5);
+	await match.play(20);
+	const lineup = await match.pitchPlayers.allTextContents();
+	const before = await page.evaluate(() => {
+		const key = Object.keys(localStorage).find((key) =>
+			key.startsWith("matchplanner:session:v1:"),
+		);
+		if (!key) throw new Error("Missing saved match");
+		return { key, raw: localStorage.getItem(key) };
+	});
+	await match.nextPeriodButton.click();
+	await expect(match.time).toHaveText("20:00");
+	await expect(match.pitchPlayers).toHaveText(lineup);
+	expect(
+		await page.evaluate((key) => localStorage.getItem(key), before.key),
+	).toBe(before.raw);
+	const retain = match.root.getByRole("button", {
+		name: "Starta nästa period med nuvarande uppställning",
+	});
+	await expect(retain).toBeVisible();
+	await retain.click();
+	await expect(match.periodAndSwap).toContainText("Period 2 av 3");
+	await expect(match.pitchPlayers).toHaveText(lineup);
+	await match.play(1 / 60);
+	await expect(match.time).toHaveText("20:01");
+});

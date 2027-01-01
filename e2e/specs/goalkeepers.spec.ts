@@ -25,47 +25,149 @@ test.describe("Goalkeepers", () => {
 		await expect(setup.squadCount).toHaveText("8 av minst 7");
 	});
 
-	for (const name of ["Greta", "Alva"]) {
-		test(`an unassigned goalkeeper can be explicitly selected: ${name}`, async ({
-			setup,
-			match,
-		}) => {
-			await setup.startMatch();
-			const empty = match.pitchArea.getByRole("button", {
-				name: "Välj målvakt",
-			});
-			await expect(empty).toBeVisible();
-			await expect(empty).toHaveAccessibleDescription("Målvakt");
-			await expect(match.keeper).toHaveCount(0);
-			await empty.press("Enter");
-			const panel = match.root.locator("#keeperPanel");
-			const select = panel.getByLabel("Ny målvakt");
-			const confirm = panel.getByRole("button", { name: "Byt målvakt" });
-			await expect(select).toHaveValue("");
-			await expect(confirm).toBeDisabled();
-			await select.selectOption({ label: name });
-			await confirm.press("Enter");
-			await expect(match.keeper).toHaveText(name);
-			await expect(match.keeper).toBeFocused();
-			await expect(empty).toHaveCount(0);
-			await expect(match.pitchPlayers).toHaveCount(6);
-			await expect(match.benchPlayers).toHaveCount(1);
-			await match.startClock();
-			await match.play(1 / 60);
-			await expect(match.time).toHaveText("00:01");
-			await match.resetMatch();
-			await expect(match.keeper).toHaveText(name);
-			await expect(match.pitchPlayers).toHaveCount(6);
-			await expect(match.benchPlayers).toHaveCount(1);
-			expect(
-				[
-					...(await match.pitchPlayers.allTextContents()),
-					...(await match.benchPlayers.allTextContents()),
-					await match.keeper.innerText(),
-				].sort(),
-			).toEqual([...SQUAD].sort());
+	test("an unassigned goalkeeper can be explicitly selected from the bench", async ({
+		setup,
+		match,
+	}) => {
+		const name = "Greta";
+		await setup.startMatch();
+		const empty = match.pitchArea.getByRole("button", {
+			name: "Välj målvakt",
 		});
-	}
+		await expect(empty).toBeVisible();
+		await expect(empty).toHaveAccessibleDescription("Målvakt");
+		await expect(match.keeper).toHaveCount(0);
+		await empty.press("Enter");
+		const panel = match.root.locator("#keeperPanel");
+		const select = panel.getByLabel("Ny målvakt");
+		const confirm = panel.getByRole("button", { name: "Byt målvakt" });
+		await expect(select).toHaveValue("");
+		await expect(confirm).toBeDisabled();
+		await select.selectOption({ label: name });
+		await confirm.press("Enter");
+		await expect(match.keeper).toHaveText(name);
+		await expect(match.keeper).toBeFocused();
+		await expect(empty).toHaveCount(0);
+		await expect(match.pitchPlayers).toHaveCount(6);
+		await expect(match.benchPlayers).toHaveCount(1);
+		await match.startClock();
+		await match.play(1 / 60);
+		await expect(match.time).toHaveText("00:01");
+		await match.resetMatch();
+		await expect(match.keeper).toHaveText(name);
+		await expect(match.pitchPlayers).toHaveCount(6);
+		await expect(match.benchPlayers).toHaveCount(1);
+		expect(
+			[
+				...(await match.pitchPlayers.allTextContents()),
+				...(await match.benchPlayers.allTextContents()),
+				await match.keeper.innerText(),
+			].sort(),
+		).toEqual([...SQUAD].sort());
+	});
+
+	test("a ready pitch keeper selection refuses a guessed cover and a deliberate bench choice succeeds", {
+		tag: ["@critical", "@business"],
+		annotation: {
+			type: "requirement",
+			description: "#392 A2a explicit keeper membership",
+		},
+	}, async ({ setup, match }) => {
+		await setup.startMatch();
+		const pitch = await match.pitchPlayers.allTextContents();
+		const bench = await match.benchPlayers.allTextContents();
+		await match.pitchArea.getByRole("button", { name: "Välj målvakt" }).click();
+		const panel = match.root.locator("#keeperPanel");
+		const select = panel.getByLabel("Ny målvakt");
+		const confirm = panel.getByRole("button", { name: "Byt målvakt" });
+		await select.selectOption({ label: "Alva" });
+		await confirm.click();
+		await expect(panel.getByRole("status")).toContainText(
+			"Alva kan inte gå i mål just nu",
+		);
+		await expect(match.keeper).toHaveCount(0);
+		await expect(match.pitchPlayers).toHaveText(pitch);
+		await expect(match.benchPlayers).toHaveText(bench);
+		await expect(match.time).toHaveText("00:00");
+		await select.selectOption({ label: "Greta" });
+		await confirm.click();
+		await expect(match.keeper).toHaveText("Greta");
+		await expect(match.pitchPlayers).toHaveText(pitch);
+	});
+
+	test("a stale break keeper choice does not start the next period or change saved facts", {
+		tag: ["@critical", "@business"],
+		annotation: {
+			type: "requirement",
+			description: "#392 A2a atomic period keeper choice",
+		},
+	}, async ({ setup, match, page }) => {
+		await setup.markGoalkeeper("Hugo");
+		await setup.startMatch();
+		await match.startClock();
+		await match.play(20);
+		await expect(match.nextPeriodKeeper).toBeVisible();
+		await match.nextPeriodKeeper.selectOption({ label: "Alva" });
+		await match.takeOutForRestOfMatch("Alva");
+		const before = await page.evaluate(() => {
+			const key = Object.keys(localStorage).find((key) =>
+				key.startsWith("matchplanner:session:v1:"),
+			);
+			if (!key) throw new Error("Missing saved match");
+			return { key, raw: localStorage.getItem(key) };
+		});
+		await match.nextPeriodButton.click();
+		await expect(match.root.locator("#clockNotice")).toContainText(
+			"Nästa period kan inte startas",
+		);
+		await expect(match.time).toHaveText("20:00");
+		await expect(match.keeper).toHaveText("Hugo");
+		expect(
+			await page.evaluate((key) => localStorage.getItem(key), before.key),
+		).toBe(before.raw);
+		await match.nextPeriodKeeper.selectOption({ label: "Hugo (målvakt)" });
+		await match.nextPeriodButton.click();
+		await expect(match.periodAndSwap).toContainText("Period 2 av 3");
+		await expect(match.keeper).toHaveText("Hugo");
+	});
+
+	test("completed and recovered completed matches refuse keeper edits without changing facts", {
+		tag: ["@critical", "@business"],
+		annotation: {
+			type: "requirement",
+			description: "#392 A2a completed keeper integrity",
+		},
+	}, async ({ setup, match, report, page }) => {
+		await setup.markGoalkeeper("Hugo");
+		await setup.startMatch();
+		await match.startClock();
+		await match.play(1);
+		await match.keeper.click();
+		const panel = match.root.locator("#keeperPanel");
+		await panel.getByLabel("Ny målvakt").selectOption({ label: "Greta" });
+		await match.endMatch();
+		await report.backButton.click();
+		for (let visit = 0; visit < 2; visit++) {
+			await expect(match.showReportButton).toBeVisible();
+			const before = await page.evaluate(() => {
+				const key = Object.keys(localStorage).find((key) =>
+					key.startsWith("matchplanner:session:v1:"),
+				);
+				if (!key) throw new Error("Missing saved match");
+				return { key, raw: localStorage.getItem(key) };
+			});
+			await expect(match.keeper).toHaveText("Hugo");
+			await expect(match.keeper).toBeDisabled();
+			await match.keeper.dispatchEvent("click");
+			await expect(panel).toBeHidden();
+			await panel.locator("#keeperPanelConfirm").dispatchEvent("click");
+			await expect(match.keeper).toHaveText("Hugo");
+			expect(
+				await page.evaluate((key) => localStorage.getItem(key), before.key),
+			).toBe(before.raw);
+			if (visit === 0) await page.reload();
+		}
+	});
 
 	test("kickoff closes vacant keeper selection and temporary swaps cannot introduce a keeper", async ({
 		setup,
