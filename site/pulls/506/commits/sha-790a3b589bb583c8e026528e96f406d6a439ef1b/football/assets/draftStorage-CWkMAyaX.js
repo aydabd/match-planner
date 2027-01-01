@@ -1,0 +1,1 @@
+import{A as e,B as t,E as n,H as r,Z as i,g as a,k as o,l,v as c,z as s}from"./page-DCj8634C.js";function u(){return s({formatId:i.id})}function d(e){if(e===null)return null;try{return t(JSON.parse(e),{allowEmptySquad:!0})}catch{return null}}function f(){return d(n(o(a.draft,l())))??u()}function p(t){let n=l();c(n)&&e(o(a.draft,n),r(t))}export{p as i,f as n,d as r,u as t};
