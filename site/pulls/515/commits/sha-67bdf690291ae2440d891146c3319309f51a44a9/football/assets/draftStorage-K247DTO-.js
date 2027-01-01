@@ -1,1 +1,0 @@
-import{D as e,G as t,M as n,N as r,U as i,_ as a,nt as o,q as s,u,y as l}from"./page-B8VGmglM.js";function c(){return i({formatId:o.id})}function d(e){if(e===null)return null;try{return t(JSON.parse(e),{allowEmptySquad:!0})}catch{return null}}function f(){return d(e(n(a.draft,u())))??c()}function p(e){let t=u();l(t)&&r(n(a.draft,t),s(e))}export{p as i,f as n,d as r,c as t};
