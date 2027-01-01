@@ -62,7 +62,7 @@ import {
 	addPlayer as schedulerAddPlayer,
 	setUnavailable,
 } from "../core/scheduler.js";
-import type { MatchDetails, RosterFile } from "../core/storage.js";
+import type { FileAudit, MatchDetails, RosterFile } from "../core/storage.js";
 import type { SubstitutionRules } from "../core/substitutionRules.js";
 import {
 	type SubstitutionChain,
@@ -104,6 +104,7 @@ import {
 	type MutableAssignment,
 	type PendingSwap,
 	type SavedSessionSelection,
+	saveCompletedSession,
 	saveSession,
 	type TempSwap,
 } from "./sessionStorage.js";
@@ -253,6 +254,7 @@ function newId(): string {
  */
 interface LiveMatch {
 	matchId: string;
+	completionAudit?: FileAudit;
 	schedulerState: SchedulerState;
 	playerNames: Map<string, string>;
 	format: FormatConfig;
@@ -315,6 +317,14 @@ export function createMatchView(
 	let practiceButtons: HTMLButtonElement[] = [];
 	let practiceCheckpointButton: HTMLButtonElement | null = null;
 	let live: LiveMatch | null = null;
+	let liveTeamId: string | null = null;
+	let legacyCompletionId: string | null = null;
+	let savedCompletion: StoredReport | null = null;
+	let completionSnapshot: {
+		teamId: string;
+		report: StoredReport;
+		file: MatchFile | null;
+	} | null = null;
 	let caughtUpTimer: ReturnType<typeof setTimeout> | null = null;
 	let editing: PendingSwap | null = null;
 	let nextEditorRevision = 0;
@@ -540,8 +550,14 @@ export function createMatchView(
 		els.previewBody.replaceChildren(...nodes);
 	}
 
-	function persist(): void {
-		if (!live || !validActual()) return;
+	function persist(): boolean {
+		if (
+			!live ||
+			!validActual() ||
+			liveTeamId === null ||
+			activeTeamId() !== liveTeamId
+		)
+			return false;
 		const session: MatchSession = {
 			schemaVersion: 2,
 			running: live.running,
@@ -564,8 +580,14 @@ export function createMatchView(
 			currentAssignment: live.currentAssignment,
 			tempSwaps: live.tempSwaps,
 			...(live.tactics === undefined ? {} : { tactics: live.tactics }),
+			...(live.completionAudit === undefined
+				? {}
+				: { completionAudit: live.completionAudit }),
 		};
+		if (live.clock.phase === "finished")
+			return saveCompletedSession(liveTeamId, session);
 		saveSession(session);
+		return true;
 	}
 
 	// ---------------- rendering ----------------
@@ -1034,7 +1056,8 @@ export function createMatchView(
 			else if (keeperFocused)
 				(keeperControl?.button ?? pitchControls[0]?.button)?.focus();
 		}
-		for (const entry of pitchControls)
+		for (const entry of pitchControls) {
+			entry.button.disabled = live.clock.phase === "finished";
 			setSelected(
 				entry.button,
 				tacticalEnabled
@@ -1043,6 +1066,7 @@ export function createMatchView(
 					: live.selected?.zoneId === entry.zoneId &&
 							live.selected.idx === entry.idx,
 			);
+		}
 		if (keeperControl) {
 			keeperControl.button.disabled = !canOpenKeeperPanel();
 			setAttribute(
@@ -1280,6 +1304,7 @@ export function createMatchView(
 		}
 		const rests = currentRests();
 		for (const [idx, { id, button }] of benchControls.entries()) {
+			button.disabled = live.clock.phase === "finished";
 			const selected = live.pendingBenchIdx === idx;
 			setSelected(button, selected);
 			button.classList.toggle("is-target", !selected && live.selected !== null);
@@ -2000,7 +2025,9 @@ export function createMatchView(
 		els.kickoffHint.hidden = !beforeKickoff || tacticalEnabled;
 		els.livePositionHint.hidden =
 			live.clock.phase !== "playing" || tacticalEnabled;
-		els.undoBtn.hidden = beforeKickoff || live.limited !== null;
+		els.undoBtn.hidden =
+			beforeKickoff || live.clock.phase === "finished" || live.limited !== null;
+		els.addLateBtn.disabled = live.clock.phase === "finished";
 		els.tempSwapHint.hidden =
 			beforeKickoff || live.limited !== null || tacticalEnabled;
 		renderLimitedStatus();
@@ -2021,7 +2048,7 @@ export function createMatchView(
 	// ---------------- interactions ----------------
 
 	function onPitchClick(zoneId: string, idx: number): void {
-		if (!live) return;
+		if (!live || live.clock.phase === "finished") return;
 		reconcileRests();
 		const selected = live.selected;
 		if (selected?.zoneId === zoneId && selected.idx === idx) {
@@ -2068,13 +2095,18 @@ export function createMatchView(
 	}
 
 	function onBenchClick(idx: number): void {
-		if (!live?.selected) return;
+		if (!live?.selected || live.clock.phase === "finished") return;
 		live.pendingBenchIdx = idx;
 		render();
 	}
 
 	function commitTempSwap(durationSeconds: number | null): void {
-		if (!live?.selected || live.pendingBenchIdx === null) return;
+		if (
+			!live?.selected ||
+			live.clock.phase === "finished" ||
+			live.pendingBenchIdx === null
+		)
+			return;
 		const { zoneId, idx } = live.selected;
 		const outId = live.currentAssignment.zones[zoneId]?.[idx];
 		const inId = live.currentAssignment.bench[live.pendingBenchIdx];
@@ -2144,7 +2176,7 @@ export function createMatchView(
 	}
 
 	function markUnavailable(zoneId: string, idx: number): void {
-		if (!live) return;
+		if (!live || live.clock.phase === "finished") return;
 		const playerId = live.currentAssignment.zones[zoneId]?.[idx];
 		if (live.limited) {
 			takeOutWithinRules(zoneId, idx);
@@ -2347,21 +2379,38 @@ export function createMatchView(
 		}
 		// A period end stops the clock; the coach starts the next period.
 		if (live.clock.phase !== "playing") stopTimer();
+		if (matchEnded) captureCompletionAudit();
 		refreshClock();
-		render();
+		render(!matchEnded);
 		if (matchEnded) finishMatch(options);
 		return counted;
 	}
 
+	function captureCompletionAudit(): void {
+		if (live?.clock.phase !== "finished") return;
+		live.selected = null;
+		live.pendingBenchIdx = null;
+		closeNextEditor();
+		keeperPanelOpen = false;
+		renderKeeperPanel();
+		els.lateArrivalPanel.classList.remove("show");
+		if (!live.completionAudit)
+			live.completionAudit = {
+				createdAt: new Date().toISOString(),
+				createdBy: loadCoachName().trim(),
+				appVersion: __APP_VERSION__,
+			};
+	}
+
 	/** The report from the timeline so far, as it would be saved. */
 	function currentReport(): StoredReport | null {
-		if (!live) return null;
+		if (!live?.completionAudit) return null;
 		return {
 			schemaVersion: 1,
 			matchId: live.matchId,
-			savedAt: new Date().toISOString(),
-			createdBy: loadCoachName(),
-			appVersion: __APP_VERSION__,
+			savedAt: live.completionAudit.createdAt,
+			createdBy: live.completionAudit.createdBy,
+			appVersion: live.completionAudit.appVersion,
 			formatLabel: live.format.label,
 			...(live.tactics === undefined ? {} : { tactics: live.tactics }),
 			match: live.match,
@@ -2379,14 +2428,12 @@ export function createMatchView(
 
 	/** The match file: audit, setup, squad and the whole timeline. */
 	function currentMatchFile(): MatchFile | null {
-		if (!live) return null;
+		if (!live?.completionAudit) return null;
 		const { plan } = live;
 		return newMatchFile({
 			audit: {
 				matchId: live.matchId,
-				createdAt: new Date().toISOString(),
-				createdBy: loadCoachName(),
-				appVersion: __APP_VERSION__,
+				...live.completionAudit,
 			},
 			match: live.match,
 			setup: {
@@ -2411,11 +2458,63 @@ export function createMatchView(
 	 * (for the season history) and show the report. A match file that would
 	 * not pass the same checks as an imported one is not kept.
 	 */
-	function finishMatch(options: { show: boolean } = { show: true }): void {
-		const stored = currentReport();
-		if (!stored) return;
-		completion.keepCompletedMatch(activeTeamId(), stored, currentMatchFile());
-		if (options.show) callbacks.onShowReport(stored);
+	function finishMatch(
+		options: { show: boolean; retry?: boolean } = { show: true },
+	): void {
+		if (
+			live?.clock.phase !== "finished" ||
+			liveTeamId === null ||
+			activeTeamId() !== liveTeamId
+		) {
+			els.clockNotice.textContent = TEXT.teamStorageBlocked;
+			return;
+		}
+		if (!live.completionAudit) {
+			const saved =
+				legacyCompletionId === null
+					? undefined
+					: completion.savedReportFor(liveTeamId, legacyCompletionId);
+			if (saved && options.show) callbacks.onShowReport(saved);
+			else els.clockNotice.textContent = TEXT.legacyCompletionUnavailable;
+			return;
+		}
+		if (!persist()) {
+			els.clockNotice.textContent = TEXT.reportStorageBlocked;
+			if (caughtUpTimer !== null) clearTimeout(caughtUpTimer);
+			caughtUpTimer = null;
+			return;
+		}
+		if (
+			completionSnapshot === null ||
+			completionSnapshot.report.matchId !== live.matchId
+		) {
+			const report = currentReport();
+			if (!report) return;
+			completionSnapshot = {
+				teamId: liveTeamId,
+				report,
+				file: currentMatchFile(),
+			};
+		}
+		const { teamId, report, file } = completionSnapshot;
+		if (activeTeamId() !== teamId) {
+			els.clockNotice.textContent = TEXT.teamStorageBlocked;
+			return;
+		}
+		const result = completion.keepCompletedMatch(teamId, report, file);
+		savedCompletion = result.reportSaved
+			? { ...report, historyStatus: result.historyStatus }
+			: null;
+		if (!result.reportSaved || result.historyStatus === "failed") {
+			els.clockNotice.textContent = result.reportSaved
+				? TEXT.matchHistoryStorageBlocked
+				: TEXT.reportStorageBlocked;
+			if (caughtUpTimer !== null) clearTimeout(caughtUpTimer);
+			caughtUpTimer = null;
+			if (!options.retry || !savedCompletion) return;
+		}
+		if (options.show && savedCompletion)
+			callbacks.onShowReport(savedCompletion);
 	}
 
 	/** End the match now, in the middle of a period or during a break. */
@@ -2430,8 +2529,9 @@ export function createMatchView(
 		}
 		live.pendingSwap = null;
 		live.clock = { ...live.clock, phase: "finished" };
+		captureCompletionAudit();
 		refreshClock();
-		render();
+		render(false);
 		finishMatch();
 	}
 
@@ -2688,7 +2788,13 @@ export function createMatchView(
 
 	/** Make one substitution now; minutes change hands from this second. */
 	function confirmChain(chain: SubstitutionChain, eventId?: string): boolean {
-		if (!live?.pendingSwap || editing !== null || !ensureActual()) return false;
+		if (
+			!live?.pendingSwap ||
+			live.clock.phase === "finished" ||
+			editing !== null ||
+			!ensureActual()
+		)
+			return false;
 		const candidate = actualChainAssignment(
 			live.schedulerState,
 			live.currentAssignment,
@@ -2762,7 +2868,12 @@ export function createMatchView(
 	}
 
 	function finishSwap(): void {
-		if (!live?.pendingSwap || editing !== null) return;
+		if (
+			!live?.pendingSwap ||
+			live.clock.phase === "finished" ||
+			editing !== null
+		)
+			return;
 		if (
 			!canCompleteActualRotation(
 				live.schedulerState,
@@ -2788,7 +2899,7 @@ export function createMatchView(
 	}
 
 	function advanceRotation(): void {
-		if (!live || editing !== null) return;
+		if (live?.clock.phase !== "playing" || editing !== null) return;
 		const matchAtClick = live;
 		const pendingAtClick = live.pendingSwap;
 		const snapshot = (current: LiveMatch): string =>
@@ -3128,8 +3239,18 @@ export function createMatchView(
 			if (!document.hidden) tick();
 		});
 		els.reportBtn.addEventListener("click", () => {
-			const stored = currentReport();
-			if (stored) callbacks.onShowReport(stored);
+			if (live?.clock.phase !== "finished") return;
+			if (
+				liveTeamId === null ||
+				activeTeamId() !== liveTeamId ||
+				(completionSnapshot && activeTeamId() !== completionSnapshot.teamId)
+			) {
+				els.clockNotice.textContent = TEXT.teamStorageBlocked;
+				return;
+			}
+			if (savedCompletion && savedCompletion.historyStatus !== "failed")
+				callbacks.onShowReport(savedCompletion);
+			else finishMatch({ show: true, retry: true });
 		});
 		confirmWithSecondTap(els.endMatchBtn, {
 			confirmLabel: TEXT.match.confirmEnd,
@@ -3166,7 +3287,7 @@ export function createMatchView(
 			if (wasFocused) keeperControl?.button.focus();
 		});
 		els.undoBtn.addEventListener("click", () => {
-			if (!live) return;
+			if (!live || live.clock.phase === "finished") return;
 			const changed = undoTempSwaps(
 				live.currentAssignment,
 				live.tempSwaps,
@@ -3192,6 +3313,7 @@ export function createMatchView(
 		});
 
 		els.addLateBtn.addEventListener("click", () => {
+			if (!live || live.clock.phase === "finished") return;
 			const focused = document.activeElement === els.addLateBtn;
 			els.matchMenu.open = false;
 			els.lateArrivalPanel.classList.toggle("show");
@@ -3223,7 +3345,12 @@ export function createMatchView(
 			form.appendChild(btn);
 			form.addEventListener("submit", (e) => {
 				e.preventDefault();
-				if (!live || (practicing && !practiceActive())) return;
+				if (
+					!live ||
+					live.clock.phase === "finished" ||
+					(practicing && !practiceActive())
+				)
+					return;
 				const name = practicing
 					? nextPracticeName(live.playerNames.values())
 					: input.value.trim();
@@ -3293,6 +3420,10 @@ export function createMatchView(
 				clearSession();
 				stopTimer();
 				live.matchId = matchId;
+				delete live.completionAudit;
+				savedCompletion = null;
+				completionSnapshot = null;
+				legacyCompletionId = null;
 				tacticalEnabled = false;
 				tacticalDraft = null;
 				tacticalMessage = "";
@@ -3329,6 +3460,10 @@ export function createMatchView(
 	): boolean {
 		if (!isCurrentSavedSession(selection)) return false;
 		live = next;
+		liveTeamId = selection.teamId;
+		legacyCompletionId = null;
+		savedCompletion = null;
+		completionSnapshot = null;
 		sparsePeriodKey = null;
 		tacticalEnabled = false;
 		tacticalDraft = null;
@@ -3349,7 +3484,7 @@ export function createMatchView(
 			live = null;
 			return false;
 		}
-		persist();
+		if (live.clock.phase !== "finished") persist();
 		return true;
 	}
 
@@ -3447,6 +3582,9 @@ export function createMatchView(
 		const playerNames = new Map(Object.entries(session.playerNames));
 		const next: LiveMatch = {
 			matchId: session.matchId ?? newId(),
+			...(session.completionAudit === undefined
+				? {}
+				: { completionAudit: session.completionAudit }),
 			tactics: session.tactics,
 			schedulerState,
 			playerNames,
@@ -3476,6 +3614,13 @@ export function createMatchView(
 		};
 		const loaded = loadLive(next, selection);
 		if (!loaded) return false;
+		if (
+			session.clock.phase === "finished" &&
+			!session.completionAudit &&
+			typeof session.matchId === "string" &&
+			session.matchId.length > 0
+		)
+			legacyCompletionId = session.matchId;
 		continueRunningClock(session);
 		return true;
 	}
@@ -3505,7 +3650,12 @@ export function createMatchView(
 		live.timerHandle = setInterval(tick, 1000);
 		if (away >= 1) {
 			const counted = countSeconds(away, { show: false });
-			if (counted > 0) showCaughtUp(counted);
+			if (
+				counted > 0 &&
+				els.clockNotice.textContent !== TEXT.matchHistoryStorageBlocked &&
+				els.clockNotice.textContent !== TEXT.reportStorageBlocked
+			)
+				showCaughtUp(counted);
 		} else {
 			refreshClock();
 			persist();

@@ -3,20 +3,70 @@ import {
 	type MatchFile,
 	matchFileToJson,
 	parseMatchFile,
+	sameMatchFacts,
 } from "../core/matchFile.js";
 import {
 	readItem,
+	readItemChecked,
+	replaceItemChecked,
 	STORAGE_KEYS,
 	teamScoped,
-	writeItem,
 } from "../sports/football/appStorage.js";
 import { activeTeamId } from "./teamStorage.js";
 
-function writeMatchFiles(teamId: string, files: readonly MatchFile[]): void {
-	writeItem(
-		teamScoped(STORAGE_KEYS.matches, teamId),
-		JSON.stringify(files.map((f) => JSON.parse(matchFileToJson(f)))),
-	);
+export class MatchFileStorageError extends Error {}
+
+function readMatchFilesForWrite(teamId: string): {
+	raw: string | null;
+	files: MatchFile[];
+} {
+	const saved = readItemChecked(teamScoped(STORAGE_KEYS.matches, teamId));
+	if (saved === null) throw new MatchFileStorageError();
+	if (saved.value === null) return { raw: null, files: [] };
+	try {
+		const data: unknown = JSON.parse(saved.value);
+		if (!Array.isArray(data)) throw new MatchFileStorageError();
+		const files = data.map(parseMatchFile);
+		if (new Set(files.map((file) => file.audit.matchId)).size !== files.length)
+			throw new MatchFileStorageError();
+		return { raw: saved.value, files };
+	} catch {
+		throw new MatchFileStorageError();
+	}
+}
+
+export function requireMatchFiles(teamId = activeTeamId()): MatchFile[] {
+	return readMatchFilesForWrite(teamId).files;
+}
+
+export function hasStoredMatchData(teamId = activeTeamId()): boolean {
+	try {
+		return requireMatchFiles(teamId).length > 0;
+	} catch {
+		return true;
+	}
+}
+
+function writeMatchFiles(
+	teamId: string,
+	raw: string | null,
+	files: readonly MatchFile[],
+): void {
+	let serialized: string;
+	try {
+		serialized = JSON.stringify(files.map(parseMatchFile));
+	} catch {
+		throw new MatchFileStorageError();
+	}
+	if (
+		!replaceItemChecked(
+			teamScoped(STORAGE_KEYS.matches, teamId),
+			raw,
+			serialized,
+		)
+	) {
+		throw new MatchFileStorageError();
+	}
 }
 
 /**
@@ -52,24 +102,53 @@ export function keepMatchFiles(
 	newMatches: number;
 	alreadyKnown: number;
 } {
+	if (added.length === 0) return { newMatches: 0, alreadyKnown: 0 };
+	const { raw, files: kept } = readMatchFilesForWrite(teamId);
 	const { files, newMatches, alreadyKnown } = mergeMatchFiles(
-		loadMatchFiles(teamId),
-		added,
+		kept,
+		added.map(parseMatchFile),
 	);
-	writeMatchFiles(teamId, files);
+	writeMatchFiles(teamId, raw, files);
 	return { newMatches, alreadyKnown };
 }
 
-/**
- * Put `file` in place of the kept file for the same match, as it is: unlike
- * keepMatchFiles nothing is merged, so a changed note replaces the old one.
- * Returns false if no file for that match is kept.
- */
-export function replaceMatchFile(teamId: string, file: MatchFile): boolean {
-	const files = loadMatchFiles(teamId);
-	const index = files.findIndex((f) => f.audit.matchId === file.audit.matchId);
-	if (index === -1) return false;
-	files[index] = file;
-	writeMatchFiles(teamId, files);
-	return true;
+export function keepCompletedMatchFile(file: MatchFile, teamId: string): void {
+	const { raw, files: kept } = readMatchFilesForWrite(teamId);
+	const validated = parseMatchFile(file);
+	const prior = kept.find(
+		(entry) => entry.audit.matchId === validated.audit.matchId,
+	);
+	if (prior) {
+		if (!sameMatchFacts(prior, validated)) throw new MatchFileStorageError();
+		return;
+	}
+	const { files } = mergeMatchFiles(kept, [validated]);
+	writeMatchFiles(teamId, raw, files);
+}
+
+export function replaceMatchFile(
+	teamId: string,
+	expected: MatchFile,
+	updated: MatchFile,
+): boolean {
+	try {
+		const { raw, files } = readMatchFilesForWrite(teamId);
+		const prior = parseMatchFile(expected);
+		const next = parseMatchFile(updated);
+		const index = files.findIndex(
+			(f) => f.audit.matchId === prior.audit.matchId,
+		);
+		const current = files[index];
+		if (
+			!current ||
+			matchFileToJson(current) !== matchFileToJson(prior) ||
+			!sameMatchFacts(prior, next)
+		)
+			return false;
+		files[index] = next;
+		writeMatchFiles(teamId, raw, files);
+		return true;
+	} catch {
+		return false;
+	}
 }

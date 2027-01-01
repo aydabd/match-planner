@@ -7,9 +7,10 @@ import {
 } from "../core/report.js";
 import {
 	readItem,
+	readItemChecked,
+	replaceItemChecked,
 	STORAGE_KEYS,
 	teamScoped,
-	writeItem,
 } from "../sports/football/appStorage.js";
 import { activeTeamId } from "./teamStorage.js";
 
@@ -34,11 +35,24 @@ export function loadReports(teamId = activeTeamId()): StoredReport[] {
 export function saveReport(
 	report: StoredReport,
 	teamId = activeTeamId(),
-): void {
-	writeItem(
-		teamScoped(STORAGE_KEYS.reports, teamId),
-		JSON.stringify(
-			withReport(loadReports(teamId), report, LIMITS.storedReports),
-		),
-	);
+): boolean {
+	const key = teamScoped(STORAGE_KEYS.reports, teamId);
+	const saved = readItemChecked(key);
+	if (saved === null || !isStoredReport(report)) return false;
+	try {
+		const prior: unknown = saved.value === null ? [] : JSON.parse(saved.value);
+		if (
+			!Array.isArray(prior) ||
+			!prior.every(isStoredReport) ||
+			new Set(prior.map((r) => r.matchId)).size !== prior.length
+		)
+			return false;
+		return replaceItemChecked(
+			key,
+			saved.value,
+			JSON.stringify(withReport(prior, report, LIMITS.storedReports)),
+		);
+	} catch {
+		return false;
+	}
 }

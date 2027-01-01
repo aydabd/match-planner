@@ -69,13 +69,23 @@ describe("deviceTeamRecords.saveDeviationNote", () => {
 			note: "Skada",
 			writtenAt: "2026-09-05T13:00:00.000Z",
 		};
-		expect(await deviceTeamRecords.saveDeviationNote(teamId, note)).toBe(true);
 		expect(
-			await deviceTeamRecords.saveDeviationNote(teamId, {
-				...note,
-				note: "Skada, domaren godkände",
-				writtenAt: "2026-09-05T14:00:00.000Z",
-			}),
+			await deviceTeamRecords.saveDeviationNote(
+				teamId,
+				note,
+				loadMatchFiles(teamId)[0] ?? null,
+			),
+		).toBe(true);
+		expect(
+			await deviceTeamRecords.saveDeviationNote(
+				teamId,
+				{
+					...note,
+					note: "Skada, domaren godkände",
+					writtenAt: "2026-09-05T14:00:00.000Z",
+				},
+				loadMatchFiles(teamId)[0] ?? null,
+			),
 		).toBe(true);
 		expect(loadMatchFiles(teamId)[0]?.deviationNotes).toEqual([
 			{
@@ -86,27 +96,58 @@ describe("deviceTeamRecords.saveDeviationNote", () => {
 		]);
 	});
 
+	it("refuses overwriting a note changed after the report was opened", async () => {
+		const before = withSwap(makeMatchFile({ matchId: "m1" }));
+		keepMatchFiles([before]);
+		const teamId = activeTeamId();
+		const note = {
+			matchId: "m1",
+			eventId: "swap-1",
+			note: "first",
+			writtenAt: "2026-09-05T13:00:00.000Z",
+		};
+		expect(
+			await deviceTeamRecords.saveDeviationNote(teamId, note, before),
+		).toBe(true);
+		expect(
+			await deviceTeamRecords.saveDeviationNote(
+				teamId,
+				{ ...note, note: "stale" },
+				before,
+			),
+		).toBe(false);
+		expect(loadMatchFiles()[0]?.deviationNotes).toEqual([note]);
+	});
+
 	it("refuses a note on a swap the match does not have", async () => {
 		keepMatchFiles([makeMatchFile({ matchId: "m1" })]);
 		expect(
-			await deviceTeamRecords.saveDeviationNote(activeTeamId(), {
-				matchId: "m1",
-				eventId: "swap-9",
-				note: "x",
-				writtenAt: "2026-09-05T13:00:00.000Z",
-			}),
+			await deviceTeamRecords.saveDeviationNote(
+				activeTeamId(),
+				{
+					matchId: "m1",
+					eventId: "swap-9",
+					note: "x",
+					writtenAt: "2026-09-05T13:00:00.000Z",
+				},
+				loadMatchFiles()[0] ?? null,
+			),
 		).toBe(false);
 		expect(loadMatchFiles()).toHaveLength(1);
 	});
 
 	it("says so when the match is not kept", async () => {
 		expect(
-			await deviceTeamRecords.saveDeviationNote(activeTeamId(), {
-				matchId: "nope",
-				eventId: "x",
-				note: "x",
-				writtenAt: "2026-09-05T13:00:00.000Z",
-			}),
+			await deviceTeamRecords.saveDeviationNote(
+				activeTeamId(),
+				{
+					matchId: "nope",
+					eventId: "x",
+					note: "x",
+					writtenAt: "2026-09-05T13:00:00.000Z",
+				},
+				null,
+			),
 		).toBe(false);
 	});
 });
@@ -120,7 +161,7 @@ describe("TeamRecords adapter against a supplied file store", () => {
 		]);
 		const records = createDeviceTeamRecords({
 			loadMatchFiles: (teamId) => byTeam.get(teamId) ?? [],
-			replaceMatchFile: (teamId, updated) => {
+			replaceMatchFile: (teamId, _expected, updated) => {
 				const files = byTeam.get(teamId);
 				if (!files?.some((f) => f.audit.matchId === updated.audit.matchId))
 					return false;
@@ -139,7 +180,7 @@ describe("TeamRecords adapter against a supplied file store", () => {
 			note: "Test note",
 			writtenAt: "2026-09-05T13:00:00.000Z",
 		};
-		expect(await records.saveDeviationNote("alpha", note)).toBe(true);
+		expect(await records.saveDeviationNote("alpha", note, match)).toBe(true);
 		expect(byTeam.get("alpha")?.[0]?.deviationNotes).toEqual([note]);
 		expect(byTeam.get("beta")?.[0]?.deviationNotes).toEqual([]);
 		const summaries = await records.matchSummaries("beta", {

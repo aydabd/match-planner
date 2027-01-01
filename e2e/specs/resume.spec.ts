@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
+import { STORAGE_KEYS } from "../../src/sports/football/appStorage.js";
 import type { MatchSession } from "../../src/ui/sessionStorage.js";
 import { expect, test } from "../fixtures.js";
-import { SECOND_SWAP } from "../support/squads.js";
+import { SECOND_SWAP, SQUAD } from "../support/squads.js";
 
 /** Pretend the page was closed for a while: the last save is older. */
 async function backdateSave(page: Page, minutes: number): Promise<void> {
@@ -70,6 +71,176 @@ test.describe("Resuming after the page reloads", () => {
 		await expect(page.locator("#clockNotice")).toHaveText(
 			"Klockan fortsatte medan sidan var borta och har räknat in 03:00.",
 		);
+	});
+
+	test("keeps the history failure visible if the final period ends while the page is away", {
+		tag: ["@business", "@critical"],
+		annotation: {
+			type: "requirement",
+			description:
+				"https://github.com/aydabd/match-planner/issues/503#issuecomment-8272281243",
+		},
+	}, async ({ setup, match, report, page }) => {
+		await setup.open();
+		await setup.setMatchLength(1, 5);
+		await setup.addPlayers(SQUAD);
+		await setup.startMatch();
+		await match.startClock();
+		await match.play(1);
+		const key = await page.evaluate(
+			({ teams, matches }) => {
+				const raw = localStorage.getItem(teams);
+				if (raw === null) throw new Error("Missing test team");
+				const { activeTeamId } = JSON.parse(raw) as { activeTeamId: string };
+				const key = `${matches}:${activeTeamId}`;
+				localStorage.setItem(key, "[null]");
+				return key;
+			},
+			{ teams: STORAGE_KEYS.teams, matches: STORAGE_KEYS.matches },
+		);
+		await backdateSave(page, 5);
+		await page.reload();
+		const notice = page.locator("#clockNotice");
+		await expect(notice).toHaveText(
+			"Matchhistoriken kunde inte sparas eller läsas. Kontrollera lagringen och försök igen.",
+		);
+		await expect(match.pitchPlayers.first()).toBeDisabled();
+		await expect(
+			match.root.locator("#benchList .bench-chip").first(),
+		).toBeDisabled();
+		await expect(match.root.locator("#addLateBtn")).toBeDisabled();
+		await match.pitchPlayers.first().dispatchEvent("click");
+		await expect(match.swapPanel).not.toHaveClass(/show/);
+		await page.clock.fastForward(21_000);
+		await expect(notice).toHaveText(
+			"Matchhistoriken kunde inte sparas eller läsas. Kontrollera lagringen och försök igen.",
+		);
+		await match.showReportButton.click();
+		await expect(report.root).toBeVisible();
+		await expect(report.root.locator("#reportShareStatus")).toHaveText(
+			"Matchhistoriken kunde inte sparas eller läsas. Kontrollera lagringen och försök igen.",
+		);
+		expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(
+			"[null]",
+		);
+	});
+
+	test("reloads and retries an unacknowledged report without changing the saved match facts", {
+		tag: ["@business", "@critical"],
+		annotation: {
+			type: "requirement",
+			description:
+				"https://github.com/aydabd/match-planner/issues/503#issuecomment-8272548768",
+		},
+	}, async ({ setup, match, report, page }) => {
+		await setup.open();
+		await setup.setMatchLength(1, 5);
+		await setup.addPlayers(SQUAD);
+		await setup.startMatch();
+		await match.startClock();
+		await match.play(1);
+		const key = await page.evaluate(
+			({ teams, matches, reports }) => {
+				const raw = localStorage.getItem(teams);
+				if (raw === null) throw new Error("Missing test team");
+				const { activeTeamId } = JSON.parse(raw) as { activeTeamId: string };
+				const reportKey = `${reports}:${activeTeamId}`;
+				localStorage.setItem("test-block-report", "1");
+				const set = Storage.prototype.setItem;
+				Storage.prototype.setItem = function (name, value) {
+					if (name === reportKey && this.getItem("test-block-report") === "1")
+						return;
+					set.call(this, name, value);
+				};
+				return `${matches}:${activeTeamId}`;
+			},
+			{
+				teams: STORAGE_KEYS.teams,
+				matches: STORAGE_KEYS.matches,
+				reports: STORAGE_KEYS.reports,
+			},
+		);
+		await match.endMatch();
+		await expect(page.locator("#clockNotice")).toHaveText(
+			"Rapporten kunde inte sparas. Kontrollera lagringen och välj Visa matchrapport för att försöka igen.",
+		);
+		const saved = await page.evaluate((key) => localStorage.getItem(key), key);
+		expect(saved).not.toBeNull();
+		await page.clock.fastForward(30_000);
+		await page.evaluate((coachName) => {
+			localStorage.removeItem("test-block-report");
+			localStorage.setItem(coachName, "Changed coach");
+		}, STORAGE_KEYS.coachName);
+		await page.reload();
+		await match.showReportButton.click();
+		await expect(report.root).toBeVisible();
+		expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(
+			saved,
+		);
+	});
+
+	test("reset after a failed completion records the next match under its own identity", {
+		tag: ["@business", "@critical"],
+		annotation: {
+			type: "requirement",
+			description:
+				"https://github.com/aydabd/match-planner/issues/503#issuecomment-8272654884",
+		},
+	}, async ({ setup, match, report, page }) => {
+		await setup.open();
+		await setup.setMatchLength(1, 5);
+		await setup.addPlayers(SQUAD);
+		await setup.markGoalkeeper("Hugo");
+		await setup.startMatch();
+		await match.startClock();
+		await match.play(1);
+		const { key, sessionKey, firstId } = await page.evaluate(
+			({ teams, matches, session }) => {
+				const raw = localStorage.getItem(teams);
+				if (raw === null) throw new Error("Missing team");
+				const { activeTeamId } = JSON.parse(raw) as { activeTeamId: string };
+				const sessionKey = `${session}:${activeTeamId}`;
+				const saved = localStorage.getItem(sessionKey);
+				if (saved === null) throw new Error("Missing session");
+				const firstId = (JSON.parse(saved) as { matchId: string }).matchId;
+				const key = `${matches}:${activeTeamId}`;
+				localStorage.setItem(key, "[null]");
+				return { key, sessionKey, firstId };
+			},
+			{
+				teams: STORAGE_KEYS.teams,
+				matches: STORAGE_KEYS.matches,
+				session: STORAGE_KEYS.session,
+			},
+		);
+		await match.keeper.click();
+		await expect(match.root.locator("#keeperPanel")).toBeVisible();
+		await page.clock.fastForward(5 * 60_000);
+		await expect(match.root.locator("#keeperPanel")).toBeHidden();
+		await expect(page.locator("#clockNotice")).toHaveText(
+			"Matchhistoriken kunde inte sparas eller läsas. Kontrollera lagringen och försök igen.",
+		);
+		await page.evaluate((key) => localStorage.removeItem(key), key);
+		await match.resetMatch();
+		const secondId = await page.evaluate((sessionKey) => {
+			const raw = localStorage.getItem(sessionKey);
+			if (raw === null) throw new Error("Missing new session");
+			return (JSON.parse(raw) as { matchId: string }).matchId;
+		}, sessionKey);
+		expect(secondId).not.toBe(firstId);
+		await match.startClock();
+		await match.play(1);
+		await match.endMatch();
+		await expect(report.root).toBeVisible();
+		expect(
+			await page.evaluate((key) => {
+				const raw = localStorage.getItem(key);
+				if (raw === null) throw new Error("Missing saved history");
+				return (JSON.parse(raw) as { audit: { matchId: string } }[]).map(
+					(file) => file.audit.matchId,
+				);
+			}, key),
+		).toEqual([secondId]);
 	});
 
 	test("a swap that fell due while the page was away shows how late it is", async ({

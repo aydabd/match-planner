@@ -14,9 +14,13 @@ import {
 import {
 	moveTeamScopedData,
 	readItem,
+	readItemChecked,
+	replaceItemChecked,
 	STORAGE_KEYS,
 	writeItem,
 } from "../sports/football/appStorage.js";
+
+export class TeamStorageError extends Error {}
 
 const DEFAULT_TEAM_NAME = "Mitt lag";
 /** A team read in from files or Drive that has no name of its own (#154). */
@@ -89,7 +93,15 @@ export function createTeamWithId(id: string, name: string): Team {
 		id,
 		name: name.trim().slice(0, LIMITS.teamNameLength) || IMPORTED_TEAM_NAME,
 	};
-	saveTeamsFile(withActiveTeam(withTeam(file, team), id));
+	const expected = checkedTeamRegistry(file);
+	if (
+		!replaceItemChecked(
+			STORAGE_KEYS.teams,
+			expected,
+			teamsFileToJson(withActiveTeam(withTeam(file, team), id)),
+		)
+	)
+		throw new TeamStorageError();
 	return team;
 }
 
@@ -123,6 +135,22 @@ export function otherTeamIds(): string[] {
  * Returns false, changing nothing, if
  * another team on this device already has that id.
  */
+function checkedTeamRegistry(file: TeamsFile): string {
+	const expected = readItemChecked(STORAGE_KEYS.teams);
+	if (expected === null || expected.value === null)
+		throw new TeamStorageError();
+	try {
+		if (
+			teamsFileToJson(parseTeamsFile(JSON.parse(expected.value))) !==
+			teamsFileToJson(file)
+		)
+			throw new TeamStorageError();
+	} catch {
+		throw new TeamStorageError();
+	}
+	return expected.value;
+}
+
 export function adoptTeamId(newId: string, name?: string): boolean {
 	const file = ensureDefaultTeam();
 	const oldId = activeTeamId();
@@ -133,7 +161,13 @@ export function adoptTeamId(newId: string, name?: string): boolean {
 	} catch {
 		return false;
 	}
-	if (!moveTeamScopedData(oldId, newId)) return false;
-	saveTeamsFile(changed);
-	return true;
+	let expected: string;
+	try {
+		expected = checkedTeamRegistry(file);
+	} catch {
+		return false;
+	}
+	return moveTeamScopedData(oldId, newId, () =>
+		replaceItemChecked(STORAGE_KEYS.teams, expected, teamsFileToJson(changed)),
+	);
 }

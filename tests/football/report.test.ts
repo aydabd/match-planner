@@ -313,6 +313,19 @@ describe("kept reports", () => {
 			report: report(),
 		}) as const;
 
+	it.each(["kept", "notApplicable", "failed"])(
+		"accepts an explicit history outcome %s",
+		(historyStatus) => {
+			expect(isStoredReport({ ...stored("m1"), historyStatus })).toBe(true);
+		},
+	);
+
+	it("does not accept an unknown history outcome", () => {
+		expect(isStoredReport({ ...stored("m1"), historyStatus: "unknown" })).toBe(
+			false,
+		);
+	});
+
 	it("accepts a report it made itself", () => {
 		expect(isStoredReport(structuredClone(stored("m1")))).toBe(true);
 	});
