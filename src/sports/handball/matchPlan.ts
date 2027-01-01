@@ -1,5 +1,10 @@
 import { isHandballIdentity } from "./matchIdentity.js";
-import { type HandballSession, validateLineup } from "./matchSession.js";
+import {
+	type Availability,
+	createHandballSession,
+	type HandballSession,
+	validateLineup,
+} from "./matchSession.js";
 import {
 	getHandballProfile,
 	type HandballProfileId,
@@ -7,6 +12,7 @@ import {
 } from "./policy.js";
 
 const MAX_REVISIONS = 64;
+const MAX_ROSTER_AMENDMENTS = 64;
 export type PlannedParticipation =
 	| "unknown"
 	| "available"
@@ -28,8 +34,19 @@ export type MatchPlanDraft = Readonly<{
 	goalkeeper: HandballSession["goalkeeper"];
 }>;
 type Revision = MatchPlanDraft & Readonly<{ sequence: number }>;
+type RosterAmendment = Readonly<{
+	type: "roster-amendment";
+	half: 0;
+	elapsedSeconds: 0;
+	afterEventCount: number;
+	priorPlanSequence: number;
+	outgoing: number;
+	incoming: number;
+}>;
 export type MatchPlanHistory = Readonly<{
 	scope: Scope;
+	initialRoster: readonly number[];
+	amendments: readonly RosterAmendment[];
 	revisions: readonly Revision[];
 }>;
 type Result = Readonly<{
@@ -56,21 +73,37 @@ function exact(
 		})
 	);
 }
-function numericList(value: unknown, max: number): number[] | undefined {
+function plainList(
+	value: unknown,
+	max = Number.MAX_SAFE_INTEGER,
+): value is readonly unknown[] {
 	if (
 		!Array.isArray(value) ||
+		Object.getPrototypeOf(value) !== Array.prototype ||
 		value.length > max ||
 		Reflect.ownKeys(value).length !== value.length + 1
 	)
-		return undefined;
-	const ids: number[] = [];
+		return false;
 	for (let index = 0; index < value.length; index++) {
 		const field = Object.getOwnPropertyDescriptor(value, String(index));
-		if (field?.enumerable !== true || typeof field.value !== "number")
-			return undefined;
-		ids.push(field.value);
+		if (field?.enumerable !== true || !("value" in field)) return false;
+	}
+	return true;
+}
+function numericList(value: unknown, max: number): number[] | undefined {
+	if (!plainList(value, max)) return undefined;
+	const ids: number[] = [];
+	for (const id of value) {
+		if (typeof id !== "number") return undefined;
+		ids.push(id);
 	}
 	return ids;
+}
+function safeId(value: unknown): value is number {
+	return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+function nonnegative(value: unknown): value is number {
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 function sameIds(expected: readonly number[], value: unknown): boolean {
 	return (
@@ -167,36 +200,59 @@ export function createMatchPlanHistory(
 	matchId: string,
 	session: HandballSession,
 ): MatchPlanHistory {
-	if (
-		!isHandballIdentity(matchId) ||
-		session.phase !== "ready" ||
-		session.recoveryPending
-	)
+	if (!isHandballIdentity(matchId) || !readySessionShape(session))
 		throw new Error("Invalid handball planning scope");
+	const profile = getHandballProfile(session.profileId);
+	if (!plainList(session.players, profile.maxRoster))
+		throw new Error("Invalid handball roster");
+	const roster: number[] = [];
+	for (const player of session.players) {
+		const field = Object.getOwnPropertyDescriptor(player, "id");
+		if (!field?.enumerable || !safeId(field.value))
+			throw new Error("Invalid handball roster");
+		roster.push(field.value);
+	}
 	const scope = Object.freeze({
 		matchId,
 		profileId: session.profileId,
 		rosterRevision: 1,
-		roster: Object.freeze(session.players.map(({ id }) => id)),
+		roster: Object.freeze(roster),
 	});
-	return Object.freeze({ scope, revisions: Object.freeze([]) });
+	const history = Object.freeze({
+		scope,
+		initialRoster: scope.roster,
+		amendments: Object.freeze([]),
+		revisions: Object.freeze([]),
+	});
+	if (!readyState(history, session))
+		throw new Error("Invalid handball planning scope");
+	return history;
 }
 export function restoreMatchPlanDraft(
 	history: MatchPlanHistory,
 ): MatchPlanDraft {
+	if (!rosterTimeline(history))
+		throw new Error("Invalid handball plan history");
 	const last = history.revisions[history.revisions.length - 1];
 	return Object.freeze({
 		scope: history.scope,
 		prior: last?.sequence ?? 0,
-		participation:
-			last?.participation ??
-			Object.freeze(
-				Object.fromEntries(
-					history.scope.roster.map((id) => [id, "unknown" as const]),
-				),
+		participation: Object.freeze(
+			Object.fromEntries(
+				history.scope.roster.map((id) => [
+					id,
+					last?.participation[id] ?? "unknown",
+				]),
 			),
-		lineup: last?.lineup ?? Object.freeze([]),
-		goalkeeper: last?.goalkeeper ?? "unknown",
+		),
+		lineup: Object.freeze(
+			last?.lineup.filter((id) => history.scope.roster.includes(id)) ?? [],
+		),
+		goalkeeper:
+			typeof last?.goalkeeper === "number" &&
+			!history.scope.roster.includes(last.goalkeeper)
+				? "unknown"
+				: (last?.goalkeeper ?? "unknown"),
 	});
 }
 export function applyMatchPlan(
@@ -206,24 +262,15 @@ export function applyMatchPlan(
 	draft: unknown,
 ): Result {
 	const rejected = { kind: "rejected", history } as const;
-	const scope = history.scope;
-	if (
-		scope.matchId !== matchId ||
-		scope.profileId !== session.profileId ||
-		session.phase !== "ready" ||
-		session.recoveryPending ||
-		!sameIds(
-			scope.roster,
-			session.players.map(({ id }) => id),
-		)
-	)
-		return rejected;
 	let next: MatchPlanDraft | undefined;
 	try {
-		next = readDraft(scope, draft);
+		if (!readyState(history, session) || history.scope.matchId !== matchId)
+			return rejected;
+		next = readDraft(history.scope, draft);
 	} catch {
 		return rejected;
 	}
+	const scope = history.scope;
 	if (!next) return rejected;
 	const previous = history.revisions[history.revisions.length - 1];
 	if (next.prior !== history.revisions.length) {
@@ -243,8 +290,376 @@ export function applyMatchPlan(
 	return {
 		kind: "accepted",
 		history: Object.freeze({
+			...history,
 			scope,
 			revisions: Object.freeze([...history.revisions, revision]),
 		}),
 	};
+}
+
+function rosterTimeline(history: MatchPlanHistory) {
+	if (
+		!record(history) ||
+		!Object.isFrozen(history) ||
+		!exact(history, ["scope", "initialRoster", "amendments", "revisions"]) ||
+		!record(history.scope) ||
+		!Object.isFrozen(history.scope) ||
+		!exact(history.scope, [
+			"matchId",
+			"profileId",
+			"rosterRevision",
+			"roster",
+		]) ||
+		!isHandballIdentity(history.scope.matchId) ||
+		!Object.isFrozen(history.scope.roster) ||
+		!Object.isFrozen(history.initialRoster) ||
+		!Object.isFrozen(history.amendments) ||
+		!Object.isFrozen(history.revisions) ||
+		!plainList(history.amendments, MAX_ROSTER_AMENDMENTS) ||
+		!plainList(history.revisions, MAX_REVISIONS)
+	)
+		return undefined;
+	const profile = getHandballProfile(history.scope.profileId);
+	const initial = numericList(history.initialRoster, profile.maxRoster);
+	if (
+		!initial ||
+		initial.length < profile.minStartingPlayers ||
+		initial.some((id) => !safeId(id)) ||
+		new Set(initial).size !== initial.length
+	)
+		return undefined;
+	const used = new Set(initial);
+	const rosters: number[][] = [initial];
+	let priorPlan = 0,
+		priorEvent = 0;
+	for (const fact of history.amendments) {
+		const current = rosters[rosters.length - 1];
+		if (
+			!current ||
+			!record(fact) ||
+			!Object.isFrozen(fact) ||
+			!exact(fact, [
+				"type",
+				"half",
+				"elapsedSeconds",
+				"afterEventCount",
+				"priorPlanSequence",
+				"outgoing",
+				"incoming",
+			]) ||
+			fact.type !== "roster-amendment" ||
+			fact.half !== 0 ||
+			fact.elapsedSeconds !== 0 ||
+			!nonnegative(fact.afterEventCount) ||
+			fact.afterEventCount < priorEvent ||
+			!nonnegative(fact.priorPlanSequence) ||
+			fact.priorPlanSequence < priorPlan ||
+			fact.priorPlanSequence > history.revisions.length ||
+			!safeId(fact.outgoing) ||
+			!safeId(fact.incoming) ||
+			!current.includes(fact.outgoing) ||
+			used.has(fact.incoming)
+		)
+			return undefined;
+		used.add(fact.incoming);
+		rosters.push(
+			current.map((id) => (id === fact.outgoing ? fact.incoming : id)),
+		);
+		priorPlan = fact.priorPlanSequence;
+		priorEvent = fact.afterEventCount;
+	}
+	const current = rosters[rosters.length - 1];
+	if (
+		!current ||
+		history.scope.rosterRevision !== rosters.length ||
+		!sameIds(current, numericList(history.scope.roster, profile.maxRoster))
+	)
+		return undefined;
+	for (const [index, revision] of history.revisions.entries()) {
+		const rosterRevision =
+			1 + history.amendments.filter((f) => f.priorPlanSequence <= index).length;
+		const roster = rosters[rosterRevision - 1];
+		if (
+			!roster ||
+			!record(revision) ||
+			!Object.isFrozen(revision) ||
+			!exact(revision, [
+				"scope",
+				"prior",
+				"participation",
+				"lineup",
+				"goalkeeper",
+				"sequence",
+			]) ||
+			revision.sequence !== index + 1 ||
+			revision.prior !== index ||
+			!Object.isFrozen(revision.scope) ||
+			!Object.isFrozen(revision.participation) ||
+			!Object.isFrozen(revision.lineup)
+		)
+			return undefined;
+		const { sequence: _, ...draft } = revision;
+		const parsed = readDraft(
+			{ ...history.scope, rosterRevision, roster },
+			draft,
+		);
+		const previous = history.revisions[index - 1];
+		if (
+			!parsed ||
+			!Object.isFrozen(revision.scope.roster) ||
+			!sameIds(parsed.lineup, revision.lineup) ||
+			(previous && samePlan(previous, parsed))
+		)
+			return undefined;
+	}
+	return { used, initial };
+}
+function observedStatus(value: unknown): value is Availability {
+	return (
+		value === "unknown" ||
+		value === "expected" ||
+		value === "available" ||
+		value === "unavailable"
+	);
+}
+function readySessionShape(session: HandballSession): boolean {
+	return (
+		record(session) &&
+		exact(session, [
+			"profileId",
+			"phase",
+			"recoveryPending",
+			"half",
+			"clock",
+			"elapsedSeconds",
+			"measuredSeconds",
+			"participationQuality",
+			"unknownGoalkeeperSeconds",
+			"players",
+			"lineup",
+			"goalkeeper",
+			"events",
+		]) &&
+		session.phase === "ready" &&
+		session.recoveryPending === false &&
+		session.half === 0 &&
+		session.clock === "stopped" &&
+		session.elapsedSeconds === 0 &&
+		session.measuredSeconds === 0 &&
+		session.unknownGoalkeeperSeconds === 0 &&
+		session.participationQuality === "measured"
+	);
+}
+function readyState(history: MatchPlanHistory, session: HandballSession) {
+	const timeline = rosterTimeline(history);
+	if (
+		!timeline ||
+		!readySessionShape(session) ||
+		session.profileId !== history.scope.profileId
+	)
+		return undefined;
+	const profile = getHandballProfile(session.profileId);
+	if (
+		!plainList(session.players, profile.maxRoster) ||
+		session.players.length !== history.scope.roster.length ||
+		!plainList(session.events)
+	)
+		return undefined;
+	const lineup = numericList(session.lineup, profile.onCourt);
+	if (
+		!lineup ||
+		(typeof session.goalkeeper !== "number" &&
+			session.goalkeeper !== "empty" &&
+			session.goalkeeper !== "unknown")
+	)
+		return undefined;
+	validateLineup(profile, history.scope.roster, lineup, session.goalkeeper);
+	const observed = new Map<number, Availability>(
+		timeline.initial.map((id) => [id, "unknown"]),
+	);
+	const events: Extract<
+		HandballSession["events"][number],
+		{ type: "availability" }
+	>[] = [];
+	let amendment = 0;
+	for (let index = 0; index <= session.events.length; index++) {
+		while (history.amendments[amendment]?.afterEventCount === index) {
+			const fact = history.amendments[amendment];
+			if (!fact) return undefined;
+			observed.delete(fact.outgoing);
+			observed.set(fact.incoming, "unknown");
+			amendment++;
+		}
+		if (index === session.events.length) break;
+		const event = session.events[index];
+		if (
+			!record(event) ||
+			!exact(event, ["type", "half", "elapsedSeconds", "ids", "from", "to"]) ||
+			event.type !== "availability" ||
+			event.half !== 0 ||
+			event.elapsedSeconds !== 0 ||
+			!observedStatus(event.from) ||
+			!observedStatus(event.to) ||
+			event.to === "unknown" ||
+			event.from === event.to
+		)
+			return undefined;
+		const ids = numericList(event.ids, profile.maxRoster);
+		if (
+			!ids?.length ||
+			new Set(ids).size !== ids.length ||
+			(ids.length > 1 &&
+				(event.from !== "unknown" || event.to !== "available")) ||
+			ids.some((id) => observed.get(id) !== event.from)
+		)
+			return undefined;
+		for (const id of ids) observed.set(id, event.to);
+		events.push(event);
+	}
+	if (amendment !== history.amendments.length) return undefined;
+	for (const [index, player] of session.players.entries()) {
+		if (
+			!record(player) ||
+			!exact(player, [
+				"id",
+				"playedSeconds",
+				"goalkeeperSeconds",
+				"availability",
+				"eligibleBenchSeconds",
+				"expectedSeconds",
+				"unavailableSeconds",
+				"unknownAvailabilitySeconds",
+			]) ||
+			player.id !== history.scope.roster[index] ||
+			player.playedSeconds !== 0 ||
+			player.goalkeeperSeconds !== 0 ||
+			player.eligibleBenchSeconds !== 0 ||
+			player.expectedSeconds !== 0 ||
+			player.unavailableSeconds !== 0 ||
+			player.unknownAvailabilitySeconds !== 0 ||
+			!observedStatus(player.availability) ||
+			observed.get(player.id) !== player.availability
+		)
+			return undefined;
+	}
+	return { used: timeline.used, events };
+}
+function amendmentGeneration(
+	history: MatchPlanHistory,
+	session: HandballSession,
+): string {
+	return JSON.stringify([history, session]);
+}
+export function prepareRosterAmendment(
+	history: MatchPlanHistory,
+	session: HandballSession,
+	outgoing: number,
+	incoming: number,
+) {
+	const ready = readyState(history, session);
+	if (!ready) throw new Error("Invalid handball amendment scope");
+	return Object.freeze({
+		scope: history.scope,
+		prior: history.revisions.length,
+		generation: amendmentGeneration(history, session),
+		outgoing,
+		incoming,
+	});
+}
+export function amendMatchRoster(
+	history: MatchPlanHistory,
+	matchId: string,
+	session: HandballSession,
+	command: unknown,
+): Readonly<{
+	kind: "amended" | "rejected" | "full";
+	history: MatchPlanHistory;
+	session: HandballSession;
+}> {
+	const rejected = { kind: "rejected", history, session } as const;
+	try {
+		const ready = readyState(history, session);
+		if (
+			!ready ||
+			history.scope.matchId !== matchId ||
+			!record(command) ||
+			!exact(command, [
+				"scope",
+				"prior",
+				"generation",
+				"outgoing",
+				"incoming",
+			]) ||
+			!sameScope(history.scope, command.scope) ||
+			command.prior !== history.revisions.length ||
+			command.generation !== amendmentGeneration(history, session) ||
+			!safeId(command.outgoing) ||
+			!safeId(command.incoming) ||
+			!history.scope.roster.includes(command.outgoing) ||
+			ready.used.has(command.incoming)
+		)
+			return rejected;
+		if (
+			history.amendments.length >= MAX_ROSTER_AMENDMENTS ||
+			history.revisions.length >= MAX_REVISIONS
+		)
+			return { kind: "full", history, session };
+		const { outgoing, incoming } = command;
+		const roster = Object.freeze(
+			history.scope.roster.map((id) => (id === outgoing ? incoming : id)),
+		);
+		const lineup = Object.freeze(
+			session.lineup.filter((id) => id !== outgoing),
+		);
+		const goalkeeper =
+			session.goalkeeper === outgoing ? "unknown" : session.goalkeeper;
+		const replacement = createHandballSession(
+			roster,
+			lineup,
+			goalkeeper,
+			session.profileId,
+		).players.find((p) => p.id === incoming);
+		if (!replacement) return rejected;
+		const fact = Object.freeze({
+			type: "roster-amendment",
+			half: 0,
+			elapsedSeconds: 0,
+			afterEventCount: session.events.length,
+			priorPlanSequence: history.revisions.length,
+			outgoing,
+			incoming,
+		} as const);
+		const scope = Object.freeze({
+			...history.scope,
+			rosterRevision: history.scope.rosterRevision + 1,
+			roster,
+		});
+		const players = Object.freeze(
+			session.players.map((p) =>
+				Object.freeze({ ...(p.id === outgoing ? replacement : p) }),
+			),
+		);
+		const events = Object.freeze(
+			ready.events.map((event) =>
+				Object.freeze({ ...event, ids: Object.freeze([...event.ids]) }),
+			),
+		);
+		return {
+			kind: "amended",
+			history: Object.freeze({
+				...history,
+				scope,
+				amendments: Object.freeze([...history.amendments, fact]),
+			}),
+			session: Object.freeze({
+				...session,
+				players,
+				lineup,
+				goalkeeper,
+				events,
+			}),
+		};
+	} catch {
+		return rejected;
+	}
 }
