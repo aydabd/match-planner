@@ -1,9 +1,12 @@
+import { isHandballIdentity } from "./matchIdentity.js";
 import {
 	applyHandballAction,
 	createHandballSession,
 	type HandballAction,
 	type HandballSession,
+	MAX_HANDBALL_ROSTER_AMENDMENTS,
 	markHandballSessionRecovered,
+	replaceReadyHandballMember,
 } from "./matchSession.js";
 import {
 	getHandballProfile,
@@ -33,6 +36,14 @@ type ReadResult =
 			readonly session: HandballSession;
 	  }
 	| { readonly status: "invalid" | "unsupported" };
+
+function boundedJournal(raw: unknown): raw is string {
+	return (
+		typeof raw === "string" &&
+		raw.length <= MAX_HANDBALL_JOURNAL_BYTES &&
+		new TextEncoder().encode(raw).length <= MAX_HANDBALL_JOURNAL_BYTES
+	);
+}
 
 function record(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -150,6 +161,17 @@ function validAction(value: unknown): value is JournalAction {
 	}
 }
 
+function replayAction(
+	session: HandballSession,
+	action: JournalAction,
+): HandballSession {
+	if (action.type !== "mark-recovered")
+		return applyHandballAction(session, action);
+	const marked = markHandballSessionRecovered(session);
+	if (marked === session) throw new Error("Invalid handball recovery marker");
+	return marked;
+}
+
 /**
  * Replay only a compact JSON.stringify journal from the start of a session.
  * The caller records accepted official actions, not estimated clock ticks;
@@ -158,12 +180,7 @@ function validAction(value: unknown): value is JournalAction {
  * explicit mark-recovered action before recording more observations.
  */
 export function readHandballJournal(raw: string): ReadResult {
-	if (
-		typeof raw !== "string" ||
-		raw.length > MAX_HANDBALL_JOURNAL_BYTES ||
-		new TextEncoder().encode(raw).length > MAX_HANDBALL_JOURNAL_BYTES
-	)
-		return { status: "invalid" };
+	if (!boundedJournal(raw)) return { status: "invalid" };
 	try {
 		const value: unknown = JSON.parse(raw);
 		// Exact serialization prevents duplicate fields from disappearing on parse.
@@ -206,13 +223,7 @@ export function readHandballJournal(raw: string): ReadResult {
 				(value.version === 1 && action.type === "observe-availability")
 			)
 				return { status: "invalid" };
-			if (action.type === "mark-recovered") {
-				const marked = markHandballSessionRecovered(session);
-				if (marked === session) return { status: "invalid" };
-				session = marked;
-			} else {
-				session = applyHandballAction(session, action);
-			}
+			session = replayAction(session, action);
 			actions.push(action);
 		}
 		if (
@@ -260,4 +271,202 @@ export function appendHandballJournal(
 		version: action.type === "observe-availability" ? 2 : journal.version,
 		actions: [...journal.actions, action],
 	};
+}
+
+type MembershipAction = Readonly<{
+	type: "roster-amendment";
+	outgoing: number;
+	incoming: number;
+}>;
+type OrderedAction = JournalAction | MembershipAction;
+type OrderedEntry = Readonly<{
+	matchId: string;
+	profileId: HandballProfileId;
+	actionIndex: number;
+	rosterRevision: number;
+	action: OrderedAction;
+}>;
+export type OrderedHandballJournal = Readonly<{
+	version: 3;
+	matchId: string;
+	legacy: HandballJournal;
+	actions: readonly OrderedEntry[];
+}>;
+type ObservedAmendment = MembershipAction &
+	Readonly<{
+		actionIndex: number;
+		afterEventCount: number;
+	}>;
+type OrderedReadResult =
+	| {
+			readonly status: "valid";
+			readonly journal: OrderedHandballJournal;
+			readonly session: HandballSession;
+			readonly rosterRevision: number;
+			readonly amendments: readonly ObservedAmendment[];
+	  }
+	| { readonly status: "invalid" | "unsupported" };
+
+function validOrderedAction(value: unknown): value is OrderedAction {
+	return (
+		validAction(value) ||
+		(record(value) &&
+			value.type === "roster-amendment" &&
+			exactKeys(value, ["type", "outgoing", "incoming"]) &&
+			typeof value.outgoing === "number" &&
+			Number.isSafeInteger(value.outgoing) &&
+			value.outgoing > 0 &&
+			typeof value.incoming === "number" &&
+			Number.isSafeInteger(value.incoming) &&
+			value.incoming > 0)
+	);
+}
+
+export function readOrderedHandballJournal(raw: string): OrderedReadResult {
+	const invalid = { status: "invalid" } as const;
+	if (!boundedJournal(raw)) return invalid;
+	try {
+		const value: unknown = JSON.parse(raw);
+		if (
+			!record(value) ||
+			JSON.stringify(value) !== raw ||
+			!Number.isSafeInteger(value.version)
+		)
+			return invalid;
+		if (value.version !== 3) return { status: "unsupported" };
+		if (
+			!exactKeys(value, ["version", "matchId", "legacy", "actions"]) ||
+			!isHandballIdentity(value.matchId) ||
+			!record(value.legacy) ||
+			!Array.isArray(value.actions)
+		)
+			return invalid;
+		const legacy = readHandballJournal(JSON.stringify(value.legacy));
+		if (
+			legacy.status !== "valid" ||
+			legacy.journal.actions.length + value.actions.length >
+				MAX_HANDBALL_JOURNAL_ACTIONS
+		)
+			return invalid;
+		let session = legacy.session;
+		const usedIds = new Set(legacy.journal.roster);
+		const amendments: ObservedAmendment[] = [];
+		const actions: OrderedEntry[] = [];
+		for (const [offset, entry] of value.actions.entries()) {
+			const actionIndex = legacy.journal.actions.length + offset;
+			if (
+				!record(entry) ||
+				!exactKeys(entry, [
+					"matchId",
+					"profileId",
+					"actionIndex",
+					"rosterRevision",
+					"action",
+				]) ||
+				entry.matchId !== value.matchId ||
+				entry.profileId !== session.profileId ||
+				entry.actionIndex !== actionIndex ||
+				entry.rosterRevision !== amendments.length + 1 ||
+				!validOrderedAction(entry.action)
+			)
+				return invalid;
+			const action = entry.action;
+			if (action.type === "roster-amendment") {
+				if (amendments.length >= MAX_HANDBALL_ROSTER_AMENDMENTS) return invalid;
+				const afterEventCount = session.events.length;
+				session = replaceReadyHandballMember(
+					session,
+					usedIds,
+					action.outgoing,
+					action.incoming,
+				);
+				usedIds.add(action.incoming);
+				amendments.push({ ...action, actionIndex, afterEventCount });
+			} else session = replayAction(session, action);
+			actions.push({
+				...entry,
+				matchId: value.matchId,
+				profileId: session.profileId,
+				actionIndex,
+				rosterRevision: entry.rosterRevision,
+				action,
+			});
+		}
+		return {
+			status: "valid",
+			journal: {
+				...value,
+				version: 3,
+				matchId: value.matchId,
+				legacy: { ...value.legacy, ...legacy.journal },
+				actions,
+			},
+			session,
+			amendments,
+			rosterRevision: amendments.length + 1,
+		};
+	} catch {
+		return invalid;
+	}
+}
+
+export function beginOrderedHandballJournal(
+	matchId: string,
+	legacyRaw: string,
+): string {
+	if (
+		!isHandballIdentity(matchId) ||
+		readHandballJournal(legacyRaw).status !== "valid"
+	)
+		throw new Error("Invalid ordered handball journal scope");
+	const raw = JSON.stringify({
+		version: 3,
+		matchId,
+		legacy: JSON.parse(legacyRaw),
+		actions: [],
+	});
+	if (readOrderedHandballJournal(raw).status !== "valid")
+		throw new Error("Invalid ordered handball journal");
+	return raw;
+}
+
+type PreparedOrderedAction = Readonly<{ source: string; entry: string }>;
+export function prepareOrderedHandballAction(
+	raw: string,
+	action: OrderedAction,
+): PreparedOrderedAction {
+	const current = readOrderedHandballJournal(raw);
+	if (current.status !== "valid" || !validOrderedAction(action))
+		throw new Error("Invalid ordered handball action");
+	return Object.freeze({
+		source: raw,
+		entry: JSON.stringify({
+			matchId: current.journal.matchId,
+			profileId: current.session.profileId,
+			actionIndex:
+				current.journal.legacy.actions.length + current.journal.actions.length,
+			rosterRevision: current.rosterRevision,
+			action,
+		}),
+	});
+}
+export function appendOrderedHandballAction(
+	raw: string,
+	prepared: PreparedOrderedAction,
+): string {
+	const current = readOrderedHandballJournal(raw);
+	if (current.status !== "valid" || prepared.source !== raw)
+		throw new Error("Stale ordered handball action");
+	if (!boundedJournal(prepared.entry))
+		throw new Error("Invalid ordered handball action");
+	const entry: unknown = JSON.parse(prepared.entry);
+	if (JSON.stringify(entry) !== prepared.entry)
+		throw new Error("Invalid ordered handball action");
+	const next = JSON.stringify({
+		...current.journal,
+		actions: [...current.journal.actions, entry],
+	});
+	if (readOrderedHandballJournal(next).status !== "valid")
+		throw new Error("Invalid ordered handball action");
+	return next;
 }
