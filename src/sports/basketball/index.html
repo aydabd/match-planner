@@ -72,18 +72,18 @@
             <fieldset id="roster-selection" hidden>
               <legend id="roster-selection-title"></legend>
               <p id="roster-selection-count" role="status"></p>
+              <div id="easy-availability-setup" hidden>
+                <h3 id="easy-availability-title" tabindex="-1">Dagens tillgänglighet</h3>
+                <button type="button" id="easy-availability-all" aria-describedby="easy-availability-bulk-note"></button>
+                <p id="easy-availability-bulk-note" class="hint"></p>
+              </div>
               <div id="roster-selection-rows"></div>
+              <button type="button" id="easy-availability-confirm" disabled hidden></button>
               <p id="roster-selection-note" class="hint"></p>
             </fieldset>
             <p id="roster-notice" role="status"></p>
           </section>
           <button type="submit" class="setup-submit" id="confirm-roster" disabled>Bekräfta trupp och fortsätt</button>
-          <section class="setup-card" id="easy-availability-setup" aria-labelledby="easy-availability-title" hidden>
-            <h3 id="easy-availability-title" tabindex="-1">Dagens tillgänglighet</h3>
-            <button type="button" id="easy-availability-all"></button>
-            <div id="easy-availability-rows"></div>
-            <button type="button" id="easy-availability-confirm" disabled></button>
-          </section>
         </fieldset>
       </form>
       <details id="setup-guidance" class="setup-card" hidden>
@@ -123,10 +123,6 @@
         <button id="resume" type="button">Återuppta klockan</button>
         <button id="end" type="button">Avsluta period</button>
         <button id="report-action" type="button" hidden>Visa matchrapport</button>
-      </div>
-      <div id="easy-live-availability" hidden>
-        <button type="button" id="easy-live-toggle" aria-expanded="false" aria-controls="easy-live-rows"></button>
-        <div id="easy-live-rows" hidden></div>
       </div>
       <section id="standard-clock-controls" hidden aria-labelledby="standard-clock-title">
         <h3 id="standard-clock-title">Officiell matchklocka</h3>
@@ -183,7 +179,7 @@
     <section id="lineup-card" aria-labelledby="lineup-title">
       <h2 id="lineup-title">Laguppställning</h2>
       <p>Välj först en spelare på plan, sedan en på bänken. Du bestämmer bytet; tidpunkten registreras.</p>
-      <section aria-labelledby="plan-title">
+      <section id="plan-panel" aria-labelledby="plan-title">
         <h3 id="plan-title">Planerade placeringar</h3>
         <button id="plan-toggle" type="button" aria-pressed="false">Planera placeringar</button>
         <div id="plan-details" hidden>
@@ -201,7 +197,7 @@
         <button type="button" id="tactical-restart" hidden></button>
         <p id="plan-status" role="status"></p>
       </section>
-      <div class="lineup-panels">
+      <div id="lineup-panels" class="lineup-panels">
         <section class="court-panel" aria-labelledby="court-title" aria-describedby="court-description">
           <h3 id="court-title">På plan</h3>
           <p id="court-description"><span id="court-format"></span> Schematisk plan, inte skalenlig. <span id="court-purpose">Visar vilka som spelar, inte deras positioner.</span></p>
@@ -231,6 +227,14 @@
           <p id="selection" class="notice" role="status"></p>
           <div class="players" id="bench"></div>
           <button id="cancel-selection" type="button" hidden>Avbryt val</button>
+        </section>
+        <div id="availability-context" hidden>
+          <p id="availability-context-status" role="status"></p>
+          <button id="availability-context-action" type="button"></button>
+        </div>
+        <section id="waiting-panel" aria-labelledby="waiting-title" hidden>
+          <h4 id="waiting-title"></h4>
+          <div class="players" id="waiting-players"></div>
         </section>
       </div>
       <div id="standard-substitution" hidden>

@@ -82,12 +82,15 @@ for (const incomplete of [false, true]) {
 			if (period === 1 && incomplete) {
 				await page.clock.fastForward(10000);
 				await page
-					.getByRole("button", { name: "Ändra tillgänglighet" })
+					.getByRole("button", { name: "Spelare 1: Fiktiv 1 på plan" })
 					.click();
 				await page
 					.getByRole("button", { name: "Ta ur spel: Fiktiv 1 (1)" })
 					.click();
 				await page.clock.fastForward(10000);
+				await page
+					.getByRole("button", { name: "Fiktiv 1 (1): Ej tillgänglig" })
+					.click();
 				await page
 					.getByRole("button", { name: "Bekräfta på plats: Fiktiv 1 (1)" })
 					.click();

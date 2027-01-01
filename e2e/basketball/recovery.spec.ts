@@ -112,7 +112,10 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 		})
 		.click();
 	await page
-		.getByRole("button", { name: "Spelare 5: E Fiction på bänk", exact: true })
+		.getByRole("button", {
+			name: "Spelare 5: E Fiction på bänk: Byt in",
+			exact: true,
+		})
 		.click();
 	const saved = await page.evaluate(() => Object.values(sessionStorage));
 	expect(saved).toHaveLength(1);
@@ -848,11 +851,11 @@ test("pre-match selected names never persist and recovery retains stable selecte
 		await page.getByRole("button", { name: "Lägg till", exact: true }).click();
 	}
 	await page
-		.getByRole("checkbox", {
+		.getByRole("combobox", {
 			name: "Välj spelare 2: Excluded Fiction",
 			exact: true,
 		})
-		.uncheck();
+		.selectOption("excluded");
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
 	await confirmEasyRoster(page);
 	await expect(
@@ -866,7 +869,7 @@ test("pre-match selected names never persist and recovery retains stable selecte
 	).toHaveCount(0);
 	await expect(
 		page.getByRole("button", {
-			name: "Spelare 6: Six Fiction på bänk",
+			name: "Spelare 6: Six Fiction på bänk: Ändra status",
 			exact: true,
 		}),
 	).toBeVisible();
@@ -938,7 +941,7 @@ test("ready observed capacity preserves active saved identity until explicit dis
 	});
 	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
-	await page.getByRole("button", { name: "Ändra tillgänglighet" }).click();
+	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
 	await page.getByRole("button", { name: "Ta ur spel: Spelare 5" }).click();
 	await page.getByRole("tab", { name: "Start", exact: true }).click();
 	await expect(page.locator("#recovery-status")).toContainText("för stor");
@@ -960,6 +963,7 @@ test("ready observed capacity preserves active saved identity until explicit dis
 	).toBe(raw);
 	await page.getByRole("tab", { name: "Match", exact: true }).click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	await page.getByRole("button", { name: "Spelare 5: Ej tillgänglig" }).click();
 	await expect(
 		page.getByRole("button", { name: "Bekräfta på plats: Spelare 5" }),
 	).toBeVisible();

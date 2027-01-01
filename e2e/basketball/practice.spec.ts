@@ -389,10 +389,16 @@ test(
 			page.getByRole("button", { name: "Spelare 3 på plan", exact: true }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("button", { name: "Spelare 4 på bänk", exact: true }),
+			page.getByRole("button", {
+				name: "Spelare 4 på bänk: Ändra status",
+				exact: true,
+			}),
 		).toBeVisible();
 		await expect(
-			page.getByRole("button", { name: "Spelare 11 på bänk", exact: true }),
+			page.getByRole("button", {
+				name: "Spelare 11 på bänk: Ändra status",
+				exact: true,
+			}),
 		).toBeVisible();
 	},
 );
@@ -453,17 +459,17 @@ test("practice uses the explicitly selected subset and the real selected match c
 	const baseline = await stored(page);
 	await selectOrangeU11(page);
 	const choice = (id: number) =>
-		page.getByRole("checkbox", { name: `Välj spelare ${id}`, exact: true });
+		page.getByRole("combobox", { name: `Välj spelare ${id}`, exact: true });
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
-	await choice(2).uncheck();
-	await choice(6).uncheck();
+	await choice(2).selectOption("excluded");
+	await choice(6).selectOption("excluded");
 	const exercise = page.getByRole("button", {
 		name: "Starta fiktiv övning",
 		exact: true,
 	});
-	await choice(4).uncheck();
+	await choice(4).selectOption("excluded");
 	await expect(exercise).toBeDisabled();
-	await choice(4).check();
+	await choice(4).selectOption("selected");
 	await expect(exercise).toBeEnabled();
 	await exercise.click();
 	await expect(

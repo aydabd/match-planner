@@ -84,6 +84,7 @@ import {
 import {
 	confirmEasyRotation,
 	confirmRotation,
+	currentEasyRotationProposal,
 	type EasyRotationProposal,
 	previewLeadSeconds,
 	projectEasyRotation,
@@ -635,8 +636,10 @@ function mount() {
 			tab.setAttribute("aria-selected", String(selected));
 		}
 		if (practiceNotice) selectedPage.panel.prepend(practiceNotice);
-		if (selectedPage === pages.start) recoveryActions.before(recoveryStatus);
-		else pages.start.panel.before(recoveryStatus);
+		if (selectedPage === pages.start) {
+			recoveryActions.before(recoveryStatus);
+			if (!pendingEasySelection) paintSelection();
+		} else pages.start.panel.before(recoveryStatus);
 		if (selectedPage === pages.data || selectedPage === pages.statistics) {
 			if (__BASKETBALL_PREVIEW_MOUNT__)
 				history.placePracticeExamples?.(selectedPage === pages.statistics);
@@ -909,10 +912,27 @@ function mount() {
 			"Avsluta lokal sparning och hantera den sparade matchen före en ny trupp.",
 		lineup: "Uppställning",
 		allPresent: "Alla valda på plats",
+		bulkNote:
+			"Fyller bara i obesvarade uttagna spelare. Individuella val och väntade spelare ändras inte.",
 		confirm: "Bekräfta tillgänglighet",
 		choose: "Välj status",
-		expected: (id: number, name: string) =>
-			`Spelare ${id}${name.trim() ? `: ${name.trim()}` : ""} väntas senare`,
+		planned: "Planerat deltagande",
+		actual: "Faktisk närvaro",
+		membership: {
+			selected: "Uttagen",
+			excluded: "Inte uttagen",
+			expectedLater: "Väntas senare",
+		},
+		excluded: "Ingår inte i matchen",
+		waiting: "Väntar / ej tillgängliga",
+		statusAction: "Ändra status",
+		cover: "Fyll plats",
+		enter: "Byt in",
+		withdraw: "Ta ur spel",
+		arrive: "Bekräfta på plats",
+		rotationOut: "Ut (förslag)",
+		rotationIn: "In (förslag)",
+		selectedOut: "Ut (vald)",
 		vacancy: "Välj en avbytare för en ledig plats.",
 		player: (name: string) => `${name} tillgänglighet`,
 		status: {
@@ -924,72 +944,83 @@ function mount() {
 	} as const;
 	setText(element("roster-selection-note"), availabilityText.stableIds);
 	const preparation = element("easy-availability-setup");
-	const availabilityRows = element("easy-availability-rows");
 	const availabilityConfirm = element<HTMLButtonElement>(
 		"easy-availability-confirm",
 	);
 	const availabilityAll = element<HTMLButtonElement>("easy-availability-all");
 	availabilityConfirm.textContent = availabilityText.confirm;
 	availabilityAll.textContent = availabilityText.allPresent;
+	setText(element("easy-availability-bulk-note"), availabilityText.bulkNote);
 	const availabilityInputs = new Map<number, HTMLSelectElement>();
-	const liveAvailability = element("easy-live-availability");
-	const liveAvailabilityToggle = element<HTMLButtonElement>("easy-live-toggle");
-	const liveAvailabilityRows = element("easy-live-rows");
-	const liveText = {
-		change: "Ändra tillgänglighet",
-		withdraw: "Ta ur spel",
-		arrive: "Bekräfta på plats",
-	} as const;
-	liveAvailabilityToggle.textContent = liveText.change;
-	liveAvailabilityToggle.addEventListener("click", () => {
-		liveAvailabilityRows.hidden = !liveAvailabilityRows.hidden;
-		liveAvailabilityToggle.setAttribute(
-			"aria-expanded",
-			String(!liveAvailabilityRows.hidden),
-		);
-		paintLiveAvailability();
-	});
-	function paintLiveAvailability() {
+	const availabilityTouched = new Set<number>();
+	const waitingPanel = element("waiting-panel");
+	const waitingPlayers = element("waiting-players");
+	setText(element("waiting-title"), availabilityText.waiting);
+	const availabilityContext = element("availability-context");
+	const availabilityAction = element<HTMLButtonElement>(
+		"availability-context-action",
+	);
+	let availabilityPlayer: number | undefined;
+	function clearBoardSelection() {
+		outgoing = undefined;
+		availabilityPlayer = undefined;
+		selectionGeneration = undefined;
+	}
+	function selectAvailability(id: number) {
+		const selected =
+			availabilityPlayer === id && outgoing === undefined ? undefined : id;
+		clearBoardSelection();
+		availabilityPlayer = selected;
+		paintLineup(selected === undefined ? id : undefined);
+		if (selected !== undefined) availabilityAction.focus();
+	}
+	availabilityAction.addEventListener("click", () => {
 		const actual = !standard && confirmed ? availability() : undefined;
-		liveAvailability.hidden = !actual || actual.session.phase === "complete";
-		if (!actual || liveAvailabilityRows.hidden) return;
-		liveAvailabilityRows.replaceChildren(
-			...actual.session.players.map(({ id }) => {
-				const row = document.createElement("div");
-				const status = actual.observed[id];
-				if (!status) throw new Error("Missing observation");
-				const caption = document.createElement("span");
-				caption.textContent = `${label(id)}: ${availabilityText.status[status]}`;
-				const button = document.createElement("button");
-				button.type = "button";
-				const action =
-					status === "available" ? liveText.withdraw : liveText.arrive;
-				button.textContent = action;
-				button.setAttribute("aria-label", `${action}: ${label(id)}`);
-				button.addEventListener("click", () => {
-					dispatch({
-						type: "observe",
-						id,
-						status: status === "available" ? "unavailable" : "available",
-					});
-					liveAvailabilityRows
-						.querySelector<HTMLButtonElement>(`[data-player="${id}"]`)
-						?.focus();
-				});
-				button.dataset.player = String(id);
-				row.append(caption, button);
-				return row;
-			}),
+		const id = availabilityPlayer;
+		if (!actual || actual.session.phase === "complete" || id === undefined)
+			return;
+		const status = actual.observed[id];
+		if (!status) return;
+		dispatch(
+			{
+				type: "observe",
+				id,
+				status: status === "available" ? "unavailable" : "available",
+			},
+			id,
 		);
+	});
+	function paintAvailabilityContext(
+		actual: AvailabilityProjection | undefined,
+	) {
+		const id = availabilityPlayer;
+		const status = id === undefined ? undefined : actual?.observed[id];
+		availabilityContext.hidden =
+			!status || actual?.session.phase === "complete";
+		if (!status || id === undefined || availabilityContext.hidden) return;
+		const action =
+			status === "available"
+				? availabilityText.withdraw
+				: availabilityText.arrive;
+		setText(
+			element("availability-context-status"),
+			`${label(id)}: ${availabilityText.status[status]}`,
+		);
+		setText(availabilityAction, action);
+		availabilityAction.setAttribute("aria-label", `${action}: ${label(id)}`);
 	}
 
 	function clearPreparation() {
+		const hadPreparation = pendingEasySelection !== undefined;
 		pendingEasySelection = undefined;
 		preparedEasy = undefined;
 		preparation.hidden = true;
+		confirmRoster.hidden = false;
+		availabilityConfirm.hidden = true;
 		availabilityConfirm.disabled = true;
 		availabilityInputs.clear();
-		availabilityRows.replaceChildren();
+		availabilityTouched.clear();
+		if (hadPreparation) paintSelection();
 	}
 	function easySelection() {
 		const profile = proposedProfile();
@@ -1036,30 +1067,22 @@ function mount() {
 	function showPreparation(selection: EasyRosterSelection) {
 		clearPreparation();
 		pendingEasySelection = selection;
-		for (const id of [...selection.selected, ...selection.expectedLater]) {
-			const row = document.createElement("label");
-			const input = document.createElement("select");
-			row.textContent = availabilityText.player(
-				playerLabel(selection.labels, id),
-			);
-			input.add(new Option(availabilityText.choose, ""));
-			for (const [key, name] of Object.entries(availabilityText.status))
-				input.add(new Option(name, key));
-			input.addEventListener("change", refreshPreparation);
-			row.append(input);
-			availabilityRows.append(row);
-			availabilityInputs.set(id, input);
-		}
 		preparation.hidden = false;
+		confirmRoster.hidden = true;
+		availabilityConfirm.hidden = false;
+		paintSelection();
 		refreshPreparation();
 		element("easy-availability-title").focus();
 	}
 	availabilityAll.addEventListener("click", () => {
 		if (!pendingEasySelection) return;
 		for (const [id, input] of availabilityInputs)
-			input.value = pendingEasySelection.selected.includes(id)
-				? "available"
-				: "notArrived";
+			if (
+				!input.value &&
+				!availabilityTouched.has(id) &&
+				pendingEasySelection.selected.includes(id)
+			)
+				input.value = "available";
 		refreshPreparation();
 	});
 	availabilityConfirm.addEventListener("click", () => {
@@ -1226,7 +1249,7 @@ function mount() {
 			tacticalHistory = audit.kind === "available" ? audit.history : undefined;
 			damagedAudit = audit.kind === "damaged" ? audit.stored.raw : undefined;
 			rotationEnabled = snapshot.rotationEnabled;
-			outgoing = undefined;
+			clearBoardSelection();
 			clearRotation();
 			refreshRotation();
 			paintRotation(state, false);
@@ -1285,7 +1308,7 @@ function mount() {
 				tacticalHistory = snapshot.tacticalHistory;
 				damagedAudit = undefined;
 				rotationEnabled = snapshot.rotationEnabled;
-				outgoing = undefined;
+				clearBoardSelection();
 				clearRotation();
 				refreshRotation();
 				paintRotation(state, false);
@@ -1330,7 +1353,7 @@ function mount() {
 			);
 			rotationEnabled = false;
 			clearRotation();
-			outgoing = undefined;
+			clearBoardSelection();
 			standardDraft = undefined;
 			for (const id of ["match-unconfirmed", "report-unconfirmed"])
 				element(id).hidden = true;
@@ -1530,56 +1553,101 @@ function mount() {
 			),
 		);
 	}
-	function paintSelection() {
+	function paintSelection(focusId?: number) {
 		rosterSelection.hidden = !proposedProfile();
 		selectionRows.replaceChildren();
+		availabilityInputs.clear();
 		if (rosterSelection.hidden) return;
 		const named = labelMode.value === "named";
+		const confirmedMembership =
+			!pendingEasySelection &&
+			sameEasyRosterMembership(confirmedEasySelection, easySelection());
 		for (const row of draftRows()) {
-			const label = document.createElement("label");
-			const input = document.createElement("input");
-			input.type = "checkbox";
-			input.checked = row.selected;
+			const tile = document.createElement("div");
+			tile.dataset.playerCard = String(row.id);
+			tile.className = "availability-player";
+			const identity = document.createElement("label");
+			const badge = document.createElement("span");
+			badge.className = "player-badge";
+			badge.setAttribute("aria-hidden", "true");
+			badge.textContent = String(row.id);
+			const heading = document.createElement("strong");
+			heading.textContent = row.name.trim() || playerLabel(new Map(), row.id);
+			identity.append(badge, heading);
+			const input = document.createElement("select");
+			input.id = `roster-membership-${row.id}`;
+			identity.htmlFor = input.id;
+			input.setAttribute(
+				"aria-label",
+				rosterSelectionMessages.selection(row.id, row.name),
+			);
+			for (const [value, text] of Object.entries(availabilityText.membership))
+				input.add(new Option(text, value));
+			input.value = row.selected
+				? "selected"
+				: expectedLater.has(row.id)
+					? "expectedLater"
+					: "excluded";
 			input.addEventListener("change", () => {
 				if (setup.disabled || !proposedProfile()) return;
+				const selected = input.value === "selected";
 				if (named)
 					namedDraft = namedDraft.map((candidate) =>
-						candidate.id === row.id
-							? { ...candidate, selected: input.checked }
-							: candidate,
+						candidate.id === row.id ? { ...candidate, selected } : candidate,
 					);
 				else if (recoveredRows)
 					recoveredRows = recoveredRows.map((candidate) =>
-						candidate.id === row.id
-							? { ...candidate, selected: input.checked }
-							: candidate,
+						candidate.id === row.id ? { ...candidate, selected } : candidate,
 					);
-				else if (input.checked) excludedNumbers.delete(row.id);
+				else if (selected) excludedNumbers.delete(row.id);
 				else excludedNumbers.add(row.id);
-				expectedLater.delete(row.id);
-				clearPreparation();
-				paintSelectionCount();
-				paintClock();
-			});
-			label.append(input, rosterSelectionMessages.selection(row.id, row.name));
-			selectionRows.append(label);
-			const laterLabel = document.createElement("label");
-			const later = document.createElement("input");
-			later.type = "checkbox";
-			later.checked = !row.selected && expectedLater.has(row.id);
-			later.disabled = row.selected;
-			input.addEventListener("change", () => {
-				later.disabled = input.checked;
-				later.checked = false;
-			});
-			later.addEventListener("change", () => {
-				if (later.checked) expectedLater.add(row.id);
+				if (input.value === "expectedLater") expectedLater.add(row.id);
 				else expectedLater.delete(row.id);
 				clearPreparation();
+				paintSelection(row.id);
 				paintClock();
 			});
-			laterLabel.append(later, availabilityText.expected(row.id, row.name));
-			selectionRows.append(laterLabel);
+			const planned = document.createElement("span");
+			planned.id = `roster-planned-label-${row.id}`;
+			planned.textContent = availabilityText.planned;
+			input.setAttribute("aria-describedby", planned.id);
+			tile.append(identity, planned, input);
+			const observed = document.createElement("span");
+			observed.id = `roster-actual-label-${row.id}`;
+			observed.textContent = availabilityText.actual;
+			if (input.value !== "excluded") {
+				const actual = document.createElement("select");
+				actual.id = `roster-actual-${row.id}`;
+				actual.setAttribute("aria-describedby", observed.id);
+				actual.setAttribute(
+					"aria-label",
+					availabilityText.player(
+						row.name.trim()
+							? `${row.name.trim()} (${row.id})`
+							: playerLabel(new Map(), row.id),
+					),
+				);
+				actual.add(new Option(availabilityText.choose, ""));
+				for (const [key, name] of Object.entries(availabilityText.status))
+					actual.add(new Option(name, key));
+				actual.disabled = !pendingEasySelection;
+				if (pendingEasySelection) {
+					availabilityInputs.set(row.id, actual);
+					actual.addEventListener("change", () => {
+						availabilityTouched.add(row.id);
+						refreshPreparation();
+					});
+				} else if (confirmedMembership) {
+					actual.value = availability()?.observed[row.id] ?? "";
+				}
+				tile.append(observed, actual);
+			} else {
+				const excluded = document.createElement("span");
+				excluded.textContent = availabilityText.excluded;
+				tile.append(observed, excluded);
+			}
+			selectionRows.append(tile);
+			if (row.id === focusId) input.focus();
 		}
 		paintSelectionCount();
 	}
@@ -2097,7 +2165,7 @@ function mount() {
 			}
 			paintPlan();
 			standardDraft = undefined;
-			outgoing = undefined;
+			clearBoardSelection();
 			resetStandardInputs();
 			paintLineup();
 			recovery.capture();
@@ -2201,7 +2269,7 @@ function mount() {
 					next,
 				);
 				updateSeniorPlanLineup(next.session.lineup, false);
-				outgoing = undefined;
+				clearBoardSelection();
 				standardDraft = undefined;
 				paintPlan();
 				resetStandardInputs();
@@ -2628,11 +2696,14 @@ function mount() {
 				setText(planStatus, tacticalMessages.rejected);
 				return;
 			}
-			outgoing = undefined;
+			clearBoardSelection();
 			standardDraft = undefined;
 			standardTimeConfirmed.checked = false;
 			standardOpportunity.value = "unknown";
-		} else plan = nextPlan;
+		} else {
+			plan = nextPlan;
+			clearBoardSelection();
+		}
 		setText(
 			planStatus,
 			plan.enabled ? "Placeringar aktiverade." : tacticalMessages.off,
@@ -2667,6 +2738,7 @@ function mount() {
 					.filter(({ select }) => select.value !== "")
 					.map(({ player, select }) => ({ player, spot: select.value })),
 			);
+			if (!standard) clearBoardSelection();
 			setText(planStatus, "Placeringar bekräftade.");
 			paintPlan();
 			paintLineup();
@@ -2701,7 +2773,7 @@ function mount() {
 				plan = result.plan;
 				tacticalHistory = result.history;
 			}
-			outgoing = undefined;
+			clearBoardSelection();
 			setText(planStatus, tacticalMessages.reversed);
 			paintPlan();
 			paintLineup();
@@ -2742,11 +2814,33 @@ function mount() {
 		const observed = !standard ? availability() : undefined;
 		const vacancy =
 			observed !== undefined && current.length < observed.eligibility.required;
-		if (vacancy) outgoing = undefined;
-		paintLiveAvailability();
-		function playerButton(id: number, onCourt: boolean) {
+		if (vacancy) {
+			outgoing = undefined;
+			selectionGeneration = undefined;
+		}
+		if (!observed) availabilityPlayer = undefined;
+		else if (
+			!view.canEdit ||
+			(availabilityPlayer !== undefined &&
+				!observed.observed[availabilityPlayer])
+		)
+			clearBoardSelection();
+		element("match-content").dataset.easyBoard = String(Boolean(observed));
+		const planPanel = element("plan-panel");
+		const lineupPanels = element("lineup-panels");
+		if (observed && planPanel.nextElementSibling === lineupPanels)
+			lineupPanels.after(planPanel);
+		else if (!observed && lineupPanels.nextElementSibling === planPanel)
+			lineupPanels.before(planPanel);
+
+		function playerButton(
+			id: number,
+			onCourt: boolean,
+			waiting?: ObservedEligibility,
+		) {
 			const button = document.createElement("button");
 			button.type = "button";
+			button.dataset.player = String(id);
 			const name = confirmedLabels.get(id);
 			const badge = document.createElement("span");
 			badge.className = "player-badge";
@@ -2766,13 +2860,48 @@ function mount() {
 					? `Spelare ${id}: ${name} på ${onCourt ? "plan" : "bänk"}`
 					: `${label(id)} på ${onCourt ? "plan" : "bänk"}`,
 			);
-			if (onCourt) button.setAttribute("aria-pressed", String(outgoing === id));
+			if (waiting) {
+				const caption = document.createElement("span");
+				caption.className = "player-availability";
+				caption.textContent = availabilityText.status[waiting];
+				button.append(caption);
+				button.setAttribute(
+					"aria-label",
+					`${label(id)}: ${availabilityText.status[waiting]}`,
+				);
+			}
+			if (observed && !waiting) {
+				const marker = document.createElement("span");
+				marker.className = "player-change";
+				marker.id = `player-change-${id}`;
+				marker.hidden = true;
+				button.append(marker);
+				button.setAttribute("aria-describedby", marker.id);
+				if (!onCourt && view.canEdit) {
+					const action = document.createElement("span");
+					action.className = "player-action";
+					action.textContent = vacancy
+						? availabilityText.cover
+						: outgoing === undefined
+							? availabilityText.statusAction
+							: availabilityText.enter;
+					button.append(" ", action);
+					button.setAttribute(
+						"aria-label",
+						`${button.getAttribute("aria-label")}: ${action.textContent}`,
+					);
+				}
+			}
+			if (onCourt || observed)
+				button.setAttribute(
+					"aria-pressed",
+					String(outgoing === id || availabilityPlayer === id),
+				);
 			button.disabled =
 				!confirmed ||
 				!view.canEdit ||
-				(vacancy && onCourt) ||
-				(observed !== undefined && observed.observed[id] !== "available") ||
-				(!onCourt &&
+				(!observed &&
+					!onCourt &&
 					outgoing === undefined &&
 					!vacancy &&
 					!(
@@ -2782,6 +2911,15 @@ function mount() {
 								.onCourt
 					));
 			button.addEventListener("click", () => {
+				if (
+					observed &&
+					(waiting ||
+						(vacancy && onCourt) ||
+						(!onCourt && !vacancy && outgoing === undefined))
+				) {
+					selectAvailability(id);
+					return;
+				}
 				if (onCourt) {
 					if (standard) {
 						standardDraft = undefined;
@@ -2810,7 +2948,7 @@ function mount() {
 								setText(planStatus, tacticalMessages.rejected);
 								return;
 							}
-							outgoing = undefined;
+							clearBoardSelection();
 							setText(
 								planStatus,
 								"Placeringarna byttes. Eventuella obekräftade ändringar rensades.",
@@ -2822,6 +2960,7 @@ function mount() {
 						}
 					}
 					outgoing = outgoing === id ? undefined : id;
+					if (observed) availabilityPlayer = outgoing;
 					selectionGeneration =
 						outgoing === undefined ? undefined : seniorHistory?.generation;
 					paintLineup(id);
@@ -2853,7 +2992,7 @@ function mount() {
 								next.session.lineup.length === confirmedStandard()?.onCourt;
 							updateSeniorPlanLineup(next.session.lineup, full);
 							paintPlan();
-							outgoing = undefined;
+							clearBoardSelection();
 							paintLineup(id);
 							recovery.capture();
 						} else {
@@ -2877,6 +3016,19 @@ function mount() {
 					(!observed || observed.observed[p.id] === "available"),
 			)
 			.map((p) => playerButton(p.id, false));
+		const waitingButtons = observed
+			? state.players.flatMap(({ id }) => {
+					const status = observed.observed[id];
+					return status && status !== "available"
+						? [playerButton(id, false, status)]
+						: [];
+				})
+			: [];
+		waitingPanel.hidden = waitingButtons.length === 0;
+		waitingPlayers.replaceChildren(
+			...waitingButtons.map(([, button]) => button),
+		);
+		paintAvailabilityContext(observed);
 		const assigned: HTMLButtonElement[] = [];
 		const unassigned: HTMLButtonElement[] = [];
 		// Render only committed placements for actual on-court identities.
@@ -2917,7 +3069,12 @@ function mount() {
 				const text = document.createElement("li");
 				text.id = `plan-entry-${id}`;
 				text.textContent = `${label(id)}: ${placement ? schematicSpots[placement.spot] : "Ej placerad"}`;
-				button.setAttribute("aria-describedby", text.id);
+				button.setAttribute(
+					"aria-describedby",
+					[text.id, observed ? `player-change-${id}` : ""]
+						.filter(Boolean)
+						.join(" "),
+				);
 				legend.push(text);
 			}
 		}
@@ -2930,7 +3087,25 @@ function mount() {
 		unassignedPanel.hidden = unassigned.length === 0;
 		planMarkers.replaceChildren(...assigned);
 		unassignedPlayers.replaceChildren(...unassigned);
-		bench.replaceChildren(...benchButtons.map(([, button]) => button));
+		bench.replaceChildren(
+			...benchButtons.map(([id, button]) => {
+				if (!observed || !view.canEdit || (!vacancy && outgoing === undefined))
+					return button;
+				const tile = document.createElement("div");
+				tile.className = "bench-player-actions";
+				const change = document.createElement("button");
+				change.type = "button";
+				change.className = "bench-status-action";
+				change.textContent = availabilityText.statusAction;
+				change.setAttribute(
+					"aria-label",
+					`${availabilityText.statusAction}: ${label(id)}`,
+				);
+				change.addEventListener("click", () => selectAvailability(id));
+				tile.append(button, change);
+				return tile;
+			}),
+		);
 		const canSwap =
 			plan.enabled &&
 			plan.placements.length > 1 &&
@@ -2951,11 +3126,14 @@ function mount() {
 						: `${label(outgoing)} vald. ${canSwap ? "Välj en placerad spelare för att byta plats eller en avbytare." : "Välj en avbytare."}`,
 		);
 		if (focusId !== undefined)
-			[...courtButtons, ...benchButtons]
+			[...courtButtons, ...benchButtons, ...waitingButtons]
 				.find(([id]) => id === focusId)?.[1]
 				.focus();
 		cancelSelection.hidden =
-			(outgoing === undefined && standardDraft === undefined) || !view.canEdit;
+			(outgoing === undefined &&
+				standardDraft === undefined &&
+				availabilityPlayer === undefined) ||
+			!view.canEdit;
 		lastEvent.dataset.assessment = standard
 			? ""
 			: (easySession().substitutions[easySession().substitutions.length - 1]
@@ -2984,9 +3162,9 @@ function mount() {
 		paintClock(true);
 	}
 	cancelSelection.addEventListener("click", () => {
-		const selected = outgoing;
+		const selected = availabilityPlayer ?? outgoing;
 		if (selected === undefined && standardDraft === undefined) return;
-		outgoing = undefined;
+		clearBoardSelection();
 		standardDraft = undefined;
 		paintLineup(selected);
 	});
@@ -3059,6 +3237,33 @@ function mount() {
 						: undefined,
 					label,
 				);
+		const boardProposal =
+			current && rotationEnabled
+				? preview.kind === "projection"
+					? preview
+					: currentEasyRotationProposal(
+							current,
+							rotationProposal &&
+								"expectedEligibilityRevision" in rotationProposal
+								? rotationProposal
+								: undefined,
+						)
+				: undefined;
+		for (const marker of element(
+			"lineup-card",
+		).querySelectorAll<HTMLSpanElement>(".player-change")) {
+			const id = Number(marker.closest("button")?.dataset.player);
+			const text =
+				outgoing === id
+					? availabilityText.selectedOut
+					: boardProposal?.outgoing.includes(id)
+						? availabilityText.rotationOut
+						: boardProposal?.incoming.includes(id)
+							? availabilityText.rotationIn
+							: "";
+			setText(marker, text);
+			marker.hidden = !text;
+		}
 		rotationApply.hidden = list?.kind !== "confirmable";
 		rotationLists.hidden = list === null;
 		const key = JSON.stringify(list);
@@ -3215,7 +3420,7 @@ function mount() {
 			paintRotation();
 			updatePlanLineup(next.lineup);
 			paintPlan();
-			outgoing = undefined;
+			clearBoardSelection();
 			paintLineup(focusId);
 			recovery.capture();
 		} catch {
@@ -3340,8 +3545,7 @@ function mount() {
 		confirmedSelection = nextSelection;
 		confirmedEasySelection = standard ? undefined : pendingEasySelection;
 		clearPreparation();
-		liveAvailabilityRows.hidden = true;
-		liveAvailabilityToggle.setAttribute("aria-expanded", "false");
+		clearBoardSelection();
 
 		confirmedLabels = nextLabels;
 		if (standard) resetStandardInputs();
@@ -3357,7 +3561,6 @@ function mount() {
 		if (!standard) paintRotation();
 		setText(planStatus, "");
 		paintPlan();
-		outgoing = undefined;
 		paintSetup();
 		paintLineup();
 		recovery.capture();
