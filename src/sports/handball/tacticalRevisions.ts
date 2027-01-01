@@ -6,7 +6,7 @@ import {
 import type { HandballSession } from "./matchSession.js";
 import { MAX_HANDBALL_JOURNAL_ACTIONS } from "./recoveryJournal.js";
 
-const MAX_REVISIONS = 64;
+export const MAX_TACTICAL_REVISIONS = 64;
 type Placements = AttackPlan["placements"];
 export type TacticalRevision = Readonly<{
 	sequence: number;
@@ -116,7 +116,7 @@ function commit(
 	const after = placements(edit.next.placements, eligible);
 	if (!before || !after) return rejected;
 	if (equal(before, after)) return { kind: "unchanged", history, plan };
-	if (history.revisions.length >= MAX_REVISIONS)
+	if (history.revisions.length >= MAX_TACTICAL_REVISIONS)
 		return { kind: "full", history, plan };
 	const revision: TacticalRevision = Object.freeze({
 		sequence: history.revisions.length + 1,
@@ -174,7 +174,9 @@ export function reverseTacticalRevision(
 }
 export function readTacticalHistory(
 	value: unknown,
-	roster: readonly number[],
+	roster:
+		| readonly number[]
+		| ((actionIndex: number) => readonly number[] | undefined),
 	actionCount: number,
 ): TacticalHistory | undefined {
 	if (
@@ -182,7 +184,7 @@ export function readTacticalHistory(
 		!exact(value, ["coverage", "revisions"]) ||
 		(value.coverage !== "complete" && value.coverage !== "unknown-prefix") ||
 		!Array.isArray(value.revisions) ||
-		value.revisions.length > MAX_REVISIONS ||
+		value.revisions.length > MAX_TACTICAL_REVISIONS ||
 		!anchor(actionCount, MAX_HANDBALL_JOURNAL_ACTIONS)
 	)
 		return undefined;
@@ -208,8 +210,11 @@ export function readTacticalHistory(
 			raw.provenance !== "planned"
 		)
 			return undefined;
-		const before = placements(raw.before, roster);
-		const after = placements(raw.after, roster);
+		const eligible =
+			typeof roster === "function" ? roster(raw.actionIndex) : roster;
+		if (!eligible) return undefined;
+		const before = placements(raw.before, eligible);
+		const after = placements(raw.after, eligible);
 		if (!before || !after || equal(before, after)) return undefined;
 		if (
 			reversal &&

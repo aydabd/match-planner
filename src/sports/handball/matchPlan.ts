@@ -12,7 +12,7 @@ import {
 	hasObservedStartingKeeper,
 } from "./policy.js";
 
-const MAX_REVISIONS = 64;
+export const MAX_MATCH_PLAN_REVISIONS = 64;
 export type PlannedParticipation =
 	| "unknown"
 	| "available"
@@ -281,7 +281,7 @@ export function applyMatchPlan(
 	}
 	if (previous && samePlan(previous, next))
 		return { kind: "unchanged", history };
-	if (history.revisions.length >= MAX_REVISIONS)
+	if (history.revisions.length >= MAX_MATCH_PLAN_REVISIONS)
 		return { kind: "full", history };
 	const revision = Object.freeze({
 		...next,
@@ -316,7 +316,7 @@ function rosterTimeline(history: MatchPlanHistory) {
 		!Object.isFrozen(history.amendments) ||
 		!Object.isFrozen(history.revisions) ||
 		!plainList(history.amendments, MAX_HANDBALL_ROSTER_AMENDMENTS) ||
-		!plainList(history.revisions, MAX_REVISIONS)
+		!plainList(history.revisions, MAX_MATCH_PLAN_REVISIONS)
 	)
 		return undefined;
 	const profile = getHandballProfile(history.scope.profileId);
@@ -596,7 +596,7 @@ export function amendMatchRoster(
 			return rejected;
 		if (
 			history.amendments.length >= MAX_HANDBALL_ROSTER_AMENDMENTS ||
-			history.revisions.length >= MAX_REVISIONS
+			history.revisions.length >= MAX_MATCH_PLAN_REVISIONS
 		)
 			return { kind: "full", history, session };
 		const { outgoing, incoming } = command;
