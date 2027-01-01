@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import type { MatchSession } from "../../src/ui/sessionStorage.js";
 import { expect, test } from "../fixtures.js";
 
 /** Twelve outfield players and a keeper (Maja): 7v7 starts six, five may come on, one sits out. */
@@ -313,4 +314,71 @@ test("duplicate names in a limited proposal let the coach choose each player ind
 	await setup.open();
 	await expect(setup.playerRole("Alex (12)")).toHaveValue("start");
 	await expect(setup.playerRole("Alex (1)")).toHaveValue("sitOut");
+});
+
+test("a stale later limited break pair refuses the entire period start without recording the first swap", {
+	tag: ["@critical", "@business"],
+	annotation: {
+		type: "requirement",
+		description: "#392 A2a atomic limited break batch",
+	},
+}, async ({ setup, match, page }) => {
+	await setup.open();
+	await setup.addPlayers(SQUAD);
+	await setup.markGoalkeeper("Maja");
+	await setup.chooseTeamRules("Ersättare");
+	await setup.startMatch();
+	await match.startClock();
+	await match.play(20);
+	await expect(match.nextPeriodButton).toBeVisible();
+	await page.evaluate(() => {
+		const key = Object.keys(localStorage).find((key) =>
+			key.startsWith("matchplanner:session:v1:"),
+		);
+		if (!key) throw new Error("Missing saved match");
+		const saved = JSON.parse(
+			localStorage.getItem(key) ?? "null",
+		) as MatchSession;
+		const assignment = saved.currentAssignment;
+		const limited = saved.limited;
+		if (!assignment || !limited) throw new Error("Missing limited actual");
+		const zone = Object.entries(assignment.zones).find(
+			([, ids]) => ids.length > 0,
+		);
+		const out = zone?.[1][0];
+		const incoming = assignment.bench[0];
+		if (!zone || !out || !incoming) throw new Error("Missing valid first pair");
+		limited.occasions = [
+			{
+				at: saved.clock.period * saved.plan.periodSeconds,
+				atBreak: true,
+				swaps: [
+					{ outId: out, inId: incoming, zoneId: zone[0] },
+					{ outId: "stale-player", inId: out, zoneId: zone[0] },
+				],
+			},
+		];
+		localStorage.setItem(key, JSON.stringify(saved));
+	});
+	await page.reload();
+	await expect(match.nextPeriodButton).toBeVisible();
+	const pitch = await match.pitchPlayers.allTextContents();
+	const bench = await match.benchPlayers.allTextContents();
+	const before = await page.evaluate(() => {
+		const key = Object.keys(localStorage).find((key) =>
+			key.startsWith("matchplanner:session:v1:"),
+		);
+		if (!key) throw new Error("Missing saved match");
+		return { key, raw: localStorage.getItem(key) };
+	});
+	await match.nextPeriodButton.click();
+	await expect(match.root.locator("#clockNotice")).toContainText(
+		"Nästa period kan inte startas",
+	);
+	await expect(match.time).toHaveText("20:00");
+	await expect(match.pitchPlayers).toHaveText(pitch);
+	await expect(match.benchPlayers).toHaveText(bench);
+	expect(
+		await page.evaluate((key) => localStorage.getItem(key), before.key),
+	).toBe(before.raw);
 });
