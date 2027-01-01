@@ -508,6 +508,7 @@ test("coach chooses actual kickoff group and swaps at the official observation",
 	).toContainText("Målvakt: tomt mål");
 	await show(page, "Match");
 	await click(page, "Spelare 3 Tillgänglig utanför plan");
+	await click(page, "Registrera inträde");
 	await page.getByLabel("Målvakt", { exact: true }).selectOption("3");
 	await show(page, "Matchrapport");
 	await expect(
@@ -712,7 +713,7 @@ test("explicit education stoppage, correction and halves do not fabricate match 
 	});
 	await expect(availabilityShortcut).toBeEnabled();
 	await availabilityShortcut.click();
-	await expect(page.getByLabel("Spelare för tillgänglighet")).toBeFocused();
+	await expect(page.locator("#bench button").first()).toBeFocused();
 	await page.locator("#start").click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
 	await time(page, "20:00");
@@ -1655,7 +1656,48 @@ test("named roster uses explicit local labels and numeric identity", async ({
 				.analyze()
 		).violations,
 	).toEqual([]);
-	await namedMarker.click();
+	await page.setViewportSize({ width: 320, height: 640 });
+	await namedMarker.focus();
+	const beforeSelection = await page.evaluate(() => scrollY);
+	const beforeMarker = await namedMarker.evaluate(
+		(node) => node.getBoundingClientRect().top,
+	);
+	await page.keyboard.press("Space");
+	await expect(namedMarker).toBeFocused();
+	expect(await page.evaluate(() => scrollY)).toBe(beforeSelection);
+	expect(
+		await namedMarker.evaluate((node) => node.getBoundingClientRect().top),
+	).toBe(beforeMarker);
+	const contextAdjacent = await page
+		.locator("#availability-panel")
+		.evaluate((panel) => {
+			const court = document.querySelector("#on-court");
+			const bench = document.querySelector("#bench");
+			return Boolean(
+				court &&
+					bench &&
+					court.compareDocumentPosition(panel) &
+						Node.DOCUMENT_POSITION_FOLLOWING &&
+					panel.compareDocumentPosition(bench) &
+						Node.DOCUMENT_POSITION_FOLLOWING,
+			);
+		});
+	expect(contextAdjacent).toBe(true);
+	await expect(page.locator("#availability-current")).toHaveText(
+		`Spelare 2 · ${"A".repeat(40)}: Tillgänglig`,
+	);
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await click(page, "Avbryt val");
+	await expect(namedMarker).toBeFocused();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await namedMarker.tap();
+	await expect(page.locator("#availability-current")).toHaveText(
+		`Spelare 2 · ${"A".repeat(40)}: Tillgänglig`,
+	);
+	await expectReflow(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	await page.setViewportSize({ width: 320, height: 760 });
 	await click(page, "Spelare 1 · Alex Tillgänglig utanför plan");
 	await expect(page.locator("#last-event-pair dd")).toHaveText([
 		`Spelare 2 · ${"A".repeat(40)}`,
@@ -1690,13 +1732,27 @@ test("start proposal is explicit, editable and separate from match observations"
 	await page.locator("#availability-bulk").click();
 	await page.getByLabel("Målvakt för förslag").selectOption("8");
 	await click(page, "Föreslå startuppställning");
+	await expect(page.locator("#court-players button")).toHaveCount(7);
 	await expect(
-		page.getByRole("button", { name: "Spelare 1 Tillgänglig utanför plan" }),
-	).toBeVisible();
+		page.locator("#court-players [data-position=keeper]"),
+	).toHaveAccessibleName("Spelare 8 MV föreslagen startuppställning");
+	await expect(
+		page.locator("#court-players [data-position=keeper]"),
+	).toBeDisabled();
+	await expect(page.locator("#start")).toBeDisabled();
+	await expect(page.locator("#keeper")).toBeDisabled();
+	await expect(page.locator("#on-court-title")).toHaveText(
+		"Föreslagen startuppställning",
+	);
 	await expect(page.locator("#start-proposal-summary")).toContainText(
 		"Spelare 8",
 	);
+	await click(page, "Behåll uppställning");
+	await expect(page.locator("#court-players button")).toHaveCount(0);
+	await expect(page.locator("#start")).toBeDisabled();
+	await click(page, "Föreslå startuppställning");
 	await click(page, "Använd förslag");
+	await expect(page.locator("#start-proposal-draft")).toBeHidden();
 	await expect(
 		page.getByRole("button", { name: "Spelare 8 MV på plan" }),
 	).toBeVisible();
@@ -1709,9 +1765,16 @@ test("start proposal is explicit, editable and separate from match observations"
 	await page.getByLabel("Målvakt för förslag").selectOption("1");
 	await click(page, "Föreslå startuppställning");
 	await expect(
-		page.getByRole("button", { name: "Spelare 8 MV på plan" }),
-	).toBeVisible();
+		page.locator("#court-players [data-position=keeper]"),
+	).toHaveAccessibleName("Spelare 1 MV föreslagen startuppställning");
+	await show(page, "Matchrapport");
+	await expect(page.getByTestId("measured")).toHaveText("00:00");
+	await expect(page.locator("#events li")).toHaveCount(0);
+	await show(page, "Match");
 	await click(page, "Behåll uppställning");
+	await expect(
+		page.locator("#court-players [data-position=keeper]"),
+	).toHaveAccessibleName("Spelare 8 MV på plan");
 	await expect(
 		page.getByRole("button", { name: "Spelare 7 M6 på plan" }),
 	).toBeVisible();
@@ -2239,7 +2302,7 @@ test("optional estimated countdown warns without recording official time or sugg
 	const estimateBefore = await displayedSeconds(estimate);
 	expect(coachBefore).toBeGreaterThanOrEqual(10);
 	expect(estimateBefore).toBeLessThanOrEqual(170);
-	await page.getByLabel("Spelare för tillgänglighet").selectOption("9");
+	await click(page, "Spelare 9 Tillgänglig utanför plan");
 	page.once("dialog", (dialog) => dialog.accept());
 	await click(page, "Ej tillgänglig");
 	expect(await displayedSeconds(coach)).toBeGreaterThanOrEqual(coachBefore);
@@ -2311,7 +2374,7 @@ test("optional estimated countdown warns without recording official time or sugg
 	await page.clock.fastForward(5_000);
 	const beforeInactive = await displayedSeconds(coach);
 	expect(beforeInactive).toBeGreaterThanOrEqual(125);
-	await page.getByLabel("Spelare för tillgänglighet").selectOption("8");
+	await click(page, "Spelare 8 Tillgänglig utanför plan");
 	page.once("dialog", (dialog) => dialog.accept());
 	await click(page, "Ej tillgänglig");
 	await expect(page.locator("#review-message")).toContainText(
@@ -2319,8 +2382,21 @@ test("optional estimated countdown warns without recording official time or sugg
 	);
 	await expect(estimate).toHaveText("Uppskattningen är pausad.");
 	expect(await displayedSeconds(coach)).toBeGreaterThanOrEqual(beforeInactive);
+	await expect(
+		page.getByRole("button", {
+			name: "Spelare 8 Ej tillgänglig utanför plan",
+			exact: true,
+		}),
+	).toHaveAttribute("aria-pressed", "true");
+	await expect(page.locator("#availability-current")).toHaveText(
+		"Spelare 8: Ej tillgänglig",
+	);
+	await expect(page.locator("#availability-available")).toBeEnabled();
 	page.once("dialog", (dialog) => dialog.accept());
 	await click(page, "Tillgänglig");
+	await expect(page.locator("#availability-current")).toHaveText(
+		"Spelare 8: Tillgänglig",
+	);
 	await expect(estimate).toContainText("Registrera officiell tid");
 	await click(page, "Registrera tid");
 	await expect(estimate).toContainText("≈");
@@ -3209,22 +3285,51 @@ test("late arrival and withdrawal affect confirmed eligibility without inventing
 	await time(page, "02:00");
 	await shortcut.focus();
 	await page.keyboard.press("Enter");
-	await expect(selector).toBeFocused();
+	await expect(selector).toBeHidden();
+	const waiting = page.getByRole("button", {
+		name: "Spelare 8 Inte anlänt utanför plan",
+		exact: true,
+	});
+	await expect(waiting).toBeFocused();
+	await expect(waiting).toBeEnabled();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
 	await expect(page.getByLabel("Aktuell officiell tid (mm:ss)")).toHaveValue(
 		"02:00",
 	);
 	await expect(page.locator("#events li")).toHaveCount(eventsBeforeShortcut);
-	await selector.selectOption("8");
+	await page.keyboard.press("Enter");
+	await expect(page.locator("#availability-current")).toContainText(
+		"Spelare 8: Inte anlänt",
+	);
+	await expect(waiting).not.toHaveAttribute("data-incoming-choice", "true");
+	await click(page, "Avbryt val");
+	await expect(waiting).toBeFocused();
+	await expect(page.locator("#availability-current")).toBeHidden();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	await page.keyboard.press("Enter");
+	const confirmAvailable = page.locator("#availability-available");
+	await expect(confirmAvailable).toBeFocused();
+	page.once("dialog", (dialog) => dialog.dismiss());
+	await page.keyboard.press("Enter");
+	await expect(waiting).toBeVisible();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
 	page.once("dialog", (dialog) => dialog.accept());
 	await click(page, "Tillgänglig");
+	const eligible = page.getByRole("button", {
+		name: "Spelare 8 Tillgänglig utanför plan",
+		exact: true,
+	});
+	await expect(page.locator("#cancel-selection")).toBeFocused();
+	await expect(page.locator("#availability-current")).toHaveText(
+		"Spelare 8: Tillgänglig",
+	);
+	await expect(eligible).toBeEnabled();
+	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(7);
 	await time(page, "02:30");
 	await click(page, "Spelare 2 på plan");
 	await click(page, "Spelare 8 Tillgänglig utanför plan");
 	await time(page, "03:00");
-	await shortcut.click();
-	await expect(selector).toBeFocused();
-	await selector.selectOption("8");
+	await click(page, "Spelare 8 på plan");
 	page.once("dialog", (dialog) => dialog.accept());
 	await click(page, "Ej tillgänglig");
 	await expect(
@@ -3235,8 +3340,11 @@ test("late arrival and withdrawal affect confirmed eligibility without inventing
 	).toBeVisible();
 	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(6);
 	await click(page, "Spelare 2 Tillgänglig utanför plan");
+	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(6);
+	await click(page, "Registrera inträde");
 	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(7);
 	await time(page, "03:15");
+	await click(page, "Spelare 8 Ej tillgänglig utanför plan");
 	page.once("dialog", (dialog) => dialog.accept());
 	await click(page, "Tillgänglig");
 	await expect(
@@ -3280,8 +3388,16 @@ test("observed conflicting entry remains factual and never becomes a recommendat
 		"ingen bekräftat tillgänglig",
 	);
 	await click(page, "Spelare 2 på plan");
+	const unavailable = page.getByRole("button", {
+		name: "Spelare 8 Ej tillgänglig utanför plan",
+		exact: true,
+	});
+	await expect(unavailable).not.toHaveAttribute("data-incoming-choice", "true");
+	await unavailable.click();
+	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(7);
+	await expect(page.locator("#last-event-pair")).toBeHidden();
 	page.once("dialog", (dialog) => dialog.accept());
-	await click(page, "Spelare 8 Ej tillgänglig utanför plan");
+	await click(page, "Registrera observerad avvikelse");
 	await expect(page.locator("#last-event-eligibility")).toContainText(
 		"Avvikelse",
 	);
@@ -3353,4 +3469,158 @@ test("kickoff with unknown or conflicting availability requires factual acknowle
 		has: page.getByRole("rowheader", { name: "Spelare 2", exact: true }),
 	});
 	await expect(player.getByRole("cell").first()).toHaveText("00:30");
+});
+
+test("keeper withdrawal leaves vacancy and halftime return is not an insertion", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description: "#474 contextual keeper and halftime availability",
+	},
+}, async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await kickoff(page);
+	await time(page, "01:00");
+	await click(page, "Spelare 1 MV på plan");
+	page.once("dialog", (dialog) => dialog.accept());
+	await click(page, "Ej tillgänglig");
+	const waiting = page.getByRole("button", {
+		name: "Spelare 1 Ej tillgänglig utanför plan",
+		exact: true,
+	});
+	await expect(page.locator("#cancel-selection")).toBeFocused();
+	await expect(page.locator("#availability-current")).toHaveText(
+		"Spelare 1: Ej tillgänglig",
+	);
+	await expect(page.locator("#cancel-selection")).toBeInViewport();
+	await expect(waiting).toBeVisible();
+	await expect(page.locator("#keeper-status")).toHaveText("Målvakt: okänd");
+	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(6);
+	await time(page, "20:00");
+	await click(page, "Avsluta halvlek");
+	await expect(page.locator("#status")).toHaveText("Halvtid");
+	await waiting.click();
+	await click(page, "Tillgänglig");
+	const eligible = page.getByRole("button", {
+		name: "Spelare 1 Tillgänglig utanför plan",
+		exact: true,
+	});
+	await expect(page.locator("#cancel-selection")).toBeFocused();
+	await expect(page.locator("#availability-current")).toHaveText(
+		"Spelare 1: Tillgänglig",
+	);
+	await expect(eligible).toBeVisible();
+	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(6);
+	await expect(page.locator("#keeper-status")).toHaveText("Målvakt: okänd");
+	await expectReflow(page);
+	await show(page, "Matchrapport");
+	await expect(page.locator("#measured")).toHaveText("20:00");
+	const row = page.getByRole("row").filter({
+		has: page.getByRole("rowheader", { name: "Spelare 1", exact: true }),
+	});
+	await expect(row.getByRole("cell").first()).toHaveText("01:00");
+	await expect(row).toContainText("Ej tillgänglig: 19:00");
+	await expect(page.locator("#substitution-count")).toHaveText("0");
+});
+
+test("availability shortcut disarms a selected outgoing player before keyboard entry", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description: "#474 contextual availability cannot confirm a pending pair",
+	},
+}, async ({ page }) => {
+	await kickoff(page);
+	await page
+		.getByText("Frivilliga observationer för nästa byte", { exact: true })
+		.click();
+	await page.locator("#possession").selectOption("own");
+	await page.locator("#exit-order").selectOption("true");
+	await page.locator("#exception").selectOption("false");
+	await time(page, "00:20");
+	const events = await page.locator("#events li").count();
+	const player = page.getByRole("button", {
+		name: "Spelare 2 på plan",
+		exact: true,
+	});
+	const incoming = page.getByRole("button", {
+		name: "Spelare 8 Tillgänglig utanför plan",
+		exact: true,
+	});
+	await player.click();
+	await expect(incoming).toHaveAttribute("data-incoming-choice", "true");
+	await page.getByRole("button", { name: "Ändra tillgänglighet" }).focus();
+	await page.keyboard.press("Enter");
+	await expect(incoming).toBeFocused();
+	await expect(player).toHaveAttribute("aria-pressed", "false");
+	await expect(incoming).not.toHaveAttribute("data-incoming-choice", "true");
+	await page.keyboard.press("Enter");
+	await expect(page.locator("#availability-current")).toHaveText(
+		"Spelare 8: Tillgänglig",
+	);
+	await expect(player).toBeVisible();
+	await expect(incoming).toBeVisible();
+	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(7);
+	await expect(page.locator("#events li")).toHaveCount(events);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
+	await expect(page.locator("#official-time")).toHaveValue("00:20");
+	await expect(page.locator("#last-event-pair")).toBeHidden();
+	for (const id of ["possession", "exit-order", "exception"])
+		await expect(page.locator(`#${id}`)).toHaveValue("unknown");
+	await click(page, "Avbryt val");
+	await player.click();
+	await incoming.click();
+	await expect(page.locator("#last-event-pair dd")).toHaveText([
+		"Spelare 2",
+		"Spelare 8",
+	]);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:20");
+});
+
+test("accepted non-removing availability clears a pending pair and its observations", {
+	tag: ["@business", "@critical"],
+	annotation: {
+		type: "requirement",
+		description:
+			"#474 availability cannot retain observations for an invalidated pair",
+	},
+}, async ({ page }) => {
+	await setupLineup(page, 9);
+	await page.getByLabel("Spelare för tillgänglighet").selectOption("9");
+	await click(page, "Inte anlänt");
+	await page.locator("#start").click();
+	await page
+		.getByText("Frivilliga observationer för nästa byte", { exact: true })
+		.click();
+	await page.locator("#possession").selectOption("own");
+	await page.locator("#exit-order").selectOption("true");
+	await page.locator("#exception").selectOption("false");
+	await time(page, "00:30");
+	const player = page.getByRole("button", {
+		name: "Spelare 2 på plan",
+		exact: true,
+	});
+	await player.click();
+	await click(page, "Spelare 9 Inte anlänt utanför plan");
+	await expect(player).toHaveAttribute("aria-pressed", "true");
+	page.once("dialog", (dialog) => dialog.accept());
+	await click(page, "Tillgänglig");
+	await expect(player).toHaveAttribute("aria-pressed", "false");
+	await expect(page.locator("#cancel-selection")).toBeFocused();
+	await expect(page.locator("#availability-current")).toHaveText(
+		"Spelare 9: Tillgänglig",
+	);
+	await expect(
+		page.getByRole("button", {
+			name: "Spelare 9 Tillgänglig utanför plan",
+			exact: true,
+		}),
+	).toHaveAttribute("aria-pressed", "true");
+	await expect(page.locator("#on-court button[data-player-id]")).toHaveCount(7);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:30");
+	for (const id of ["possession", "exit-order", "exception"])
+		await expect(page.locator(`#${id}`)).toHaveValue("unknown");
+	await expect(page.locator("#last-event-pair")).toBeHidden();
+	await show(page, "Matchrapport");
+	await expect(page.locator("#substitution-count")).toHaveText("0");
 });

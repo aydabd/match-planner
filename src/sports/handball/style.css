@@ -645,6 +645,7 @@ input[aria-invalid="true"] {
 }
 #on-court button,
 #bench button,
+#waiting button,
 #selection,
 #keeper-status,
 #start-proposal-summary,
@@ -1021,4 +1022,48 @@ input[aria-invalid="true"] {
 .availability-badge {
 	display: block;
 	font-size: 0.75em;
+}
+
+.bench-group {
+	display: block;
+	margin-top: 1rem;
+}
+.bench-group legend {
+	font-size: 1.1rem;
+	font-weight: 700;
+	line-height: 1.2;
+	margin-bottom: 0.4rem;
+	padding: 0;
+}
+#waiting-zone {
+	border-top: 1px solid var(--accent);
+	margin-top: 0.75rem;
+}
+#availability-context-slot #availability-panel {
+	margin-block: 0.5rem;
+	border: 1px solid var(--accent);
+	border-radius: 0.4rem;
+	padding: 0.5rem;
+	overflow-wrap: anywhere;
+}
+#availability-context-slot #availability-title {
+	margin: 0;
+	font-size: 0.875rem;
+}
+#availability-context-slot #availability-current {
+	font-weight: 650;
+}
+.availability-help summary {
+	font-size: 0.875rem;
+}
+
+#on-court[data-planned] #court-players button {
+	border: 2px dashed var(--accent);
+	background: #fff8e9;
+}
+#on-court[data-planned] #court-players .marker-number {
+	background: var(--accent);
+}
+#on-court[data-planned] #court-players [data-position="keeper"] .marker-number {
+	background: #8a4c13;
 }

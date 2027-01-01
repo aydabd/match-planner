@@ -11,8 +11,8 @@ to explore it with fictional players only.
    roster resets the lineup. In **Match**, confirm who is available and who has
    not arrived or is unavailable. You can confirm the remaining unknown players
    together. Choose a confirmed available goalkeeper for a starting proposal,
-   then accept or keep the current lineup. You can also choose and
-   edit players manually. The profile and roster are locked after kickoff.
+   then preview the proposed players on the court. Apply the proposal or keep
+   the current lineup before editing players manually. The profile and roster are locked after kickoff.
 2. Start a half to run the estimated match clock. If availability is uncertain
    or conflicts with the lineup, acknowledge the actual observation before start.
    Enter the timekeeper’s elapsed
