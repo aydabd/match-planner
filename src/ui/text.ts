@@ -1209,6 +1209,9 @@ export const TEXT = {
 		lateArrivalLabel: "Namn på spelaren som kom sent",
 		lateArrivalPlaceholder: "Namn på spelaren som just kom",
 		add: "Lägg till",
-		confirmReset: "Tryck igen för att nollställa",
+		confirmReset:
+			"Tryck igen för att nollställa – ny match, tidigare frånvaro rensas",
+		resetBlocked:
+			"Matchen kan inte nollställas. Ändra trupp eller format för att starta en ny match.",
 	},
 } as const;

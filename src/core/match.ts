@@ -358,6 +358,60 @@ export function resetPlayers(state: SchedulerState): void {
 	}
 }
 
+export function prospectiveMatchReset(
+	state: SchedulerState,
+	limited: {
+		kickoff: MutableAssignment;
+		kickoffKeeperId?: string | null;
+		sittingOut: readonly string[];
+	} | null,
+): { state: SchedulerState; assignment: MutableAssignment } | null {
+	if (
+		new Set(state.order).size !== state.order.length ||
+		Object.keys(state.players).length !== state.order.length ||
+		!state.order.every(
+			(id) =>
+				typeof id === "string" &&
+				id.length > 0 &&
+				Object.getOwnPropertyDescriptor(state.players, id) !== undefined &&
+				state.players[id]?.id === id,
+		)
+	)
+		return null;
+	const keeperId = limited ? limited.kickoffKeeperId : state.keeperId;
+	if (keeperId === undefined) return null;
+	const next = structuredClone(state);
+	next.keeperId = keeperId;
+	resetPlayers(next);
+	if (keeperId !== null && !eligible(next, keeperId)) return null;
+	const sittingOut = limited ? limited.sittingOut : [];
+	let assignment: RotationAssignment;
+	try {
+		assignment = limited ? limited.kickoff : generateRotation(next);
+	} catch (error) {
+		if (!(error instanceof SchedulingError)) throw error;
+		return null;
+	}
+	if (
+		!actualAssignmentValid(next, assignment, sittingOut) ||
+		!next.format.zones.every(
+			(zone) => assignment.zones[zone.id]?.length === zone.count,
+		) ||
+		!sittingOut.every((id) => eligible(next, id))
+	)
+		return null;
+	const members = [
+		...Object.values(assignment.zones).flat(),
+		...assignment.bench,
+		...sittingOut,
+		...(keeperId === null ? [] : [keeperId]),
+	];
+	return members.length === state.order.length &&
+		new Set(members).size === members.length
+		? { state: next, assignment: cloneAssignment(assignment) }
+		: null;
+}
+
 interface KeeperAssignment {
 	keeperId: string | null;
 	assignment: MutableAssignment;

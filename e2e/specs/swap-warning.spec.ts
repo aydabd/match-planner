@@ -11,7 +11,7 @@ import { SECOND_SWAP, SQUAD } from "../support/squads.js";
 // 7v7 with the test squad: a swap every 10 minutes, 3 periods of 20 minutes.
 
 /** The match as the app saved it, read straight from browser storage. */
-async function savedMatch(page: Page): Promise<MatchSession> {
+async function savedMatchRaw(page: Page): Promise<string> {
 	const raw = await page.evaluate(() => {
 		// Session is scoped to the active team (#118): matchplanner:session:v1
 		// suffixed with its id.
@@ -23,7 +23,11 @@ async function savedMatch(page: Page): Promise<MatchSession> {
 		);
 	});
 	if (!raw) throw new Error("no saved match");
-	return JSON.parse(raw) as MatchSession;
+	return raw;
+}
+
+async function savedMatch(page: Page): Promise<MatchSession> {
+	return JSON.parse(await savedMatchRaw(page)) as MatchSession;
 }
 
 test.describe("The swap warning", () => {
@@ -140,6 +144,86 @@ test("unavailable secure RNG preserves the active match during reset and substit
 	expect(after.timeline?.filter((e) => e.type === "substitution")).toHaveLength(
 		1,
 	);
+});
+
+test.describe("Limited new-match reset", () => {
+	test.beforeEach(async ({ setup }) => {
+		await setup.open();
+		await setup.addPlayers(SQUAD);
+		await setup.markGoalkeeper("Hugo");
+		await setup.chooseTeamRules("Ersättare");
+		await setup.startMatch();
+	});
+
+	test("restores the original paired keeper and lineup after a changed keeper and withdrawal", {
+		tag: ["@critical", "@business"],
+	}, async ({ page, match }) => {
+		const original = await savedMatch(page);
+		await match.startClock();
+		await match.play(1 / 60);
+		await match.keeper.click();
+		const panel = match.root.locator("#keeperPanel");
+		await panel.getByLabel("Ny målvakt").selectOption({ label: "Greta" });
+		await panel.getByRole("button", { name: "Byt målvakt" }).click();
+		await expect(match.keeper).toHaveText("Greta");
+		await match.takeOutForRestOfMatch("Alva");
+		await expect(match.outOfMatch).toContainText("Alva spelar inte mer idag");
+		await match.resetMatch();
+		await expect(match.time).toHaveText("00:00");
+		await expect(match.keeper).toHaveText("Hugo");
+		await expect(match.outOfMatch).not.toContainText(
+			"Alva spelar inte mer idag",
+		);
+		const reset = await savedMatch(page);
+		expect(reset.matchId).not.toBe(original.matchId);
+		expect(reset.keeperId).toBe(original.keeperId);
+		expect(reset.currentAssignment).toEqual(original.currentAssignment);
+		expect(reset.timeline).toEqual([]);
+		expect(reset.schedulerPlayers).toEqual(original.schedulerPlayers);
+	});
+
+	test("a late arrival prevents resetting an incompatible origin without changing saved actual facts", {
+		tag: ["@critical", "@business"],
+	}, async ({ page, match }) => {
+		await match.startClock();
+		await match.play(1 / 60);
+		await match.addLatePlayer("Ines");
+		await match.pauseButton.click();
+		const before = await savedMatchRaw(page);
+		await match.resetMatch();
+		await expect(match.root.locator("#clockNotice")).toContainText(
+			"Matchen kan inte nollställas",
+		);
+		await expect(match.time).toHaveText("00:01");
+		await expect(match.benchPlayer("Ines")).toBeVisible();
+		expect(await savedMatchRaw(page)).toBe(before);
+	});
+
+	test("a legacy original without keeper identity can resume but cannot reset", {
+		tag: ["@critical", "@business"],
+	}, async ({ page, match }) => {
+		await match.startClock();
+		await match.play(1 / 60);
+		await match.pauseButton.click();
+		await page.evaluate(() => {
+			const teams = JSON.parse(
+				localStorage.getItem("matchplanner:teams:v1") ?? "{}",
+			);
+			const key = `matchplanner:session:v1:${teams.activeTeamId}`;
+			const saved = JSON.parse(localStorage.getItem(key) ?? "{}");
+			delete saved.limited.kickoffKeeperId;
+			localStorage.setItem(key, JSON.stringify(saved));
+		});
+		await page.reload();
+		await expect(match.time).toHaveText("00:01");
+		const before = await savedMatchRaw(page);
+		await match.resetMatch();
+		await expect(match.root.locator("#clockNotice")).toContainText(
+			"Matchen kan inte nollställas",
+		);
+		await expect(match.keeper).toHaveText("Hugo");
+		expect(await savedMatchRaw(page)).toBe(before);
+	});
 });
 
 test.describe("Substituting one player at a time", () => {
