@@ -296,6 +296,8 @@ it("rejects externally supplied create/append commands, missing parent and delet
 	vi.mocked(lease.remove).mockReturnValueOnce({ kind: "unavailable" });
 	expect(flow.deleteAll()).toBe("unavailable");
 	expect(raw()).toBe(before);
+	expect(flow.view()).toEqual({ status: "unavailable", archive: null });
+	await flow.open();
 	expect(flow.view().archive?.teams).toHaveLength(1);
 });
 
@@ -338,4 +340,43 @@ it("distinguishes an already archived match in another scope from malformed inpu
 	expect(flow.statistics(other, { from: "", to: "" })?.completedMatches).toBe(
 		0,
 	);
+});
+
+it("requires fresh history reconciliation after an unacknowledged mutation", async () => {
+	const { flow, lease, raw } = fixture();
+	await prepare(flow);
+	const write = lease.write;
+	const persist = vi.mocked(write).getMockImplementation();
+	if (!persist) throw new Error("Missing fixture storage");
+	vi.mocked(write).mockImplementationOnce((value) => {
+		persist(value);
+		return { kind: "unavailable" };
+	});
+	const before = raw();
+	expect(flow.save(scope, finish(), identity, "2026-12-28", "incomplete")).toBe(
+		"unavailable",
+	);
+	const actual = raw();
+	expect(actual).not.toBe(before);
+	expect(flow.view()).toEqual({ status: "unavailable", archive: null });
+	const writes = vi.mocked(write).mock.calls.length;
+	expect(flow.edit({ kind: "create-profile", scope })).toBe("unavailable");
+	expect(flow.createTeam()).toBeNull();
+	expect(flow.deleteAll()).toBe("unavailable");
+	expect(lease.remove).not.toHaveBeenCalled();
+	expect(write).toHaveBeenCalledTimes(writes);
+	expect(raw()).toBe(actual);
+	await flow.close();
+	await flow.open();
+	expect(flow.save(scope, finish(), identity, "2026-12-28", "incomplete")).toBe(
+		"unchanged",
+	);
+	vi.mocked(lease.remove).mockImplementationOnce(() => ({
+		kind: "unavailable",
+	}));
+	expect(flow.deleteAll()).toBe("unavailable");
+	expect(flow.view()).toEqual({ status: "unavailable", archive: null });
+	expect(flow.deleteAll()).toBe("unavailable");
+	expect(lease.remove).toHaveBeenCalledOnce();
+	expect(raw()).toBe(actual);
 });

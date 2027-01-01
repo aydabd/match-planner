@@ -116,6 +116,16 @@ async function openScopedRecord(
 			}
 			if (!store) return;
 			const records = store;
+			let unconfirmedMutation = false;
+			function acknowledges(expected: string | null): boolean {
+				try {
+					if (records.getItem(key) === expected) return true;
+				} catch {
+					// The native mutation may already have taken effect.
+				}
+				unconfirmedMutation = true;
+				return false;
+			}
 			const holding = new Promise<void>((done) => {
 				unlock = done;
 			});
@@ -136,27 +146,33 @@ async function openScopedRecord(
 				},
 				write(raw) {
 					if (inactive) return inactive;
+					if (unconfirmedMutation) return { kind: "unavailable" };
 					if (typeof raw !== "string" || raw.length === 0)
 						return { kind: "invalid" };
 					if (raw.length > maxCharacters) return { kind: "oversized" };
 					try {
 						// One native atomic replacement; never clear before attempting it.
 						records.setItem(key, raw);
-						return { kind: "written" };
 					} catch (error) {
 						return error instanceof Error && error.name === "QuotaExceededError"
 							? { kind: "quota" }
 							: { kind: "unavailable" };
 					}
+					return acknowledges(raw)
+						? { kind: "written" }
+						: { kind: "unavailable" };
 				},
 				remove() {
 					if (inactive) return inactive;
+					if (unconfirmedMutation) return { kind: "unavailable" };
 					try {
 						records.removeItem(key);
-						return { kind: "deleted" };
 					} catch {
 						return { kind: "unavailable" };
 					}
+					return acknowledges(null)
+						? { kind: "deleted" }
+						: { kind: "unavailable" };
 				},
 				release() {
 					if (!inactive) close({ kind: "released" });

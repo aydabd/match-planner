@@ -19,10 +19,13 @@ const productionPath = "/planner/example/";
 const previewPath = `/planner/pulls/12/commits/sha-${"a".repeat(40)}/example/`;
 
 function store() {
+	const records = new Map<string, string>();
 	return {
-		getItem: vi.fn(() => null),
-		setItem: vi.fn(),
-		removeItem: vi.fn(),
+		getItem: vi.fn((key: string) => records.get(key) ?? null),
+		setItem: vi.fn(
+			(key: string, value: string) => void records.set(key, value),
+		),
+		removeItem: vi.fn((key: string) => void records.delete(key)),
 	};
 }
 

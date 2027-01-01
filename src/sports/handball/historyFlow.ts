@@ -45,14 +45,14 @@ export function createHandballHistoryFlow(options: HistoryOptions) {
 	let status: HistoryStatus = "off";
 	let generation = 0;
 	let opening = false;
-	async function close() {
+	async function close(next: "off" | "unavailable" = "off") {
 		const held = lease;
 		++generation;
 		lease = undefined;
 		raw = undefined;
 		archive = null;
 		opening = false;
-		status = "off";
+		status = next;
 		if (held) await held.release();
 	}
 	async function open() {
@@ -102,7 +102,7 @@ export function createHandballHistoryFlow(options: HistoryOptions) {
 			if (result.kind === "written") {
 				raw = next;
 				archive = parsed;
-			}
+			} else if (result.kind === "unavailable") void close("unavailable");
 			return result.kind;
 		} catch (error) {
 			return error instanceof HandballHistoryConflict ? "conflict" : "invalid";
@@ -178,7 +178,7 @@ export function createHandballHistoryFlow(options: HistoryOptions) {
 				raw = emptyHandballHistoryEnvelope();
 				archive = parseHandballHistoryEnvelope(raw);
 				status = "ready";
-			}
+			} else if (result.kind === "unavailable") void close("unavailable");
 			return result.kind;
 		},
 	};
