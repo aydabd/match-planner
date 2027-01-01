@@ -53,7 +53,15 @@ import {
 	sameBasketballRecoveryRecord,
 	sameSeniorRecoveryRecord,
 } from "./recoverySnapshot.js";
-import { appendRosterName, playerLabel, rosterLabels } from "./rosterLabels.js";
+import {
+	appendRosterName,
+	playerLabel,
+	projectRosterSelection,
+	type RosterDraftRow,
+	rosterLabels,
+	rosterSelectionMessages,
+	sameRosterMembership,
+} from "./rosterLabels.js";
 import {
 	confirmRotation,
 	previewLeadSeconds,
@@ -564,6 +572,11 @@ function mount() {
 	const newName = element<HTMLInputElement>("new-name");
 	const namedSetup = element("named-setup");
 	const numberedSetup = element("numbered-setup");
+	const rosterSelection = element("roster-selection");
+	const selectionRows = element("roster-selection-rows");
+	const selectionCount = element("roster-selection-count");
+	setText(element("roster-selection-title"), rosterSelectionMessages.title);
+	setText(element("roster-selection-note"), rosterSelectionMessages.renumber);
 	const minus = element<HTMLButtonElement>("count-minus");
 	const plus = element<HTMLButtonElement>("count-plus");
 	function page(id: string) {
@@ -828,7 +841,10 @@ function mount() {
 	let confirmedLabels: ReadonlyMap<number, string> = new Map();
 	let confirmed = false;
 	let identity: BasketballSnapshotIdentity = { schemaVersion: 1 };
-	let draftNames: readonly string[] = [];
+	let namedDraft: readonly RosterDraftRow[] = [];
+	let nextNamedId = 1;
+	let excludedNumbers = new Set<number>();
+	let confirmedSelection: ReturnType<typeof projectRosterSelection>;
 
 	const recoveryEnable = element<HTMLButtonElement>("recovery-enable");
 	const recoveryResume = element<HTMLButtonElement>("recovery-resume");
@@ -947,12 +963,14 @@ function mount() {
 						: { schemaVersion: 1 };
 			confirmed = true;
 			confirmedLabels = new Map();
-			draftNames = [];
+			namedDraft = [];
+			excludedNumbers = new Set();
 			newName.value = "";
 			labelMode.value = "numbered";
 			const state = controller.read();
 			count.value = String(state.players.length);
 			profileChoice.value = state.profileId;
+			confirmedSelection = draftSelection();
 			plan = snapshot.plan;
 			const audit = readBasketballTacticalAudit(snapshot, tacticalRaw);
 			tacticalHistory = audit.kind === "available" ? audit.history : undefined;
@@ -982,11 +1000,13 @@ function mount() {
 			resetStandardEstimate();
 			confirmed = true;
 			confirmedLabels = new Map();
-			draftNames = [];
+			namedDraft = [];
+			excludedNumbers = new Set();
 			newName.value = "";
 			labelMode.value = "numbered";
 			count.value = String(snapshot.recording.session.players.length);
 			profileChoice.value = snapshot.profileId;
+			confirmedSelection = undefined;
 			identity =
 				stored.schemaVersion === 5 ? stored.identity : { schemaVersion: 1 };
 			const audit = readStandardBasketballTacticalAudit(stored);
@@ -1110,40 +1130,124 @@ function mount() {
 	function eventLabel(id: number) {
 		return confirmedLabels.size === 0 ? String(id) : label(id);
 	}
+	function numberedRows(): readonly RosterDraftRow[] {
+		const size = count.valueAsNumber;
+		if (!Number.isInteger(size) || size < 1 || size > maxRoster()) return [];
+		return Array.from({ length: size }, (_, i) => ({
+			id: i + 1,
+			name: "",
+			selected: !excludedNumbers.has(i + 1),
+		}));
+	}
+	function draftRows() {
+		return labelMode.value === "named" ? namedDraft : numberedRows();
+	}
+	function draftSelection() {
+		const profile = proposedProfile();
+		return (
+			profile &&
+			projectRosterSelection(
+				labelMode.value,
+				draftRows(),
+				profile.onCourt,
+				maxRoster(),
+			)
+		);
+	}
 	function draftLabels() {
-		return rosterLabels(labelMode.value, rosterSize(), draftNames);
+		if (proposedProfile()) return draftSelection()?.labels;
+		return rosterLabels(
+			labelMode.value,
+			rosterSize(),
+			namedDraft.map((row) => row.name),
+		);
+	}
+	function membershipPending() {
+		return (
+			confirmed &&
+			!standard &&
+			Boolean(proposedProfile()) &&
+			!sameRosterMembership(confirmedSelection, draftSelection())
+		);
 	}
 	function labelsPending(next = draftLabels()) {
 		if ((standard?.read().session.phase ?? controller.read().phase) !== "ready")
 			return false;
 		return (
+			membershipPending() ||
 			!next ||
 			next.size !== confirmedLabels.size ||
 			[...next].some(([id, name]) => confirmedLabels.get(id) !== name)
 		);
 	}
 	function rosterSize() {
+		if (proposedProfile())
+			return draftRows().filter((row) => row.selected).length;
 		return labelMode.value === "named"
-			? draftNames.length
+			? namedDraft.length
 			: count.valueAsNumber;
+	}
+	function paintSelectionCount() {
+		const rows = draftRows();
+		setText(
+			selectionCount,
+			rosterSelectionMessages.count(
+				rows.filter((row) => row.selected).length,
+				rows.length,
+			),
+		);
+	}
+	function paintSelection() {
+		rosterSelection.hidden = !proposedProfile();
+		selectionRows.replaceChildren();
+		if (rosterSelection.hidden) return;
+		const named = labelMode.value === "named";
+		for (const [index, row] of draftRows().entries()) {
+			const label = document.createElement("label");
+			const input = document.createElement("input");
+			input.type = "checkbox";
+			input.checked = row.selected;
+			input.addEventListener("change", () => {
+				if (setup.disabled || !proposedProfile()) return;
+				if (named)
+					namedDraft = namedDraft.map((candidate) =>
+						candidate.id === row.id
+							? { ...candidate, selected: input.checked }
+							: candidate,
+					);
+				else if (input.checked) excludedNumbers.delete(row.id);
+				else excludedNumbers.add(row.id);
+				paintSelectionCount();
+				paintClock();
+			});
+			label.append(
+				input,
+				rosterSelectionMessages.selection(index + 1, row.name),
+			);
+			selectionRows.append(label);
+		}
+		paintSelectionCount();
 	}
 	function paintNameInputs() {
 		const named = labelMode.value === "named";
 		namedSetup.hidden = !named;
 		numberedSetup.hidden = named;
 		count.disabled = named;
-		setText(element("roster-count"), `${draftNames.length} spelare`);
+		setText(element("roster-count"), `${namedDraft.length} spelare`);
 		nameFields.replaceChildren();
-		if (!named) return;
-		for (const [index, value] of draftNames.entries()) {
+		if (!named) {
+			paintSelection();
+			return;
+		}
+		for (const [index, row] of namedDraft.entries()) {
 			const id = index + 1;
 			const field = document.createElement("div");
 			const label = document.createElement("label");
 			const input = document.createElement("input");
 			input.type = "text";
 			input.id = `roster-name-${id}`;
-			input.value = value;
-			input.required = true;
+			input.value = row.name;
+			input.required = !proposedProfile();
 			input.maxLength = 40;
 			input.autocomplete = "off";
 			input.spellcheck = false;
@@ -1152,9 +1256,13 @@ function mount() {
 			label.htmlFor = input.id;
 			label.textContent = `Namn för spelare ${id}`;
 			input.addEventListener("input", () => {
-				draftNames = draftNames.map((name, i) =>
-					i === index ? input.value : name,
+				if (setup.disabled) return;
+				namedDraft = namedDraft.map((candidate) =>
+					candidate.id === row.id
+						? { ...candidate, name: input.value }
+						: candidate,
 				);
+				paintSelection();
 				paintClock();
 			});
 			const remove = document.createElement("button");
@@ -1163,7 +1271,7 @@ function mount() {
 			remove.setAttribute("aria-label", `Ta bort spelare ${id}`);
 			remove.addEventListener("click", () => {
 				if (setup.disabled) return;
-				draftNames = draftNames.filter((_, i) => i !== index);
+				namedDraft = namedDraft.filter((candidate) => candidate.id !== row.id);
 				paintNameInputs();
 				paintClock();
 				newName.focus();
@@ -1171,18 +1279,24 @@ function mount() {
 			field.append(label, input, remove);
 			nameFields.append(field);
 		}
+		paintSelection();
 	}
 	function addName() {
 		if (setup.disabled || labelMode.value !== "named") return;
-		const next = appendRosterName(draftNames, newName.value, maxRoster());
-		if (!next) {
+		const next = appendRosterName(
+			namedDraft.map((row) => row.name),
+			newName.value,
+			maxRoster(),
+		);
+		const name = next?.[next.length - 1];
+		if (name === undefined) {
 			setText(
 				rosterNotice,
 				`Ange ett namn med 1–40 tecken, högst ${maxRoster()} spelare.`,
 			);
 			return;
 		}
-		draftNames = next;
+		namedDraft = [...namedDraft, { id: nextNamedId++, name, selected: true }];
 		newName.value = "";
 		paintNameInputs();
 		paintClock();
@@ -1207,6 +1321,7 @@ function mount() {
 					Math.min(maxRoster(), count.valueAsNumber + step),
 				),
 			);
+			paintSelection();
 			paintClock();
 		});
 	}
@@ -1810,6 +1925,8 @@ function mount() {
 			notice = "Bekräfta matchprofilen på Start före matchstart.";
 		else if (labelMode.value === "numbered" && !count.validity.valid) {
 			notice = "Välj ett giltigt antal spelare på Start.";
+		} else if (proposedProfile() && rosterSize() < Number(count.min)) {
+			notice = rosterSelectionMessages.minimum(Number(count.min));
 		} else if (
 			labelMode.value === "named" &&
 			(!nextLabels || newName.value.trim() !== "")
@@ -1822,6 +1939,8 @@ function mount() {
 			notice = `Lägg till minst ${count.min} spelare.`;
 		} else if (view.rosterPending) {
 			notice = "Bekräfta antalet spelare på Start före matchstart.";
+		} else if (membershipPending()) {
+			notice = rosterSelectionMessages.pending;
 		} else if (pendingLabels) {
 			notice = "Bekräfta spelarnamnen på Start före matchstart.";
 		}
@@ -2639,6 +2758,7 @@ function mount() {
 		const size = rosterSize();
 		const profile = selectedStandard() ?? proposedProfile();
 		const nextLabels = draftLabels();
+		const nextSelection = draftSelection();
 		if (
 			confirmed &&
 			recoveryModeLocked &&
@@ -2691,7 +2811,7 @@ function mount() {
 		)
 			return;
 		if (labelMode.value === "numbered") {
-			draftNames = [];
+			namedDraft = [];
 			newName.value = "";
 			paintNameInputs();
 		}
@@ -2725,7 +2845,11 @@ function mount() {
 		element("report-unconfirmed").hidden = true;
 		element("match-content").hidden = false;
 		element("report-content").hidden = false;
-		if (labelMode.value === "named") count.value = String(size);
+		if (labelMode.value === "named") {
+			count.value = String(size);
+			excludedNumbers = new Set();
+		}
+		confirmedSelection = nextSelection;
 
 		confirmedLabels = nextLabels;
 		if (standard) resetStandardInputs();
@@ -2753,9 +2877,11 @@ function mount() {
 		recovery.refreshView();
 		resetStandardEstimate();
 		paintSetup();
+		paintNameInputs();
 		paintClock();
 	});
 	count.addEventListener("input", () => {
+		paintSelection();
 		paintClock();
 	});
 	labelMode.addEventListener("change", () => {
@@ -2898,11 +3024,12 @@ function mount() {
 			!confirmed &&
 			!ordinaryStorageTouched &&
 			labelMode.value === "numbered" &&
-			draftNames.length === 0 &&
+			namedDraft.length === 0 &&
 			newName.value === "" &&
 			!count.disabled &&
 			count.validity.valid
-				? (selectedStandard() ?? proposedProfile())
+				? (selectedStandard() ??
+					(draftSelection() ? proposedProfile() : undefined))
 				: undefined;
 		const updateInvitation = () => {
 			enter.disabled = !practiceProfile();
@@ -2919,7 +3046,7 @@ function mount() {
 			setText(
 				scenario,
 				profile && count.validity.valid
-					? `Övningsscenario: ${"regulationPeriods" in profile ? profile.title : basketballProfileView(profile).title} · ${count.valueAsNumber} spelare`
+					? `Övningsscenario: ${"regulationPeriods" in profile ? profile.title : basketballProfileView(profile).title} · ${rosterSize()} spelare`
 					: "Välj en stödd profil och ett giltigt antal spelare.",
 			);
 		};
@@ -2960,7 +3087,7 @@ function mount() {
 			recoveryActions.closest("section")?.setAttribute("hidden", "");
 			history.enablePractice?.();
 			if (!("regulationPeriods" in profile))
-				controller = newController(count.valueAsNumber, profile);
+				controller = newController(rosterSize(), profile);
 			paintSetup();
 			paintClock();
 			updatePractice();
