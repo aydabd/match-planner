@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { hasPreviewPracticeMarker } from "../../scripts/production-practice-markers.ts";
-import { parseBasketballSnapshot } from "../../src/sports/basketball/recoverySnapshot.js";
+import { parseEasyBasketballSnapshot } from "../../src/sports/basketball/recoverySnapshot.js";
 import { canonicalBasketballFixture } from "./canonicalFixture.js";
-import { selectOrangeU11 } from "./profileFixture.js";
+import { confirmEasyRoster, selectOrangeU11 } from "./profileFixture.js";
 
 const requirements = {
 	tag: ["@business", "@critical"],
@@ -18,9 +18,7 @@ async function show(page: Page, name: string) {
 }
 async function seedRecovery(page: Page) {
 	await selectOrangeU11(page);
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	await show(page, "Start");
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
 	await expect(page.locator("#recovery-status")).toContainText("sparad lokalt");
@@ -109,7 +107,7 @@ test(
 				key ===
 				`matchplanner:recovery:v1:${origin}:/match-planner:basketball:preview:${pr}:${commit}`,
 		);
-		const parsed = parseBasketballSnapshot(recovery?.[1]);
+		const parsed = parseEasyBasketballSnapshot(recovery?.[1]);
 		if (parsed.kind !== "valid")
 			throw new Error("Invalid seeded preview recovery");
 		const savedWallMs = parsed.snapshot.checkpoint.savedWallMs;
@@ -168,9 +166,7 @@ test(
 			dataPanel.getByRole("option", { name: "Lag 1", exact: true }),
 		).toBeAttached();
 		await show(page, "Start");
-		await page
-			.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-			.click();
+		await confirmEasyRoster(page);
 		const advance = page.getByRole("button", { name: "Spola fram 30 s" });
 		const boundary = page.getByRole("button", { name: "Till periodslut" });
 		const checkpoint = page.getByRole("button", {
@@ -193,7 +189,9 @@ test(
 		await advance.click();
 		await expect(page.getByTestId("elapsed")).toHaveText("00:40");
 		await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
-		await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+		await page
+			.getByRole("button", { name: "Spelare 5 Byt in på bänk" })
+			.click();
 		await expect(page.locator("#last-event")).toContainText("00:40");
 		await expect(page.locator("#last-event")).toContainText("Avvikelse");
 		await page.locator("#stop").click();
@@ -219,7 +217,7 @@ test(
 			page.getByRole("button", { name: "Spelare 5 på plan" }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("button", { name: "Spelare 1 på bänk" }),
+			page.getByRole("button", { name: "Spelare 1 Ändra status på bänk" }),
 		).toBeVisible();
 		await boundary.focus();
 		await page.keyboard.press("Enter");
@@ -237,7 +235,9 @@ test(
 		await expect(checkpoint).toBeDisabled();
 		await expect(apply).toBeVisible();
 		await page.getByRole("button", { name: "Spelare 2 på plan" }).click();
-		await page.getByRole("button", { name: "Spelare 6 på bänk" }).click();
+		await page
+			.getByRole("button", { name: "Spelare 6 Byt in på bänk" })
+			.click();
 		await expect(page.locator("#last-event")).toContainText("04:00");
 		await expect(page.locator("#last-event")).toHaveAttribute(
 			"data-assessment",
@@ -265,10 +265,14 @@ test(
 		await expect(page.locator("#report-matched")).toHaveText("1");
 		await expect(page.locator("#report-deviation")).toHaveText("1");
 		await expect(
-			page.getByRole("row", { name: "Spelare 1 00:40 31:20" }),
+			page.getByRole("row", {
+				name: "Spelare 1 00:40 31:20 00:00 00:00 00:00",
+			}),
 		).toBeVisible();
 		await expect(
-			page.getByRole("row", { name: "Spelare 5 31:20 00:40" }),
+			page.getByRole("row", {
+				name: "Spelare 5 31:20 00:40 00:00 00:00 00:00",
+			}),
 		).toBeVisible();
 		await expect(
 			page.getByText("Fiktiv övning · inga data sparas på enheten"),
@@ -384,17 +388,21 @@ test(
 				{ exact: true },
 			),
 		).toBeVisible();
-		await page
-			.getByRole("button", { name: "Bekräfta trupp och fortsätt", exact: true })
-			.click();
+		await confirmEasyRoster(page);
 		await expect(
 			page.getByRole("button", { name: "Spelare 3 på plan", exact: true }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("button", { name: "Spelare 4 på bänk", exact: true }),
+			page.getByRole("button", {
+				name: "Spelare 4 Ändra status på bänk",
+				exact: true,
+			}),
 		).toBeVisible();
 		await expect(
-			page.getByRole("button", { name: "Spelare 11 på bänk", exact: true }),
+			page.getByRole("button", {
+				name: "Spelare 11 Ändra status på bänk",
+				exact: true,
+			}),
 		).toBeVisible();
 	},
 );
@@ -428,9 +436,7 @@ test(
 		await page.goto("./");
 		await selectOrangeU11(page);
 		await page.getByRole("button", { name: "Starta fiktiv övning" }).click();
-		await page
-			.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-			.click();
+		await confirmEasyRoster(page);
 		await page.locator("#start").click();
 		await page.getByRole("button", { name: "Visa bytesförslag" }).click();
 		const checkpoint = page.getByRole("button", {
@@ -457,17 +463,17 @@ test("practice uses the explicitly selected subset and the real selected match c
 	const baseline = await stored(page);
 	await selectOrangeU11(page);
 	const choice = (id: number) =>
-		page.getByRole("checkbox", { name: `Välj spelare ${id}`, exact: true });
+		page.getByRole("combobox", { name: `Välj spelare ${id}`, exact: true });
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
-	await choice(2).uncheck();
-	await choice(6).uncheck();
+	await choice(2).selectOption("excluded");
+	await choice(6).selectOption("excluded");
 	const exercise = page.getByRole("button", {
 		name: "Starta fiktiv övning",
 		exact: true,
 	});
-	await choice(4).uncheck();
+	await choice(4).selectOption("excluded");
 	await expect(exercise).toBeDisabled();
-	await choice(4).check();
+	await choice(4).selectOption("selected");
 	await expect(exercise).toBeEnabled();
 	await exercise.click();
 	await expect(
@@ -475,9 +481,7 @@ test("practice uses the explicitly selected subset and the real selected match c
 			exact: true,
 		}),
 	).toBeVisible();
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt", exact: true })
-		.click();
+	await confirmEasyRoster(page);
 	await expect(page.locator("#on-court button")).toHaveCount(4);
 	await expect(page.locator("#bench button")).toHaveCount(0);
 	await page.locator("#start").click();

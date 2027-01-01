@@ -3,6 +3,11 @@ import {
 	readBasketballCheckpoint,
 	wallTime,
 } from "./clockRecovery.js";
+import {
+	EasyAvailabilityCapacityError,
+	type EasyBasketballCheckpoint,
+	readEasyBasketballCheckpoint,
+} from "./easyAvailability.js";
 import { isBasketballIdentity } from "./matchIdentity.js";
 import {
 	STANDARD_BASKETBALL_PROFILES,
@@ -342,6 +347,126 @@ export function readBasketballTacticalAudit(
 				kind: "damaged",
 				stored: {},
 			};
+}
+
+export interface EasyBasketballSnapshot {
+	readonly schemaVersion: 6;
+	readonly confirmed: true;
+	readonly identity: BasketballSnapshotIdentity;
+	readonly checkpoint: EasyBasketballCheckpoint;
+	readonly plan: SchematicPlan;
+	readonly rotationEnabled: boolean;
+	readonly tacticalHistory: TacticalHistory;
+}
+
+type EasySnapshotResult =
+	| { kind: "valid"; snapshot: EasyBasketballSnapshot }
+	| { kind: "invalid" | "unsupported" };
+
+function readEasySnapshot(value: unknown): EasySnapshotResult {
+	if (!record(value)) return { kind: "invalid" };
+	if (
+		typeof value.schemaVersion === "number" &&
+		Number.isSafeInteger(value.schemaVersion) &&
+		value.schemaVersion > 6
+	)
+		return { kind: "unsupported" };
+	if (
+		value.schemaVersion !== 6 ||
+		!fields(value, [
+			"schemaVersion",
+			"confirmed",
+			"identity",
+			"checkpoint",
+			"plan",
+			"rotationEnabled",
+			"tacticalHistory",
+		]) ||
+		value.confirmed !== true ||
+		typeof value.rotationEnabled !== "boolean"
+	)
+		return { kind: "invalid" };
+	const identity = readSnapshotIdentity(value.identity);
+	const parsed = readEasyBasketballCheckpoint(value.checkpoint);
+	if (!identity || !parsed) return { kind: "invalid" };
+	const session = parsed.recording.projection.session;
+	const plan = readPlan(value.plan, session.lineup);
+	const tacticalHistory = readTacticalHistory(value.tacticalHistory, session);
+	if (!plan || !tacticalHistory) return { kind: "invalid" };
+	return {
+		kind: "valid",
+		snapshot: {
+			schemaVersion: 6,
+			confirmed: true,
+			identity,
+			checkpoint: parsed.checkpoint,
+			plan,
+			rotationEnabled: value.rotationEnabled,
+			tacticalHistory,
+		},
+	};
+}
+
+export function encodeEasyBasketballSnapshot(value: unknown): string {
+	const result = readEasySnapshot(value);
+	if (result.kind !== "valid")
+		throw new Error("Invalid Easy Basket recovery snapshot");
+	const raw = JSON.stringify(result.snapshot);
+	if (raw.length > MAX_BASKETBALL_SNAPSHOT_LENGTH)
+		throw new EasyAvailabilityCapacityError("Oversized basketball snapshot");
+	return raw;
+}
+
+export function parseEasyBasketballSnapshot(raw: unknown): EasySnapshotResult {
+	if (typeof raw !== "string" || raw.length > MAX_BASKETBALL_SNAPSHOT_LENGTH)
+		return { kind: "invalid" };
+	try {
+		const result = readEasySnapshot(JSON.parse(raw));
+		return result.kind !== "valid" || JSON.stringify(result.snapshot) === raw
+			? result
+			: { kind: "invalid" };
+	} catch {
+		return { kind: "invalid" };
+	}
+}
+
+export function isEasyRecoveryContinuation(
+	prior: string,
+	candidate: string,
+): boolean {
+	const before = parseEasyBasketballSnapshot(prior);
+	const after = parseEasyBasketballSnapshot(candidate);
+	if (before.kind !== "valid" || after.kind !== "valid") return false;
+	const a = before.snapshot;
+	const b = after.snapshot;
+	const first = a.checkpoint;
+	const next = b.checkpoint;
+	return (
+		JSON.stringify(a.identity) === JSON.stringify(b.identity) &&
+		JSON.stringify(first.baseline) === JSON.stringify(next.baseline) &&
+		first.elapsedMs <= next.elapsedMs &&
+		first.savedWallMs <= next.savedWallMs &&
+		first.events.length <= next.events.length &&
+		first.events.every((event, index) => {
+			const later = next.events[index];
+			return (
+				JSON.stringify(event) === JSON.stringify(later) ||
+				(index === first.events.length - 1 &&
+					event.type === "clock" &&
+					event.action.type === "advance-clock" &&
+					later?.type === "clock" &&
+					later.action.type === "advance-clock" &&
+					event.period === later.period &&
+					event.at <= later.at)
+			);
+		}) &&
+		a.tacticalHistory.coverage === b.tacticalHistory.coverage &&
+		a.tacticalHistory.revisions.every(
+			(revision, index) =>
+				JSON.stringify(revision) ===
+				JSON.stringify(b.tacticalHistory.revisions[index]),
+		)
+	);
 }
 
 export interface StandardBasketballSnapshot {

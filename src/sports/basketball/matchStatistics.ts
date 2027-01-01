@@ -85,6 +85,11 @@ export function basketballMatchFacts(
 	) {
 		throw new Error("Invalid completed basketball measurement");
 	}
+	if (
+		session.players.reduce((sum, player) => sum + player.playedSeconds, 0) !==
+		session.elapsedSeconds * profile.onCourt
+	)
+		return Object.freeze({ ...base, status: "incomplete" });
 	return Object.freeze({
 		...base,
 		status: "complete",

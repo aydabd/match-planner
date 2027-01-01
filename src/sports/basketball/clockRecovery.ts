@@ -1,8 +1,10 @@
-import type { BasketballSession } from "./matchSession.js";
+import {
+	type BasketballSession,
+	MAX_EASY_ROSTER_SIZE,
+} from "./matchSession.js";
 import { basketballProfile } from "./policy.js";
 
 export const MAX_CLOCK_RECOVERY_MS = 24 * 60 * 60 * 1000;
-const MAX_CHECKPOINT_PLAYERS = 20;
 const MAX_CHECKPOINT_SUBSTITUTIONS = 4096;
 
 export interface BasketballCheckpoint {
@@ -22,7 +24,7 @@ export const wallTime = (v: unknown): v is number =>
 	typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 function ids(v: unknown): number[] | undefined {
-	if (!Array.isArray(v) || v.length > MAX_CHECKPOINT_PLAYERS) return undefined;
+	if (!Array.isArray(v) || v.length > MAX_EASY_ROSTER_SIZE) return undefined;
 	const result: number[] = [];
 	for (const id of v) {
 		if (!wallTime(id) || id === 0 || result.includes(id)) return undefined;
@@ -61,7 +63,7 @@ export function readBasketballCheckpoint(
 		!wallTime(s.elapsedSeconds) ||
 		typeof s.clockRunning !== "boolean" ||
 		!Array.isArray(s.players) ||
-		s.players.length > MAX_CHECKPOINT_PLAYERS ||
+		s.players.length > MAX_EASY_ROSTER_SIZE ||
 		!Array.isArray(s.substitutions) ||
 		s.substitutions.length > MAX_CHECKPOINT_SUBSTITUTIONS
 	)

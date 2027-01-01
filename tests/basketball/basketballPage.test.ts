@@ -40,3 +40,18 @@ it("exposes independently labelled tactical history and explicit reversal", () =
 	expect(html).toContain('id="tactical-reverse"');
 	expect(html).toContain('id="tactical-restart"');
 });
+
+it("keeps availability confirmation in the roster card and live context on the board", () => {
+	const html = readFileSync("src/sports/basketball/index.html", "utf8");
+	const roster = html.match(
+		/<fieldset id="roster-selection"[\s\S]*?<\/fieldset>/,
+	)?.[0];
+	expect(roster).toContain('id="easy-availability-confirm"');
+	const board = html.slice(
+		html.indexOf('id="lineup-card"'),
+		html.indexOf('id="last-event"'),
+	);
+	expect(board).toContain('id="waiting-players"');
+	expect(board).toContain('id="availability-context"');
+	expect(html).not.toContain('id="easy-live-toggle"');
+});

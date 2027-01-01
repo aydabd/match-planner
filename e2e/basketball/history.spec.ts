@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { canonicalBasketballFixture } from "./canonicalFixture.js";
-import { selectOrangeU11 } from "./profileFixture.js";
+import { confirmEasyRoster, selectOrangeU11 } from "./profileFixture.js";
 
 test("local archive requires an explicit open and never guesses a context", async ({
 	page,
@@ -57,87 +57,131 @@ test("local archive requires an explicit open and never guesses a context", asyn
 	await expect(page.getByRole("option", { name: "Lag 1" })).toBeAttached();
 });
 
-test("archives terminal observed match once, filters it and confirms deletion", async ({
-	page,
-}) => {
-	await page.clock.install({ time: new Date("2026-09-05T08:59:00") });
-	await page.clock.pauseAt(new Date("2026-09-05T09:00:00"));
-	await page.goto("./");
-	test.skip(
-		new URL(page.url()).pathname !== "/",
-		"Local nested mount is deliberately denied",
-	);
-	await selectOrangeU11(page);
-	await page.getByLabel("Spelarnamn").selectOption("named");
-	for (let player = 1; player <= 8; player++) {
-		await page.getByLabel("Nytt namn").fill(`Fiktiv ${player}`);
-		await page.getByRole("button", { name: "Lägg till", exact: true }).click();
-	}
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
-	for (let period = 1; period <= 8; period++) {
-		await page.locator("#start").click();
-		await page.clock.fastForward(240000);
-		await page.getByRole("button", { name: "Avsluta period" }).click();
-	}
-	await page.getByRole("tab", { name: "Data", exact: true }).click();
-	await page.getByRole("button", { name: "Öppna lokal historik" }).click();
-	await page.getByRole("button", { name: "Skapa lag" }).click();
-	await page
-		.getByLabel("Lag", { exact: true })
-		.selectOption({ label: "Lag 1" });
-	await page.getByRole("button", { name: "Skapa säsong" }).click();
-	await page
-		.getByLabel("Säsong", { exact: true })
-		.selectOption({ label: "Säsong 1" });
-	await page.getByLabel("Ny matchprofil").selectOption({ index: 3 });
-	await page.getByRole("button", { name: "Lägg till profil" }).click();
-	await page.getByLabel("Arkivprofil").selectOption({ index: 1 });
-	await page.getByLabel("Matchdatum").fill("2026-09-05");
-	await page.getByLabel("Mätdata").selectOption("observed");
-	await page.getByRole("button", { name: "Spara avslutad match" }).click();
-	await expect(page.locator("#history-status")).toHaveText(
-		"Historiken sparades.",
-	);
-	await page.getByRole("button", { name: "Spara avslutad match" }).click();
-	await expect(page.locator("#history-status")).toContainText("finns redan");
-	await expect(page.locator("#history-records li")).toHaveCount(1);
-	const saved = await page.evaluate(() =>
-		Object.entries(sessionStorage).filter(([key]) =>
-			key.startsWith("matchplanner:history:"),
-		),
-	);
-	expect(saved).toHaveLength(1);
-	expect(saved[0]?.[1]).not.toContain("Fiktiv");
-	expect(await page.evaluate(() => localStorage.length)).toBe(0);
-	await page.getByLabel("Matchdatum").fill("2026-09-06");
-	await page.getByRole("button", { name: "Spara avslutad match" }).click();
-	await expect(page.locator("#history-status")).toContainText(
-		"andra uppgifter",
-	);
-	await page.getByRole("tab", { name: "Statistik", exact: true }).click();
-	await expect(page.getByText("1 av 1 matcher med mätdata")).toBeVisible();
-	await expect(
-		page.getByText("Speltillfällen: 4 av 8 uttagningar (inte unika spelare)"),
-	).toBeVisible();
-	await page.getByLabel("Från (valfritt)").fill("2026-09-06");
-	await expect(page.getByText("0 av 0 matcher med mätdata")).toBeVisible();
-	await page.getByLabel("Från (valfritt)").fill("2026-09-05");
-	await page.getByLabel("Till (valfritt)").fill("2026-09-05");
-	await expect(page.getByText("1 av 1 matcher med mätdata")).toBeVisible();
-	await page.getByRole("tab", { name: "Data", exact: true }).click();
-	page.once("dialog", (dialog) => dialog.dismiss());
-	await page
-		.getByRole("button", { name: "Radera match 1", exact: true })
-		.click();
-	await expect(page.locator("#history-records li")).toHaveCount(1);
-	page.once("dialog", (dialog) => dialog.accept());
-	await page
-		.getByRole("button", { name: "Radera match 1", exact: true })
-		.click();
-	await expect(page.locator("#history-records li")).toHaveCount(0);
-});
+for (const incomplete of [false, true]) {
+	test(`archives terminal ${incomplete ? "incomplete" : "observed"} match once, filters it and confirms deletion`, async ({
+		page,
+	}) => {
+		await page.clock.install({ time: new Date("2026-09-05T08:59:00") });
+		await page.clock.pauseAt(new Date("2026-09-05T09:00:00"));
+		await page.goto("./");
+		test.skip(
+			new URL(page.url()).pathname !== "/",
+			"Local nested mount is deliberately denied",
+		);
+		await selectOrangeU11(page);
+		await page.getByLabel("Spelarnamn").selectOption("named");
+		for (let player = 1; player <= 8; player++) {
+			await page.getByLabel("Nytt namn").fill(`Fiktiv ${player}`);
+			await page
+				.getByRole("button", { name: "Lägg till", exact: true })
+				.click();
+		}
+		await confirmEasyRoster(page);
+		for (let period = 1; period <= 8; period++) {
+			await page.locator("#start").click();
+			if (period === 1 && incomplete) {
+				await page.clock.fastForward(10000);
+				await page
+					.getByRole("button", { name: "Spelare 1: Fiktiv 1 på plan" })
+					.click();
+				await page
+					.getByRole("button", { name: "Ta ur spel: Fiktiv 1 (1)" })
+					.click();
+				await page.clock.fastForward(10000);
+				await page
+					.getByRole("button", { name: "Spelare 1 Fiktiv 1 Ej tillgänglig" })
+					.click();
+				await page
+					.getByRole("button", { name: "Bekräfta på plats: Fiktiv 1 (1)" })
+					.click();
+				await page
+					.getByRole("button", {
+						name: "Spelare 1 Fiktiv 1 Fyll plats på bänk",
+					})
+					.click();
+				await page.clock.fastForward(220000);
+			} else await page.clock.fastForward(240000);
+			await page.getByRole("button", { name: "Avsluta period" }).click();
+		}
+		await page.getByRole("tab", { name: "Data", exact: true }).click();
+		await page.getByRole("button", { name: "Öppna lokal historik" }).click();
+		await page.getByRole("button", { name: "Skapa lag" }).click();
+		await page
+			.getByLabel("Lag", { exact: true })
+			.selectOption({ label: "Lag 1" });
+		await page.getByRole("button", { name: "Skapa säsong" }).click();
+		await page
+			.getByLabel("Säsong", { exact: true })
+			.selectOption({ label: "Säsong 1" });
+		await page.getByLabel("Ny matchprofil").selectOption({ index: 3 });
+		await page.getByRole("button", { name: "Lägg till profil" }).click();
+		await page.getByLabel("Arkivprofil").selectOption({ index: 1 });
+		await page.getByLabel("Matchdatum").fill("2026-09-05");
+		await page.getByLabel("Mätdata").selectOption("observed");
+		await page.getByRole("button", { name: "Spara avslutad match" }).click();
+		await expect(page.locator("#history-status")).toHaveText(
+			"Historiken sparades.",
+		);
+		await page.getByRole("button", { name: "Spara avslutad match" }).click();
+		await expect(page.locator("#history-status")).toContainText("finns redan");
+		await expect(page.locator("#history-records li")).toHaveCount(1);
+		const saved = await page.evaluate(() =>
+			Object.entries(sessionStorage).filter(([key]) =>
+				key.startsWith("matchplanner:history:"),
+			),
+		);
+		expect(saved).toHaveLength(1);
+		expect(saved[0]?.[1]).not.toContain("Fiktiv");
+		expect(await page.evaluate(() => localStorage.length)).toBe(0);
+		await page.getByLabel("Matchdatum").fill("2026-09-06");
+		await page.getByRole("button", { name: "Spara avslutad match" }).click();
+		await expect(page.locator("#history-status")).toContainText(
+			"andra uppgifter",
+		);
+		await page.getByRole("tab", { name: "Statistik", exact: true }).click();
+		await expect(
+			page.getByText(
+				incomplete
+					? "0 av 1 matcher med mätdata"
+					: "1 av 1 matcher med mätdata",
+			),
+		).toBeVisible();
+		if (incomplete) {
+			await expect(
+				page.getByText("1 matcher med ofullständig observation"),
+			).toBeVisible();
+			await expect(page.getByText("Inga uppmätta värden.")).toBeVisible();
+		} else {
+			await expect(
+				page.getByText(
+					"Speltillfällen: 4 av 8 uttagningar (inte unika spelare)",
+				),
+			).toBeVisible();
+		}
+		await page.getByLabel("Från (valfritt)").fill("2026-09-06");
+		await expect(page.getByText("0 av 0 matcher med mätdata")).toBeVisible();
+		await page.getByLabel("Från (valfritt)").fill("2026-09-05");
+		await page.getByLabel("Till (valfritt)").fill("2026-09-05");
+		await expect(
+			page.getByText(
+				incomplete
+					? "0 av 1 matcher med mätdata"
+					: "1 av 1 matcher med mätdata",
+			),
+		).toBeVisible();
+		await page.getByRole("tab", { name: "Data", exact: true }).click();
+		page.once("dialog", (dialog) => dialog.dismiss());
+		await page
+			.getByRole("button", { name: "Radera match 1", exact: true })
+			.click();
+		await expect(page.locator("#history-records li")).toHaveCount(1);
+		page.once("dialog", (dialog) => dialog.accept());
+		await page
+			.getByRole("button", { name: "Radera match 1", exact: true })
+			.click();
+		await expect(page.locator("#history-records li")).toHaveCount(0);
+	});
+}
 
 test("local nested preview denies archive access instead of falling back", async ({
 	page,
@@ -169,9 +213,7 @@ test("canonical history leases preserve production and recover a completed match
 	await page.clock.pauseAt(start);
 	await page.goto(origin + production);
 	await selectOrangeU11(page);
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	await page.getByRole("tab", { name: "Start", exact: true }).click();
 	await page.getByRole("button", { name: "Spara match lokalt" }).click();
 	await expect(page.locator("#recovery-status")).toContainText("sparad lokalt");

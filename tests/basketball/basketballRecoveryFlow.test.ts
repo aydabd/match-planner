@@ -3,17 +3,25 @@ import type {
 	RecoveryLease,
 	RecoveryOpenResult,
 } from "../../src/shared/recoveryStorage.js";
-import { createBasketballController } from "../../src/sports/basketball/clockController.js";
+import {
+	createBasketballController,
+	createEasyBasketballController,
+	type restoreEasyBasketballController,
+} from "../../src/sports/basketball/clockController.js";
+import { MAX_EASY_AVAILABILITY_EVENTS } from "../../src/sports/basketball/easyAvailability.js";
 import {
 	createBasketballRecoveryFlow,
 	type RecoveryView,
 } from "../../src/sports/basketball/recoveryFlow.js";
 import {
 	BasketballAuditHeadroomError,
+	type EasyBasketballSnapshot,
 	encodeBasketballSnapshot,
 	encodeDamagedBasketballSnapshot,
+	encodeEasyBasketballSnapshot,
 	encodeSeniorBasketballSnapshot,
 	encodeStandardBasketballSnapshot,
+	parseEasyBasketballSnapshot,
 	type SeniorBasketballSnapshot,
 	type StandardBasketballSnapshot,
 } from "../../src/sports/basketball/recoverySnapshot.js";
@@ -31,7 +39,7 @@ import {
 	emptyTacticalHistory,
 } from "../../src/sports/basketball/tacticalHistory.js";
 
-function fixture(initial?: string, senior = false) {
+function fixture(initial?: string, senior = false, availability = false) {
 	let raw = initial;
 	let now = 0;
 	let wall = 10000;
@@ -87,6 +95,22 @@ function fixture(initial?: string, senior = false) {
 			);
 		},
 	);
+	const restoreEasy = vi.fn(
+		(
+			result: Extract<
+				ReturnType<typeof restoreEasyBasketballController>,
+				{ kind: "restored" }
+			> & { snapshot: EasyBasketballSnapshot },
+		) =>
+			() => {
+				snapshot.mockImplementation(() =>
+					encodeEasyBasketballSnapshot({
+						...result.snapshot,
+						checkpoint: result.controller.checkpoint(wall),
+					}),
+				);
+			},
+	);
 	const flow = createBasketballRecoveryFlow({
 		open,
 		snapshot,
@@ -94,6 +118,7 @@ function fixture(initial?: string, senior = false) {
 		wall: () => wall,
 		restore,
 		restoreStandard,
+		...(availability ? { restoreEasy } : {}),
 		standardNeedsSync: () => restoredStandard?.needsSync() ?? false,
 		seniorSelected: () => senior,
 		associate,
@@ -107,6 +132,7 @@ function fixture(initial?: string, senior = false) {
 		encode,
 		restore,
 		restoreStandard,
+		restoreEasy,
 		standard: () => restoredStandard,
 		associate,
 		discarded,
@@ -807,4 +833,346 @@ it("selecting Senior after failed acquisition exposes OFF while Easy keeps its e
 	const accept = vi.fn();
 	expect(f.flow.commitOptional(() => "prospective", accept)).toBe(true);
 	expect(f.lease.write).not.toHaveBeenCalled();
+});
+
+function availabilityCheckpoint(capacity = false) {
+	let now = 0;
+	const controller = createEasyBasketballController(
+		{
+			kind: "fresh",
+			profileId: "basketball.easy-basket-orange-u11.v1",
+			selected: [1, 3, 7, 9, 12],
+			expectedLater: [20],
+			observed: {
+				1: "available",
+				3: "available",
+				7: "available",
+				9: "available",
+				12: "available",
+				20: "notArrived",
+			},
+			lineup: [1, 3, 7, 9],
+		},
+		() => now,
+	);
+	if (capacity)
+		for (let index = 0; index < MAX_EASY_AVAILABILITY_EVENTS - 1; index++)
+			controller.dispatch({
+				type: "observe",
+				id: 12,
+				status: index % 2 === 0 ? "unavailable" : "available",
+			});
+	controller.dispatch({ type: "start-period" });
+	if (!capacity) {
+		now = 1500;
+		controller.dispatch({ type: "observe", id: 3, status: "unavailable" });
+	}
+	return encodeEasyBasketballSnapshot({
+		schemaVersion: 6,
+		confirmed: true,
+		identity: { schemaVersion: 2, matchId: null },
+		checkpoint: controller.checkpoint(10000),
+		plan: disabledSchematicPlan,
+		rotationEnabled: false,
+		tacticalHistory: emptyTacticalHistory("complete"),
+	});
+}
+
+it("v6 remains unsupported for the legacy consumer and its exact bytes are retained", async () => {
+	const saved = availabilityCheckpoint();
+	const f = fixture(saved);
+	await f.flow.resume();
+	expect(f.restoreEasy).not.toHaveBeenCalled();
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "unsupported", canDiscard: true }),
+	);
+	expect(f.raw()).toBe(saved);
+	expect(f.lease.write).not.toHaveBeenCalled();
+});
+
+it("v6 recovery waits for explicit unchanged eligibility continuity and then writes acknowledged actual time through the same lease", async () => {
+	const saved = availabilityCheckpoint();
+	const f = fixture(saved, false, true);
+	f.advance(500);
+	await f.flow.enable();
+	expect(f.raw()).toBe(saved);
+	await f.flow.resume();
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			status: "needs-sync",
+			canConfirmContinuity: true,
+			easyContinuity: true,
+		}),
+	);
+	f.flow.capture();
+	expect(f.lease.write).not.toHaveBeenCalled();
+	f.flow.confirmContinuity();
+	expect(f.restore).not.toHaveBeenCalled();
+	expect(f.restoreStandard).not.toHaveBeenCalled();
+	const current = f.restoreEasy.mock.calls[0]?.[0].controller;
+	if (!current) throw Error("missing restored availability");
+	expect(current.read().seconds[3]).toMatchObject({
+		played: 1,
+		unavailable: 1,
+	});
+	expect(current.read().session.lineup).toEqual([1, 7, 9]);
+	expect(f.lease.write).toHaveBeenCalledOnce();
+	expect(f.associate).toHaveBeenNthCalledWith(1, saved);
+	expect(f.associate).toHaveBeenLastCalledWith(f.raw());
+	expect(parseEasyBasketballSnapshot(f.raw()).kind).toBe("valid");
+	expect(f.update.mock.lastCall?.[0].easyContinuity).toBeUndefined();
+	await f.flow.cancel();
+	expect(f.lease.remove).not.toHaveBeenCalled();
+});
+
+it("preserves v6 when malformed bytes are present, without a fallback to an unrelated snapshot", async () => {
+	const raw = availabilityCheckpoint().replace(
+		'"schemaVersion":6',
+		'"schemaVersion":6,"schemaVersion":6',
+	);
+	const f = fixture(raw, false, true);
+	await f.flow.resume();
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "invalid", canDiscard: true }),
+	);
+	f.flow.capture();
+	expect(f.restoreEasy).not.toHaveBeenCalled();
+	expect(f.lease.write).not.toHaveBeenCalled();
+	expect(f.raw()).toBe(raw);
+});
+
+it("keeps the v6 record if an ordinary capture or optional edit proposes unrelated or stale actual history", async () => {
+	const saved = availabilityCheckpoint();
+	const f = fixture(saved, false, true);
+	f.advance(500);
+	await f.flow.resume();
+	f.flow.confirmContinuity();
+	expect(f.restoreEasy).toHaveBeenCalledOnce();
+	const before = f.raw();
+	const count = vi.mocked(f.lease.write).mock.calls.length;
+	const result = parseEasyBasketballSnapshot(before);
+	if (result.kind !== "valid") throw Error("missing exact v6 record");
+	const wrong = encodeEasyBasketballSnapshot({
+		...result.snapshot,
+		rotationEnabled: true,
+		identity: { schemaVersion: 1 },
+	});
+	const rewritten = encodeEasyBasketballSnapshot({
+		...result.snapshot,
+		checkpoint: {
+			...result.snapshot.checkpoint,
+			events: result.snapshot.checkpoint.events.map((event) =>
+				event.type === "observed"
+					? { ...event, id: 12, lineup: [1, 3, 7, 9] }
+					: event,
+			),
+		},
+	});
+	for (const raw of [saved, wrong, rewritten, f.encode(), "{}"]) {
+		f.snapshot.mockReturnValueOnce(raw);
+		f.flow.capture();
+		expect(f.raw()).toBe(before);
+		expect(f.lease.write).toHaveBeenCalledTimes(count);
+		const accept = vi.fn();
+		expect(f.flow.commitOptional(() => raw, accept)).toBe(false);
+		expect(accept).not.toHaveBeenCalled();
+	}
+});
+
+it("v6 detects the lost previous bytes before writing and does not delete a changed record", async () => {
+	const saved = availabilityCheckpoint();
+	const f = fixture(saved, false, true);
+	await f.flow.resume();
+	const before = f.raw();
+	const count = vi.mocked(f.lease.write).mock.calls.length;
+	vi.mocked(f.lease.read).mockReturnValueOnce({ kind: "record", raw: "other" });
+	f.flow.capture();
+	expect(f.lease.write).toHaveBeenCalledTimes(count);
+	expect(f.raw()).toBe(before);
+	vi.mocked(f.lease.read).mockReturnValueOnce({ kind: "record", raw: "other" });
+	await f.flow.discard();
+	expect(f.lease.remove).not.toHaveBeenCalled();
+	expect(f.raw()).toBe(before);
+});
+
+it("checks a first v6 save and binds later capture to that exact acknowledged record", async () => {
+	const f = fixture(undefined, false, true);
+	const saved = availabilityCheckpoint();
+	f.snapshot.mockReturnValue(saved);
+	await f.flow.enable();
+	expect(f.raw()).toBe(saved);
+	expect(f.lease.write).toHaveBeenCalledOnce();
+	expect(f.lease.read).toHaveBeenCalledTimes(2);
+	f.snapshot.mockReturnValue(f.encode());
+	f.flow.capture();
+	expect(f.raw()).toBe(saved);
+	expect(f.lease.write).toHaveBeenCalledOnce();
+});
+
+it("does not accept an optional v6 decision when the storage write cannot be acknowledged", async () => {
+	const saved = availabilityCheckpoint();
+	const f = fixture(saved, false, true);
+	await f.flow.resume();
+	const before = f.raw();
+	const current = parseEasyBasketballSnapshot(before);
+	if (current.kind !== "valid") throw Error("missing saved v6");
+	const prospective = encodeEasyBasketballSnapshot({
+		...current.snapshot,
+		rotationEnabled: true,
+	});
+	vi.mocked(f.lease.write).mockReturnValueOnce({ kind: "unavailable" });
+	const accept = vi.fn();
+	expect(f.flow.commitOptional(() => prospective, accept)).toBe(false);
+	await Promise.resolve();
+	expect(f.raw()).toBe(before);
+	expect(accept).not.toHaveBeenCalled();
+	expect(f.associate).not.toHaveBeenCalledWith(prospective);
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "unavailable", active: false }),
+	);
+});
+
+it("same held v6 record allows only extending the elapsed tail and appending a new observed decision", async () => {
+	const f = fixture(availabilityCheckpoint(), false, true);
+	f.advance(500);
+	await f.flow.resume();
+	f.flow.confirmContinuity();
+	const first = parseEasyBasketballSnapshot(f.raw());
+	if (first.kind !== "valid") throw Error("missing first save");
+	f.advance(1000);
+	f.flow.capture();
+	const later = parseEasyBasketballSnapshot(f.raw());
+	if (later.kind !== "valid") throw Error("missing later save");
+	expect(later.snapshot.checkpoint.events).toHaveLength(
+		first.snapshot.checkpoint.events.length,
+	);
+	expect(
+		later.snapshot.checkpoint.events[
+			later.snapshot.checkpoint.events.length - 1
+		],
+	).toMatchObject({ at: 3 });
+	const current = f.restoreEasy.mock.calls[0]?.[0].controller;
+	if (!current) throw Error("missing controller");
+	current.dispatch({ type: "observe", id: 20, status: "available" });
+	f.flow.capture();
+	const accepted = parseEasyBasketballSnapshot(f.raw());
+	if (accepted.kind !== "valid") throw Error("missing appended save");
+	expect(accepted.snapshot.checkpoint.events).toHaveLength(
+		later.snapshot.checkpoint.events.length + 1,
+	);
+	expect(accepted.snapshot.checkpoint.events.slice(0, -1)).toEqual(
+		later.snapshot.checkpoint.events,
+	);
+});
+
+it("a failed v6 restore callback does not associate or overwrite the saved record", async () => {
+	const saved = availabilityCheckpoint();
+	const f = fixture(saved, false, true);
+	f.restoreEasy.mockImplementationOnce(() => {
+		throw new Error("restore unavailable");
+	});
+	await f.flow.resume();
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			status: "invalid",
+			active: false,
+			canDiscard: true,
+		}),
+	);
+	expect(f.associate).not.toHaveBeenCalled();
+	expect(f.lease.write).not.toHaveBeenCalled();
+	expect(f.raw()).toBe(saved);
+});
+
+it("cancellation during the v6 restore callback cannot associate a released lease", async () => {
+	const saved = availabilityCheckpoint();
+	const f = fixture(saved, false, true);
+	const accept = vi.fn();
+	f.restoreEasy.mockImplementationOnce(() => {
+		void f.flow.cancel();
+		return accept;
+	});
+	await f.flow.resume();
+	expect(accept).not.toHaveBeenCalled();
+	expect(f.associate).not.toHaveBeenCalled();
+	expect(f.lease.write).not.toHaveBeenCalled();
+	expect(f.raw()).toBe(saved);
+	expect(f.lease.release).toHaveBeenCalledOnce();
+});
+
+it("at capacity confirmed v6 recovery keeps the actual clock live and leaves exact prior saved bytes untouched", async () => {
+	const saved = availabilityCheckpoint(true);
+	const f = fixture(saved, false, true);
+	f.advance(1000);
+	await f.flow.resume();
+	f.flow.confirmContinuity();
+	const current = f.restoreEasy.mock.calls[0]?.[0].controller;
+	if (!current) throw Error("missing restored actual clock");
+	expect(current.read().session.elapsedSeconds).toBe(1);
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			status: "oversized",
+			active: true,
+			canDiscard: true,
+		}),
+	);
+	expect(f.raw()).toBe(saved);
+	expect(f.lease.write).not.toHaveBeenCalled();
+	f.advance(1000);
+	expect(current.read().session.elapsedSeconds).toBe(2);
+	f.flow.capture();
+	expect(f.raw()).toBe(saved);
+	expect(f.lease.write).not.toHaveBeenCalled();
+});
+
+it("ignored v6 removal cannot claim deletion or retire the associated record", async () => {
+	const saved = availabilityCheckpoint();
+	const f = fixture(saved, false, true);
+	await f.flow.resume();
+	const prior = f.raw();
+	const beforeWrites = vi.mocked(f.lease.write).mock.calls.length;
+	vi.mocked(f.lease.remove).mockReturnValueOnce({ kind: "unavailable" });
+	await f.flow.discard();
+	expect(f.discarded).not.toHaveBeenCalled();
+	expect(f.raw()).toBe(prior);
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			status: "unavailable",
+			canDiscard: false,
+			active: false,
+		}),
+	);
+	f.advance(1000);
+	const current = f.restoreEasy.mock.calls[0]?.[0].controller;
+	if (!current) throw Error("missing live match");
+	expect(current.read().session.elapsedSeconds).toBe(2);
+	f.flow.capture();
+	expect(f.lease.write).toHaveBeenCalledTimes(beforeWrites);
+	expect(f.raw()).toBe(prior);
+	await f.flow.discard();
+	expect(f.lease.remove).toHaveBeenCalledOnce();
+	expect(f.lease.release).toHaveBeenCalledOnce();
+	await f.flow.enable();
+	await f.flow.discard();
+	expect(f.raw()).toBeUndefined();
+	expect(f.discarded).toHaveBeenCalledExactlyOnceWith(prior);
+});
+
+it("a changed v6 raw after detached preparation prevents installation of restored state", async () => {
+	const saved = availabilityCheckpoint();
+	const f = fixture(saved, false, true);
+	const accept = vi.fn();
+	f.restoreEasy.mockImplementationOnce(() => {
+		vi.mocked(f.lease.read).mockReturnValueOnce({
+			kind: "record",
+			raw: "other",
+		});
+		return accept;
+	});
+	await f.flow.resume();
+	expect(f.restoreEasy).toHaveBeenCalledOnce();
+	expect(accept).not.toHaveBeenCalled();
+	expect(f.associate).not.toHaveBeenCalled();
+	expect(f.lease.write).not.toHaveBeenCalled();
+	expect(f.raw()).toBe(saved);
 });

@@ -133,7 +133,7 @@ export function loadPracticeExamples(
 		if (
 			flow.save(
 				scope,
-				session,
+				{ kind: "legacy", session },
 				{ schemaVersion: 2, matchId },
 				`2026-09-0${example}`,
 				example === 3 ? "incomplete" : "observed",

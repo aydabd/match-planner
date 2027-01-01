@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { createEasyBasketballController } from "../../src/sports/basketball/clockController.js";
 import {
 	applyBasketballAction as act,
 	createBasketballSession,
 } from "../../src/sports/basketball/matchSession.js";
 import {
 	basketballView,
+	easyBasketballView,
+	easyRotationListView,
 	rotationAnnouncementView,
 	rotationListView,
 } from "../../src/sports/basketball/matchView.js";
@@ -12,6 +15,7 @@ import { basketballProfile } from "../../src/sports/basketball/policy.js";
 import { basketballProfileView } from "../../src/sports/basketball/policyGuidance.js";
 import {
 	projectRotation,
+	suggestEasyRotation,
 	suggestRotation,
 } from "../../src/sports/basketball/rotationSuggestion.js";
 
@@ -605,4 +609,146 @@ it.each([
 	expect(() => basketballPolicyGuidance({ confirmedId: id })).toThrow(
 		"Unsupported basketball profile",
 	);
+});
+
+function availabilityViewMatch() {
+	let now = 0;
+	const controller = createEasyBasketballController(
+		{
+			kind: "fresh",
+			profileId: "basketball.easy-basket-orange-u11.v1",
+			selected: [1, 3, 7, 9, 12],
+			expectedLater: [20],
+			observed: {
+				1: "available",
+				3: "available",
+				7: "available",
+				9: "unavailable",
+				12: "available",
+				20: "notArrived",
+			},
+			lineup: [1, 3, 7],
+		},
+		() => now,
+	);
+	return {
+		...controller,
+		at: (seconds: number) => {
+			now = seconds * 1000;
+		},
+	};
+}
+
+it("blocks sparse kickoff and period restart but presents actual observed time categories without inventing bench rest", () => {
+	const c = availabilityViewMatch();
+	expect(easyBasketballView(c.read(), null)).toMatchObject({
+		canStart: false,
+		canSetup: true,
+		elapsed: "00:00",
+	});
+	c.at(15);
+	expect(c.read().session.elapsedSeconds).toBe(0);
+	c.dispatch({ type: "set-lineup", lineup: [1, 3, 7, 12] });
+	expect(easyBasketballView(c.read(), null).canStart).toBe(true);
+	c.dispatch({ type: "start-period" });
+	c.at(25);
+	c.dispatch({ type: "observe", id: 3, status: "unavailable" });
+	c.at(35);
+	const view = easyBasketballView(c.read(), null);
+	expect(view).toMatchObject({
+		canStart: false,
+		elapsed: "00:20",
+		report: { participation: { played: "4 av 6", spread: "Ej jämförbart" } },
+	});
+	expect(view.players.find((player) => player.id === 3)).toEqual({
+		id: 3,
+		played: "00:10",
+		rest: "00:00",
+		notArrived: "00:00",
+		unavailable: "00:10",
+		unknown: "00:00",
+	});
+	expect(view.players.find((player) => player.id === 20)).toEqual({
+		id: 20,
+		played: "00:00",
+		rest: "00:00",
+		notArrived: "00:20",
+		unavailable: "00:00",
+		unknown: "00:00",
+	});
+	c.at(255);
+	c.dispatch({ type: "end-period" });
+	expect(easyBasketballView(c.read(), null)).toMatchObject({
+		status: "Periodpaus",
+		canStart: false,
+	});
+});
+
+it("hides stale availability rotation confirmation after a bench-only arrival", () => {
+	const c = availabilityViewMatch();
+	c.dispatch({ type: "set-lineup", lineup: [1, 3, 7, 12] });
+	c.dispatch({ type: "observe", id: 9, status: "available" });
+	c.dispatch({ type: "start-period" });
+	c.at(180);
+	const label = (id: number) => `Demo (${id})`;
+	expect(easyRotationListView(c.read(), true, undefined, label)).toMatchObject({
+		kind: "preliminary",
+		incoming: ["Demo (9)"],
+	});
+	c.at(240);
+	c.dispatch({ type: "end-period" });
+	const proposal = suggestEasyRotation(c.read());
+	if (proposal.kind !== "proposal") throw Error("missing suggestion");
+	const list = easyRotationListView(c.read(), true, proposal, label);
+	expect(list?.kind).toBe("confirmable");
+	expect(
+		easyRotationListView(
+			c.read(),
+			true,
+			{ ...proposal, incoming: [20] },
+			label,
+		),
+	).toBeNull();
+	const first = rotationAnnouncementView(
+		"Kontrollera bytesförslag",
+		list,
+		proposal,
+		undefined,
+		true,
+	);
+	expect(first.message).toContain("Demo (9)");
+	c.dispatch({ type: "observe", id: 20, status: "available" });
+	expect(easyRotationListView(c.read(), true, proposal, label)).toBeNull();
+	const next = suggestEasyRotation(c.read());
+	if (next.kind !== "proposal") throw Error("missing new suggestion");
+	const newList = easyRotationListView(c.read(), true, next, label);
+	const announced = rotationAnnouncementView(
+		"Kontrollera bytesförslag",
+		newList,
+		next,
+		first.proposalKey,
+		false,
+	);
+	expect(announced.proposalKey).not.toBe(first.proposalKey);
+	expect(announced.message).toContain("Demo (20)");
+});
+
+it("recomputes the preliminary rotation after a bench withdrawal and return", () => {
+	const c = availabilityViewMatch();
+	c.dispatch({ type: "set-lineup", lineup: [1, 3, 7, 12] });
+	c.dispatch({ type: "observe", id: 9, status: "available" });
+	c.dispatch({ type: "start-period" });
+	c.at(180);
+	const label = String;
+	expect(easyRotationListView(c.read(), true, undefined, label)).toMatchObject({
+		kind: "preliminary",
+		incoming: ["9"],
+	});
+	c.dispatch({ type: "observe", id: 9, status: "unavailable" });
+	expect(easyRotationListView(c.read(), true, undefined, label)).toBeNull();
+	c.dispatch({ type: "observe", id: 9, status: "available" });
+	expect(easyRotationListView(c.read(), true, undefined, label)).toMatchObject({
+		kind: "preliminary",
+		incoming: ["9"],
+	});
 });

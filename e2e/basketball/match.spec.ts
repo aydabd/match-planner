@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { selectOrangeU11 } from "./profileFixture.js";
+import { confirmEasyRoster, selectOrangeU11 } from "./profileFixture.js";
 
 // Browser time is controlled independently of the real test runner time.
 const START = new Date("2026-09-05T09:00:00");
@@ -16,11 +16,6 @@ async function show(
 		| "Om",
 ) {
 	await page.getByRole("tab", { name, exact: true }).click();
-}
-async function confirmRoster(page: Page) {
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
 }
 test.beforeEach(async ({ page }) => {
 	await page.clock.install({ time: new Date(START.getTime() - 60000) });
@@ -216,18 +211,24 @@ test("coach chooses roster and records an early substitution without restarting 
 	});
 	expect(setupOrder).toBe(true);
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await page
+		.getByRole("button", {
+			name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		})
+		.click();
 	await expect(
 		page.getByRole("button", { name: "Spelare 5 på plan" }),
 	).toBeVisible();
 	await page.locator("#start").click();
 	await page.clock.fastForward(10000);
 	await page.getByRole("button", { name: "Spelare 5 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 1 på bänk" }).click();
+	await page
+		.getByRole("button", {
+			name: /^Spelare 1(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		})
+		.click();
 	await show(page, "Matchrapport");
 	await expect(
 		page.getByRole("list", { name: "Registrerade byten" }),
@@ -242,10 +243,10 @@ test("coach chooses roster and records an early substitution without restarting 
 	await expect(page.getByTestId("remaining")).toHaveText("03:40");
 	await show(page, "Matchrapport");
 	await expect(
-		page.getByRole("row", { name: "Spelare 5 00:10 00:10" }),
+		page.getByRole("row", { name: "Spelare 5 00:10 00:10 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await expect(
-		page.getByRole("row", { name: "Spelare 6 00:00 00:20" }),
+		page.getByRole("row", { name: "Spelare 6 00:00 00:20 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await show(page, "Match");
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
@@ -286,7 +287,7 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Lila U12",
 	);
-	await create.click();
+	await confirmEasyRoster(page);
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
 	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Lila U12",
@@ -295,7 +296,11 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 	await expect(kickoff).toBeEnabled();
 	// Preserve a manually chosen lineup while testing invalid setup proposals.
 	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await page
+		.getByRole("button", {
+			name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		})
+		.click();
 	const chosenPlayer = page.getByRole("button", { name: "Spelare 5 på plan" });
 	await expect(chosenPlayer).toBeVisible();
 	await show(page, "Start");
@@ -367,7 +372,7 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 		element.querySelector('option[value="basketball.u13.v1"]')?.remove();
 	});
 	await profile.selectOption({ label: "Easy Basket Orange U11" });
-	await create.click();
+	await confirmEasyRoster(page);
 	await expect(kickoff).toBeEnabled();
 	await show(page, "Start");
 	await count.fill("6");
@@ -390,27 +395,40 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 			);
 		await show(page, "Match");
 		await expect(
-			page.getByRole("button", { name: "Spelare 8 på bänk" }),
+			page.getByRole("button", {
+				name: /^Spelare 8(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+			}),
 		).toBeVisible();
 		await show(page, "Start");
 	}
 	await show(page, "Match");
 	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
 	await expect(
-		page.getByRole("button", { name: "Spelare 5 på bänk" }),
+		page.getByRole("button", {
+			name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		}),
 	).toBeEnabled();
 	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
 	await expect(
-		page.getByRole("button", { name: "Spelare 5 på bänk" }),
-	).toBeDisabled();
+		page.getByRole("button", {
+			name: "Spelare 5 Ändra status på bänk",
+			exact: true,
+		}),
+	).toBeEnabled();
+	await expect(
+		page.getByRole("button", {
+			name: "Spelare 5 Byt in på bänk",
+			exact: true,
+		}),
+	).toHaveCount(0);
 	await show(page, "Start");
 	await count.fill("4");
 	await expect(kickoff).toBeDisabled();
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	await expect(
-		page.getByRole("button", { name: "Spelare 5 på bänk" }),
+		page.getByRole("button", {
+			name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		}),
 	).toHaveCount(0);
 	await expect(kickoff).toBeEnabled();
 	await expect(page.locator("#roster-notice")).toHaveText("");
@@ -438,7 +456,7 @@ test("rejects out-of-range roster sizes and cancels a lineup selection", async (
 test("all eight periods need an explicit end and a new start", async ({
 	page,
 }) => {
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	for (let period = 1; period <= 8; period++) {
 		await page.locator("#start").click();
 		await page.clock.fastForward(240000);
@@ -448,7 +466,11 @@ test("all eight periods need an explicit end and a new start", async ({
 		await page.getByRole("button", { name: "Avsluta period" }).click();
 		if (period === 1) {
 			await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
-			await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+			await page
+				.getByRole("button", {
+					name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+				})
+				.click();
 			await show(page, "Matchrapport");
 			await expect(
 				page.getByRole("list", { name: "Registrerade byten" }),
@@ -472,13 +494,13 @@ test("all eight periods need an explicit end and a new start", async ({
 	);
 	await expect(page.locator("#report-matched")).toHaveText("1");
 	await expect(
-		page.getByRole("row", { name: "Spelare 1 04:00 28:00" }),
+		page.getByRole("row", { name: "Spelare 1 04:00 28:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await expect(
-		page.getByRole("row", { name: "Spelare 5 28:00 04:00" }),
+		page.getByRole("row", { name: "Spelare 5 28:00 04:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await expect(
-		page.getByRole("row", { name: "Spelare 2 32:00 00:00" }),
+		page.getByRole("row", { name: "Spelare 2 32:00 00:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await show(page, "Match");
 	await expect(page.locator("#start")).toBeDisabled();
@@ -502,9 +524,7 @@ test("coach explicitly selects the national Blue profile and completes six perio
 	await expect(page.getByTestId("period")).toHaveText("—");
 	await expect(kickoff).toBeDisabled();
 	await count.fill("6");
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Basket");
 	await expect(page.locator("#panel-start #profile-title")).toHaveText(
 		"Easy Basket Blå U8–U9",
@@ -524,7 +544,11 @@ test("coach explicitly selects the national Blue profile and completes six perio
 		await expect(profile).toBeDisabled();
 		if (period === 1) {
 			await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
-			await page.getByRole("button", { name: "Spelare 4 på bänk" }).click();
+			await page
+				.getByRole("button", {
+					name: /^Spelare 4(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+				})
+				.click();
 			await show(page, "Matchrapport");
 			await expect(
 				page.getByRole("list", { name: "Registrerade byten" }),
@@ -538,10 +562,10 @@ test("coach explicitly selects the national Blue profile and completes six perio
 	await expect(page.getByTestId("elapsed")).toHaveText("24:00");
 	await show(page, "Matchrapport");
 	await expect(
-		page.getByRole("row", { name: "Spelare 1 04:00 20:00" }),
+		page.getByRole("row", { name: "Spelare 1 04:00 20:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await expect(
-		page.getByRole("row", { name: "Spelare 4 20:00 04:00" }),
+		page.getByRole("row", { name: "Spelare 4 20:00 04:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await show(page, "Match");
 	await expect(kickoff).toBeDisabled();
@@ -578,7 +602,7 @@ test("match remains local, preserves existing storage and is accessible", async 
 			),
 		).toBe(true);
 	}
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	await page.locator("#start").click();
 	await page.clock.fastForward(2000);
 	await expect(page.getByTestId("elapsed")).toHaveText("00:02");
@@ -631,9 +655,6 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	const bench = page.getByRole("region", { name: "På bänk" });
 	const markings = page.locator("#court-markings");
 	const profile = page.getByLabel("Matchprofil", { exact: true });
-	const create = page.getByRole("button", {
-		name: "Bekräfta trupp och fortsätt",
-	});
 	const expectCourtRatio = async (ratio: number) => {
 		const box = await markings.boundingBox();
 		expect(box).not.toBeNull();
@@ -682,7 +703,7 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 			}, count),
 		).toBe(true);
 	};
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	await expect(court).toHaveAccessibleDescription(/inte deras positioner/);
 	await expect(markings).toHaveAttribute("data-format", "reduced");
 	// Verify the diagram proportions, not the dimensions of a real court.
@@ -691,12 +712,14 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 		await page.setViewportSize({ width: 320, height: 640 });
 		await show(page, "Start");
 		await page.getByLabel("Antal spelare", { exact: true }).fill("20");
-		await create.click();
+		await confirmEasyRoster(page);
 		await expect(court.getByRole("button")).toHaveCount(4);
 		await expect(bench.getByRole("button")).toHaveCount(16);
 		await expectIntegratedUnassigned(4);
 		await expect(
-			bench.getByRole("button", { name: "Spelare 20 på bänk" }),
+			bench.getByRole("button", {
+				name: /^Spelare 20(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+			}),
 		).toBeVisible();
 		expect(
 			await page.evaluate(
@@ -707,7 +730,7 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	await show(page, "Start");
 	await profile.selectOption({ label: "Easy Basket Lila U12" });
 	await expect(markings).toHaveAttribute("data-format", "reduced");
-	await create.click();
+	await confirmEasyRoster(page);
 	await expect(markings).toHaveAttribute("data-format", "full");
 	await expect(court).toHaveAccessibleDescription(/Fullstor plan/);
 	if (testInfo.project.name === "phone") {
@@ -719,7 +742,7 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	await show(page, "Start");
 	await profile.selectOption({ label: "Easy Basket Blå U8–U9" });
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
-	await create.click();
+	await confirmEasyRoster(page);
 	await expect(markings).toHaveAttribute("data-format", "transverse");
 	await expect(court).toHaveAccessibleDescription(/Plan på tvären/);
 	await expect(court.getByRole("button")).toHaveCount(3);
@@ -774,7 +797,9 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 		await keyboardFocus(control);
 	};
 	const outgoing = court.getByRole("button", { name: "Spelare 1 på plan" });
-	const incoming = bench.getByRole("button", { name: "Spelare 4 på bänk" });
+	const incoming = bench.getByRole("button", {
+		name: /^Spelare 4(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+	});
 	if (testInfo.project.name === "tablet") {
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await expect(
@@ -815,7 +840,9 @@ test("confirmed court schematic and native lineup controls reflow and retain foc
 	await expect(replacement).toBeFocused();
 	if (testInfo.project.name === "tablet") await keyboardFocus(replacement);
 	await expect(
-		bench.getByRole("button", { name: "Spelare 1 på bänk" }),
+		bench.getByRole("button", {
+			name: /^Spelare 1(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		}),
 	).toHaveCount(1);
 	await expect(court.getByRole("button")).toHaveCount(3);
 	await expect(bench.getByRole("button")).toHaveCount(3);
@@ -887,7 +914,7 @@ test("optional coach placement plan is independent of lineup and match time", as
 			name: `Spelare ${player} ${spot} på plan`,
 			exact: true,
 		});
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	await expect(toggle).toHaveAttribute("aria-pressed", "false");
 	await expect(
 		page.getByText("Anfallsriktning", { exact: false }),
@@ -903,7 +930,7 @@ test("optional coach placement plan is independent of lineup and match time", as
 				court !== null &&
 				bench !== null &&
 				Boolean(
-					button.compareDocumentPosition(court) &
+					bench.compareDocumentPosition(button) &
 						Node.DOCUMENT_POSITION_FOLLOWING,
 				) &&
 				Boolean(
@@ -933,12 +960,14 @@ test("optional coach placement plan is independent of lineup and match time", as
 	} else {
 		await page.getByLabel("Antal spelare", { exact: true }).fill("9");
 	}
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	if (testInfo.project.name === "phone") {
 		await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
-		await page.getByRole("button", { name: "Spelare 20 på bänk" }).click();
+		await page
+			.getByRole("button", {
+				name: /^Spelare 20(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+			})
+			.click();
 	}
 	await expect(toggle).toHaveAttribute("aria-pressed", "false");
 	await toggle.click();
@@ -1062,8 +1091,8 @@ test("optional coach placement plan is independent of lineup and match time", as
 		).toBe(true);
 		expect(
 			await page.locator("#plan-markers").evaluate((grid, expectedCount) => {
-				const markers = Array.from(grid.children).filter(
-					(marker) => marker.textContent,
+				const markers = Array.from(
+					grid.querySelectorAll<HTMLButtonElement>("button[data-spot]"),
 				);
 				const bounds = grid.getBoundingClientRect();
 				return (
@@ -1072,13 +1101,14 @@ test("optional coach placement plan is independent of lineup and match time", as
 						const box = marker.getBoundingClientRect();
 						const x = (box.left + box.width / 2 - bounds.left) / bounds.width;
 						const y = (box.top + box.height / 2 - bounds.top) / bounds.height;
-						const spot = (marker as HTMLElement).dataset.spot;
+						const spot = marker.dataset.spot;
 						const correctPosition =
 							(spot === "upper-left" && x < 1 / 3 && y < 1 / 3) ||
 							(spot === "lower-right" && x > 2 / 3 && y > 2 / 3) ||
 							(spot === "middle-left" && x < 1 / 3 && y > 1 / 3 && y < 2 / 3);
 						return (
 							correctPosition &&
+							Boolean(marker.textContent?.trim()) &&
 							box.width >= 48 &&
 							box.height >= 48 &&
 							Number.parseFloat(getComputedStyle(marker).fontSize) >= 16 &&
@@ -1123,6 +1153,13 @@ test("optional coach placement plan is independent of lineup and match time", as
 		"aria-pressed",
 		"false",
 	);
+	await expect(onCourt(1, "Vänster hörn")).toHaveAttribute(
+		"aria-pressed",
+		"false",
+	);
+	await expect(page.locator("#availability-context")).toBeHidden();
+	await expect(page.getByRole("button", { name: "Avbryt val" })).toBeHidden();
+
 	await expect(page.getByTestId("elapsed")).toHaveText("00:10");
 	await show(page, "Matchrapport");
 	await expect(
@@ -1152,7 +1189,9 @@ test("optional coach placement plan is independent of lineup and match time", as
 			element.matches(":focus-visible"),
 		),
 	).toBe(true);
-	const incoming = page.getByRole("button", { name: "Spelare 5 på bänk" });
+	const incoming = page.getByRole("button", {
+		name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+	});
 	for (let step = 0; step < 8; step++) {
 		await page.keyboard.press("Tab");
 		if (await incoming.evaluate((node) => node === document.activeElement))
@@ -1178,15 +1217,15 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await expect(page.getByTestId("elapsed")).toHaveText("00:20");
 	await show(page, "Matchrapport");
 	await expect(
-		page.getByRole("row", { name: "Spelare 1 00:10 00:10" }),
+		page.getByRole("row", { name: "Spelare 1 00:10 00:10 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await expect(
-		page.getByRole("row", { name: "Spelare 5 00:10 00:10" }),
+		page.getByRole("row", { name: "Spelare 5 00:10 00:10 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await show(page, "Match");
 	await onCourt(5, "Vänster hörn").click();
 	await page
-		.getByRole("button", { name: "Spelare 1 på bänk", exact: true })
+		.getByRole("button", { name: "Spelare 1 Byt in på bänk", exact: true })
 		.click();
 	await expect(position(1)).toHaveValue("upper-left");
 	await toggle.click();
@@ -1201,7 +1240,7 @@ test("optional coach placement plan is independent of lineup and match time", as
 	await page.getByRole("button", { name: "Avsluta period" }).click();
 	await onCourt(2, "Vänster hörn").click();
 	await page
-		.getByRole("button", { name: "Spelare 6 på bänk", exact: true })
+		.getByRole("button", { name: "Spelare 6 Byt in på bänk", exact: true })
 		.click();
 	await expect(onCourt(6, "Vänster hörn")).toBeFocused();
 	await expect(page.locator("#last-event")).toHaveAttribute(
@@ -1285,7 +1324,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	await create.click();
 	await expect(start).toBeDisabled();
 	await name(1).fill(" Demo A ");
-	await create.click();
+	await confirmEasyRoster(page);
 	await expect(start).toBeEnabled();
 	await show(page, "Start");
 	await name(2).fill("Demo B edited");
@@ -1317,7 +1356,9 @@ test("named roster confirmation preserves numeric identity and local labels", as
 		page.getByRole("list", { name: "Spelare på plan", exact: true }),
 	).toContainText("<Test> (3)");
 	await expect(
-		bench.getByRole("button", { name: "Spelare 5: Demo A på bänk" }),
+		bench.getByRole("button", {
+			name: "Spelare 5 Demo A Ändra status på bänk",
+		}),
 	).toBeVisible();
 	// Visible tokens must have actual DOM whitespace, not CSS-only separation.
 	const neutralNamed = court.getByRole("button", {
@@ -1326,10 +1367,12 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	expect(await neutralNamed.textContent()).toBe("2 Demo B");
 	await expect(neutralNamed).toHaveAccessibleName("Spelare 2: Demo B på plan");
 	const benchNamed = bench.getByRole("button", {
-		name: "Spelare 5: Demo A på bänk",
+		name: "Spelare 5 Demo A Ändra status på bänk",
 	});
-	expect(await benchNamed.textContent()).toBe("5 Demo A");
-	await expect(benchNamed).toHaveAccessibleName("Spelare 5: Demo A på bänk");
+	expect(await benchNamed.textContent()).toBe("5 Demo A Ändra status");
+	await expect(benchNamed).toHaveAccessibleName(
+		"Spelare 5 Demo A Ändra status på bänk",
+	);
 	await show(page, "Start");
 	await mode.selectOption("numbered");
 	await expect(start).toBeDisabled();
@@ -1338,7 +1381,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 		court.getByRole("button", { name: "Spelare 1: Demo A på plan" }),
 	).toBeVisible();
 	await show(page, "Start");
-	await create.click();
+	await confirmEasyRoster(page);
 	await expect(
 		court.getByRole("button", { name: "Spelare 1 på plan" }),
 	).toBeVisible();
@@ -1356,7 +1399,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 			),
 		).toBe(true);
 	}
-	await create.click();
+	await confirmEasyRoster(page);
 	await page.getByRole("button", { name: "Planera placeringar" }).click();
 	await page.getByLabel("Placering för Demo A (1)").selectOption("upper-left");
 	await page
@@ -1387,7 +1430,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	await page.keyboard.press("Space");
 	await expect(page.locator("#selection")).toContainText("Demo A (1) vald");
 	await bench
-		.getByRole("button", { name: "Spelare 5: Demo A på bänk" })
+		.getByRole("button", { name: "Spelare 5 Demo A Byt in på bänk" })
 		.click();
 	await expect(
 		assigned.getByRole("button", {
@@ -1406,7 +1449,9 @@ test("named roster confirmation preserves numeric identity and local labels", as
 		}),
 	).toHaveAttribute("data-spot", "lower-right");
 	await expect(
-		bench.getByRole("button", { name: "Spelare 1: Demo A på bänk" }),
+		bench.getByRole("button", {
+			name: "Spelare 1 Demo A Ändra status på bänk",
+		}),
 	).toBeVisible();
 	await show(page, "Matchrapport");
 	await expect(
@@ -1414,7 +1459,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	).toContainText("Demo A (1) ut, Demo A (5) in");
 	await show(page, "Matchrapport");
 	await expect(
-		page.getByRole("row", { name: "Demo A (1) 00:10 00:00" }),
+		page.getByRole("row", { name: "Demo A (1) 00:10 00:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await show(page, "Match");
 
@@ -1446,7 +1491,7 @@ test("named roster confirmation preserves numeric identity and local labels", as
 	await selectOrangeU11(page);
 	await expect(mode).toHaveValue("numbered");
 	await expect(name(1)).toBeHidden();
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	await expect(
 		court.getByRole("button", { name: "Spelare 1 på plan" }),
 	).toBeVisible();
@@ -1463,14 +1508,12 @@ test("hoop-relative plan keeps all spots readable with duplicate names and playe
 		await page.getByLabel("Nytt namn").fill(duplicate);
 		await page.getByRole("button", { name: "Lägg till" }).click();
 	}
-	await page
-		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
-		.click();
+	await confirmEasyRoster(page);
 	await page
 		.getByRole("button", { name: `Spelare 4: ${duplicate} på plan` })
 		.click();
 	await page
-		.getByRole("button", { name: `Spelare 20: ${duplicate} på bänk` })
+		.getByRole("button", { name: `Spelare 20 ${duplicate} Byt in på bänk` })
 		.click();
 	await page.getByRole("button", { name: "Planera placeringar" }).click();
 	const direction = page.getByText("Anfallsriktning", { exact: false });
@@ -1605,6 +1648,78 @@ test("hoop-relative plan keeps all spots readable with duplicate names and playe
 	expect(
 		await page.evaluate(() => document.documentElement.scrollWidth),
 	).toBeLessThanOrEqual(320);
+	await grid
+		.getByRole("button", {
+			name: `Spelare 20: ${duplicate} Höger yta på plan`,
+			exact: true,
+		})
+		.click();
+	await expect(page.locator("#player-change-20")).toHaveText("Ut (vald)");
+	await expect(page.locator("#player-change-20")).toBeVisible();
+	const geometryIssues = await grid.evaluate((grid) => {
+		const bounds = grid.getBoundingClientRect();
+		const tiles = [...grid.querySelectorAll(".player-tile")];
+		const issues: string[] = [];
+		const boxText = (box: DOMRect) => JSON.stringify(box.toJSON());
+		const fits = (box: DOMRect, container: DOMRect) =>
+			box.left >= container.left &&
+			box.right <= container.right &&
+			box.top >= container.top &&
+			box.bottom <= container.bottom;
+		if (tiles.length !== 4) issues.push(`tile count: ${tiles.length}`);
+		for (const [index, tile] of tiles.entries()) {
+			const box = tile.getBoundingClientRect();
+			const button = tile.querySelector("button");
+			const change = tile.querySelector<HTMLElement>(".player-change");
+			const id = button?.dataset.player ?? String(index);
+			if (!button || !change) {
+				issues.push(`tile ${id}: missing button or marker`);
+				continue;
+			}
+			if (!fits(box, bounds))
+				issues.push(
+					`tile ${id}: ${boxText(box)} outside court ${boxText(bounds)}`,
+				);
+			const buttonBox = button.getBoundingClientRect();
+			if (
+				!fits(buttonBox, box) ||
+				buttonBox.width < 48 ||
+				buttonBox.height < 48
+			)
+				issues.push(
+					`button ${id}: ${boxText(buttonBox)} outside tile ${boxText(box)} or smaller than 48px`,
+				);
+			if (!change.hidden) {
+				const changeBox = change.getBoundingClientRect();
+				if (!fits(changeBox, box) || changeBox.top < buttonBox.bottom)
+					issues.push(
+						`marker ${id}: ${boxText(changeBox)} outside tile ${boxText(box)} or overlaps button ${boxText(buttonBox)}`,
+					);
+				if (
+					change.scrollWidth > change.clientWidth ||
+					change.scrollHeight > change.clientHeight
+				)
+					issues.push(
+						`marker ${id}: clipped ${change.scrollWidth}x${change.scrollHeight} in ${change.clientWidth}x${change.clientHeight}`,
+					);
+			}
+			for (const other of tiles.slice(index + 1)) {
+				const next = other.getBoundingClientRect();
+				if (
+					!(
+						box.right <= next.left ||
+						box.left >= next.right ||
+						box.bottom <= next.top ||
+						box.top >= next.bottom
+					)
+				)
+					issues.push(`tile ${id}: ${boxText(box)} overlaps ${boxText(next)}`);
+			}
+		}
+		return issues;
+	});
+	expect(geometryIssues).toEqual([]);
+	await page.getByRole("button", { name: "Avbryt val" }).click();
 	await page.getByRole("button", { name: "Planera placeringar" }).click();
 	await expect(direction).toBeHidden();
 	await expect(grid.getByRole("button")).toHaveCount(0);
@@ -1669,12 +1784,18 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	await expect(count).toHaveValue("7");
 	await page.getByRole("button", { name: "Öka antal spelare" }).click();
 	await expect(count).toHaveValue("8");
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	await expect(matchTab).toBeFocused();
 	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await page
+		.getByRole("button", {
+			name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		})
+		.click();
 	await show(page, "Start");
-	await confirmRoster(page);
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	await expect(
 		page.getByRole("button", { name: "Spelare 5 på plan" }),
 	).toBeVisible();
@@ -1698,7 +1819,7 @@ test("tabs keep the match state and provide a keyboard path through the report",
 	await expect(reportTab).toBeFocused();
 	await page.clock.fastForward(10000);
 	await expect(
-		page.getByRole("row", { name: "Spelare 5 00:20 00:00" }),
+		page.getByRole("row", { name: "Spelare 5 00:20 00:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await page.keyboard.press("ArrowLeft");
 	await expect(matchTab).toBeFocused();
@@ -1731,7 +1852,7 @@ test("accepted placement revisions and explicit reversal remain separate from ac
 		},
 	],
 }, async ({ page }) => {
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	const toggle = page.getByRole("button", { name: "Planera placeringar" });
 	const apply = page.getByRole("button", { name: "Bekräfta placeringar" });
 	const rows = page.locator("#tactical-revisions li");
@@ -1753,13 +1874,32 @@ test("accepted placement revisions and explicit reversal remain separate from ac
 	await page
 		.getByRole("button", { name: "Spelare 2 Höger vinge på plan", exact: true })
 		.click();
-	await page.getByRole("button", { name: "Ångra senaste planändring" }).click();
+	await expect(page.locator("#availability-context")).toBeHidden();
+	await expect(page.getByRole("button", { name: "Avbryt val" })).toBeHidden();
+	await page
+		.getByRole("button", { name: "Spelare 1 Höger vinge på plan", exact: true })
+		.click();
+	await expect(page.locator("#availability-context")).toBeVisible();
+	const reverse = page.getByRole("button", {
+		name: "Ångra senaste planändring",
+	});
+	await reverse.click();
+	await expect(reverse).toBeFocused();
+	await expect(
+		page.getByRole("button", {
+			name: "Spelare 1 Vänster vinge på plan",
+			exact: true,
+		}),
+	).toHaveAttribute("aria-pressed", "false");
+	await expect(page.locator("#availability-context")).toBeHidden();
+	await expect(page.getByRole("button", { name: "Avbryt val" })).toBeHidden();
+
 	await expect(page.getByTestId("elapsed")).toHaveText("00:10");
 	await show(page, "Matchrapport");
 	await expect(rows).toHaveCount(3);
 	await expect(rows.nth(2)).toContainText("Återför ändring 2");
 	await expect(
-		page.getByRole("row", { name: "Spelare 1 00:10 00:00" }),
+		page.getByRole("row", { name: "Spelare 1 00:10 00:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await expect(page.locator("#substitutions li")).toHaveCount(0);
 	await show(page, "Match");
@@ -1778,7 +1918,7 @@ test("coach reviews, edits and confirms a suggested placement without changing m
 	const position = (player: number) =>
 		page.getByLabel(`Placering för spelare ${player}`, { exact: true });
 	const markers = page.locator("#plan-markers").getByRole("button");
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	await expect(suggest).toBeHidden();
 	await toggle.click();
 	await suggest.click();
@@ -1808,7 +1948,7 @@ test("coach reviews, edits and confirms a suggested placement without changing m
 			.getByRole("listitem"),
 	).toHaveCount(0);
 	await expect(
-		page.getByRole("row", { name: "Spelare 1 00:10 00:00" }),
+		page.getByRole("row", { name: "Spelare 1 00:10 00:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await show(page, "Match");
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
@@ -1828,7 +1968,7 @@ test("opt-in rotation advice respects the period boundary and records only coach
 }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	const toggle = page.getByRole("button", { name: "Visa bytesförslag" });
 	const apply = page.getByRole("button", { name: "Bekräfta föreslagna byten" });
 	const refresh = page.getByRole("button", { name: "Föreslå byten" });
@@ -1879,10 +2019,18 @@ test("opt-in rotation advice respects the period boundary and records only coach
 	await expect(announcement).toBeEmpty();
 	expect(await mutations.evaluate((value) => value.count())).toBe(2);
 	await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await page
+		.getByRole("button", {
+			name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		})
+		.click();
 	await expect(apply).toBeHidden();
 	await page.getByRole("button", { name: "Spelare 5 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 4 på bänk" }).click();
+	await page
+		.getByRole("button", {
+			name: /^Spelare 4(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		})
+		.click();
 	await expect(apply).toBeHidden();
 	await expect(announcement).toBeEmpty();
 	await refresh.click();
@@ -1892,7 +2040,11 @@ test("opt-in rotation advice respects the period boundary and records only coach
 	await refresh.click();
 	expect(await mutations.evaluate((value) => value.count())).toBe(3);
 	await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await page
+		.getByRole("button", {
+			name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		})
+		.click();
 	await expect(apply).toBeHidden();
 	await expect(announcement).toBeEmpty();
 	expect(await mutations.evaluate((value) => value.count())).toBe(4);
@@ -1949,7 +2101,7 @@ test("opt-in rotation advice respects the period boundary and records only coach
 		"04:00 · Period 1 · 3 ut, 6 in · Periodpaus",
 	]);
 	await expect(
-		page.getByRole("row", { name: "Spelare 3 04:00 04:00" }),
+		page.getByRole("row", { name: "Spelare 3 04:00 04:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await show(page, "Match");
 	await page.clock.resume();
@@ -1970,7 +2122,7 @@ test("report distinguishes unconfirmed, unmeasured and partial participation", a
 	await expect(report.locator("#report-status")).toBeHidden();
 	await show(page, "Start");
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	await show(page, "Matchrapport");
 	await expect(report.locator("#report-status")).toHaveText(
 		"Matchen har inte startat.",
@@ -1990,9 +2142,32 @@ test("report distinguishes unconfirmed, unmeasured and partial participation", a
 	await expect(report.locator("#report-played")).toHaveText("4 av 6");
 	await expect(report.locator("#report-spread")).toHaveText("00:10");
 	await expect(table).toBeVisible();
+	await expect(table.getByRole("columnheader")).toHaveText([
+		"Spelare",
+		"Speltid",
+		"Vilotid",
+		"Inte på plats",
+		"Ej tillgänglig",
+		"Okänd",
+	]);
+	const timeCells = table.locator("tbody tr").first().getByRole("cell");
+	await expect(timeCells).toHaveCount(5);
+	const bounds = await timeCells.evaluateAll((cells) =>
+		cells.map((cell) => ({
+			left: cell.getBoundingClientRect().left,
+			right: cell.getBoundingClientRect().right,
+		})),
+	);
+	expect(bounds.every(({ left, right }) => left >= 0 && right <= 320)).toBe(
+		true,
+	);
 	await show(page, "Match");
 	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await page
+		.getByRole("button", {
+			name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		})
+		.click();
 	await page.clock.fastForward(10000);
 	await show(page, "Matchrapport");
 	await expect(report.locator("#report-played")).toHaveText("5 av 6");
@@ -2014,7 +2189,7 @@ test("preliminary rotation preview follows the running clock and observed change
 }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	const toggle = page.getByRole("button", { name: "Visa bytesförslag" });
 	const apply = page.getByRole("button", { name: "Bekräfta föreslagna byten" });
 	const advice = page.locator("#rotation-status");
@@ -2041,7 +2216,7 @@ test("preliminary rotation preview follows the running clock and observed change
 	await show(page, "Matchrapport");
 	await expect(events).toHaveCount(0);
 	await expect(
-		page.getByRole("row", { name: "Spelare 1 03:00 00:00" }),
+		page.getByRole("row", { name: "Spelare 1 03:00 00:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await show(page, "Match");
 	await page.getByRole("button", { name: "Stoppa klockan" }).click();
@@ -2051,7 +2226,11 @@ test("preliminary rotation preview follows the running clock and observed change
 	await page.getByRole("button", { name: "Återuppta klockan" }).click();
 	await expect(advice).toContainText("Preliminärt");
 	await page.getByRole("button", { name: "Spelare 4 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await page
+		.getByRole("button", {
+			name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		})
+		.click();
 	await expect(page.locator("#rotation-out").getByRole("listitem")).toHaveText([
 		"Spelare 2",
 		"Spelare 3",
@@ -2081,7 +2260,7 @@ test("preliminary rotation preview follows the running clock and observed change
 		"03:00 · Period 1 · 4 ut, 5 in · Avvikelse: byte under period",
 	);
 	await expect(
-		page.getByRole("row", { name: "Spelare 5 01:00 03:00" }),
+		page.getByRole("row", { name: "Spelare 5 01:00 03:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await show(page, "Match");
 	await page.clock.resume();
@@ -2095,7 +2274,7 @@ test("the compact match clock exposes one relevant action, clear cues and cumula
 	page,
 }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	const clock = page.locator("#clock-card");
 	const action = clock.locator(".actions button:visible");
 	const timer = page.getByRole("timer", { name: "Spelad tid" });
@@ -2150,7 +2329,11 @@ test("the compact match clock exposes one relevant action, clear cues and cumula
 	await expect(page.getByTestId("remaining")).toHaveText("04:00");
 	await page.clock.fastForward(10000);
 	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
-	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await page
+		.getByRole("button", {
+			name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		})
+		.click();
 	await expect(timer).toHaveText("04:10");
 	await action.click();
 	await page.clock.resume();
@@ -2240,7 +2423,7 @@ test("period change remains keyboard accessible with user text spacing in a narr
 		await expectVisibleFocus(control);
 	};
 	await expectReflow();
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	const action = page.locator("#clock-card .actions button:visible");
 	await tabTo(action);
 	await page.keyboard.press("Enter");
@@ -2255,7 +2438,9 @@ test("period change remains keyboard accessible with user text spacing in a narr
 	await expectReflow();
 
 	const outgoing = page.getByRole("button", { name: "Spelare 1 på plan" });
-	const incoming = page.getByRole("button", { name: "Spelare 5 på bänk" });
+	const incoming = page.getByRole("button", {
+		name: /^Spelare 5(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+	});
 	await tabTo(outgoing);
 	await page.keyboard.press("Space");
 	await expect(outgoing).toHaveAttribute("aria-pressed", "true");
@@ -2278,10 +2463,10 @@ test("period change remains keyboard accessible with user text spacing in a narr
 	).toBeVisible();
 	await expect(page.locator("#report-matched")).toHaveText("1");
 	await expect(
-		page.getByRole("row", { name: "Spelare 1 04:00 00:00" }),
+		page.getByRole("row", { name: "Spelare 1 04:00 00:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await expect(
-		page.getByRole("row", { name: "Spelare 5 00:00 04:00" }),
+		page.getByRole("row", { name: "Spelare 5 00:00 04:00 00:00 00:00 00:00" }),
 	).toBeVisible();
 	await expectReflow();
 	await page.clock.resume();
@@ -2304,7 +2489,7 @@ test("rotation lists retain full named identities and selection cancellation has
 		await page.getByLabel("Nytt namn").fill(long);
 		await page.getByRole("button", { name: "Lägg till" }).click();
 	}
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	const toggle = page.getByRole("button", { name: "Visa bytesförslag" });
 	const out = page.getByRole("list", { name: "Ut", exact: true });
 	const into = page.getByRole("list", { name: "In", exact: true });
@@ -2326,6 +2511,12 @@ test("rotation lists retain full named identities and selection cancellation has
 		`${long} (5)`,
 		`${long} (6)`,
 	]);
+	await expect(page.locator("#on-court #player-change-3")).toHaveText(
+		"Ut (förslag)",
+	);
+	await expect(page.locator("#bench #player-change-5")).toHaveText(
+		"In (förslag)",
+	);
 	await expect(apply).toBeHidden();
 	expect(
 		await page.evaluate(() => document.documentElement.scrollWidth),
@@ -2335,6 +2526,9 @@ test("rotation lists retain full named identities and selection cancellation has
 	expect(await first?.evaluate((node) => node.isConnected)).toBe(true);
 	await selected.click();
 	await expect(selected).toHaveAttribute("aria-pressed", "true");
+	await expect(page.locator("#player-change-1")).toHaveText("Ut (vald)");
+	await expect(selected).toHaveAccessibleDescription(/Ut \(vald\)/);
+	await expect(selected.locator(".player-change")).toHaveCount(0);
 	await expect(cancel).toBeVisible();
 	await cancel.focus();
 	await page.keyboard.press("Enter");
@@ -2350,6 +2544,7 @@ test("rotation lists retain full named identities and selection cancellation has
 	await toggle.click();
 	await expect(out).toBeHidden();
 	await expect(into).toBeHidden();
+	await expect(page.locator(".player-change:visible")).toHaveCount(0);
 	await toggle.click();
 	await page.clock.fastForward(58000);
 	await expect(out).toBeHidden();
@@ -2435,7 +2630,7 @@ test("Rules show selected profile rules before confirmation and separate develop
 		}),
 	).toContainText("Rekommendation ·");
 	await show(page, "Start");
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	await show(page, "Regler och råd");
 	await expect(panel.locator("#rules-profile-content")).toContainText(
 		"Lila U12",
@@ -2495,7 +2690,7 @@ test("visual byteskontroll follows real time and only announces checkpoint trans
 }, async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	const reminder = page.locator("#rotation-reminder");
 	const cue = page.locator("#rotation-reminder-message");
 	const countdown = page.locator("#rotation-reminder-time");
@@ -2698,7 +2893,7 @@ test("no-change and final-period reminders do not imply a substitution", {
 	],
 }, async ({ page }) => {
 	await page.getByLabel("Antal spelare", { exact: true }).fill("4");
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	const reminder = page.locator("#rotation-reminder");
 	const cue = page.locator("#rotation-reminder-message");
 	const apply = page.getByRole("button", { name: "Bekräfta föreslagna byten" });
@@ -2736,7 +2931,7 @@ test("the optional reminder pulse is finite and only starts on new checkpoints",
 }, async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	await page.getByRole("button", { name: "Visa bytesförslag" }).click();
 	await page.locator("#start").click();
 	const reminder = page.locator("#rotation-reminder");
@@ -2796,33 +2991,35 @@ test("pre-match selection blocks undercapacity and preserves a reversible explic
 	annotation: [{ type: "requirement", description: "#473" }],
 }, async ({ page }) => {
 	const choice = (id: number) =>
-		page.getByRole("checkbox", { name: `Välj spelare ${id}`, exact: true });
+		page.getByRole("combobox", { name: `Välj spelare ${id}`, exact: true });
 	const count = page.getByLabel("Antal spelare", { exact: true });
 	await count.fill("6");
 	await expect(page.locator("#roster-selection-count")).toHaveText(
 		"6 av 6 spelare valda",
 	);
 	await choice(2).focus();
-	await page.keyboard.press("Space");
-	await expect(choice(2)).not.toBeChecked();
+	await page.keyboard.press("ArrowDown");
+	await expect(choice(2)).toHaveValue("excluded");
 	await expect(choice(2)).toBeFocused();
-	await choice(4).uncheck();
-	await choice(6).uncheck();
+	await choice(4).selectOption("excluded");
+	await choice(6).selectOption("excluded");
 	await expect(page.locator("#roster-selection-count")).toHaveText(
 		"3 av 6 spelare valda",
 	);
 	await expect(page.locator("#roster-notice")).toHaveText(
 		"Välj minst 4 spelare.",
 	);
-	await confirmRoster(page);
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	await expect(
 		page.getByRole("tab", { name: "Start", exact: true }),
 	).toHaveAttribute("aria-selected", "true");
-	await choice(4).check();
+	await choice(4).selectOption("selected");
 	await expect(page.locator("#roster-selection-count")).toHaveText(
 		"4 av 6 spelare valda",
 	);
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	await expect(page.locator("#on-court button")).toHaveCount(4);
 	await expect(page.locator("#bench button")).toHaveCount(0);
 	await page.locator("#start").click();
@@ -2831,7 +3028,7 @@ test("pre-match selection blocks undercapacity and preserves a reversible explic
 	await expect(page.locator("#participation tr")).toHaveCount(4);
 	await show(page, "Start");
 	await expect(choice(2)).toBeDisabled();
-	await expect(choice(2)).not.toBeChecked();
+	await expect(choice(2)).toHaveValue("excluded");
 });
 
 test("equal-size duplicate-name selection requires confirmation and existing tactical consent", {
@@ -2852,22 +3049,38 @@ test("equal-size duplicate-name selection requires confirmation and existing tac
 		await page.getByRole("button", { name: "Lägg till", exact: true }).click();
 	}
 	await page
-		.getByRole("checkbox", { name: "Välj spelare 3: Kim", exact: true })
-		.uncheck();
+		.getByRole("combobox", { name: "Välj spelare 3: Kim", exact: true })
+		.selectOption("excluded");
 	await page
 		.getByRole("button", { name: "Ta bort spelare 1", exact: true })
 		.click();
-	const first = page.getByRole("checkbox", {
-		name: "Välj spelare 1: Kim",
-		exact: true,
-	});
-	const second = page.getByRole("checkbox", {
+	const first = page.getByRole("combobox", {
 		name: "Välj spelare 2: Kim",
 		exact: true,
 	});
-	await expect(first).toBeChecked();
-	await expect(second).not.toBeChecked();
-	await confirmRoster(page);
+	const second = page.getByRole("combobox", {
+		name: "Välj spelare 3: Kim",
+		exact: true,
+	});
+	await expect(first).toHaveValue("selected");
+	await expect(second).toHaveValue("excluded");
+	await expect(page.getByLabel("Namn för spelare 3")).toHaveValue("Kim");
+	await expect(
+		page.locator('#roster-selection-rows [data-player-card="3"]'),
+	).toHaveCount(1);
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	const manuallyUnknown = page.getByRole("combobox", {
+		name: "D Fiction (7) tillgänglighet",
+	});
+	await manuallyUnknown.selectOption("unknown");
+	await page.getByRole("button", { name: "Alla valda på plats" }).click();
+	await expect(manuallyUnknown).toHaveValue("unknown");
+	await page.getByRole("button", { name: "Bekräfta tillgänglighet" }).click();
+	await expect(
+		page.getByRole("button", { name: "Spelare 7 D Fiction Okänd" }),
+	).toBeVisible();
 	await page
 		.getByRole("button", { name: "Planera placeringar", exact: true })
 		.click();
@@ -2879,8 +3092,8 @@ test("equal-size duplicate-name selection requires confirmation and existing tac
 		.click();
 	await expect(page.locator("#tactical-revisions li")).toHaveCount(1);
 	await show(page, "Start");
-	await first.uncheck();
-	await second.check();
+	await first.selectOption("excluded");
+	await second.selectOption("selected");
 	await expect(page.locator("#roster-selection-count")).toHaveText(
 		"5 av 6 spelare valda",
 	);
@@ -2888,13 +3101,15 @@ test("equal-size duplicate-name selection requires confirmation and existing tac
 		"Bekräfta spelarvalet på Start före matchstart.",
 	);
 	await expect(page.locator("#start")).toBeDisabled();
-	await first.check();
-	await second.uncheck();
+	await first.selectOption("selected");
+	await second.selectOption("excluded");
 	await expect(page.locator("#start")).toBeEnabled();
-	await first.uncheck();
-	await second.check();
+	await first.selectOption("excluded");
+	await second.selectOption("selected");
 	page.once("dialog", (dialog) => dialog.dismiss());
-	await confirmRoster(page);
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	await expect(
 		page.getByRole("tab", { name: "Start", exact: true }),
 	).toHaveAttribute("aria-selected", "true");
@@ -2902,7 +3117,7 @@ test("equal-size duplicate-name selection requires confirmation and existing tac
 	await expect(page.locator("#tactical-revisions li")).toHaveCount(1);
 	await show(page, "Start");
 	page.once("dialog", (dialog) => dialog.accept());
-	await confirmRoster(page);
+	await confirmEasyRoster(page);
 	await expect(page.locator("#start")).toBeEnabled();
 	await expect(page.locator("#plan-markers button")).toHaveCount(0);
 	await show(page, "Matchrapport");
@@ -2915,13 +3130,334 @@ test("senior setup ignores Easy Basket candidate selection and keeps its existin
 }, async ({ page }) => {
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
 	await page
-		.getByRole("checkbox", { name: "Välj spelare 2", exact: true })
-		.uncheck();
+		.getByRole("combobox", { name: "Välj spelare 2", exact: true })
+		.selectOption("excluded");
 	await page
 		.getByLabel("Matchprofil", { exact: true })
 		.selectOption("basketball.standard-senior-fiba-2026-v1-1.v1");
 	await expect(page.locator("#roster-selection")).toBeHidden();
-	await confirmRoster(page);
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
 	await expect(page.locator("#on-court button")).toHaveCount(5);
 	await expect(page.locator("#bench button")).toHaveCount(1);
+});
+
+test("observed eligibility, vacancy fill and return conserve actual match time", {
+	tag: ["@business", "@critical"],
+	annotation: [{ type: "requirement", description: "#473 #426" }],
+}, async ({ page }) => {
+	await expect(
+		page.getByRole("heading", { name: "Basket", level: 1 }),
+	).toBeVisible();
+	const caution = page.getByText(
+		"Kontrollera lokala tävlingsregler och följ matchens tidtagare. Detta är tränarens egen matchnotering.",
+		{ exact: true },
+	);
+	await expect(caution).toBeVisible();
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await expect(
+		page.locator("#roster-selection-rows [data-player-card]"),
+	).toHaveCount(6);
+	await expect(
+		page.getByRole("combobox", { name: "Spelare 1 tillgänglighet" }),
+	).toHaveValue("");
+	await expect(
+		page.getByRole("combobox", { name: "Spelare 1 tillgänglighet" }),
+	).toBeDisabled();
+	await page
+		.getByRole("combobox", { name: "Välj spelare 6", exact: true })
+		.selectOption("expectedLater");
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	const confirmation = page.getByRole("button", {
+		name: "Bekräfta tillgänglighet",
+	});
+	await expect(
+		page.getByRole("heading", { name: "Dagens tillgänglighet" }),
+	).toBeVisible();
+	await expect(confirmation).toBeDisabled();
+	await page.getByRole("button", { name: "Alla valda på plats" }).click();
+	await expect(confirmation).toBeDisabled();
+	await page.getByRole("button", { name: "Öka antal spelare" }).click();
+	await expect(confirmation).toBeHidden();
+	await expect(page.locator("#easy-availability-setup")).toBeHidden();
+	await expect(page.locator("#easy-availability-confirm")).toBeDisabled();
+	await page.getByRole("button", { name: "Minska antal spelare" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	await expect(confirmation).toBeDisabled();
+	const status = (id: number) =>
+		page.getByRole("combobox", { name: `Spelare ${id} tillgänglighet` });
+	await expect(
+		page
+			.locator('#roster-selection-rows [data-player-card="6"]')
+			.getByRole("combobox"),
+	).toHaveCount(2);
+	await expect(status(6)).toHaveValue("");
+	await status(5).selectOption("unknown");
+	await status(4).selectOption("unavailable");
+	await status(4).selectOption("");
+	await page.getByRole("button", { name: "Alla valda på plats" }).click();
+	await expect(status(4)).toHaveValue("");
+	await status(4).selectOption("available");
+	await expect(status(5)).toHaveValue("unknown");
+	await expect(status(6)).toHaveValue("");
+	await status(6).selectOption("notArrived");
+	await status(1).selectOption("unavailable");
+	await status(2).selectOption("unavailable");
+	await expect(confirmation).toBeDisabled();
+	await status(1).selectOption("available");
+	await status(2).selectOption("available");
+	await confirmation.click();
+	await expect(page.locator("#on-court button")).toHaveCount(4);
+	await expect(
+		page.getByRole("button", {
+			name: /^Spelare 6(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		}),
+	).toHaveCount(0);
+	await page.locator("#start").click();
+	await page.clock.fastForward(10000);
+	await expect(page.locator("#waiting-players")).toContainText("Inte på plats");
+	await page.setViewportSize({ width: 1100, height: 900 });
+	const desktop = await page.locator("#match-content").evaluate((content) => {
+		const clock = content.querySelector("#clock-card")?.getBoundingClientRect();
+		const board = content.getBoundingClientRect();
+		if (!clock) throw new Error("Missing match clock");
+		return { clock: clock.width, content: board.width };
+	});
+	expect(desktop.clock).toBeGreaterThanOrEqual(desktop.content - 1);
+	for (const viewport of [
+		{ width: 320, height: 640 },
+		{ width: 390, height: 844 },
+	]) {
+		await page.setViewportSize(viewport);
+		await page.evaluate(() => window.scrollTo(0, 0));
+		await expect(
+			page.getByRole("heading", { name: "Basket", level: 1 }),
+		).toBeInViewport({ ratio: 1 });
+		const layout = await page.evaluate(() => ({
+			width: innerWidth,
+			height: innerHeight,
+			scrollY,
+			regions: [
+				"main > header",
+				".tabs",
+				"#recovery-status",
+				"#match-notice",
+				"#clock-card",
+				"#rotation-card",
+				"#lineup-card",
+				"#court-enclosure",
+			].map((selector) => {
+				const node = document.querySelector(selector);
+				return {
+					selector,
+					box: node?.getBoundingClientRect().toJSON(),
+					display: node ? getComputedStyle(node).display : "missing",
+				};
+			}),
+		}));
+		const navigation = await page
+			.getByRole("tablist", { name: "Matchplanering" })
+			.evaluate((nav) => {
+				const bounds = nav.getBoundingClientRect();
+				const tabs = [
+					...nav.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+				].map((tab) => {
+					const box = tab.getBoundingClientRect();
+					return {
+						id: tab.id,
+						left: box.left,
+						right: box.right,
+						top: box.top,
+						bottom: box.bottom,
+						width: box.width,
+						height: box.height,
+					};
+				});
+				return {
+					scrollWidth: nav.scrollWidth,
+					clientWidth: nav.clientWidth,
+					bounds: bounds.toJSON(),
+					tabs,
+				};
+			});
+		expect(navigation.scrollWidth).toBeLessThanOrEqual(navigation.clientWidth);
+		expect(navigation.tabs).toHaveLength(7);
+		for (const tab of navigation.tabs) {
+			expect(tab.width).toBeGreaterThanOrEqual(48);
+			expect(tab.height).toBeGreaterThanOrEqual(48);
+			expect(tab.left).toBeGreaterThanOrEqual(navigation.bounds.left);
+			expect(tab.right).toBeLessThanOrEqual(navigation.bounds.right);
+			expect(tab.top).toBeGreaterThanOrEqual(navigation.bounds.top);
+			expect(tab.bottom).toBeLessThanOrEqual(navigation.bounds.bottom);
+			expect(tab.bottom).toBeLessThanOrEqual(viewport.height);
+		}
+		await expect(
+			page.locator("#clock-card"),
+			JSON.stringify(layout),
+		).toBeInViewport({ ratio: 0.75 });
+		await expect(
+			page.locator("#court-enclosure"),
+			JSON.stringify(layout),
+		).toBeInViewport({ ratio: 0.75 });
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(viewport.width);
+		const waiting = page.getByRole("button", {
+			name: "Spelare 6 Inte på plats",
+		});
+		const bounds = await waiting.boundingBox();
+		expect(bounds?.width).toBeGreaterThanOrEqual(48);
+		expect(bounds?.height).toBeGreaterThanOrEqual(48);
+	}
+
+	await page.getByRole("button", { name: "Spelare 2 på plan" }).click();
+	await expect(
+		page.getByRole("button", { name: "Spelare 2 på plan" }),
+	).toHaveAttribute("aria-pressed", "true");
+	await page.getByRole("button", { name: "Avbryt val" }).click();
+	await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
+	await page.getByRole("button", { name: "Ta ur spel: Spelare 1" }).click();
+	await expect(page.locator("#on-court button")).toHaveCount(3);
+	await expect(page.locator("#selection")).toHaveText(
+		"Välj en avbytare för en ledig plats.",
+	);
+	await expect(
+		page.getByRole("button", { name: "Spelare 2 på plan" }),
+	).toBeEnabled();
+	await expect(
+		page.getByRole("button", { name: "Spelare 2 på plan" }),
+	).toHaveAttribute("aria-pressed", "false");
+	await expect(
+		page.getByRole("button", {
+			name: /^Spelare 1(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		}),
+	).toHaveCount(0);
+	await page.clock.fastForward(5000);
+	const waiting = page.getByRole("button", {
+		name: "Spelare 6 Inte på plats",
+	});
+	await waiting.focus();
+	await page.keyboard.press("Enter");
+	await expect(
+		page.getByRole("button", { name: "Bekräfta på plats: Spelare 6" }),
+	).toBeFocused();
+	await page
+		.getByRole("button", { name: "Bekräfta på plats: Spelare 6" })
+		.click();
+	await expect(page.locator("#on-court button")).toHaveCount(3);
+	await page
+		.getByRole("button", {
+			name: /^Spelare 6(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		})
+		.click();
+	await expect(page.locator("#on-court button")).toHaveCount(4);
+	await page.clock.fastForward(5000);
+	await page.getByRole("button", { name: "Spelare 1 Ej tillgänglig" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta på plats: Spelare 1" })
+		.click();
+	await expect(
+		page.getByRole("button", {
+			name: /^Spelare 1(?: (?:Ändra status|Byt in|Fyll plats))? på bänk$/,
+		}),
+	).toBeVisible();
+	await page.clock.fastForward(5000);
+	await page.locator("#stop").click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:25");
+	await show(page, "Matchrapport");
+	await expect(caution).toBeVisible();
+	await expect(
+		page.getByRole("row", { name: "Spelare 1 00:10 00:05 00:00 00:10 00:00" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("row", { name: "Spelare 6 00:10 00:00 00:15 00:00 00:00" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("row", { name: "Spelare 5 00:00 00:00 00:00 00:00 00:25" }),
+	).toBeVisible();
+	await expect(page.locator("#report-spread")).toHaveText("Ej jämförbart");
+	await expect(page.locator("#easy-observed-trace li")).toHaveText([
+		"00:10 · Spelare 1: Ej tillgänglig · Spelare 2, Spelare 3, Spelare 4",
+		"00:15 · Spelare 6: På plats · Spelare 2, Spelare 3, Spelare 4",
+		"00:15 · Uppställning · Spelare 2, Spelare 3, Spelare 4, Spelare 6",
+		"00:20 · Spelare 1: På plats · Spelare 2, Spelare 3, Spelare 4, Spelare 6",
+	]);
+});
+
+test("bench status actions disarm a proposed pair or vacancy without inserting the player", {
+	tag: ["@business", "@critical"],
+	annotation: [
+		{
+			type: "requirement",
+			description: "#473 #426 separate observed eligibility and lineup",
+		},
+	],
+}, async ({ page }) => {
+	await page.getByLabel("Antal spelare", { exact: true }).fill("7");
+	await confirmEasyRoster(page);
+	await page.locator("#start").click();
+	await page.clock.fastForward(10000);
+	const courtPlayer = (id: number) =>
+		page.getByRole("button", { name: `Spelare ${id} på plan`, exact: true });
+	const benchPlayer = (
+		id: number,
+		action: "Byt in" | "Fyll plats" | "Ändra status",
+	) =>
+		page.getByRole("button", {
+			name: `Spelare ${id} ${action} på bänk`,
+			exact: true,
+		});
+	const statusShortcut = (id: number) =>
+		page.getByRole("button", {
+			name: `Ändra status: Spelare ${id}`,
+			exact: true,
+		});
+	const withdraw = (id: number) =>
+		page.getByRole("button", {
+			name: `Ta ur spel: Spelare ${id}`,
+			exact: true,
+		});
+	const trace = page.locator("#easy-observed-trace li");
+	await courtPlayer(2).click();
+	await expect(benchPlayer(5, "Byt in")).toContainText("Byt in");
+	await expect(statusShortcut(5)).toHaveText("Ändra status");
+	await statusShortcut(5).click();
+	await expect(withdraw(5)).toBeFocused();
+	await expect(courtPlayer(2)).toHaveAttribute("aria-pressed", "false");
+	await expect(page.locator("#on-court button")).toHaveCount(4);
+	await expect(trace).toHaveCount(0);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+	await withdraw(5).click();
+	await expect(
+		page.getByRole("button", { name: "Spelare 5 Ej tillgänglig" }),
+	).toBeFocused();
+	await expect(page.locator("#on-court button")).toHaveCount(4);
+
+	await courtPlayer(1).click();
+	await withdraw(1).click();
+	await expect(page.locator("#on-court button")).toHaveCount(3);
+	await expect(benchPlayer(6, "Fyll plats")).toContainText("Fyll plats");
+	await statusShortcut(6).click();
+	await expect(withdraw(6)).toBeFocused();
+	await expect(page.locator("#on-court button")).toHaveCount(3);
+	await expect(trace).toHaveCount(2);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+	await withdraw(6).click();
+	await expect(page.locator("#on-court button")).toHaveCount(3);
+	await expect(benchPlayer(7, "Fyll plats")).toContainText("Fyll plats");
+	await benchPlayer(7, "Fyll plats").click();
+	await expect(courtPlayer(7)).toBeFocused();
+	await expect(page.locator("#on-court button")).toHaveCount(4);
+	await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+	await expect(trace).toHaveText([
+		"00:10 · Spelare 5: Ej tillgänglig · Spelare 1, Spelare 2, Spelare 3, Spelare 4",
+		"00:10 · Spelare 1: Ej tillgänglig · Spelare 2, Spelare 3, Spelare 4",
+		"00:10 · Spelare 6: Ej tillgänglig · Spelare 2, Spelare 3, Spelare 4",
+		"00:10 · Uppställning · Spelare 2, Spelare 3, Spelare 4, Spelare 7",
+	]);
 });

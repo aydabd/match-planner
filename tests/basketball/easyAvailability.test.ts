@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
 	type EasyAvailabilityBaseline,
 	type EasyAvailabilityEvent,
+	MAX_EASY_AVAILABILITY_EVENTS,
 	type ObservedEligibility,
+	readEasyAvailability,
 	replayEasyAvailability,
 } from "../../src/sports/basketball/easyAvailability.js";
 import {
@@ -99,7 +101,7 @@ describe("Easy Basket observed eligibility", () => {
 		expect(result?.eligibility).toMatchObject({
 			kind: "eligible",
 			ids: [1, 3, 7, 9, 12],
-			revision: 2,
+			revision: 1,
 		});
 	});
 	it("records explicit arrival and return on bench, not court and not retroactively", () => {
@@ -135,6 +137,29 @@ describe("Easy Basket observed eligibility", () => {
 			replay([start, observe(2, "available", [1, 3, 7, 9], 0, 1)]),
 		).toBeNull();
 	});
+	it("preserves accepted full-lineup substitutions and timing assessments in actual order", () => {
+		const events = [
+			start,
+			advance(10, 1),
+			placement([1, 12, 7, 9], 10, 2),
+			observe(3, "unavailable", [1, 12, 7, 9], 10, 3),
+			observe(20, "available", [1, 12, 7, 9], 10, 4),
+			observe(7, "unavailable", [1, 12, 20, 9], 10, 5),
+		];
+		const original = apply(
+			apply(
+				createBasketballSession([1, 3, 7, 9, 12, 20], [1, 3, 7, 9], profileId),
+				{ type: "start-period" },
+			),
+			{ type: "advance-clock", elapsedSeconds: 10 },
+		);
+		const first = apply(original, {
+			type: "set-lineup",
+			lineup: [1, 12, 7, 9],
+		});
+		const final = apply(first, { type: "set-lineup", lineup: [1, 12, 20, 9] });
+		expect(replay(events)?.session).toEqual(final);
+	});
 	it("supports explicit sparse withdrawal and fill, conserving actual player-seconds", () => {
 		const events = [
 			start,
@@ -156,9 +181,19 @@ describe("Easy Basket observed eligibility", () => {
 		for (const row of Object.values(result?.seconds ?? {}))
 			expect(Object.values(row).reduce((a, b) => a + b, 0)).toBe(20);
 	});
+	it("requires a recorded withdrawal before vacancy and permits only filling a vacant place", () => {
+		expect(replay([start, placement([1, 7, 9], 0, 1)])).toBeNull();
+		const sparse = [start, observe(3, "unavailable", [1, 7, 9], 0, 1)];
+		expect(replay([...sparse, placement([1, 12, 9], 0, 2)])).toBeNull();
+		expect(replay([...sparse, placement([12, 7, 9, 1], 0, 2)])).toBeNull();
+		const filled = replay([...sparse, placement([1, 12, 7, 9], 0, 2)]);
+		expect(filled?.session.lineup).toEqual([1, 12, 7, 9]);
+		expect(filled?.session.substitutions).toEqual([]);
+	});
 	it("permits an exact eligible bench cover and rejects unrelated edits", () => {
 		expect(
-			replay([start, observe(3, "unavailable", [1, 12, 7, 9], 0, 1)])?.lineup,
+			replay([start, observe(3, "unavailable", [1, 12, 7, 9], 0, 1)])?.session
+				.lineup,
 		).toEqual([1, 12, 7, 9]);
 		for (const next of [
 			[1, 20, 7, 9],
@@ -180,7 +215,7 @@ describe("Easy Basket observed eligibility", () => {
 			required: 4,
 			revision: 3,
 		});
-		expect(result?.lineup).toEqual([1, 7, 9]);
+		expect(result?.session.lineup).toEqual([1, 7, 9]);
 		expect(
 			replay([
 				start,
@@ -340,6 +375,209 @@ describe("Easy Basket observed eligibility", () => {
 	});
 });
 
+it("rejects malformed or extra JSON fields instead of throwing or accepting payloads", () => {
+	const cases: [unknown, unknown][] = [
+		[null, []],
+		[[], []],
+		[{ ...initial(), kind: "unsupported" }, []],
+		[{ ...initial(), checkpoint: null }, []],
+		[
+			{
+				...initial(),
+				profileId: "basketball.standard-senior-fiba-2026-v1-1.v1",
+			},
+			[],
+		],
+		[{ ...initial(), selected: null }, []],
+		[{ ...initial(), selected: ["1", 3, 7, 9] }, []],
+		[{ ...initial(), expectedLater: {} }, []],
+		[{ ...initial(), lineup: null }, []],
+		[{ ...initial(), observed: null }, []],
+		[{ ...initial(), observed: { ...initial().observed, 20: "arriving" } }, []],
+		[
+			{
+				...initial(),
+				observed: { ...initial().observed, 20: { name: "synthetic" } },
+			},
+			[],
+		],
+		[{ ...initial(), note: "synthetic" }, []],
+		[initial(), null],
+		[initial(), {}],
+		[initial(), [null]],
+		[initial(), [{ ...start, action: null }]],
+		[initial(), [{ ...start, action: [] }]],
+		[initial(), [{ ...start, action: { type: "unsupported" } }]],
+		[initial(), [{ ...start, action: { ...start.action, note: "synthetic" } }]],
+		[initial(), [{ ...start, note: "synthetic" }]],
+		[
+			initial(),
+			[
+				start,
+				{
+					...advance(10, 1),
+					action: { type: "advance-clock", elapsedSeconds: "10" },
+				},
+			],
+		],
+		[
+			initial(),
+			[
+				start,
+				{ ...observe(20, "available", [1, 3, 7, 9], 0, 1), status: "arriving" },
+			],
+		],
+		[
+			initial(),
+			[start, { ...observe(20, "available", [1, 3, 7, 9], 0, 1), id: "20" }],
+		],
+		[
+			initial(),
+			[
+				start,
+				{ ...observe(20, "available", [1, 3, 7, 9], 0, 1), lineup: null },
+			],
+		],
+		[initial(), [start, { ...placement([1, 12, 7, 9], 0, 1), lineup: {} }]],
+		[
+			initial(),
+			[start, { ...placement([1, 12, 7, 9], 0, 1), note: "synthetic" }],
+		],
+	];
+	for (const [baseline, events] of cases)
+		expect(replayEasyAvailability(baseline, events)).toBeNull();
+});
+
+it("returns a copied numeric recording and its derived projection from parsed JSON", () => {
+	const baseline = initial();
+	const events = [
+		start,
+		advance(10, 1),
+		observe(3, "unavailable", [1, 7, 9], 10, 2),
+	];
+	const raw: unknown = JSON.parse(JSON.stringify({ baseline, events }));
+	const recorded = readEasyAvailability(raw);
+	expect(recorded).toEqual({
+		baseline,
+		events,
+		projection: replay(events, baseline),
+	});
+	const copied = readEasyAvailability({ baseline, events });
+	expect(copied?.baseline).not.toBe(baseline);
+	expect(copied?.baseline.selected).not.toBe(baseline.selected);
+	expect(copied?.baseline.observed).not.toBe(baseline.observed);
+	expect(copied?.events[1]).not.toBe(events[1]);
+	expect(copied?.events).not.toBe(events);
+	expect(readEasyAvailability(null)).toBeNull();
+	expect(
+		readEasyAvailability({
+			baseline,
+			events,
+			projection: recorded?.projection,
+		}),
+	).toBeNull();
+	expect(readEasyAvailability({ baseline })).toBeNull();
+	expect(
+		readEasyAvailability({
+			baseline,
+			events: Object.assign([...events], { note: "synthetic" }),
+		}),
+	).toBeNull();
+	expect(
+		readEasyAvailability({
+			baseline: {
+				...baseline,
+				observed: { ...baseline.observed, "01": "available" },
+			},
+			events,
+		}),
+	).toBeNull();
+});
+
+it("accepts the exact legacy checkpoint through the same recording boundary without inventing prefix rest", () => {
+	const checkpointState = apply(
+		apply(createBasketballSession([1, 3, 7, 9, 12], [1, 3, 7, 9], profileId), {
+			type: "start-period",
+		}),
+		{ type: "advance-clock", elapsedSeconds: 10 },
+	);
+	const baseline: EasyAvailabilityBaseline = {
+		kind: "legacy",
+		profileId,
+		selected: [1, 3, 7, 9, 12],
+		expectedLater: [],
+		observed: {
+			1: "available",
+			3: "available",
+			7: "available",
+			9: "available",
+			12: "available",
+		},
+		lineup: [1, 3, 7, 9],
+		checkpoint: {
+			schemaVersion: 1,
+			elapsedMs: 10_000,
+			savedWallMs: 10_000,
+			state: checkpointState,
+		},
+	};
+	const events = [advance(20, 0)];
+	const raw: unknown = JSON.parse(JSON.stringify({ baseline, events }));
+	const recording = readEasyAvailability(raw);
+	expect(recording?.baseline).toEqual(baseline);
+	expect(recording?.events).toEqual(events);
+	expect(recording?.projection.seconds[12]).toEqual({
+		played: 0,
+		rest: 10,
+		notArrived: 0,
+		unavailable: 0,
+		unknown: 10,
+	});
+	expect(
+		readEasyAvailability({
+			baseline: { ...baseline, checkpoint: null },
+			events,
+		}),
+	).toBeNull();
+	expect(
+		readEasyAvailability({
+			baseline: {
+				...baseline,
+				checkpoint: { ...baseline.checkpoint, name: "synthetic" },
+			},
+			events,
+		}),
+	).toBeNull();
+});
+
+it("bounds accepted events without silently truncating the recorded actions", () => {
+	const baseline = initial();
+	const events = Array.from(
+		{ length: MAX_EASY_AVAILABILITY_EVENTS },
+		(_, revision) =>
+			observe(
+				12,
+				revision % 2 === 0 ? "unavailable" : "available",
+				baseline.lineup,
+				0,
+				revision,
+				0,
+			),
+	);
+	const recording = readEasyAvailability({ baseline, events });
+	expect(recording?.projection.revision).toBe(MAX_EASY_AVAILABILITY_EVENTS);
+	expect(recording?.events).toEqual(events);
+	expect(
+		readEasyAvailability({
+			baseline,
+			events: [
+				...events,
+				observe(12, "unavailable", baseline.lineup, 0, events.length, 0),
+			],
+		}),
+	).toBeNull();
+});
+
 it("uses explicit Easy capacity at twenty total IDs and preserves all nonconsecutive identifiers", () => {
 	const selected = Array.from({ length: 19 }, (_, i) => (i + 1) * 3);
 	const expectedLater = [100];
@@ -479,7 +717,7 @@ it("keeps final complete observation immutable and rejects additional changes", 
 		});
 	}
 	const result = replay(events);
-	expect(result?.clock.phase).toBe("complete");
+	expect(result?.session.phase).toBe("complete");
 	expect(result?.seconds[12]?.rest).toBe(1920);
 	expect(
 		replay([
@@ -496,7 +734,7 @@ it("refuses kickoff with a sparse court until the coach explicitly fills the vac
 		[placement([1, 3, 7, 9], 0, 0, 0), { ...start, revision: 1 }],
 		base,
 	);
-	expect(filled?.clock.phase).toBe("active-period");
+	expect(filled?.session.phase).toBe("active-period");
 });
 
 it("measures sparse active play, but refuses starting the next period until explicit fill", () => {
@@ -529,7 +767,7 @@ it("measures sparse active play, but refuses starting the next period until expl
 			...events,
 			placement([1, 12, 7, 9], 240, 5),
 			{ ...nextStart, revision: 6 },
-		])?.clock.period,
+		])?.session.period,
 	).toBe(2);
 });
 

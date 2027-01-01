@@ -2,13 +2,20 @@ import type {
 	RecoveryLease,
 	RecoveryOpenResult,
 } from "../../shared/recoveryStorage.js";
-import { restoreBasketballController } from "./clockController.js";
+import {
+	restoreBasketballController,
+	restoreEasyBasketballController,
+} from "./clockController.js";
 import { MAX_CLOCK_RECOVERY_MS, wallTime } from "./clockRecovery.js";
+import { EasyAvailabilityCapacityError } from "./easyAvailability.js";
 import {
 	BasketballAuditConflictError,
 	BasketballAuditHeadroomError,
+	type EasyBasketballSnapshot,
+	isEasyRecoveryContinuation,
 	MAX_BASKETBALL_SNAPSHOT_LENGTH,
 	parseBasketballSnapshot,
+	parseEasyBasketballSnapshot,
 	parseSeniorBasketballSnapshot,
 	parseStandardBasketballSnapshot,
 	type SeniorBasketballSnapshot,
@@ -23,6 +30,10 @@ type Restored = Extract<
 	ReturnType<typeof restoreBasketballController>,
 	{ kind: "restored" }
 > & { snapshot: Snapshot; tacticalRaw?: string };
+type RestoredEasy = Extract<
+	ReturnType<typeof restoreEasyBasketballController>,
+	{ kind: "restored" }
+> & { snapshot: EasyBasketballSnapshot };
 export type RecoveryStatus =
 	| "off"
 	| "opening"
@@ -51,6 +62,7 @@ export interface RecoveryView {
 	canResume: boolean;
 	canDiscard: boolean;
 	canConfirmContinuity: boolean;
+	easyContinuity?: true;
 	busy: boolean;
 	canCancel: boolean;
 }
@@ -60,6 +72,7 @@ interface RecoveryFlowOptions {
 	now(): number;
 	wall(): number;
 	restore(result: Restored): void;
+	restoreEasy?(result: RestoredEasy): () => void;
 	restoreStandard(
 		snapshot: StandardBasketballSnapshot | SeniorBasketballSnapshot,
 	): void;
@@ -70,7 +83,7 @@ interface RecoveryFlowOptions {
 	update(view: RecoveryView): void;
 }
 
-function parseRecoverySnapshot(raw: string) {
+function parseRecoverySnapshot(raw: string, supportsEasyAvailability: boolean) {
 	if (raw.length > MAX_BASKETBALL_SNAPSHOT_LENGTH)
 		return { kind: "invalid" } as const;
 	let value: unknown;
@@ -91,6 +104,8 @@ function parseRecoverySnapshot(raw: string) {
 		return parseBasketballSnapshot(raw);
 	if (version === 3) return parseStandardBasketballSnapshot(raw);
 	if (version === 5) return parseSeniorBasketballSnapshot(raw);
+	if (version === 6 && supportsEasyAvailability)
+		return parseEasyBasketballSnapshot(raw);
 	return {
 		kind:
 			typeof version === "number" &&
@@ -110,7 +125,9 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		| Snapshot
 		| StandardBasketballSnapshot
 		| SeniorBasketballSnapshot
+		| EasyBasketballSnapshot
 		| undefined;
+	let easyAssociatedRaw: string | undefined;
 	let pendingTacticalRaw: string | undefined;
 	let pendingRaw: string | undefined;
 	let existing = false;
@@ -132,6 +149,9 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 				status !== "clock-rollback",
 			canDiscard: !!lease && existing,
 			canConfirmContinuity: !!lease && status === "needs-sync",
+			...(pending?.schemaVersion === 6 && status === "needs-sync"
+				? { easyContinuity: true }
+				: {}),
 			busy,
 			canCancel:
 				!!lease ||
@@ -152,6 +172,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		pending = undefined;
 		pendingTacticalRaw = undefined;
 		pendingRaw = undefined;
+		easyAssociatedRaw = undefined;
 		existing = false;
 		busy = !!held;
 		set(next);
@@ -163,6 +184,30 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		busy = false;
 		paint();
 	}
+	function currentEasyRecord(expected: string): boolean {
+		const found = lease?.read();
+		if (found?.kind === "record" && found.raw === expected) return true;
+		set("audit-conflict");
+		return false;
+	}
+	function prepareWrite(raw: string): "legacy" | "easy" | undefined {
+		if (easyAssociatedRaw !== undefined) {
+			if (!currentEasyRecord(easyAssociatedRaw)) return undefined;
+			if (isEasyRecoveryContinuation(easyAssociatedRaw, raw)) return "easy";
+			set("audit-conflict");
+			return undefined;
+		}
+		if (!options.restoreEasy) return "legacy";
+		const parsed = parseRecoverySnapshot(raw, true);
+		if (parsed.kind !== "valid") {
+			set(parsed.kind);
+			return undefined;
+		}
+		if (parsed.snapshot.schemaVersion !== 6) return "legacy";
+		if (lease?.read().kind === "empty") return "easy";
+		set("audit-conflict");
+		return undefined;
+	}
 	function capture() {
 		if (!active || !lease || options.standardNeedsSync()) return;
 		let raw: string | undefined;
@@ -172,15 +217,19 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			if (error instanceof BasketballAuditHeadroomError) set("audit-headroom");
 			else if (error instanceof BasketballAuditConflictError)
 				set("audit-conflict");
+			else if (error instanceof EasyAvailabilityCapacityError) set("oversized");
 			else void close("invalid");
 			return;
 		}
 		if (raw === undefined) {
-			set("waiting-roster");
+			set(easyAssociatedRaw === undefined ? "waiting-roster" : "invalid");
 			return;
 		}
+		const mode = prepareWrite(raw);
+		if (!mode) return;
 		const result = lease.write(raw);
 		if (result.kind === "written") {
+			if (mode === "easy") easyAssociatedRaw = raw;
 			existing = true;
 			options.associate(raw);
 			set("saved");
@@ -210,6 +259,42 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			pendingRaw = undefined;
 			active = true;
 			set(options.standardNeedsSync() ? "standard-sync" : "saved");
+			return;
+		}
+		if (pending.schemaVersion === 6) {
+			if (
+				!options.restoreEasy ||
+				pendingRaw === undefined ||
+				!currentEasyRecord(pendingRaw)
+			)
+				return;
+			const result = restoreEasyBasketballController(
+				pending.checkpoint,
+				options.now,
+				options.wall(),
+				continuity,
+			);
+			if (result.kind !== "restored") {
+				set(result.kind);
+				return;
+			}
+			const request = generation;
+			const raw = pendingRaw;
+			try {
+				const accept = options.restoreEasy({ ...result, snapshot: pending });
+				if (request !== generation || !currentEasyRecord(raw)) return;
+				accept();
+			} catch {
+				if (request === generation) set("invalid");
+				return;
+			}
+			if (request !== generation || !currentEasyRecord(raw)) return;
+			easyAssociatedRaw = raw;
+			options.associate(raw);
+			pending = undefined;
+			pendingRaw = undefined;
+			active = true;
+			capture();
 			return;
 		}
 		const result = restoreBasketballController(
@@ -276,7 +361,10 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			return;
 		}
 		existing = true;
-		const parsed = parseRecoverySnapshot(found.raw);
+		const parsed = parseRecoverySnapshot(
+			found.raw,
+			options.restoreEasy !== undefined,
+		);
 		if (parsed.kind !== "valid") {
 			set(parsed.kind);
 			return;
@@ -316,15 +404,20 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 					set("audit-headroom");
 				else if (error instanceof BasketballAuditConflictError)
 					set("audit-conflict");
+				else if (error instanceof EasyAvailabilityCapacityError)
+					set("oversized");
 				else set("invalid");
 				return false;
 			}
+			const mode = prepareWrite(raw);
+			if (!mode) return false;
 			const result = lease.write(raw);
 			if (result.kind !== "written") {
 				optionalNeedsOff = true;
 				void close(result.kind);
 				return false;
 			}
+			if (mode === "easy") easyAssociatedRaw = raw;
 			existing = true;
 			accept();
 			options.associate(raw);
@@ -334,6 +427,17 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		async discard() {
 			if (!lease || !existing || busy) return;
 			const found = lease.read();
+			const expected =
+				easyAssociatedRaw ??
+				(pending?.schemaVersion === 6 ? pendingRaw : undefined);
+			if (
+				expected !== undefined &&
+				(found.kind !== "record" || found.raw !== expected)
+			) {
+				active = false;
+				set("audit-conflict");
+				return;
+			}
 			const result = lease.remove();
 			if (result.kind === "deleted" && found.kind === "record")
 				options.discarded(found.raw);

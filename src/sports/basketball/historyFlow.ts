@@ -2,6 +2,7 @@ import type {
 	RecoveryLease,
 	RecoveryOpenResult,
 } from "../../shared/recoveryStorage.js";
+import type { AvailabilityProjection } from "./easyAvailability.js";
 import {
 	BasketballHistoryConflict,
 	emptyBasketballHistoryEnvelope,
@@ -9,6 +10,7 @@ import {
 	updateBasketballHistoryEnvelope,
 } from "./historyEnvelope.js";
 import { isBasketballIdentity } from "./matchIdentity.js";
+import { easyBasketballMatchReport } from "./matchReport.js";
 import type { BasketballSession } from "./matchSession.js";
 import {
 	basketballMatchFacts,
@@ -36,6 +38,10 @@ type HistoryStatus =
 	| "released";
 type WriteResult =
 	ReturnType<RecoveryLease["write"]>["kind"] | "unchanged" | "conflict";
+
+export type BasketballHistorySource =
+	| { kind: "legacy"; session: BasketballSession }
+	| { kind: "availability"; projection: AvailabilityProjection };
 
 interface HistoryOptions {
 	open(): Promise<RecoveryOpenResult>;
@@ -145,20 +151,27 @@ export function createBasketballHistoryFlow(options: HistoryOptions) {
 		},
 		save(
 			scope: Scope,
-			session: BasketballSession,
+			source: BasketballHistorySource,
 			identity: BasketballSnapshotIdentity,
 			playedOn: string,
 			coverage: "observed" | "incomplete",
 		): WriteResult {
 			if (!lease || raw === undefined) return "unavailable";
-			if (
-				session.phase !== "complete" ||
-				session.profileId !== scope.profileId ||
-				identity.schemaVersion !== 2 ||
-				!isBasketballIdentity(identity.matchId)
-			)
-				return "invalid";
 			try {
+				if (source.kind !== "legacy" && source.kind !== "availability")
+					return "invalid";
+				const session =
+					source.kind === "availability"
+						? source.projection.session
+						: source.session;
+				if (
+					(coverage !== "observed" && coverage !== "incomplete") ||
+					session.phase !== "complete" ||
+					session.profileId !== scope.profileId ||
+					identity.schemaVersion !== 2 ||
+					!isBasketballIdentity(identity.matchId)
+				)
+					return "invalid";
 				const record = basketballMatchFacts(
 					session,
 					{
@@ -167,7 +180,10 @@ export function createBasketballHistoryFlow(options: HistoryOptions) {
 						matchId: identity.matchId,
 						playedOn,
 					},
-					coverage,
+					source.kind === "availability" &&
+						!easyBasketballMatchReport(source.projection).comparable
+						? "incomplete"
+						: coverage,
 				);
 				return update({ kind: "append", scope, record });
 			} catch {
