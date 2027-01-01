@@ -189,7 +189,9 @@ test(
 		await advance.click();
 		await expect(page.getByTestId("elapsed")).toHaveText("00:40");
 		await page.getByRole("button", { name: "Spelare 1 på plan" }).click();
-		await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+		await page
+			.getByRole("button", { name: "Spelare 5 Byt in på bänk" })
+			.click();
 		await expect(page.locator("#last-event")).toContainText("00:40");
 		await expect(page.locator("#last-event")).toContainText("Avvikelse");
 		await page.locator("#stop").click();
@@ -215,7 +217,7 @@ test(
 			page.getByRole("button", { name: "Spelare 5 på plan" }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("button", { name: "Spelare 1 på bänk" }),
+			page.getByRole("button", { name: "Spelare 1 Ändra status på bänk" }),
 		).toBeVisible();
 		await boundary.focus();
 		await page.keyboard.press("Enter");
@@ -233,7 +235,9 @@ test(
 		await expect(checkpoint).toBeDisabled();
 		await expect(apply).toBeVisible();
 		await page.getByRole("button", { name: "Spelare 2 på plan" }).click();
-		await page.getByRole("button", { name: "Spelare 6 på bänk" }).click();
+		await page
+			.getByRole("button", { name: "Spelare 6 Byt in på bänk" })
+			.click();
 		await expect(page.locator("#last-event")).toContainText("04:00");
 		await expect(page.locator("#last-event")).toHaveAttribute(
 			"data-assessment",
@@ -390,13 +394,13 @@ test(
 		).toBeVisible();
 		await expect(
 			page.getByRole("button", {
-				name: "Spelare 4 på bänk: Ändra status",
+				name: "Spelare 4 Ändra status på bänk",
 				exact: true,
 			}),
 		).toBeVisible();
 		await expect(
 			page.getByRole("button", {
-				name: "Spelare 11 på bänk: Ändra status",
+				name: "Spelare 11 Ändra status på bänk",
 				exact: true,
 			}),
 		).toBeVisible();

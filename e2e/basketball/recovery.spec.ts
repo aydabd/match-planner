@@ -113,7 +113,7 @@ test("explicit recovery preserves paused numeric match without storing drafts or
 		.click();
 	await page
 		.getByRole("button", {
-			name: "Spelare 5: E Fiction på bänk: Byt in",
+			name: "Spelare 5 E Fiction Byt in på bänk",
 			exact: true,
 		})
 		.click();
@@ -869,7 +869,7 @@ test("pre-match selected names never persist and recovery retains stable selecte
 	).toHaveCount(0);
 	await expect(
 		page.getByRole("button", {
-			name: "Spelare 6: Six Fiction på bänk: Ändra status",
+			name: "Spelare 6 Six Fiction Ändra status på bänk",
 			exact: true,
 		}),
 	).toBeVisible();
@@ -941,7 +941,9 @@ test("ready observed capacity preserves active saved identity until explicit dis
 	});
 	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
-	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
+	await page
+		.getByRole("button", { name: "Spelare 5 Ändra status på bänk" })
+		.click();
 	await page.getByRole("button", { name: "Ta ur spel: Spelare 5" }).click();
 	const recoveryStatus = page.locator("#recovery-status");
 	await expect(recoveryStatus).toContainText("för stor");
@@ -971,7 +973,7 @@ test("ready observed capacity preserves active saved identity until explicit dis
 	).toBe(raw);
 	await page.getByRole("tab", { name: "Match", exact: true }).click();
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
-	await page.getByRole("button", { name: "Spelare 5: Ej tillgänglig" }).click();
+	await page.getByRole("button", { name: "Spelare 5 Ej tillgänglig" }).click();
 	await expect(
 		page.getByRole("button", { name: "Bekräfta på plats: Spelare 5" }),
 	).toBeVisible();
@@ -983,6 +985,6 @@ test("ready observed capacity preserves active saved identity until explicit dis
 	).toBeNull();
 	await confirmEasyRoster(page);
 	await expect(
-		page.getByRole("button", { name: "Spelare 6 på bänk" }),
+		page.getByRole("button", { name: "Spelare 6 Ändra status på bänk" }),
 	).toBeVisible();
 });

@@ -2819,6 +2819,16 @@ function mount() {
 		if (!standard) recovery.capture();
 		(planToggle.disabled ? reportAction : planToggle).focus();
 	});
+	function placeRotationCard() {
+		const card = element("rotation-card");
+		const board = element("lineup-card");
+		const focused = document.activeElement === rotationToggle;
+		if (!standard && availability() && !rotationEnabled) {
+			if (card.previousElementSibling !== board) board.after(card);
+		} else if (card.nextElementSibling !== board) board.before(card);
+		if (focused && document.activeElement !== rotationToggle)
+			rotationToggle.focus();
+	}
 	function paintLineup(focusId?: number) {
 		const state = standard?.read().session ?? easySession();
 		const view = standard
@@ -2844,6 +2854,7 @@ function mount() {
 		)
 			clearBoardSelection();
 		element("match-content").dataset.easyBoard = String(Boolean(observed));
+		placeRotationCard();
 		const planPanel = element("plan-panel");
 		const lineupPanels = element("lineup-panels");
 		if (observed && planPanel.nextElementSibling === lineupPanels)
@@ -2882,11 +2893,8 @@ function mount() {
 				const caption = document.createElement("span");
 				caption.className = "player-availability";
 				caption.textContent = availabilityText.status[waiting];
-				button.append(caption);
-				button.setAttribute(
-					"aria-label",
-					`${label(id)}: ${availabilityText.status[waiting]}`,
-				);
+				button.append(" ", caption);
+				button.setAttribute("aria-label", `Spelare ${button.textContent}`);
 			}
 			if (observed && !waiting) {
 				button.setAttribute("aria-describedby", `player-change-${id}`);
@@ -2901,7 +2909,7 @@ function mount() {
 					button.append(" ", action);
 					button.setAttribute(
 						"aria-label",
-						`${button.getAttribute("aria-label")}: ${action.textContent}`,
+						`Spelare ${button.textContent} på bänk`,
 					);
 				}
 			}
@@ -3229,6 +3237,7 @@ function mount() {
 		setText(rotationReminderTime, time === undefined ? "" : duration(time));
 	}
 	function paintRotation(state = easySession(), announce = true) {
+		placeRotationCard();
 		const available = state.phase === "period-pause";
 		rotationToggle.disabled = !confirmed || state.phase === "complete";
 		rotationToggle.setAttribute("aria-pressed", String(rotationEnabled));

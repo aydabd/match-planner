@@ -89,13 +89,15 @@ for (const incomplete of [false, true]) {
 					.click();
 				await page.clock.fastForward(10000);
 				await page
-					.getByRole("button", { name: "Fiktiv 1 (1): Ej tillgänglig" })
+					.getByRole("button", { name: "Spelare 1 Fiktiv 1 Ej tillgänglig" })
 					.click();
 				await page
 					.getByRole("button", { name: "Bekräfta på plats: Fiktiv 1 (1)" })
 					.click();
 				await page
-					.getByRole("button", { name: "Spelare 1: Fiktiv 1 på bänk" })
+					.getByRole("button", {
+						name: "Spelare 1 Fiktiv 1 Fyll plats på bänk",
+					})
 					.click();
 				await page.clock.fastForward(220000);
 			} else await page.clock.fastForward(240000);
