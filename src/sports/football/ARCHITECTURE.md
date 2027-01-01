@@ -24,6 +24,8 @@ connect them to local storage, without remote persistence or sync receipts.
 [secure package handling](../../core/securePackage.ts) define local data and
 offline behavior. The optional Drive flow is not a MatchPlanner identity service.
 
+See the [start and recovery sequence diagrams](flows/start-recovery.md).
+
 ## Local workflow
 
 From the repository root, after [shared setup](../../../CONTRIBUTING.md#local-workflow):
