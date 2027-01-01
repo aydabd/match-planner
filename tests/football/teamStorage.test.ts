@@ -32,6 +32,7 @@ describe("teamStorage", () => {
 		"preserves an unreadable or invalid registry instead of initializing another team: %s",
 		(raw) => {
 			storage().setItem(STORAGE_KEYS.teams, raw);
+			expect(tryActiveTeamId()).toBeNull();
 			expect(() => listTeams()).toThrow();
 			expect(() => createTeamWithId("imported", "Imported")).toThrow();
 			expect(() => createTeam("New")).toThrow();
@@ -138,9 +139,21 @@ describe("teamStorage", () => {
 		}
 	});
 
-	it("does not hide missing secure randomness behind the optional storage read", () => {
+	it.each([null, '{"schemaVersion":1,"teams":[],"activeTeamId":null}'])(
+		"reads no active team without initializing the absent or empty registry: %s",
+		(raw) => {
+			if (raw !== null) storage().setItem(STORAGE_KEYS.teams, raw);
+			expect(tryActiveTeamId()).toBeNull();
+			expect(storage().getItem(STORAGE_KEYS.teams)).toBe(raw);
+			const teamId = activeTeamId();
+			expect(tryActiveTeamId()).toBe(teamId);
+		},
+	);
+
+	it("reads an absent registry without requiring secure randomness, while creation still requires it", () => {
 		vi.stubGlobal("crypto", undefined);
-		expect(() => tryActiveTeamId()).toThrow();
+		expect(tryActiveTeamId()).toBeNull();
+		expect(() => activeTeamId()).toThrow();
 		expect(storage().getItem(STORAGE_KEYS.teams)).toBeNull();
 	});
 

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newRoster, rosterToJson } from "../../src/core/storage.js";
 import {
 	STORAGE_KEYS,
@@ -13,6 +13,9 @@ const EMPTY_DRAFT = newRoster({ formatId: "7v7:2-3-1", rotationSeconds: 600 });
 
 describe("squad draft storage", () => {
 	const { storage } = useMemoryStorage();
+	beforeEach(() => {
+		activeTeamId();
+	});
 
 	it("starts with an empty 7v7 (2-3-1) squad and 10-minute rotations", () => {
 		expect(loadDraft()).toEqual(EMPTY_DRAFT);
@@ -67,6 +70,18 @@ describe("squad draft storage", () => {
 	])("falls back to an empty squad for %s", (_, raw) => {
 		storage().setItem(key(), raw);
 		expect(loadDraft()).toEqual(EMPTY_DRAFT);
+	});
+
+	it("does not write a draft or initialize a team when the registry disappears", () => {
+		const draft = newRoster({ formatId: "9v9:2-2-2-2", rotationSeconds: 480 });
+		saveDraft(draft);
+		const draftKey = key();
+		const raw = storage().getItem(draftKey);
+		storage().removeItem(STORAGE_KEYS.teams);
+		saveDraft(EMPTY_DRAFT);
+		expect(loadDraft()).toEqual(EMPTY_DRAFT);
+		expect(storage().getItem(STORAGE_KEYS.teams)).toBeNull();
+		expect(storage().getItem(draftKey)).toBe(raw);
 	});
 
 	it("keeps working when the browser blocks storage", () => {

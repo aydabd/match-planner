@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	commitTacticalPlan,
 	newTacticalHistory,
@@ -68,6 +68,9 @@ function session(overrides: Partial<MatchSession> = {}): MatchSession {
 
 describe("match session storage", () => {
 	const { storage } = useMemoryStorage();
+	beforeEach(() => {
+		activeTeamId();
+	});
 
 	it("drops a match saved before periods existed instead of guessing its plan", () => {
 		storage().setItem(
@@ -167,6 +170,34 @@ describe("match session storage", () => {
 			),
 		).toBeNull();
 		expect(storage().getItem(key())).toBe(saved);
+	});
+
+	it("can complete the exact captured running legacy session once a denied write recovers", () => {
+		const teamId = activeTeamId();
+		saveSession(session());
+		const captured = captureSavedSession();
+		const ignored = vi.spyOn(storage(), "setItem").mockImplementation(() => {});
+		expect(saveSession(session({ matchId: "finished" }), captured)).toBe(false);
+		expect(saveCompletedSession(teamId, finished(), captured.raw)).toBeNull();
+		expect(storage().getItem(key())).toBe(captured.raw);
+		ignored.mockRestore();
+		expect(saveCompletedSession(teamId, finished(), "stale")).toBeNull();
+		expect(storage().getItem(key())).toBe(captured.raw);
+		const terminal = JSON.stringify(finished());
+		expect(saveCompletedSession(teamId, finished(), captured.raw)).toBe(
+			terminal,
+		);
+		expect(storage().getItem(key())).toBe(terminal);
+		expect(saveCompletedSession(teamId, finished(), terminal)).toBe(terminal);
+	});
+
+	it("does not assign a new identity to an already finished legacy session", () => {
+		const teamId = activeTeamId();
+		const { matchId: _id, completionAudit: _audit, ...legacy } = finished();
+		saveSession(legacy);
+		const captured = captureSavedSession();
+		expect(saveCompletedSession(teamId, finished(), captured.raw)).toBeNull();
+		expect(storage().getItem(key())).toBe(captured.raw);
 	});
 
 	it("returns the exact acknowledged bytes of a noncanonical finished record and refuses stale raw", () => {
@@ -300,6 +331,30 @@ describe("match session storage", () => {
 		expect(saveCompletedSession(teamId, finished(), before.raw)).toBeNull();
 		expect(storage().getItem(key())).toBe(actual.raw);
 		expect(saveCompletedSession(teamId, finished(), actual.raw)).toBe(
+			JSON.stringify(finished()),
+		);
+	});
+
+	it("refuses captured live writes and removals after the team registry disappears without creating a replacement", () => {
+		const teamId = activeTeamId();
+		const sessionKey = key();
+		saveSession(session({ matchId: "finished" }));
+		const captured = captureSavedSession();
+		const registry = storage().getItem(STORAGE_KEYS.teams);
+		if (registry === null) throw new Error("Missing test registry");
+		storage().removeItem(STORAGE_KEYS.teams);
+		expect(isCurrentSavedSession(captured)).toBe(false);
+		expect(saveSession(session())).toBe(false);
+		expect(
+			saveSession(session({ matchId: "finished", rotationIndex: 3 }), captured),
+		).toBe(false);
+		expect(saveCompletedSession(teamId, finished(), captured.raw)).toBeNull();
+		expect(clearSessionForMatch(teamId, "finished", captured.raw)).toBe(false);
+		expect(discardSavedSession(captured)).toBe(false);
+		expect(storage().getItem(STORAGE_KEYS.teams)).toBeNull();
+		expect(storage().getItem(sessionKey)).toBe(captured.raw);
+		storage().setItem(STORAGE_KEYS.teams, registry);
+		expect(saveCompletedSession(teamId, finished(), captured.raw)).toBe(
 			JSON.stringify(finished()),
 		);
 	});

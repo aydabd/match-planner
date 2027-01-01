@@ -317,6 +317,7 @@ describe("Drive backup - what is written (#142)", () => {
 	it("saves the squad and notes once, and not again until they change", async () => {
 		const drive = new FakeDrive();
 		await device().run(async () => {
+			activeTeamId();
 			saveDraft(
 				newRoster({
 					formatId: "7v7:2-3-1",

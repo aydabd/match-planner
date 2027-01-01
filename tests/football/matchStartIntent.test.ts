@@ -41,6 +41,7 @@ describe("11v11 kickoff intent", () => {
 	const { storage } = useMemoryStorage();
 	beforeEach(() => {
 		vi.stubGlobal("sessionStorage", new MemoryStorage());
+		activeTeamId();
 		saveDraft(draft);
 	});
 	const issue = async () => {
