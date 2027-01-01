@@ -75,7 +75,7 @@ export function activeTeamId(): string {
 
 export function tryActiveTeamId(): string | null {
 	try {
-		return activeTeamId();
+		return loadRegistry().file.activeTeamId;
 	} catch (error) {
 		if (!(error instanceof TeamStorageError)) throw error;
 		return null;

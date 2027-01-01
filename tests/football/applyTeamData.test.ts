@@ -101,6 +101,7 @@ describe("applyTeamData", () => {
 	});
 
 	it("leaves an existing squad alone", () => {
+		activeTeamId();
 		saveDraft(squad("Egen", "2026-01-01T00:00:00.000Z"));
 		const result = applyTeamData(
 			data({ squads: [squad("Annan", "2026-06-01T00:00:00.000Z")] }),

@@ -145,7 +145,11 @@ export function saveCompletedSession(
 	if (!candidate?.completionAudit) return null;
 	if (saved.value !== null) {
 		const prior = decodeSavedSession(saved.value);
-		if (!prior || prior.matchId !== session.matchId) return null;
+		if (
+			!prior ||
+			(prior.matchId !== undefined && prior.matchId !== session.matchId)
+		)
+			return null;
 		if (prior.clock.phase === "finished")
 			return JSON.stringify(prior) === JSON.stringify(candidate)
 				? saved.value

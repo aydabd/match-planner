@@ -8,7 +8,7 @@ import { saveDraft } from "../../src/ui/draftStorage.js";
 import { keepMatchFiles } from "../../src/ui/matchFileStorage.js";
 import { savePlayerNotes } from "../../src/ui/playerNotesStorage.js";
 import { activeTeamIsEmpty } from "../../src/ui/teamEmpty.js";
-import { createTeam } from "../../src/ui/teamStorage.js";
+import { activeTeamId, createTeam } from "../../src/ui/teamStorage.js";
 import { makeMatchFile } from "../support/matchFiles.js";
 import { useMemoryStorage } from "../support/memoryStorage.js";
 
@@ -36,6 +36,7 @@ describe("activeTeamIsEmpty", () => {
 	});
 
 	it("is false once the team has a squad with players", () => {
+		activeTeamId();
 		saveDraft(
 			newRoster({
 				formatId: "7v7:2-3-1",
