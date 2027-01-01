@@ -7,8 +7,11 @@ import { MAX_CLOCK_RECOVERY_MS, wallTime } from "./clockRecovery.js";
 import {
 	BasketballAuditConflictError,
 	BasketballAuditHeadroomError,
+	MAX_BASKETBALL_SNAPSHOT_LENGTH,
 	parseBasketballSnapshot,
+	parseSeniorBasketballSnapshot,
 	parseStandardBasketballSnapshot,
+	type SeniorBasketballSnapshot,
 	type StandardBasketballSnapshot,
 } from "./recoverySnapshot.js";
 
@@ -28,6 +31,7 @@ export type RecoveryStatus =
 	| "existing"
 	| "empty"
 	| "needs-sync"
+	| "standard-sync"
 	| "invalid"
 	| "unsupported"
 	| "expired"
@@ -56,23 +60,66 @@ interface RecoveryFlowOptions {
 	now(): number;
 	wall(): number;
 	restore(result: Restored): void;
-	restoreStandard(snapshot: StandardBasketballSnapshot): void;
+	restoreStandard(
+		snapshot: StandardBasketballSnapshot | SeniorBasketballSnapshot,
+	): void;
+	standardNeedsSync(): boolean;
+	seniorSelected(): boolean;
 	associate(raw: string): void;
 	discarded(raw: string): void;
 	update(view: RecoveryView): void;
+}
+
+function parseRecoverySnapshot(raw: string) {
+	if (raw.length > MAX_BASKETBALL_SNAPSHOT_LENGTH)
+		return { kind: "invalid" } as const;
+	let value: unknown;
+	try {
+		value = JSON.parse(raw);
+	} catch {
+		return { kind: "invalid" } as const;
+	}
+	if (
+		typeof value !== "object" ||
+		value === null ||
+		Array.isArray(value) ||
+		!("schemaVersion" in value)
+	)
+		return { kind: "invalid" } as const;
+	const version = value.schemaVersion;
+	if (version === 1 || version === 2 || version === 4)
+		return parseBasketballSnapshot(raw);
+	if (version === 3) return parseStandardBasketballSnapshot(raw);
+	if (version === 5) return parseSeniorBasketballSnapshot(raw);
+	return {
+		kind:
+			typeof version === "number" &&
+			Number.isSafeInteger(version) &&
+			version > 5
+				? "unsupported"
+				: "invalid",
+	} as const;
 }
 
 /** A lease is acquired only by a coach action; an existing record blocks all writes. */
 export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 	let lease: RecoveryLease | undefined;
 	let active = false;
-	let pending: Snapshot | StandardBasketballSnapshot | undefined;
+	let optionalNeedsOff = false;
+	let pending:
+		| Snapshot
+		| StandardBasketballSnapshot
+		| SeniorBasketballSnapshot
+		| undefined;
 	let pendingTacticalRaw: string | undefined;
 	let pendingRaw: string | undefined;
 	let existing = false;
 	let busy = false;
 	let generation = 0;
 	let status: RecoveryStatus = "off";
+	function isOff() {
+		return status === "off" || status === "deleted";
+	}
 	function paint() {
 		options.update({
 			status,
@@ -86,7 +133,11 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			canDiscard: !!lease && existing,
 			canConfirmContinuity: !!lease && status === "needs-sync",
 			busy,
-			canCancel: !!lease || busy,
+			canCancel:
+				!!lease ||
+				busy ||
+				optionalNeedsOff ||
+				(options.seniorSelected() && !isOff()),
 		});
 	}
 	function set(next: RecoveryStatus) {
@@ -113,7 +164,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		paint();
 	}
 	function capture() {
-		if (!active || !lease) return;
+		if (!active || !lease || options.standardNeedsSync()) return;
 		let raw: string | undefined;
 		try {
 			raw = options.snapshot();
@@ -137,13 +188,14 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 	}
 	function restore(continuity: "confirmed" | "unconfirmed") {
 		if (!pending || !lease) return;
-		if (pending.schemaVersion === 3) {
+		if (pending.schemaVersion === 3 || pending.schemaVersion === 5) {
+			const actual = pending.schemaVersion === 5 ? pending.actual : pending;
 			const wall = options.wall();
 			if (!wallTime(wall)) {
 				set("invalid");
 				return;
 			}
-			const gap = wall - pending.savedWallMs;
+			const gap = wall - actual.savedWallMs;
 			if (gap < 0) {
 				set("clock-rollback");
 				return;
@@ -153,10 +205,11 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 				return;
 			}
 			options.restoreStandard(pending);
+			if (pendingRaw !== undefined) options.associate(pendingRaw);
 			pending = undefined;
 			pendingRaw = undefined;
 			active = true;
-			set("saved");
+			set(options.standardNeedsSync() ? "standard-sync" : "saved");
 			return;
 		}
 		const result = restoreBasketballController(
@@ -184,7 +237,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 		capture();
 	}
 	async function open(mode: "enable" | "resume") {
-		if (busy || active) return;
+		if (busy || active || optionalNeedsOff) return;
 		if (lease) {
 			if (mode === "resume") restore("unconfirmed");
 			return;
@@ -223,11 +276,7 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			return;
 		}
 		existing = true;
-		const legacy = parseBasketballSnapshot(found.raw);
-		const parsed =
-			legacy.kind === "unsupported"
-				? parseStandardBasketballSnapshot(found.raw)
-				: legacy;
+		const parsed = parseRecoverySnapshot(found.raw);
 		if (parsed.kind !== "valid") {
 			set(parsed.kind);
 			return;
@@ -247,7 +296,41 @@ export function createBasketballRecoveryFlow(options: RecoveryFlowOptions) {
 			if (status === "needs-sync") restore("confirmed");
 		},
 		capture,
-		cancel: () => close("off"),
+		refreshView: paint,
+		cancel: () => {
+			optionalNeedsOff = false;
+			return close("off");
+		},
+		commitOptional(encode: () => string, accept: () => void): boolean {
+			if (busy || options.standardNeedsSync()) return false;
+			if (!active || !lease) {
+				if (!isOff() || lease) return false;
+				accept();
+				return true;
+			}
+			let raw: string;
+			try {
+				raw = encode();
+			} catch (error) {
+				if (error instanceof BasketballAuditHeadroomError)
+					set("audit-headroom");
+				else if (error instanceof BasketballAuditConflictError)
+					set("audit-conflict");
+				else set("invalid");
+				return false;
+			}
+			const result = lease.write(raw);
+			if (result.kind !== "written") {
+				optionalNeedsOff = true;
+				void close(result.kind);
+				return false;
+			}
+			existing = true;
+			accept();
+			options.associate(raw);
+			set("saved");
+			return true;
+		},
 		async discard() {
 			if (!lease || !existing || busy) return;
 			const found = lease.read();

@@ -12,19 +12,26 @@ import {
 	BasketballAuditHeadroomError,
 	encodeBasketballSnapshot,
 	encodeDamagedBasketballSnapshot,
+	encodeSeniorBasketballSnapshot,
 	encodeStandardBasketballSnapshot,
+	type SeniorBasketballSnapshot,
+	type StandardBasketballSnapshot,
 } from "../../src/sports/basketball/recoverySnapshot.js";
 import {
 	disabledSchematicPlan,
 	enableSchematicPlan,
 } from "../../src/sports/basketball/schematicPlan.js";
-import { createStandardMatch } from "../../src/sports/basketball/standardMatch.js";
+import {
+	createStandardMatch,
+	restoreStandardMatch,
+} from "../../src/sports/basketball/standardMatch.js";
 import {
 	commitTacticalDraft,
+	emptySeniorTacticalHistory,
 	emptyTacticalHistory,
 } from "../../src/sports/basketball/tacticalHistory.js";
 
-function fixture(initial?: string) {
+function fixture(initial?: string, senior = false) {
 	let raw = initial;
 	let now = 0;
 	let wall = 10000;
@@ -70,12 +77,16 @@ function fixture(initial?: string) {
 	const discarded = vi.fn<(raw: string) => void>();
 	const open = vi.fn<() => Promise<RecoveryOpenResult>>(async () => lease);
 	const snapshot = vi.fn<() => string | undefined>(encode);
-	const restoreStandard =
-		vi.fn<
-			(
-				snapshot: import("../../src/sports/basketball/recoverySnapshot.js").StandardBasketballSnapshot,
-			) => void
-		>();
+	let restoredStandard: ReturnType<typeof restoreStandardMatch> | undefined;
+	const restoreStandard = vi.fn(
+		(snapshot: StandardBasketballSnapshot | SeniorBasketballSnapshot) => {
+			const actual = snapshot.schemaVersion === 5 ? snapshot.actual : snapshot;
+			restoredStandard = restoreStandardMatch(
+				actual.recording,
+				actual.profileId,
+			);
+		},
+	);
 	const flow = createBasketballRecoveryFlow({
 		open,
 		snapshot,
@@ -83,6 +94,8 @@ function fixture(initial?: string) {
 		wall: () => wall,
 		restore,
 		restoreStandard,
+		standardNeedsSync: () => restoredStandard?.needsSync() ?? false,
+		seniorSelected: () => senior,
 		associate,
 		discarded,
 		update,
@@ -94,12 +107,16 @@ function fixture(initial?: string) {
 		encode,
 		restore,
 		restoreStandard,
+		standard: () => restoredStandard,
 		associate,
 		discarded,
 		update,
 		open,
 		snapshot,
 		raw: () => raw,
+		selectSenior: () => {
+			senior = true;
+		},
 		advance: (ms: number) => {
 			now += ms;
 			wall += ms;
@@ -231,19 +248,25 @@ it("pagehide during in-flight opening must release a late lease without reading 
 	expect(lease.write).not.toHaveBeenCalled();
 });
 
-it("unsupported saved record remains until explicit deletion", async () => {
-	const raw = fixture()
-		.encode()
-		.replace('"schemaVersion":1', '"schemaVersion":5');
-	const { flow, update, lease } = fixture(raw);
-	await flow.resume();
-	expect(update).toHaveBeenLastCalledWith(
-		expect.objectContaining({ status: "unsupported", canDiscard: true }),
-	);
-	expect(lease.write).not.toHaveBeenCalled();
-	await flow.cancel();
-	expect(lease.remove).not.toHaveBeenCalled();
-});
+it.each([
+	[5, "invalid"],
+	[6, "unsupported"],
+] as const)(
+	"version %s saved record remains until explicit deletion (%s)",
+	async (version, status) => {
+		const raw = fixture()
+			.encode()
+			.replace('"schemaVersion":1', `"schemaVersion":${version}`);
+		const { flow, update, lease } = fixture(raw);
+		await flow.resume();
+		expect(update).toHaveBeenLastCalledWith(
+			expect.objectContaining({ status, canDiscard: true }),
+		);
+		expect(lease.write).not.toHaveBeenCalled();
+		await flow.cancel();
+		expect(lease.remove).not.toHaveBeenCalled();
+	},
+);
 
 it("resuming without a record leaves saving disabled", async () => {
 	const { flow, lease, update } = fixture();
@@ -565,4 +588,223 @@ it("retained Easy audit conflict preserves the last actual save and can restart 
 		checkpoint: core().checkpoint,
 		tacticalHistory: { coverage: "unknown-prefix", revisions: [] },
 	});
+});
+
+it("v5 active recovery associates exact raw and remains sync-pending until actual synchronization", async () => {
+	const match = createStandardMatch(
+		[1, 2, 3, 4, 5],
+		[1, 2, 3, 4, 5],
+		"basketball.standard-senior-fiba-2026-v1-1.v1",
+	);
+	match.dispatch({ type: "start-period" });
+	const identity = { schemaVersion: 1 } as const;
+	const saved = encodeSeniorBasketballSnapshot(
+		match.read(),
+		10000,
+		identity,
+		disabledSchematicPlan,
+		emptySeniorTacticalHistory("complete", match.read()),
+	);
+	const f = fixture(saved);
+	await f.flow.resume();
+	expect(f.restoreStandard).toHaveBeenCalledOnce();
+	expect(f.associate).toHaveBeenCalledExactlyOnceWith(saved);
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "standard-sync", active: true }),
+	);
+	f.flow.capture();
+	expect(f.lease.write).not.toHaveBeenCalled();
+	expect(f.raw()).toBe(saved);
+	const restored = f.standard();
+	if (!restored) throw new Error("Missing restored senior match");
+	expect(() => restored.dispatch({ type: "start-period" })).toThrow();
+	f.flow.capture();
+	expect(f.lease.write).not.toHaveBeenCalled();
+	restored.dispatch({
+		type: "resynchronize",
+		period: 1,
+		elapsedTicks: 10,
+		clock: "stopped",
+		lineup: [1, 2, 3, 4, 5],
+	});
+	const synchronized = encodeSeniorBasketballSnapshot(
+		restored.read(),
+		10000,
+		identity,
+		disabledSchematicPlan,
+		emptySeniorTacticalHistory("unknown-prefix", restored.read()),
+	);
+	f.snapshot.mockReturnValue(synchronized);
+	f.flow.capture();
+	expect(f.lease.write).toHaveBeenCalledExactlyOnceWith(synchronized);
+	expect(f.associate).toHaveBeenLastCalledWith(synchronized);
+	expect(f.raw()).toBe(synchronized);
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "saved", active: true }),
+	);
+});
+
+it("commits an optional candidate only after its single successful write, then associates exact bytes", async () => {
+	const f = fixture();
+	await f.flow.enable();
+	const old = f.raw();
+	const encode = vi.fn(() => "prospective");
+	const accept = vi.fn(() => {
+		expect(f.raw()).toBe("prospective");
+		expect(f.associate).toHaveBeenLastCalledWith(old);
+	});
+	expect(f.flow.commitOptional(encode, accept)).toBe(true);
+	expect(encode).toHaveBeenCalledOnce();
+	expect(accept).toHaveBeenCalledOnce();
+	expect(f.lease.write).toHaveBeenCalledTimes(2);
+	expect(f.associate).toHaveBeenLastCalledWith("prospective");
+});
+
+it.each(["quota", "invalid", "oversized", "unavailable", "released"] as const)(
+	"preserves optional state on %s and requires explicit OFF before memory acceptance",
+	async (kind) => {
+		const f = fixture();
+		await f.flow.enable();
+		const old = f.raw();
+		const accept = vi.fn();
+		vi.mocked(f.lease.write).mockReturnValueOnce({ kind });
+		expect(f.flow.commitOptional(() => "prospective", accept)).toBe(false);
+		expect(accept).not.toHaveBeenCalled();
+		expect(f.raw()).toBe(old);
+		expect(f.associate).toHaveBeenLastCalledWith(old);
+		expect(f.flow.commitOptional(() => "prospective", accept)).toBe(false);
+		expect(accept).not.toHaveBeenCalled();
+		await Promise.resolve();
+		expect(f.update).toHaveBeenLastCalledWith(
+			expect.objectContaining({ canCancel: true, busy: false }),
+		);
+		await f.flow.cancel();
+		expect(f.flow.commitOptional(() => "prospective", accept)).toBe(true);
+		expect(accept).toHaveBeenCalledOnce();
+		expect(f.raw()).toBe(old);
+		expect(f.lease.write).toHaveBeenCalledTimes(2);
+	},
+);
+
+it("retains the active lease and prior bytes when optional candidate encoding exceeds headroom", async () => {
+	const f = fixture();
+	await f.flow.enable();
+	const old = f.raw();
+	const accept = vi.fn();
+	expect(
+		f.flow.commitOptional(() => {
+			throw new BasketballAuditHeadroomError();
+		}, accept),
+	).toBe(false);
+	expect(accept).not.toHaveBeenCalled();
+	expect(f.lease.write).toHaveBeenCalledOnce();
+	expect(f.lease.release).not.toHaveBeenCalled();
+	expect(f.raw()).toBe(old);
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "audit-headroom", active: true }),
+	);
+	f.flow.capture();
+	expect(f.lease.write).toHaveBeenCalledTimes(2);
+});
+
+function seniorCheckpoint(active = false) {
+	const match = createStandardMatch(
+		[1, 2, 3, 4, 5],
+		[1, 2, 3, 4, 5],
+		"basketball.standard-senior-fiba-2026-v1-1.v1",
+	);
+	if (active) match.dispatch({ type: "start-period" });
+	return encodeSeniorBasketballSnapshot(
+		match.read(),
+		10000,
+		{ schemaVersion: 1 },
+		disabledSchematicPlan,
+		emptySeniorTacticalHistory("complete", match.read()),
+	);
+}
+
+it("matching explicit deletion permits memory-only optional edits without recreating the checkpoint", async () => {
+	const f = fixture(undefined, true);
+	f.snapshot.mockReturnValue(seniorCheckpoint());
+	await f.flow.enable();
+	const saved = f.raw();
+	await f.flow.discard();
+	expect(f.discarded).toHaveBeenCalledExactlyOnceWith(saved);
+	const encode = vi.fn(() => "prospective");
+	const accept = vi.fn();
+	expect(f.flow.commitOptional(encode, accept)).toBe(true);
+	expect(accept).toHaveBeenCalledOnce();
+	expect(encode).not.toHaveBeenCalled();
+	expect(f.raw()).toBeUndefined();
+	expect(f.lease.write).toHaveBeenCalledOnce();
+});
+
+it("actual capture quota leaves an explicit OFF route before memory-only optional changes", async () => {
+	const f = fixture(undefined, true);
+	f.snapshot.mockReturnValue(seniorCheckpoint());
+	await f.flow.enable();
+	const old = f.raw();
+	vi.mocked(f.lease.write).mockReturnValueOnce({ kind: "quota" });
+	f.flow.capture();
+	await Promise.resolve();
+	const accept = vi.fn();
+	expect(f.flow.commitOptional(() => "prospective", accept)).toBe(false);
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "quota", canCancel: true, busy: false }),
+	);
+	await f.flow.cancel();
+	expect(f.flow.commitOptional(() => "prospective", accept)).toBe(true);
+	expect(accept).toHaveBeenCalledOnce();
+	expect(f.raw()).toBe(old);
+});
+
+it.each(["denied", "contended", "unavailable"] as const)(
+	"failed %s acquisition permits an explicit OFF action without writing",
+	async (kind) => {
+		const f = fixture(undefined, true);
+		f.open.mockResolvedValueOnce({ kind });
+		await f.flow.enable();
+		const accept = vi.fn();
+		expect(f.flow.commitOptional(() => "prospective", accept)).toBe(false);
+		expect(f.update).toHaveBeenLastCalledWith(
+			expect.objectContaining({ status: kind, canCancel: true, busy: false }),
+		);
+		await f.flow.cancel();
+		expect(f.flow.commitOptional(() => "prospective", accept)).toBe(true);
+		expect(accept).toHaveBeenCalledOnce();
+		expect(f.lease.write).not.toHaveBeenCalled();
+	},
+);
+
+it("sync-pending optional edits and pagehide retain exact raw without encoding or writing", async () => {
+	const saved = seniorCheckpoint(true);
+	const f = fixture(saved, true);
+	await f.flow.resume();
+	const encode = vi.fn(() => "prospective");
+	const accept = vi.fn();
+	expect(f.flow.commitOptional(encode, accept)).toBe(false);
+	f.flow.pagehide();
+	expect(encode).not.toHaveBeenCalled();
+	expect(accept).not.toHaveBeenCalled();
+	expect(f.lease.write).not.toHaveBeenCalled();
+	expect(f.raw()).toBe(saved);
+	expect(f.lease.release).toHaveBeenCalledOnce();
+});
+
+it("selecting Senior after failed acquisition exposes OFF while Easy keeps its existing controls", async () => {
+	const f = fixture();
+	f.open.mockResolvedValueOnce({ kind: "unavailable" });
+	await f.flow.enable();
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "unavailable", canCancel: false }),
+	);
+	f.selectSenior();
+	f.flow.refreshView();
+	expect(f.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ status: "unavailable", canCancel: true }),
+	);
+	await f.flow.cancel();
+	const accept = vi.fn();
+	expect(f.flow.commitOptional(() => "prospective", accept)).toBe(true);
+	expect(f.lease.write).not.toHaveBeenCalled();
 });
