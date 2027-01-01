@@ -31,6 +31,8 @@ network connections and workers through
 its Content Security Policy. The [build configuration](../../../vite.handball.config.ts)
 has an independent site root and no public directory. There is no service worker or remote synchronization adapter.
 
+See the [coach journey sequence diagrams](flows/coach-journey.md).
+
 ## Local workflow
 
 From the repository root, after [shared setup](../../../CONTRIBUTING.md#local-workflow):
