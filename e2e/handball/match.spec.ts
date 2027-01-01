@@ -1659,9 +1659,15 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await page.setViewportSize({ width: 320, height: 640 });
 	await namedMarker.focus();
 	const beforeSelection = await page.evaluate(() => scrollY);
+	const beforeMarker = await namedMarker.evaluate(
+		(node) => node.getBoundingClientRect().top,
+	);
 	await page.keyboard.press("Space");
 	await expect(namedMarker).toBeFocused();
 	expect(await page.evaluate(() => scrollY)).toBe(beforeSelection);
+	expect(
+		await namedMarker.evaluate((node) => node.getBoundingClientRect().top),
+	).toBe(beforeMarker);
 	const contextAdjacent = await page
 		.locator("#availability-panel")
 		.evaluate((panel) => {
@@ -2376,9 +2382,21 @@ test("optional estimated countdown warns without recording official time or sugg
 	);
 	await expect(estimate).toHaveText("Uppskattningen är pausad.");
 	expect(await displayedSeconds(coach)).toBeGreaterThanOrEqual(beforeInactive);
-	await click(page, "Spelare 8 Ej tillgänglig utanför plan");
+	await expect(
+		page.getByRole("button", {
+			name: "Spelare 8 Ej tillgänglig utanför plan",
+			exact: true,
+		}),
+	).toHaveAttribute("aria-pressed", "true");
+	await expect(page.locator("#availability-current")).toHaveText(
+		"Spelare 8: Ej tillgänglig",
+	);
+	await expect(page.locator("#availability-available")).toBeEnabled();
 	page.once("dialog", (dialog) => dialog.accept());
 	await click(page, "Tillgänglig");
+	await expect(page.locator("#availability-current")).toHaveText(
+		"Spelare 8: Tillgänglig",
+	);
 	await expect(estimate).toContainText("Registrera officiell tid");
 	await click(page, "Registrera tid");
 	await expect(estimate).toContainText("≈");
