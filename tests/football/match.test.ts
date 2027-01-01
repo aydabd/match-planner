@@ -8,6 +8,7 @@ import {
 	formatTime,
 	generateRotationSafe,
 	lineupChanges,
+	prospectiveMatchReset,
 	reconcileTempSwaps,
 	resetPlayers,
 	revertTempSwap,
@@ -333,6 +334,167 @@ describe("resetPlayers", () => {
 				unavailable: false,
 			});
 		}
+	});
+});
+
+describe("prospective match reset", () => {
+	function limitedReset() {
+		const kickoff = lineup();
+		const state = stateFor(kickoff);
+		state.order.push("keeper", "sitting");
+		for (const id of ["keeper", "sitting"])
+			state.players[id] = {
+				id,
+				totalSeconds: 0,
+				zonesPlayed: [],
+				loadInARow: 0,
+				unavailable: false,
+			};
+		state.keeperId = "x1";
+		return {
+			state,
+			original: { kickoff, kickoffKeeperId: "keeper", sittingOut: ["sitting"] },
+		};
+	}
+
+	it("restores the original limited keeper and lineup in a detached new match, including a withdrawn player", () => {
+		const { state, original } = limitedReset();
+		applyElapsed(
+			state,
+			{ zones: original.kickoff.zones, bench: ["keeper", "x2"] },
+			600,
+		);
+		setUnavailable(state, "b1", true);
+		const before = structuredClone(state);
+		const originalBefore = structuredClone(original);
+		const reset = prospectiveMatchReset(state, original);
+		expect(reset?.state.keeperId).toBe("keeper");
+		expect(reset?.assignment).toEqual(original.kickoff);
+		expect(reset?.state.players.b1).toEqual({
+			id: "b1",
+			totalSeconds: 0,
+			zonesPlayed: [],
+			loadInARow: 0,
+			unavailable: false,
+		});
+		expect(state).toEqual(before);
+		if (!reset) throw new Error("expected valid reset");
+		reset.assignment.bench.pop();
+		expect(original).toEqual(originalBefore);
+	});
+
+	it("retains explicit untracked keeper when the original partition contains every player", () => {
+		const kickoff = lineup();
+		const state = stateFor(kickoff);
+		expect(
+			prospectiveMatchReset(state, {
+				kickoff,
+				kickoffKeeperId: null,
+				sittingOut: [],
+			})?.assignment,
+		).toEqual(kickoff);
+	});
+
+	it.each([
+		"legacy",
+		"unknown keeper",
+		"duplicate keeper",
+		"sitting keeper",
+		"missing keeper",
+		"late arrival",
+		"duplicate sitting",
+		"missing sitting",
+		"unknown sitting",
+		"overlap sitting",
+		"invalid zone",
+		"missing pitch member",
+		"missing full zone with roster intact",
+		"short full zone with roster intact",
+	] as const)("rejects %s without changing current facts", (reason) => {
+		const { state, original } = limitedReset();
+		const before = structuredClone(state);
+		const proposed: {
+			kickoff: MutableAssignment;
+			kickoffKeeperId?: string | null;
+			sittingOut: string[];
+		} = original;
+		switch (reason) {
+			case "legacy":
+				delete proposed.kickoffKeeperId;
+				break;
+			case "unknown keeper":
+				proposed.kickoffKeeperId = "unknown";
+				break;
+			case "duplicate keeper":
+				proposed.kickoffKeeperId = "x1";
+				break;
+			case "sitting keeper":
+				proposed.kickoffKeeperId = "sitting";
+				break;
+			case "missing keeper":
+				proposed.kickoffKeeperId = null;
+				break;
+			case "late arrival":
+				state.order.push("late");
+				state.players.late = {
+					id: "late",
+					totalSeconds: 0,
+					zonesPlayed: [],
+					loadInARow: 0,
+					unavailable: false,
+				};
+				break;
+			case "duplicate sitting":
+				proposed.sittingOut.push("sitting");
+				break;
+			case "missing sitting":
+				proposed.sittingOut = [];
+				break;
+			case "unknown sitting":
+				proposed.sittingOut = ["unknown"];
+				break;
+			case "overlap sitting":
+				proposed.sittingOut.push("x2");
+				break;
+			case "invalid zone":
+				proposed.kickoff.zones.unknown = ["b1"];
+				break;
+			case "missing pitch member":
+				proposed.kickoff.zones.back?.pop();
+				break;
+			case "missing full zone with roster intact":
+				proposed.kickoff.bench.push(...(proposed.kickoff.zones.back ?? []));
+				delete proposed.kickoff.zones.back;
+				break;
+			case "short full zone with roster intact": {
+				const player = proposed.kickoff.zones.back?.pop();
+				if (player === undefined) throw new Error("expected occupied zone");
+				proposed.kickoff.bench.push(player);
+				break;
+			}
+		}
+		const current = reason === "late arrival" ? structuredClone(state) : before;
+		expect(prospectiveMatchReset(state, proposed)).toBeNull();
+		expect(state).toEqual(current);
+	});
+
+	it("free reset creates a full deterministic assignment without clearing live accounting", () => {
+		const state = stateFor(lineup());
+		applyElapsed(state, lineup(), 600);
+		setUnavailable(state, "x1", true);
+		const before = structuredClone(state);
+		const candidate = prospectiveMatchReset(state, null);
+		expect(candidate?.assignment).toEqual(generateRotation(stateFor(lineup())));
+		expect(candidate?.state.players.x1?.unavailable).toBe(false);
+		expect(state).toEqual(before);
+	});
+
+	it("free reset refuses a squad too small for a full rotation or an unknown keeper", () => {
+		const state = createSchedulerState(FORMAT_7V7, 600, ["a", "b"]);
+		expect(prospectiveMatchReset(state, null)).toBeNull();
+		const invalid = stateFor(lineup());
+		invalid.keeperId = "unknown";
+		expect(prospectiveMatchReset(invalid, null)).toBeNull();
 	});
 });
 
