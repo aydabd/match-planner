@@ -33,6 +33,7 @@ export interface ReleaseSourceObservationExpectation
 	tree: string;
 	pullId: number;
 	pullNumber: number;
+	pullBase: string;
 	pullHead: string;
 	workflowBlobSha: string;
 	runtimeCommit: string;
@@ -126,10 +127,12 @@ export function validateReleaseSourceExpectation(
 		!positiveInteger(expected.pullId) ||
 		!positiveInteger(expected.pullNumber) ||
 		expected.workflowPath !== profile.workflow ||
+		expected.commit === expected.pullBase ||
 		![
 			expected.commit,
 			expected.tree,
 			expected.pullHead,
+			expected.pullBase,
 			expected.workflowBlobSha,
 			expected.runtimeCommit,
 			expected.runtimeTree,
@@ -187,6 +190,9 @@ export function validateReleaseSourceObservations(
 	if (
 		source.sha !== expected.commit ||
 		source.tree !== expected.tree ||
+		!Array.isArray(source.parents) ||
+		source.parents.length !== 1 ||
+		source.parents[0] !== expected.pullBase ||
 		"testedSource" in evidence ||
 		evidence.pagesParent !== expected.pagesParent
 	)
@@ -238,9 +244,25 @@ export function validateReleaseSourceEvidence(
 	expected: ReleaseSourceExpectation,
 	evidenceValue: unknown,
 	versionBlobContents: Uint8Array,
+	premergeExpected: unknown,
+	premergeObserved: unknown,
 ) {
-	if (!exact(SHA, expected.pullCheckCommit))
-		throw new Error("Expected explicit PR-associated check commit");
+	if (
+		!exact(SHA, expected.pullCheckCommit) ||
+		expected.commit === expected.pullCheckCommit ||
+		expected.commit === expected.pullHead
+	)
+		throw new Error(
+			"Expected distinct explicit PR-associated check and merged commits",
+		);
+	const premerge = validatePremergeReleaseEvidence(
+		premergeExpected,
+		premergeObserved,
+	);
+	if (!IDENTITY_KEYS.every((key) => premerge[key] === expected[key]))
+		throw new Error(
+			"Premerge evidence does not match reviewed release source identity",
+		);
 	const source = validateReleaseSourceObservations(
 		expected,
 		evidenceValue,

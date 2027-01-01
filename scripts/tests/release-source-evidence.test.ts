@@ -34,6 +34,7 @@ function fixture(sport = "football") {
 		pullId: 123,
 		pullNumber: 456,
 		pullHead: sha("3"),
+		pullBase: sha("a"),
 		pullCheckCommit: sha("4"),
 		workflowPath: profile.workflow,
 		workflowBlobSha: sha("5"),
@@ -72,7 +73,11 @@ function fixture(sport = "football") {
 			base: { ref: "main", repo: { ...repository } },
 			head: { sha: expected.pullHead, repo: { ...repository } },
 		},
-		source: { sha: expected.commit, tree: expected.tree },
+		source: {
+			sha: expected.commit,
+			tree: expected.tree,
+			parents: [expected.pullBase],
+		},
 		sourceWorkflow: {
 			commit: expected.commit,
 			path: expected.workflowPath,
@@ -116,7 +121,14 @@ function fixture(sport = "football") {
 }
 
 function validate(f: ReturnType<typeof fixture>) {
-	return validateReleaseSourceEvidence(f.expected, f.evidence, f.contents);
+	const premerge = sourcePremergeFixture(f.expected);
+	return validateReleaseSourceEvidence(
+		f.expected,
+		f.evidence,
+		f.contents,
+		premerge.expected,
+		premerge.observed,
+	);
 }
 
 for (const sport of ["football", "basketball", "handball"]) {
@@ -359,8 +371,8 @@ function at<T>(values: readonly T[], index: number): T {
 	return value;
 }
 
-function premergeFixture() {
-	const identity = {
+function premergeFixture(
+	identity = {
 		repositoryId: repository.id,
 		repositoryFullName: repository.full_name,
 		pullId: 123,
@@ -368,7 +380,8 @@ function premergeFixture() {
 		pullBase: sha("1"),
 		pullHead: sha("2"),
 		pullCheckCommit: sha("3"),
-	};
+	},
+) {
 	const requiredChecks = [
 		{ name: "Build", appId: 101 },
 		{ name: "CodeQL", appId: 102 },
@@ -739,3 +752,124 @@ for (const [label, mutate] of [
 		);
 	});
 }
+
+function sourcePremergeFixture(expected: Fixture["expected"]) {
+	const {
+		repositoryId,
+		repositoryFullName,
+		pullId,
+		pullNumber,
+		pullBase,
+		pullHead,
+		pullCheckCommit,
+	} = expected;
+	return premergeFixture({
+		repositoryId,
+		repositoryFullName,
+		pullId,
+		pullNumber,
+		pullBase,
+		pullHead,
+		pullCheckCommit,
+	});
+}
+
+test("revalidates normalized source sole parent and independent captured base", () => {
+	for (const parents of [
+		undefined,
+		[],
+		[sha("9")],
+		["main"],
+		[sha("a"), sha("a")],
+		[sha("a"), sha("9")],
+		[null],
+		{ sha: sha("a") },
+	]) {
+		const f = fixture();
+		Object.assign(f.evidence.source, { parents });
+		assert.throws(() => validate(f));
+	}
+	const f = fixture();
+	f.expected.pullBase = sha("9");
+	assert.throws(() => validate(f));
+});
+
+test("requires original successful premerge expectation and observation, not an asserted identity or receipt", () => {
+	const f = fixture();
+	const p = sourcePremergeFixture(f.expected);
+	for (const [expected, observed] of [
+		[undefined, undefined],
+		[p.identity, p.identity],
+		[p.expected, { ...p.identity, approved: true }],
+		[p.expected, undefined],
+	]) {
+		assert.throws(() =>
+			validateReleaseSourceEvidence(
+				f.expected,
+				f.evidence,
+				f.contents,
+				expected,
+				observed,
+			),
+		);
+	}
+	at(p.observed.checks.entries, 0).conclusion = "failure";
+	assert.throws(() =>
+		validateReleaseSourceEvidence(
+			f.expected,
+			f.evidence,
+			f.contents,
+			p.expected,
+			p.observed,
+		),
+	);
+});
+
+for (const changes of [
+	{ repositoryId: 99 },
+	{ repositoryFullName: "another/match-planner" },
+	{ pullId: 99 },
+	{ pullNumber: 99 },
+	{ pullBase: sha("9") },
+	{ pullHead: sha("9") },
+	{ pullCheckCommit: sha("9") },
+]) {
+	test(`rejects independently validated premerge identity mismatch: ${Object.keys(changes)[0]}`, () => {
+		const f = fixture();
+		const p = sourcePremergeFixture(f.expected);
+		const identity = { ...p.identity, ...changes };
+		const wrong = premergeFixture(identity);
+		// Update the policy source repository association when changing repository identity.
+		for (const source of [
+			...wrong.expected.policySources,
+			...wrong.observed.policy.entries,
+		])
+			Object.assign(source, {
+				repositoryId: identity.repositoryId,
+				repositoryFullName: identity.repositoryFullName,
+				...(source.scope === "repository"
+					? { scopeId: identity.repositoryId }
+					: {}),
+			});
+		assert.deepEqual(
+			validatePremergeReleaseEvidence(wrong.expected, wrong.observed),
+			identity,
+		);
+		assert.throws(() =>
+			validateReleaseSourceEvidence(
+				f.expected,
+				f.evidence,
+				f.contents,
+				wrong.expected,
+				wrong.observed,
+			),
+		);
+	});
+}
+
+test("refuses aliasing historical associated check commit as actual merged checkout", () => {
+	const f = fixture();
+	f.expected.pullCheckCommit = f.expected.commit;
+	f.buildCheck.headSha = f.expected.commit;
+	assert.throws(() => validate(f));
+});
