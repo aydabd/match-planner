@@ -136,7 +136,7 @@ test("explicit numeric recovery resumes official observations without inventing 
 	).toBe(matchId);
 	await expect(page.locator("#status")).toBeFocused();
 	await expect(
-		page.getByLabel("Spelare för tillgänglighet").locator('option[value="8"]'),
+		page.locator("#waiting button[data-player-id='8']"),
 	).toContainText("Okänd");
 	await page.locator("#report-tab").click();
 	await expect(

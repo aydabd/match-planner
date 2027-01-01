@@ -117,6 +117,10 @@ export function suggestRoles(
 	return next;
 }
 
+export function startingAttackPlan(state: Lineup): AttackPlan {
+	return suggestRoles(createPlan(true), state);
+}
+
 export function swapRoles(
 	plan: AttackPlan,
 	state: Lineup,

@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
 	ATTACK_ROLES,
 	type AttackRole,
+	startingAttackPlan,
 } from "../../src/sports/handball/attackingPlan.js";
 import {
 	courtCoordinate,
@@ -86,4 +87,20 @@ it("does not invent a keeper, opponent, or replacement role", () => {
 			emptyRoles: ["V6", "M6", "H6", "V9", "M9"],
 		});
 	}
+});
+
+it("projects the explicit starting proposal without assigning a vacancy or changing its lineup", () => {
+	const draft = { lineup: [1, 2, 3, 4, 8], goalkeeper: 8 } as const;
+	expect(courtDisplay(draft, startingAttackPlan(draft))).toEqual({
+		positioned: [
+			{ id: 1, position: "V6", role: "V6" },
+			{ id: 2, position: "M6", role: "M6" },
+			{ id: 3, position: "H6", role: "H6" },
+			{ id: 4, position: "V9", role: "V9" },
+			{ id: 8, position: "keeper", role: "MV" },
+		],
+		unassigned: [],
+		emptyRoles: ["M9", "H9"],
+	});
+	expect(draft).toEqual({ lineup: [1, 2, 3, 4, 8], goalkeeper: 8 });
 });
