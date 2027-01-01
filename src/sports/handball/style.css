@@ -1040,9 +1040,30 @@ input[aria-invalid="true"] {
 	margin-top: 0.75rem;
 }
 #availability-context-slot #availability-panel {
-	margin-top: 0.75rem;
+	margin-block: 0.5rem;
 	border: 1px solid var(--accent);
 	border-radius: 0.4rem;
 	padding: 0.5rem;
 	overflow-wrap: anywhere;
+}
+#availability-context-slot #availability-title {
+	margin: 0;
+	font-size: 0.875rem;
+}
+#availability-context-slot #availability-current {
+	font-weight: 650;
+}
+.availability-help summary {
+	font-size: 0.875rem;
+}
+
+#on-court[data-planned] #court-players button {
+	border: 2px dashed var(--accent);
+	background: #fff8e9;
+}
+#on-court[data-planned] #court-players .marker-number {
+	background: var(--accent);
+}
+#on-court[data-planned] #court-players [data-position="keeper"] .marker-number {
+	background: #8a4c13;
 }

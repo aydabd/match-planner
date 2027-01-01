@@ -15,6 +15,7 @@ import {
 	exchangePlayers,
 	isAttackRole,
 	reconcilePlan,
+	startingAttackPlan,
 	suggestRoles,
 	swapRoles,
 } from "./attackingPlan.js";
@@ -180,7 +181,7 @@ function attackingPlanControls(
 		reverse.disabled = reversal()?.kind !== "accepted";
 	}
 	restart.addEventListener("click", () => {
-		if (history || getActionIndex() === undefined) return;
+		if (restart.disabled || history || getActionIndex() === undefined) return;
 		const next = newTacticalHistory("unknown-prefix");
 		if (!fits(plan, next)) {
 			message.textContent = TACTICAL_TEXT.storageFull;
@@ -404,7 +405,7 @@ function attackingPlanControls(
 			plan = reconcilePlan(plan, getState(), previous, allowKnownEmpty());
 		},
 		acceptStartingProposal() {
-			plan = suggestRoles(createPlan(true), getState());
+			plan = startingAttackPlan(getState());
 		},
 		handleExchange(first: number, second: number): boolean {
 			if (!canRecord()) return false;
@@ -1547,10 +1548,13 @@ function mount() {
 			profileChoice.value,
 		);
 	}
+	let proposal:
+		| { base: HandballSession; draft: ReturnType<typeof suggestStartingLineup> }
+		| undefined;
 	const attack = attackingPlanControls(
 		element,
 		() => state,
-		() => currentView().canEdit,
+		() => currentView().canEdit && proposal === undefined,
 		label,
 		() => {
 			render();
@@ -1570,9 +1574,6 @@ function mount() {
 	const cancelStartProposal = element<HTMLButtonElement>(
 		"cancel-start-proposal",
 	);
-	let proposal:
-		| { base: HandballSession; draft: ReturnType<typeof suggestStartingLineup> }
-		| undefined;
 	let proposalRoster: string | undefined;
 	function renderStartingProposal(view: ReturnType<typeof handballView>) {
 		const enabled = state.phase === "ready" && view.canEdit;
@@ -1865,7 +1866,7 @@ function mount() {
 			if (
 				availabilityPanel.parentElement === element("availability-context-slot")
 			)
-				element("starting-proposal").before(availabilityPanel);
+				element("availability-setup-slot").append(availabilityPanel);
 		} else if (
 			availabilityPanel.parentElement !== element("availability-context-slot")
 		)
@@ -1923,13 +1924,15 @@ function mount() {
 			if (ready) availabilityPlayer.value = selected;
 		}
 		const player = state.players.find((p) => String(p.id) === selected);
-		availabilityPlayer.disabled = !ready || !view.canEdit || !confirmed;
+		availabilityPlayer.disabled =
+			!ready || !view.canEdit || !confirmed || proposal !== undefined;
 		for (const to of ["available", "expected", "unavailable"] as const) {
 			const button = availabilityButtons[to];
 			button.hidden = to === "expected" && state.phase !== "ready";
 			button.disabled =
 				!view.canEdit ||
 				!confirmed ||
+				proposal !== undefined ||
 				player === undefined ||
 				player.availability === to;
 		}
@@ -1937,6 +1940,7 @@ function mount() {
 		availabilityBulk.disabled =
 			!view.canEdit ||
 			!confirmed ||
+			proposal !== undefined ||
 			!state.players.some((p) => p.availability === "unknown");
 		const availabilityCurrent = element("availability-current");
 		const message = player
@@ -1952,6 +1956,7 @@ function mount() {
 	) {
 		if (
 			!currentView().canEdit ||
+			proposal !== undefined ||
 			!ids.length ||
 			from === to ||
 			(to === "expected" && state.phase !== "ready")
@@ -2060,7 +2065,7 @@ function mount() {
 		profile: HandballProfile,
 	) {
 		start.textContent = view.startLabel;
-		start.disabled = !view.canStart;
+		start.disabled = !view.canStart || proposal !== undefined;
 		start.hidden = view.primaryClockAction !== "start";
 		clockReport.hidden = view.primaryClockAction !== "report";
 		clockReport.disabled = clockReport.hidden;
@@ -2089,21 +2094,19 @@ function mount() {
 			!view.canEdit ||
 			(outgoing === undefined && availabilitySelected === undefined);
 		cancelSelection.hidden = cancelSelection.disabled;
-		const outsideContext =
-			state.phase !== "ready" &&
-			availabilitySelected !== undefined &&
-			!state.lineup.includes(availabilitySelected);
+		const liveContext =
+			state.phase !== "ready" && availabilitySelected !== undefined;
 		if (
-			outsideContext &&
+			liveContext &&
 			cancelSelection.parentElement !== availabilityEntry.parentElement
 		)
 			availabilityEntry.after(cancelSelection);
 		else if (
-			!outsideContext &&
+			!liveContext &&
 			cancelSelection.parentElement === availabilityEntry.parentElement
 		)
 			element("attack-suggest").after(cancelSelection);
-		keeper.disabled = !view.canEdit;
+		keeper.disabled = !view.canEdit || proposal !== undefined;
 		const senior = profile.substitutions === "exit-order";
 		exitOrder.disabled = !view.canObserve;
 		for (const select of [possession, exception]) {
@@ -2325,7 +2328,19 @@ function mount() {
 		keeper.value = String(state.goalkeeper);
 		element("keeper-status").textContent =
 			`Målvakt: ${view.goalkeeperLabel}${typeof state.goalkeeper === "number" && names.length ? ` · ${names[state.goalkeeper - 1]}` : ""}`;
+		renderStartingProposal(view);
+		const planned = proposal?.draft;
+		const displayedLineup = planned?.lineup ?? state.lineup;
+		const boardLocation = planned ? "föreslagen startuppställning" : "på plan";
+		element("on-court-title").textContent = planned
+			? "Föreslagen startuppställning"
+			: "På plan";
+		element("keeper-status").hidden = planned !== undefined;
+		element("bench-title").textContent = planned
+			? "Föreslagen bänk"
+			: "Tillgänglig bänk";
 		const board = element("on-court");
+		board.toggleAttribute("data-planned", planned !== undefined);
 		const bench = element("bench");
 		const waiting = element("waiting");
 		function playerButton(id: number, onCourt: boolean) {
@@ -2349,12 +2364,16 @@ function mount() {
 			}
 			button.setAttribute(
 				"aria-label",
-				`${button.textContent} ${onCourt ? "på plan" : "utanför plan"}`,
+				`${button.textContent} ${onCourt ? boardLocation : planned && player?.availability === "available" ? "föreslagen bänk" : "utanför plan"}`,
 			);
 			const ready = state.phase === "ready";
 			const eligible =
 				!state.recoveryPending && player?.availability === "available";
-			if (onCourt) button.setAttribute("aria-pressed", String(outgoing === id));
+			if (onCourt)
+				button.setAttribute(
+					"aria-pressed",
+					String(outgoing === id || availabilitySelected === id),
+				);
 			else {
 				if (!ready)
 					button.setAttribute(
@@ -2366,13 +2385,15 @@ function mount() {
 			}
 			button.disabled =
 				!view.canEdit ||
+				planned !== undefined ||
 				(ready &&
 					!onCourt &&
 					outgoing === undefined &&
 					state.lineup.length >= profile.onCourt);
-			button.addEventListener("click", () => {
+			button.addEventListener("click", (event) => {
 				if (
 					!button.isConnected ||
+					proposal !== undefined ||
 					!currentView().canEdit ||
 					state.lineup.includes(id) !== onCourt
 				)
@@ -2396,6 +2417,12 @@ function mount() {
 				) {
 					availabilitySelected = availabilitySelected === id ? undefined : id;
 					render(id);
+					if (availabilitySelected !== undefined && event.detail === 0)
+						availabilityPanel
+							.querySelector<HTMLButtonElement>(
+								".actions button:not(:disabled):not([hidden])",
+							)
+							?.focus();
 				} else {
 					const lineup = state.lineup.filter((player) => player !== outgoing);
 					updateLineup([...lineup, id], state.goalkeeper, id);
@@ -2403,7 +2430,9 @@ function mount() {
 			});
 			return button;
 		}
-		const layout = attack.layout();
+		const layout = planned
+			? courtDisplay(planned, startingAttackPlan(planned))
+			: attack.layout();
 		function place(
 			marker: HTMLElement,
 			position: Parameters<typeof courtCoordinate>[0],
@@ -2417,10 +2446,11 @@ function mount() {
 		element("court-players").replaceChildren(
 			...layout.positioned.map(({ id, position, role }) => {
 				const button = playerButton(id, true);
-				button.setAttribute(
-					"aria-describedby",
-					position === "keeper" ? "keeper-status" : `court-role-${position}`,
-				);
+				if (!planned)
+					button.setAttribute(
+						"aria-describedby",
+						position === "keeper" ? "keeper-status" : `court-role-${position}`,
+					);
 				const number = document.createElement("span");
 				number.className = "marker-number";
 				number.textContent = String(id);
@@ -2432,7 +2462,7 @@ function mount() {
 				const name = playerName(id, names);
 				button.setAttribute(
 					"aria-label",
-					`Spelare ${id} ${role}${name === undefined ? "" : ` ${name}`} på plan`,
+					`Spelare ${id} ${role}${name === undefined ? "" : ` ${name}`} ${boardLocation}`,
 				);
 				if (name !== undefined) {
 					const nameBadge = document.createElement("span");
@@ -2446,7 +2476,9 @@ function mount() {
 			...layout.emptyRoles.map((position) => {
 				const selectedPlayer = outgoing;
 				const editable =
-					selectedPlayer !== undefined && attack.canMove(selectedPlayer);
+					planned === undefined &&
+					selectedPlayer !== undefined &&
+					attack.canMove(selectedPlayer);
 				const marker = document.createElement(editable ? "button" : "span");
 				marker.className = "empty-role";
 				marker.textContent = position;
@@ -2482,7 +2514,7 @@ function mount() {
 		element("unassigned-zone").hidden = layout.unassigned.length === 0;
 
 		const outside = (confirmed ? state.players : []).filter(
-			({ id }) => !state.lineup.includes(id),
+			({ id }) => !displayedLineup.includes(id),
 		);
 		const eligible = outside.filter(
 			(p) => !state.recoveryPending && p.availability === "available",
@@ -2537,9 +2569,16 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		renderSetup(view);
 		renderPolicyGuidance();
 		renderAvailability(view);
-		renderStartingProposal(view);
 		renderReview(view);
 		attack.render();
+		element("attack-message").hidden = planned !== undefined;
+		element("attack-toggle").hidden = planned !== undefined;
+		if (planned) {
+			element<HTMLButtonElement>("tactical-restart").disabled = true;
+			element("attack-suggest").hidden = true;
+			element("attack-legend").hidden = true;
+			element("attack-plan").hidden = true;
+		}
 		renderLineupTime();
 		if (focusId !== undefined) {
 			const button = [
@@ -2547,10 +2586,21 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 				...bench.querySelectorAll("button"),
 				...waiting.querySelectorAll("button"),
 			].find((node) => node.dataset.playerId === String(focusId));
-			if (button && !button.disabled) button.focus();
+			if (button && !button.disabled)
+				button.focus({
+					preventScroll:
+						focused instanceof HTMLButtonElement &&
+						focused.dataset.playerId === String(focusId),
+				});
 			else if (!keeper.disabled) keeper.focus();
 		} else if (focused instanceof HTMLButtonElement && focused.disabled) {
 			if (
+				focused.closest("#availability-panel") &&
+				!cancelSelection.disabled &&
+				!cancelSelection.hidden
+			)
+				cancelSelection.focus({ preventScroll: true });
+			else if (
 				focused.closest("#availability-panel") &&
 				!availabilityPlayer.disabled
 			)
@@ -2625,8 +2675,10 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			}
 			state = next;
 			recordAction(action);
-			if (startingProposal) attack.acceptStartingProposal();
-			else if (action.type !== "observe-availability" || changedLineup)
+			if (startingProposal) {
+				attack.acceptStartingProposal();
+				proposal = undefined;
+			} else if (action.type !== "observe-availability" || changedLineup)
 				attack.reconcile(
 					action.type === "set-lineup" || action.type === "observe-availability"
 						? previous
@@ -2649,7 +2701,11 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			outgoing = undefined;
 			clearObservationInputs();
 		}
-		availabilitySelected = undefined;
+		const keepContext =
+			action.type === "observe-availability" &&
+			state.phase !== "ready" &&
+			focusId !== undefined;
+		availabilitySelected = keepContext ? focusId : undefined;
 		if (
 			state.phase !== "active-half" ||
 			state.clock !== "running" ||
@@ -2685,11 +2741,13 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		if (action.type === "observe-availability") clearEventAnnouncement();
 		official.value = duration(state.elapsedSeconds);
 		render(
-			focusId,
+			keepContext ? undefined : focusId,
 			action.type !== "recover-sync" &&
 				action.type !== "observe-availability" &&
 				state.events.length > previous.events.length,
 		);
+		if (keepContext && !cancelSelection.disabled)
+			cancelSelection.focus({ preventScroll: true });
 		if (savedAvailability) recoveryMessage("Match sparad på enheten.");
 		else saveRecovery();
 	}
@@ -2802,7 +2860,8 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		focusId?: number,
 		startingProposal = false,
 	) {
-		if (!currentView().canEdit) return;
+		if (!currentView().canEdit || (proposal !== undefined && !startingProposal))
+			return;
 		const elapsedSeconds = observedTime();
 		if (elapsedSeconds === undefined) {
 			keeper.value = String(state.goalkeeper);
@@ -2845,9 +2904,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			startingProposal,
 		);
 	}
-	proposalKeeper.addEventListener("change", () =>
-		renderStartingProposal(currentView()),
-	);
+	proposalKeeper.addEventListener("change", () => render());
 	proposeStart.addEventListener("click", () => {
 		if (
 			proposeStart.disabled ||
@@ -2859,13 +2916,16 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			base: state,
 			draft: suggestStartingLineup(state, Number(proposalKeeper.value)),
 		};
-		renderStartingProposal(currentView());
-		applyStartProposal.focus();
+		outgoing = undefined;
+		availabilitySelected = undefined;
+		clearObservationInputs();
+		render();
+		applyStartProposal.focus({ preventScroll: true });
 	});
 	cancelStartProposal.addEventListener("click", () => {
 		proposal = undefined;
-		renderStartingProposal(currentView());
-		proposeStart.focus();
+		render();
+		proposeStart.focus({ preventScroll: true });
 	});
 	applyStartProposal.addEventListener("click", () => {
 		if (
@@ -2876,9 +2936,8 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		)
 			return;
 		const draft = proposal.draft;
-		proposal = undefined;
 		updateLineup(draft.lineup, draft.goalkeeper, undefined, true);
-		start.focus();
+		if (proposal === undefined) proposeStart.focus({ preventScroll: true });
 	});
 	reviewToggle.addEventListener("click", () => {
 		if (reviewToggle.disabled) return;
@@ -3091,7 +3150,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 	});
 	clockReport.addEventListener("click", () => selectView("report", "heading"));
 	start.addEventListener("click", () => {
-		if (!currentView().canStart) return;
+		if (!currentView().canStart || proposal !== undefined) return;
 		const assessment = assessAvailability(state, state.lineup);
 		if (
 			assessment !== "confirmed-at-time" &&

@@ -34,12 +34,13 @@ sequenceDiagram
         C->>U: Select available keeper and request proposal
         U->>D: suggestStartingLineup
         D-->>U: Proposed players and keeper
-        U-->>C: Accept or cancel proposal
+        U->>U: Project startingAttackPlan and courtDisplay without writes
+        U-->>C: Show planned board, lock actual lineup edits and kickoff until apply or cancel
         alt Coach accepts current proposal
             U->>D: applyHandballAction(set-lineup)
             D-->>U: Committed ready lineup, no match event
         else Cancelled or stale proposal
-            U-->>C: No proposal applied
+            U-->>C: Restore current board, no proposal applied
         end
     else Coach chooses or edits lineup manually
         C->>U: Select players and keeper
@@ -178,7 +179,7 @@ sequenceDiagram
             U-->>C: Focus eligible bench first, then waiting or on-court player
         end
         C->>U: Select on-court or waiting player, or eligible bench with no outgoing selection
-        U-->>C: Show contextual registered status for selected player
+        U-->>C: Show selected player status and cancel beside court, keyboard selection from bench opens actions directly
         C->>U: Choose actual availability action
     end
     opt Running clock or removal from court
@@ -211,8 +212,8 @@ sequenceDiagram
             else Saving inactive or candidate acknowledged
                 U->>U: Commit state, record action and reconcile plan
                 opt Active half or half pause
-                    U->>U: Clear pending pair, context and observation controls
-                    U-->>C: Focus same player in updated board group
+                    U->>U: Clear pending pair and observation controls, keep selected player ID
+                    U-->>C: Focus cancel in the updated player context without jumping to another group
                 end
                 U-->>C: Updated actual status and measured participation
             end
