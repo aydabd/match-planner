@@ -624,6 +624,26 @@ function mount() {
 	let practiceNotice: HTMLElement | undefined;
 	const recoveryStatus = element("recovery-status");
 	const recoveryActions = element("recovery-actions");
+	let recoveryStatusKind: RecoveryStatus = "off";
+	function placeRecoveryStatus() {
+		const focused = document.activeElement === recoveryStatus;
+		if (!pages.start.panel.hidden) {
+			if (recoveryStatus.nextElementSibling !== recoveryActions)
+				recoveryActions.before(recoveryStatus);
+		} else if (
+			!pages.match.panel.hidden &&
+			!standard &&
+			availability() &&
+			(recoveryStatusKind === "off" || recoveryStatusKind === "saved")
+		) {
+			if (recoveryStatus.previousElementSibling !== pages.match.panel)
+				pages.match.panel.after(recoveryStatus);
+		} else if (recoveryStatus.nextElementSibling !== pages.start.panel) {
+			pages.start.panel.before(recoveryStatus);
+		}
+		if (focused && document.activeElement !== recoveryStatus)
+			recoveryStatus.focus();
+	}
 	function showTab(selectedPage: ReturnType<typeof page>) {
 		if (selectedPage !== pages.match) {
 			setText(rotationAnnouncement, "");
@@ -636,10 +656,8 @@ function mount() {
 			tab.setAttribute("aria-selected", String(selected));
 		}
 		if (practiceNotice) selectedPage.panel.prepend(practiceNotice);
-		if (selectedPage === pages.start) {
-			recoveryActions.before(recoveryStatus);
-			if (!pendingEasySelection) paintSelection();
-		} else pages.start.panel.before(recoveryStatus);
+		placeRecoveryStatus();
+		if (selectedPage === pages.start && !pendingEasySelection) paintSelection();
 		if (selectedPage === pages.data || selectedPage === pages.statistics) {
 			if (__BASKETBALL_PREVIEW_MOUNT__)
 				history.placePracticeExamples?.(selectedPage === pages.statistics);
@@ -924,7 +942,6 @@ function mount() {
 			expectedLater: "Väntas senare",
 		},
 		excluded: "Ingår inte i matchen",
-		waiting: "Väntar / ej tillgängliga",
 		statusAction: "Ändra status",
 		cover: "Fyll plats",
 		enter: "Byt in",
@@ -955,7 +972,6 @@ function mount() {
 	const availabilityTouched = new Set<number>();
 	const waitingPanel = element("waiting-panel");
 	const waitingPlayers = element("waiting-players");
-	setText(element("waiting-title"), availabilityText.waiting);
 	const availabilityContext = element("availability-context");
 	const availabilityAction = element<HTMLButtonElement>(
 		"availability-context-action",
@@ -1406,6 +1422,8 @@ function mount() {
 			paintPlan();
 		},
 		update: (view) => {
+			recoveryStatusKind = view.status;
+			placeRecoveryStatus();
 			const nextBlock =
 				view.status === "audit-headroom" || view.status === "audit-conflict"
 					? view.status
@@ -2871,12 +2889,7 @@ function mount() {
 				);
 			}
 			if (observed && !waiting) {
-				const marker = document.createElement("span");
-				marker.className = "player-change";
-				marker.id = `player-change-${id}`;
-				marker.hidden = true;
-				button.append(marker);
-				button.setAttribute("aria-describedby", marker.id);
+				button.setAttribute("aria-describedby", `player-change-${id}`);
 				if (!onCourt && view.canEdit) {
 					const action = document.createElement("span");
 					action.className = "player-action";
@@ -3029,6 +3042,17 @@ function mount() {
 			...waitingButtons.map(([, button]) => button),
 		);
 		paintAvailabilityContext(observed);
+		function playerTile(button: HTMLButtonElement) {
+			if (!observed) return button;
+			const tile = document.createElement("div");
+			tile.className = "player-tile";
+			const marker = document.createElement("span");
+			marker.className = "player-change";
+			marker.id = `player-change-${button.dataset.player}`;
+			marker.hidden = true;
+			tile.append(button, marker);
+			return tile;
+		}
 		const assigned: HTMLButtonElement[] = [];
 		const unassigned: HTMLButtonElement[] = [];
 		// Render only committed placements for actual on-court identities.
@@ -3085,14 +3109,13 @@ function mount() {
 		);
 		planList.replaceChildren(...legend);
 		unassignedPanel.hidden = unassigned.length === 0;
-		planMarkers.replaceChildren(...assigned);
-		unassignedPlayers.replaceChildren(...unassigned);
+		planMarkers.replaceChildren(...assigned.map(playerTile));
+		unassignedPlayers.replaceChildren(...unassigned.map(playerTile));
 		bench.replaceChildren(
 			...benchButtons.map(([id, button]) => {
+				const tile = playerTile(button);
 				if (!observed || !view.canEdit || (!vacancy && outgoing === undefined))
-					return button;
-				const tile = document.createElement("div");
-				tile.className = "bench-player-actions";
+					return tile;
 				const change = document.createElement("button");
 				change.type = "button";
 				change.className = "bench-status-action";
@@ -3102,7 +3125,7 @@ function mount() {
 					`${availabilityText.statusAction}: ${label(id)}`,
 				);
 				change.addEventListener("click", () => selectAvailability(id));
-				tile.append(button, change);
+				tile.append(change);
 				return tile;
 			}),
 		);
@@ -3252,7 +3275,11 @@ function mount() {
 		for (const marker of element(
 			"lineup-card",
 		).querySelectorAll<HTMLSpanElement>(".player-change")) {
-			const id = Number(marker.closest("button")?.dataset.player);
+			const id = Number(
+				marker.previousElementSibling instanceof HTMLButtonElement
+					? marker.previousElementSibling.dataset.player
+					: undefined,
+			);
 			const text =
 				outgoing === id
 					? availabilityText.selectedOut

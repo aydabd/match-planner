@@ -468,31 +468,52 @@ ul {
 	color: var(--jersey);
 	background: white;
 }
-[data-spot="upper-left"] {
+.player-tile {
+	display: grid;
+	gap: 0.25rem;
+	min-width: 0;
+	align-content: start;
+}
+.plan-markers .player-tile {
+	width: 100%;
+	max-width: 5.5rem;
+	justify-items: center;
+	align-content: center;
+}
+:where(.plan-markers) > [data-spot="upper-left"],
+.player-tile:has(> button[data-spot="upper-left"]) {
 	grid-area: upper-left;
 }
-[data-spot="upper-middle"] {
+:where(.plan-markers) > [data-spot="upper-middle"],
+.player-tile:has(> button[data-spot="upper-middle"]) {
 	grid-area: upper-middle;
 }
-[data-spot="upper-right"] {
+:where(.plan-markers) > [data-spot="upper-right"],
+.player-tile:has(> button[data-spot="upper-right"]) {
 	grid-area: upper-right;
 }
-[data-spot="middle-left"] {
+:where(.plan-markers) > [data-spot="middle-left"],
+.player-tile:has(> button[data-spot="middle-left"]) {
 	grid-area: middle-left;
 }
-[data-spot="middle-middle"] {
+:where(.plan-markers) > [data-spot="middle-middle"],
+.player-tile:has(> button[data-spot="middle-middle"]) {
 	grid-area: middle-middle;
 }
-[data-spot="middle-right"] {
+:where(.plan-markers) > [data-spot="middle-right"],
+.player-tile:has(> button[data-spot="middle-right"]) {
 	grid-area: middle-right;
 }
-[data-spot="lower-left"] {
+:where(.plan-markers) > [data-spot="lower-left"],
+.player-tile:has(> button[data-spot="lower-left"]) {
 	grid-area: lower-left;
 }
-[data-spot="lower-middle"] {
+:where(.plan-markers) > [data-spot="lower-middle"],
+.player-tile:has(> button[data-spot="lower-middle"]) {
 	grid-area: lower-middle;
 }
-[data-spot="lower-right"] {
+:where(.plan-markers) > [data-spot="lower-right"],
+.player-tile:has(> button[data-spot="lower-right"]) {
 	grid-area: lower-right;
 }
 .court-enclosure {
@@ -1038,12 +1059,6 @@ summary:focus-visible {
 #waiting-players {
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
 }
-.bench-player-actions {
-	display: grid;
-	gap: 0.25rem;
-	min-width: 0;
-	align-content: start;
-}
 .bench-status-action {
 	width: 100%;
 	font-size: 0.875rem;
@@ -1172,6 +1187,8 @@ summary:focus-visible {
 	}
 	#match-content[data-easy-board="true"]
 		:is(
+			#clock-title,
+			#checkpoint-title,
 			#lineup-title,
 			#lineup-card > p:first-of-type,
 			#court-description,
@@ -1185,6 +1202,9 @@ summary:focus-visible {
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
+	}
+	#match-content[data-easy-board="true"] .clock-grid > div {
+		padding-block: 0.2rem;
 	}
 	#match-content[data-easy-board="true"] .court-panel {
 		padding: 0.4rem;

@@ -1055,8 +1055,8 @@ test("optional coach placement plan is independent of lineup and match time", as
 		).toBe(true);
 		expect(
 			await page.locator("#plan-markers").evaluate((grid, expectedCount) => {
-				const markers = Array.from(grid.children).filter(
-					(marker) => marker.textContent,
+				const markers = Array.from(
+					grid.querySelectorAll<HTMLButtonElement>("button[data-spot]"),
 				);
 				const bounds = grid.getBoundingClientRect();
 				return (
@@ -1065,13 +1065,14 @@ test("optional coach placement plan is independent of lineup and match time", as
 						const box = marker.getBoundingClientRect();
 						const x = (box.left + box.width / 2 - bounds.left) / bounds.width;
 						const y = (box.top + box.height / 2 - bounds.top) / bounds.height;
-						const spot = (marker as HTMLElement).dataset.spot;
+						const spot = marker.dataset.spot;
 						const correctPosition =
 							(spot === "upper-left" && x < 1 / 3 && y < 1 / 3) ||
 							(spot === "lower-right" && x > 2 / 3 && y > 2 / 3) ||
 							(spot === "middle-left" && x < 1 / 3 && y > 1 / 3 && y < 2 / 3);
 						return (
 							correctPosition &&
+							Boolean(marker.textContent?.trim()) &&
 							box.width >= 48 &&
 							box.height >= 48 &&
 							Number.parseFloat(getComputedStyle(marker).fontSize) >= 16 &&
@@ -1605,6 +1606,61 @@ test("hoop-relative plan keeps all spots readable with duplicate names and playe
 	expect(
 		await page.evaluate(() => document.documentElement.scrollWidth),
 	).toBeLessThanOrEqual(320);
+	await grid
+		.getByRole("button", {
+			name: `Spelare 20: ${duplicate} Höger yta på plan`,
+			exact: true,
+		})
+		.click();
+	await expect(page.locator("#player-change-20")).toHaveText("Ut (vald)");
+	await expect(page.locator("#player-change-20")).toBeVisible();
+	expect(
+		await grid.evaluate((grid) => {
+			const bounds = grid.getBoundingClientRect();
+			const tiles = [...grid.querySelectorAll(".player-tile")];
+			const fits = (box: DOMRect, container: DOMRect) =>
+				box.left >= container.left &&
+				box.right <= container.right &&
+				box.top >= container.top &&
+				box.bottom <= container.bottom;
+			return (
+				tiles.length === 4 &&
+				tiles.every((tile, index) => {
+					const box = tile.getBoundingClientRect();
+					const button = tile.querySelector("button");
+					const change = tile.querySelector<HTMLElement>(".player-change");
+					if (!button || !change || !fits(box, bounds)) return false;
+					const buttonBox = button.getBoundingClientRect();
+					if (
+						!fits(buttonBox, box) ||
+						buttonBox.width < 48 ||
+						buttonBox.height < 48
+					)
+						return false;
+					if (!change.hidden) {
+						const changeBox = change.getBoundingClientRect();
+						if (
+							!fits(changeBox, box) ||
+							changeBox.top < buttonBox.bottom ||
+							change.scrollWidth > change.clientWidth ||
+							change.scrollHeight > change.clientHeight
+						)
+							return false;
+					}
+					return tiles.slice(index + 1).every((other) => {
+						const next = other.getBoundingClientRect();
+						return (
+							box.right <= next.left ||
+							box.left >= next.right ||
+							box.bottom <= next.top ||
+							box.top >= next.bottom
+						);
+					});
+				})
+			);
+		}),
+	).toBe(true);
+	await page.getByRole("button", { name: "Avbryt val" }).click();
 	await page.getByRole("button", { name: "Planera placeringar" }).click();
 	await expect(direction).toBeHidden();
 	await expect(grid.getByRole("button")).toHaveCount(0);
@@ -2366,12 +2422,12 @@ test("rotation lists retain full named identities and selection cancellation has
 		`${long} (5)`,
 		`${long} (6)`,
 	]);
-	await expect(
-		page.locator('#on-court [data-player="3"] .player-change'),
-	).toHaveText("Ut (förslag)");
-	await expect(
-		page.locator('#bench [data-player="5"] .player-change'),
-	).toHaveText("In (förslag)");
+	await expect(page.locator("#on-court #player-change-3")).toHaveText(
+		"Ut (förslag)",
+	);
+	await expect(page.locator("#bench #player-change-5")).toHaveText(
+		"In (förslag)",
+	);
 	await expect(apply).toBeHidden();
 	expect(
 		await page.evaluate(() => document.documentElement.scrollWidth),
@@ -2381,7 +2437,9 @@ test("rotation lists retain full named identities and selection cancellation has
 	expect(await first?.evaluate((node) => node.isConnected)).toBe(true);
 	await selected.click();
 	await expect(selected).toHaveAttribute("aria-pressed", "true");
-	await expect(selected.locator(".player-change")).toHaveText("Ut (vald)");
+	await expect(page.locator("#player-change-1")).toHaveText("Ut (vald)");
+	await expect(selected).toHaveAccessibleDescription(/Ut \(vald\)/);
+	await expect(selected.locator(".player-change")).toHaveCount(0);
 	await expect(cancel).toBeVisible();
 	await cancel.focus();
 	await page.keyboard.press("Enter");

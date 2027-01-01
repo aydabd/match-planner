@@ -943,6 +943,14 @@ test("ready observed capacity preserves active saved identity until explicit dis
 	await expect(page.getByTestId("elapsed")).toHaveText("00:00");
 	await page.getByRole("button", { name: "Spelare 5 på bänk" }).click();
 	await page.getByRole("button", { name: "Ta ur spel: Spelare 5" }).click();
+	const recoveryStatus = page.locator("#recovery-status");
+	await expect(recoveryStatus).toContainText("för stor");
+	expect(
+		await recoveryStatus.evaluate((element) => element.nextElementSibling?.id),
+	).toBe("panel-start");
+	await recoveryStatus.focus();
+	await expect(recoveryStatus).toBeFocused();
+	await expect(recoveryStatus).toBeInViewport();
 	await page.getByRole("tab", { name: "Start", exact: true }).click();
 	await expect(page.locator("#recovery-status")).toContainText("för stor");
 	await page.getByLabel("Antal spelare", { exact: true }).fill("6");

@@ -769,6 +769,12 @@ test(
 		await page.goto("./");
 		await selectOrangeU11(page);
 		await confirmEasyRoster(page);
+		const recoveryStatus = page.locator("#recovery-status");
+		expect(
+			await recoveryStatus.evaluate(
+				(element) => element.previousElementSibling?.id,
+			),
+		).toBe("panel-match");
 		const toggle = btn(page, "Planera placeringar");
 		const suggest = btn(page, "Föreslå placeringar");
 		const apply = btn(page, "Bekräfta placeringar");
@@ -788,6 +794,11 @@ test(
 		await page.getByRole("tab", { name: "Start", exact: true }).click();
 		page.once("dialog", (dialog) => dialog.accept());
 		await btn(page, "Bekräfta trupp och fortsätt").click();
+		expect(
+			await recoveryStatus.evaluate(
+				(element) => element.nextElementSibling?.id,
+			),
+		).toBe("panel-start");
 		await expect(toggle).toHaveAttribute("aria-pressed", "false");
 		await expect(page.locator("#plan-markers button")).toHaveCount(0);
 		await toggle.click();
