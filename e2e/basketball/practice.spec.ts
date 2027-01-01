@@ -445,3 +445,47 @@ test(
 		await expect(page.locator("#end")).toBeFocused();
 	},
 );
+
+test("practice uses the explicitly selected subset and the real selected match clock", {
+	tag: ["@business", "@critical"],
+	annotation: [{ type: "requirement", description: "#473" }],
+}, async ({ page }) => {
+	test.skip(!process.env.BASKETBALL_PREVIEW_BASE_PATH, "Exact preview only");
+	await page.clock.install({ time: new Date("2026-09-05T08:59:00") });
+	await page.clock.pauseAt(new Date("2026-09-05T09:00:00"));
+	await page.goto("./");
+	const baseline = await stored(page);
+	await selectOrangeU11(page);
+	const choice = (id: number) =>
+		page.getByRole("checkbox", { name: `Välj spelare ${id}`, exact: true });
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await choice(2).uncheck();
+	await choice(6).uncheck();
+	const exercise = page.getByRole("button", {
+		name: "Starta fiktiv övning",
+		exact: true,
+	});
+	await choice(4).uncheck();
+	await expect(exercise).toBeDisabled();
+	await choice(4).check();
+	await expect(exercise).toBeEnabled();
+	await exercise.click();
+	await expect(
+		page.getByText("Övningsscenario: Easy Basket Orange U11 · 4 spelare", {
+			exact: true,
+		}),
+	).toBeVisible();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt", exact: true })
+		.click();
+	await expect(page.locator("#on-court button")).toHaveCount(4);
+	await expect(page.locator("#bench button")).toHaveCount(0);
+	await page.locator("#start").click();
+	await page
+		.getByRole("button", { name: "Spola fram 30 s", exact: true })
+		.click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:30");
+	await show(page, "Matchrapport");
+	await expect(page.locator("#participation tr")).toHaveCount(4);
+	expect(await stored(page)).toEqual(baseline);
+});

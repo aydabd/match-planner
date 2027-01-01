@@ -2790,3 +2790,138 @@ test("the optional reminder pulse is finite and only starts on new checkpoints",
 	await expect(page.locator("#rotation-announcement")).toBeEmpty();
 	expect((await style()).name).toBe("none");
 });
+
+test("pre-match selection blocks undercapacity and preserves a reversible explicit numbered roster", {
+	tag: ["@business", "@critical"],
+	annotation: [{ type: "requirement", description: "#473" }],
+}, async ({ page }) => {
+	const choice = (id: number) =>
+		page.getByRole("checkbox", { name: `Välj spelare ${id}`, exact: true });
+	const count = page.getByLabel("Antal spelare", { exact: true });
+	await count.fill("6");
+	await expect(page.locator("#roster-selection-count")).toHaveText(
+		"6 av 6 spelare valda",
+	);
+	await choice(2).focus();
+	await page.keyboard.press("Space");
+	await expect(choice(2)).not.toBeChecked();
+	await expect(choice(2)).toBeFocused();
+	await choice(4).uncheck();
+	await choice(6).uncheck();
+	await expect(page.locator("#roster-selection-count")).toHaveText(
+		"3 av 6 spelare valda",
+	);
+	await expect(page.locator("#roster-notice")).toHaveText(
+		"Välj minst 4 spelare.",
+	);
+	await confirmRoster(page);
+	await expect(
+		page.getByRole("tab", { name: "Start", exact: true }),
+	).toHaveAttribute("aria-selected", "true");
+	await choice(4).check();
+	await expect(page.locator("#roster-selection-count")).toHaveText(
+		"4 av 6 spelare valda",
+	);
+	await confirmRoster(page);
+	await expect(page.locator("#on-court button")).toHaveCount(4);
+	await expect(page.locator("#bench button")).toHaveCount(0);
+	await page.locator("#start").click();
+	await page.clock.fastForward(10000);
+	await show(page, "Matchrapport");
+	await expect(page.locator("#participation tr")).toHaveCount(4);
+	await show(page, "Start");
+	await expect(choice(2)).toBeDisabled();
+	await expect(choice(2)).not.toBeChecked();
+});
+
+test("equal-size duplicate-name selection requires confirmation and existing tactical consent", {
+	tag: ["@business", "@critical"],
+	annotation: [{ type: "requirement", description: "#473" }],
+}, async ({ page }) => {
+	await page.getByLabel("Spelarnamn").selectOption("named");
+	for (const name of [
+		"Removed Fiction",
+		"Kim",
+		"Kim",
+		"Alex",
+		"Bo",
+		"C Fiction",
+		"D Fiction",
+	]) {
+		await page.getByLabel("Nytt namn").fill(name);
+		await page.getByRole("button", { name: "Lägg till", exact: true }).click();
+	}
+	await page
+		.getByRole("checkbox", { name: "Välj spelare 3: Kim", exact: true })
+		.uncheck();
+	await page
+		.getByRole("button", { name: "Ta bort spelare 1", exact: true })
+		.click();
+	const first = page.getByRole("checkbox", {
+		name: "Välj spelare 1: Kim",
+		exact: true,
+	});
+	const second = page.getByRole("checkbox", {
+		name: "Välj spelare 2: Kim",
+		exact: true,
+	});
+	await expect(first).toBeChecked();
+	await expect(second).not.toBeChecked();
+	await confirmRoster(page);
+	await page
+		.getByRole("button", { name: "Planera placeringar", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Föreslå placeringar", exact: true })
+		.click();
+	await page
+		.getByRole("button", { name: "Bekräfta placeringar", exact: true })
+		.click();
+	await expect(page.locator("#tactical-revisions li")).toHaveCount(1);
+	await show(page, "Start");
+	await first.uncheck();
+	await second.check();
+	await expect(page.locator("#roster-selection-count")).toHaveText(
+		"5 av 6 spelare valda",
+	);
+	await expect(page.locator("#roster-notice")).toHaveText(
+		"Bekräfta spelarvalet på Start före matchstart.",
+	);
+	await expect(page.locator("#start")).toBeDisabled();
+	await first.check();
+	await second.uncheck();
+	await expect(page.locator("#start")).toBeEnabled();
+	await first.uncheck();
+	await second.check();
+	page.once("dialog", (dialog) => dialog.dismiss());
+	await confirmRoster(page);
+	await expect(
+		page.getByRole("tab", { name: "Start", exact: true }),
+	).toHaveAttribute("aria-selected", "true");
+	await show(page, "Matchrapport");
+	await expect(page.locator("#tactical-revisions li")).toHaveCount(1);
+	await show(page, "Start");
+	page.once("dialog", (dialog) => dialog.accept());
+	await confirmRoster(page);
+	await expect(page.locator("#start")).toBeEnabled();
+	await expect(page.locator("#plan-markers button")).toHaveCount(0);
+	await show(page, "Matchrapport");
+	await expect(page.locator("#tactical-revisions li")).toHaveCount(0);
+});
+
+test("senior setup ignores Easy Basket candidate selection and keeps its existing roster count", {
+	tag: ["@critical"],
+	annotation: [{ type: "requirement", description: "#473" }],
+}, async ({ page }) => {
+	await page.getByLabel("Antal spelare", { exact: true }).fill("6");
+	await page
+		.getByRole("checkbox", { name: "Välj spelare 2", exact: true })
+		.uncheck();
+	await page
+		.getByLabel("Matchprofil", { exact: true })
+		.selectOption("basketball.standard-senior-fiba-2026-v1-1.v1");
+	await expect(page.locator("#roster-selection")).toBeHidden();
+	await confirmRoster(page);
+	await expect(page.locator("#on-court button")).toHaveCount(5);
+	await expect(page.locator("#bench button")).toHaveCount(1);
+});

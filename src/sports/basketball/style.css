@@ -716,6 +716,21 @@ ul {
 	overflow-wrap: anywhere;
 }
 
+#roster-selection-rows {
+	flex-basis: 100%;
+	min-width: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+	gap: 0.25rem;
+}
+#roster-selection-rows label {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 44px;
+	overflow-wrap: anywhere;
+}
+
 #roster-names {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -733,6 +748,10 @@ main .history-grid input,
 main .history-grid select {
 	width: 100%;
 	box-sizing: border-box;
+}
+#roster-selection-rows input {
+	width: auto;
+	flex-shrink: 0;
 }
 #roster-names input {
 	width: 100%;
@@ -772,6 +791,7 @@ main .history-grid select {
 [role="tabpanel"][hidden],
 #numbered-setup[hidden],
 #named-setup[hidden],
+#roster-selection[hidden],
 #setup-guidance[hidden] {
 	display: none;
 }

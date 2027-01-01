@@ -793,3 +793,67 @@ test("Easy damaged future audit cannot become available when actual time catches
 	await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
 	await expect(page.locator("#tactical-revisions li")).toHaveCount(0);
 });
+
+test("pre-match selected names never persist and recovery contains only contiguous selected match IDs", {
+	tag: ["@business", "@critical"],
+	annotation: [{ type: "requirement", description: "#473" }],
+}, async ({ page }) => {
+	test.skip(
+		new URL(page.url()).pathname !== "/",
+		"Local nested mount is deliberately denied",
+	);
+	await page.getByLabel("Spelarnamn").selectOption("named");
+	for (const name of [
+		"One Fiction",
+		"Excluded Fiction",
+		"Three Fiction",
+		"Four Fiction",
+		"Five Fiction",
+		"Six Fiction",
+	]) {
+		await page.getByLabel("Nytt namn").fill(name);
+		await page.getByRole("button", { name: "Lägg till", exact: true }).click();
+	}
+	await page
+		.getByRole("checkbox", {
+			name: "Välj spelare 2: Excluded Fiction",
+			exact: true,
+		})
+		.uncheck();
+	await page.getByRole("button", { name: "Spara match lokalt" }).click();
+	await page
+		.getByRole("button", { name: "Bekräfta trupp och fortsätt" })
+		.click();
+	await expect(
+		page.getByRole("button", {
+			name: "Spelare 2: Three Fiction på plan",
+			exact: true,
+		}),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: /Excluded Fiction/ }),
+	).toHaveCount(0);
+	await expect(
+		page.getByRole("button", {
+			name: "Spelare 5: Six Fiction på bänk",
+			exact: true,
+		}),
+	).toBeVisible();
+	await page.locator("#start").click();
+	await page.clock.fastForward(10000);
+	await page.getByRole("button", { name: "Stoppa klockan" }).click();
+	await expect(page.locator("#recovery-status")).toContainText("sparad lokalt");
+	const raw = await page.evaluate(() => Object.values(sessionStorage)[0]);
+	expect(raw).not.toContain("Fiction");
+	const checkpoint = JSON.parse(raw).checkpoint.state;
+	expect(checkpoint.players.map((player: { id: number }) => player.id)).toEqual(
+		[1, 2, 3, 4, 5],
+	);
+	await page.reload();
+	await page.getByRole("button", { name: "Återuppta sparad match" }).click();
+	await expect(page.getByTestId("elapsed")).toHaveText("00:10");
+	await expect(page.locator("#on-court button")).toHaveCount(4);
+	await expect(page.locator("#bench button")).toHaveCount(1);
+	await page.getByRole("tab", { name: "Matchrapport", exact: true }).click();
+	await expect(page.locator("#participation tr")).toHaveCount(5);
+});
