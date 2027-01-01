@@ -1,0 +1,1 @@
+import{tt as e}from"./page-kA45AR-6.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
