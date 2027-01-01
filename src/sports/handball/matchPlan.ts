@@ -544,6 +544,12 @@ function readyState(history: MatchPlanHistory, session: HandballSession) {
 	}
 	return { used: timeline.used, events };
 }
+function amendmentGeneration(
+	history: MatchPlanHistory,
+	session: HandballSession,
+): string {
+	return JSON.stringify([history, session]);
+}
 export function prepareRosterAmendment(
 	history: MatchPlanHistory,
 	session: HandballSession,
@@ -555,7 +561,7 @@ export function prepareRosterAmendment(
 	return Object.freeze({
 		scope: history.scope,
 		prior: history.revisions.length,
-		generation: JSON.stringify(session),
+		generation: amendmentGeneration(history, session),
 		outgoing,
 		incoming,
 	});
@@ -586,7 +592,7 @@ export function amendMatchRoster(
 			]) ||
 			!sameScope(history.scope, command.scope) ||
 			command.prior !== history.revisions.length ||
-			command.generation !== JSON.stringify(session) ||
+			command.generation !== amendmentGeneration(history, session) ||
 			!safeId(command.outgoing) ||
 			!safeId(command.incoming) ||
 			!history.scope.roster.includes(command.outgoing) ||

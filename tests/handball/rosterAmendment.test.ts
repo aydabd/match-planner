@@ -606,3 +606,34 @@ it("a bench-only revision preserves the empty keeper and actual observations for
 		"unknown",
 	);
 });
+
+it("binds a prepared replacement to the accepted history, not just its revision count", () => {
+	const { session, empty, history, draft } = fixture();
+	const alternative = applyMatchPlan(empty, matchId, session, {
+		...draft,
+		goalkeeper: 9,
+	}).history;
+	const command = prepareRosterAmendment(history, session, 99, 102);
+	expect(amendMatchRoster(alternative, matchId, session, command)).toEqual({
+		kind: "rejected",
+		history: alternative,
+		session,
+	});
+	const converged = applyMatchPlan(history, matchId, session, {
+		...restoreMatchPlanDraft(history),
+		goalkeeper: 21,
+	}).history;
+	const otherConverged = applyMatchPlan(alternative, matchId, session, {
+		...restoreMatchPlanDraft(alternative),
+		goalkeeper: 21,
+	}).history;
+	const next = prepareRosterAmendment(converged, session, 99, 102);
+	expect(amendMatchRoster(otherConverged, matchId, session, next)).toEqual({
+		kind: "rejected",
+		history: otherConverged,
+		session,
+	});
+	expect(amendMatchRoster(converged, matchId, session, next).kind).toBe(
+		"amended",
+	);
+});
