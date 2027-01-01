@@ -261,6 +261,7 @@ describe.each([
 			throw new DOMException("quota", "QuotaExceededError");
 		});
 		expect(lease.write("new")).toEqual({ kind: "quota" });
+		expect(lease.write("old")).toEqual({ kind: "written" });
 		persistent.setItem.mockImplementationOnce(() => {
 			throw "blocked";
 		});
@@ -269,6 +270,48 @@ describe.each([
 		expect(persistent.removeItem).not.toHaveBeenCalled();
 		await lease.release();
 	});
+
+	it.each(["write", "remove"] as const)(
+		"quarantines a %s that changes storage before throwing",
+		async (operation) => {
+			const { deps, persistent } = fixture();
+			const lease = await ready(deps);
+			expect(lease.write("old")).toEqual({ kind: "written" });
+			persistent.records.set("other", "untouched");
+			if (operation === "write") {
+				persistent.setItem.mockImplementationOnce((key, raw) => {
+					persistent.records.set(key, raw);
+					throw new Error("blocked after replacement");
+				});
+				expect(lease.write("new")).toEqual({ kind: "unavailable" });
+			} else {
+				persistent.removeItem.mockImplementationOnce((key) => {
+					persistent.records.delete(key);
+					throw new Error("blocked after deletion");
+				});
+				expect(lease.remove()).toEqual({ kind: "unavailable" });
+			}
+			const expected = operation === "write" ? "new" : undefined;
+			expect(persistent.records.get(lease.key)).toBe(expected);
+			const writes = operation === "write" ? 2 : 1;
+			const removals = operation === "remove" ? 1 : 0;
+			expect(lease.write("later")).toEqual({ kind: "unavailable" });
+			expect(lease.remove()).toEqual({ kind: "unavailable" });
+			expect(persistent.setItem).toHaveBeenCalledTimes(writes);
+			expect(persistent.removeItem).toHaveBeenCalledTimes(removals);
+			expect(persistent.records.get(lease.key)).toBe(expected);
+			expect(persistent.records.get("other")).toBe("untouched");
+			await lease.release();
+			const reopened = await ready(deps);
+			expect(reopened.read()).toEqual(
+				expected === undefined
+					? { kind: "empty" }
+					: { kind: "record", raw: expected },
+			);
+			expect(reopened.write("later")).toEqual({ kind: "written" });
+			await reopened.release();
+		},
+	);
 
 	it.each([false, true])(
 		"rejects an ignored write and quarantines mutations until reopen (existing=%s)",
@@ -360,11 +403,16 @@ describe.each([
 		});
 		expect(lease.remove()).toEqual({ kind: "unavailable" });
 		expect(lease.read()).toEqual({ kind: "record", raw: "old" });
-		expect(lease.remove()).toEqual({ kind: "deleted" });
-		expect(persistent.removeItem).toHaveBeenLastCalledWith(lease.key);
-		expect(lease.read()).toEqual({ kind: "empty" });
-		expect(persistent.records.get("other")).toBe("untouched");
+		expect(lease.remove()).toEqual({ kind: "unavailable" });
+		expect(persistent.removeItem).toHaveBeenCalledOnce();
 		await lease.release();
+		const reopened = await ready(deps);
+		expect(reopened.read()).toEqual({ kind: "record", raw: "old" });
+		expect(reopened.remove()).toEqual({ kind: "deleted" });
+		expect(persistent.removeItem).toHaveBeenLastCalledWith(reopened.key);
+		expect(reopened.read()).toEqual({ kind: "empty" });
+		expect(persistent.records.get("other")).toBe("untouched");
+		await reopened.release();
 	});
 });
 

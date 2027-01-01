@@ -166,7 +166,11 @@ sequenceDiagram
                     L-->>U: Written or failure result
                 end
             end
-            alt Required save failed
+            alt Write unacknowledged (unavailable)
+                U->>L: Release lease
+                U-->>C: Saving paused, explicitly reopen to reconcile uncertain stored result
+                Note over U,D: Existing status and lineup retained in memory
+            else Encoding or other write failure
                 U-->>C: Error, existing status and lineup retained
             else Saving inactive or candidate acknowledged
                 U->>U: Commit state, record action and reconcile plan
@@ -175,7 +179,7 @@ sequenceDiagram
         end
     end
     Note over C,U: Returning player does not enter court automatically
-    Note over U,L: Ordinary actual clock and lineup actions commit in memory before optional saveRecovery. Save failure remains visible.
+    Note over U,L: Ordinary actual clock and lineup actions commit in memory before optional saveRecovery. Unavailable saving pauses saving, not actual action. Other save failures remain visible.
     C->>U: H06 Open local saving explicitly
     U->>L: openBrowserRecovery
     alt Lease unavailable or contended
@@ -222,7 +226,11 @@ sequenceDiagram
         U->>L: remove
         alt Deletion acknowledged
             U-->>C: Saved record removed, saving off
-        else Failed deletion
+        else Deletion unacknowledged (unavailable)
+            U->>L: Release lease
+            U-->>C: Saving paused, explicitly reopen to reconcile uncertain stored result
+            Note over U,L: Further match actions do not recreate record automatically
+        else Other deletion failure
             U-->>C: Error, existing recovery state retained
         end
     end
@@ -268,40 +276,57 @@ sequenceDiagram
                 H->>L: write if valid
                 H-->>U: Acknowledged or refused
             end
-            C->>U: Choose team, season, profile, date and coverage
-            U->>H: save(scope, session, identity, date, coverage)
-            alt Identity, terminal state or profile invalid
-                H-->>U: Refuse save
-            else Candidate facts
-                H->>E: Validate and update scoped archive
-                alt Exact retry
-                    H-->>U: Unchanged, no write
-                else Conflict or invalid input
-                    H-->>U: Refuse, previous archive retained
-                else Valid new archive
-                    H->>L: write
-                    L-->>H: Written or failure
-                    Note over H,L: Replace in-memory archive only on acknowledgement
+            opt History remains ready after scope creation
+                C->>U: Choose team, season, profile, date and coverage
+                U->>H: save(scope, session, identity, date, coverage)
+                alt Identity, terminal state or profile invalid
+                    H-->>U: Refuse save
+                else Candidate facts
+                    H->>E: Validate and update scoped archive
+                    alt Exact retry
+                        H-->>U: Unchanged, no write
+                    else Conflict or invalid input
+                        H-->>U: Refuse, previous archive retained
+                    else Valid new archive
+                        H->>L: write
+                        L-->>H: Written or failure
+                        Note over H,L: Replace in-memory archive only on acknowledgement
+                    end
+                end
+                opt Explicit whole-history deletion while lease is held
+                    C->>U: Confirm deletion
+                    U->>H: deleteAll
+                    H->>L: remove
+                    L-->>H: Deleted or failure
                 end
             end
-            U-->>C: Report save outcome and scoped statistics
+            alt Any create, edit, save or delete returns unavailable
+                H->>H: Clear cached raw and archive
+                H->>L: Release lease
+                H-->>U: Unavailable, stored result uncertain
+                U-->>C: Reopen history explicitly before further edits
+            else Other result
+                U-->>C: Report outcome and scoped statistics
+            end
         end
     end
 ```
 
 ## Source and verification
 
-| Step | Implementation                                                                                                                                                                           | Test evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| H01  | [mount and roster submit](../entrypoint.ts), [createHandballSession](../matchSession.ts), [roster labels](../rosterLabels.ts)                                                            | [Match E2E](../../../../e2e/handball/match.spec.ts): explicit profile, named roster and confirmed roster preservation. [Session tests](../../../../tests/handball/handballMatchSession.test.ts): missing or unsupported profiles; [roster labels](../../../../tests/handball/rosterLabels.test.ts).                                                                                                                                                                                                                                    |
-| H02  | [registerAvailability, starting proposal and start](../entrypoint.ts), [availabilityObservation, suggestStartingLineup and assessAvailability](../matchSession.ts)                       | [Match E2E](../../../../e2e/handball/match.spec.ts): starting proposal, late arrival and withdrawal, conflicting entry, unknown/conflicting kickoff. [Eligibility](../../../../tests/handball/eligibility.test.ts) and [starting lineup](../../../../tests/handball/startingLineup.test.ts): explicit available keeper, stale observations and numeric roster ordering.                                                                                                                                                                |
-| H03  | [clockAction, observedTime, apply](../entrypoint.ts), [official observations](../matchSession.ts), [match view](../matchView.ts)                                                         | [Match E2E](../../../../e2e/handball/match.spec.ts): explicit education stoppage, correction, rejected time, distinct estimated/official clocks and interruption. [Session tests](../../../../tests/handball/handballMatchSession.test.ts): conservation, stopped time, invalid transitions, missing time and corrections.                                                                                                                                                                                                             |
-| H04  | [reviewReminder and ignoreReview](../reviewReminder.ts), [renderReview, updateLineup and attacking plan controls](../entrypoint.ts), [planned revisions](../tacticalRevisions.ts)        | [Review tests](../../../../tests/handball/reviewReminder.test.ts): explicit interval, measured play, ignore and suppression. [Match E2E](../../../../e2e/handball/match.spec.ts): optional reviews, countdown and explicit ignore, manual changes, no reminder without eligible players or complete time, observed swap facts and accepted attack edits/correction. [Tactical revisions](../../../../tests/handball/tacticalRevisions.test.ts): accepted plan does not change actual facts, rejects stale, full or incompatible edits. |
-| H05  | [registerAvailability, apply and saveRecovery](../entrypoint.ts), [journal](../recoveryJournal.ts), [snapshot](../recoverySnapshot.ts)                                                   | [Eligibility tests](../../../../tests/handball/eligibility.test.ts): stale membership/time/status, exact prior bytes at envelope cap, measured buckets. [Recovery E2E](../../../../e2e/handball/recovery.spec.ts): near-cap damaged audit refuses status mutation while allowing actual time. The non-written lease result for a prospective availability update is source-derived; no dedicated browser verification identified for that branch distinct from encoding failure.                                                       |
-| H06  | [recovery-open, recovery-resume, recovery-sync-apply](../entrypoint.ts), [journal](../recoveryJournal.ts), [snapshot](../recoverySnapshot.ts), [recovery transition](../matchSession.ts) | [Recovery E2E](../../../../e2e/handball/recovery.spec.ts): numeric recovery, competing lease or invalid record, legacy and damaged audit, canonical production persistence. [Journal](../../../../tests/handball/recoveryJournal.test.ts), [snapshot](../../../../tests/handball/recoverySnapshot.test.ts) and [sync](../../../../tests/handball/recoverySync.test.ts) tests: exact replay, bounds, explicit sync, unknown availability and preserved measured time.                                                                   |
-| H07  | [pagehide and persisted pageshow handlers](../entrypoint.ts)                                                                                                                             | [Recovery E2E](../../../../e2e/handball/recovery.spec.ts): return without opt-in never enables saving, failed pagehide save remains visible after official sync. [Sync tests](../../../../tests/handball/recoverySync.test.ts): no missing-time credit.                                                                                                                                                                                                                                                                                |
-| H08  | [handballReport](../handballReport.ts), [mountHandballHistory](../entrypoint.ts), [history flow](../historyFlow.ts), [history envelope](../historyEnvelope.ts)                           | [Match E2E](../../../../e2e/handball/match.spec.ts): actual measured play and narrow observed substitution evidence. [History E2E](../../../../e2e/handball/history.spec.ts): scoped filters, exact retries, contended/corrupt archive. [Report](../../../../tests/handball/handballReport.test.ts), [history flow](../../../../tests/handball/historyFlow.test.ts), [envelope](../../../../tests/handball/historyEnvelope.test.ts): coverage, identity, invalid input, conflicts and failed writes.                                   |
+| Step | Implementation                                                                                                                                                                           | Test evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H01  | [mount and roster submit](../entrypoint.ts), [createHandballSession](../matchSession.ts), [roster labels](../rosterLabels.ts)                                                            | [Match E2E](../../../../e2e/handball/match.spec.ts): explicit profile, named roster and confirmed roster preservation. [Session tests](../../../../tests/handball/handballMatchSession.test.ts): missing or unsupported profiles; [roster labels](../../../../tests/handball/rosterLabels.test.ts).                                                                                                                                                                                                                                                                                                                                                        |
+| H02  | [registerAvailability, starting proposal and start](../entrypoint.ts), [availabilityObservation, suggestStartingLineup and assessAvailability](../matchSession.ts)                       | [Match E2E](../../../../e2e/handball/match.spec.ts): starting proposal, late arrival and withdrawal, conflicting entry, unknown/conflicting kickoff. [Eligibility](../../../../tests/handball/eligibility.test.ts) and [starting lineup](../../../../tests/handball/startingLineup.test.ts): explicit available keeper, stale observations and numeric roster ordering.                                                                                                                                                                                                                                                                                    |
+| H03  | [clockAction, observedTime, apply](../entrypoint.ts), [official observations](../matchSession.ts), [match view](../matchView.ts)                                                         | [Match E2E](../../../../e2e/handball/match.spec.ts): explicit education stoppage, correction, rejected time, distinct estimated/official clocks and interruption. [Session tests](../../../../tests/handball/handballMatchSession.test.ts): conservation, stopped time, invalid transitions, missing time and corrections.                                                                                                                                                                                                                                                                                                                                 |
+| H04  | [reviewReminder and ignoreReview](../reviewReminder.ts), [renderReview, updateLineup and attacking plan controls](../entrypoint.ts), [planned revisions](../tacticalRevisions.ts)        | [Review tests](../../../../tests/handball/reviewReminder.test.ts): explicit interval, measured play, ignore and suppression. [Match E2E](../../../../e2e/handball/match.spec.ts): optional reviews, countdown and explicit ignore, manual changes, no reminder without eligible players or complete time, observed swap facts and accepted attack edits/correction. [Tactical revisions](../../../../tests/handball/tacticalRevisions.test.ts): accepted plan does not change actual facts, rejects stale, full or incompatible edits.                                                                                                                     |
+| H05  | [registerAvailability, apply and saveRecovery](../entrypoint.ts), [journal](../recoveryJournal.ts), [snapshot](../recoverySnapshot.ts)                                                   | [Eligibility tests](../../../../tests/handball/eligibility.test.ts): stale membership/time/status, exact prior bytes at envelope cap, measured buckets. [Recovery E2E](../../../../e2e/handball/recovery.spec.ts): near-cap damaged audit refuses status mutation while allowing actual time. “Unacknowledged availability write pauses saving but not actual match timing” verifies the unavailable branch; [shared storage tests](../../../../tests/recoveryStorage.test.ts): ignored writes quarantine mutations until reopen, unconfirmed writes do not roll back actual stored bytes.                                                                 |
+| H06  | [recovery-open, recovery-resume, recovery-sync-apply](../entrypoint.ts), [journal](../recoveryJournal.ts), [snapshot](../recoverySnapshot.ts), [recovery transition](../matchSession.ts) | [Recovery E2E](../../../../e2e/handball/recovery.spec.ts): numeric recovery, competing lease or invalid record, legacy and damaged audit, canonical production persistence, “ignored recovery deletion cannot recreate the record on further match actions”. [Shared storage tests](../../../../tests/recoveryStorage.test.ts): deletion requires empty readback. [Journal](../../../../tests/handball/recoveryJournal.test.ts), [snapshot](../../../../tests/handball/recoverySnapshot.test.ts) and [sync](../../../../tests/handball/recoverySync.test.ts) tests: exact replay, bounds, explicit sync, unknown availability and preserved measured time. |
+| H07  | [pagehide and persisted pageshow handlers](../entrypoint.ts)                                                                                                                             | [Recovery E2E](../../../../e2e/handball/recovery.spec.ts): return without opt-in never enables saving, failed pagehide save remains visible after official sync. [Sync tests](../../../../tests/handball/recoverySync.test.ts): no missing-time credit.                                                                                                                                                                                                                                                                                                                                                                                                    |
+| H08  | [handballReport](../handballReport.ts), [mountHandballHistory](../entrypoint.ts), [history flow](../historyFlow.ts), [history envelope](../historyEnvelope.ts)                           | [Match E2E](../../../../e2e/handball/match.spec.ts): actual measured play and narrow observed substitution evidence. [History E2E](../../../../e2e/handball/history.spec.ts): scoped filters, exact retries, contended/corrupt archive. [Report](../../../../tests/handball/handballReport.test.ts), [history flow](../../../../tests/handball/historyFlow.test.ts), [envelope](../../../../tests/handball/historyEnvelope.test.ts): coverage, identity, invalid input, conflicts, failed writes and “requires fresh history reconciliation after an unacknowledged mutation”.                                                                             |
 
 Historical protected verification: [PR #499 run 52968630318](https://github.com/aydabd/match-planner/actions/runs/52968630318), tested head `be886f864b182397c684c0bda217778cf4768a13`, actual merged commit `d4379f61ad5609df4fde08c5ea10e4ff6cfd780d`. The [Handball browser job](https://github.com/aydabd/match-planner/actions/runs/52968630318/job/163998973157) executed 83 passing and three conditionally skipped tests across phone/tablet. The 61 sport-owned source, unit and browser file blobs at that merged commit match those at `01cdb5ed85c99e47bbdcd97a23acd1cc0afda303`. This is historical evidence, not fresh execution or manual device acceptance.
+
+Subsequent protected storage verification: [PR #519 run 53095216145](https://github.com/aydabd/match-planner/actions/runs/53095216145), tested head `aeaec4ca6680a69c37c1572f8f309b2f8a808caf`, actual merged commit `67bab1055728d0a39c9247c423f548e9ad643ced`. The [Handball browser job](https://github.com/aydabd/match-planner/actions/runs/53095216145/job/164415726458) executed 87 passing and three conditionally skipped tests across phone/tablet, including both new recovery scenarios on both devices. Acknowledgement failure does not establish which bytes ultimately remain stored.
 
 Update the diagram and evidence row in the owning behavior change. A diagram is not itself proof of a tested branch, transactional storage, or a backend capability.
