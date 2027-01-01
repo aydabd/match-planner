@@ -716,6 +716,17 @@ ul {
 	overflow-wrap: anywhere;
 }
 
+#roster-selection-rows {
+	flex-basis: 100%;
+	min-width: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+	gap: 0.25rem;
+}
+#roster-selection-rows label {
+	overflow-wrap: anywhere;
+}
+
 #roster-names {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -733,6 +744,9 @@ main .history-grid input,
 main .history-grid select {
 	width: 100%;
 	box-sizing: border-box;
+}
+#roster-selection-rows input {
+	flex-shrink: 0;
 }
 #roster-names input {
 	width: 100%;
@@ -772,6 +786,7 @@ main .history-grid select {
 [role="tabpanel"][hidden],
 #numbered-setup[hidden],
 #named-setup[hidden],
+#roster-selection[hidden],
 #setup-guidance[hidden] {
 	display: none;
 }
@@ -950,6 +965,7 @@ summary:focus-visible {
 	display: grid;
 	gap: 0.5rem;
 }
+#roster-selection-rows label,
 #standard-sync-lineup label,
 #standard-sync-boundary:not([hidden]),
 #standard-substitution label:has(input[type="checkbox"]) {
@@ -958,6 +974,7 @@ summary:focus-visible {
 	gap: 0.5rem;
 	min-height: 48px;
 }
+#roster-selection-rows input[type="checkbox"],
 #standard-sync-lineup input[type="checkbox"],
 #standard-sync-boundary input[type="checkbox"],
 #standard-substitution input[type="checkbox"] {

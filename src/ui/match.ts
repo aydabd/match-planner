@@ -22,8 +22,8 @@ import {
 	prospectiveBreakAssignment,
 	prospectiveFreePeriod,
 	prospectiveKeeperChange,
+	prospectiveMatchReset,
 	reconcileTempSwaps,
-	resetPlayers,
 	swapPitchPositions,
 	swapWithBench,
 	takeOutForMatch,
@@ -3257,8 +3257,38 @@ export function createMatchView(
 			confirmLabel: TEXT.match.confirmReset,
 			onConfirm: () => {
 				if (!live) return;
-				const matchId = newId();
+				const candidate = prospectiveMatchReset(
+					live.schedulerState,
+					live.limited,
+				);
+				let plan: ReturnType<typeof prospectiveLimitedPlan> = null;
+				if (candidate) {
+					try {
+						plan = prospectiveLimitedPlan(
+							candidate.state,
+							candidate.assignment,
+							NEW_CLOCK,
+							[],
+						);
+					} catch {
+						plan = null;
+					}
+				}
 				const focused = document.activeElement === els.resetBtn;
+				if (!candidate || (live.limited && !plan)) {
+					els.matchMenu.open = false;
+					els.clockNotice.textContent = TEXT.match.resetBlocked;
+					if (focused) els.matchMenu.querySelector("summary")?.focus();
+					return;
+				}
+				const matchId = newId();
+				const tactics = supportsTacticalFormat(live.format.id)
+					? newTacticalHistory(
+							{ matchId, formatId: live.format.id },
+							__APP_VERSION__,
+							"complete",
+						)
+					: undefined;
 				els.matchMenu.open = false;
 				clearSession();
 				stopTimer();
@@ -3266,24 +3296,23 @@ export function createMatchView(
 				tacticalEnabled = false;
 				tacticalDraft = null;
 				tacticalMessage = "";
-				live.tactics = supportsTacticalFormat(live.format.id)
-					? newTacticalHistory(
-							{ matchId, formatId: live.format.id },
-							__APP_VERSION__,
-							"complete",
-						)
-					: undefined;
-				resetPlayers(live.schedulerState);
+				live.tactics = tactics;
+				live.schedulerState = candidate.state;
 				live.rotationIndex = 0;
 				live.clock = NEW_CLOCK;
 				live.timeline = [];
 				restCache = null;
 				live.pendingSwap = null;
-				live.currentAssignment = live.limited
-					? cloneAssignment(live.limited.kickoff)
-					: cloneAssignment(generateRotationSafe(live.schedulerState));
-				if (live.limited) live.limited.notice = null;
-				replanLimited();
+				live.currentAssignment = candidate.assignment;
+				if (live.limited && plan) {
+					Object.assign(live.limited, plan);
+					live.limited.notice = null;
+				}
+				live.nextKeeperId = null;
+				sparsePeriodKey = null;
+				keeperPanelOpen = false;
+				renderKeeperPanel();
+				els.clockNotice.textContent = "";
 				live.tempSwaps = [];
 				live.selected = null;
 				live.pendingBenchIdx = null;
@@ -3377,7 +3406,8 @@ export function createMatchView(
 				occasions: plan.occasions,
 				warnings: plan.warnings,
 				notice: null,
-				kickoff: { zones: plan.zones, bench: plan.bench },
+				kickoff: cloneAssignment({ zones: plan.zones, bench: plan.bench }),
+				kickoffKeeperId: schedulerState.keeperId,
 			},
 			goalkeepers: roster.players.filter((p) => p.goalkeeper).map((p) => p.id),
 			timeline: [],
