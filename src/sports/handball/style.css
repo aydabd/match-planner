@@ -1,4 +1,5 @@
 @import "../../shared/board/frame.css";
+@import "../../shared/board/stage.css";
 
 /* Handball colours. */
 :root {
@@ -130,16 +131,6 @@ section {
 	background: var(--accent);
 	color: var(--accent-ink);
 }
-.match-leading {
-	display: grid;
-	gap: 0.75rem;
-	margin-bottom: 0.75rem;
-}
-.match-leading > section {
-	margin: 0;
-	min-width: 0;
-}
-
 #clock-progress {
 	display: block;
 	width: 100%;
@@ -387,7 +378,8 @@ summary:focus-visible {
 .actions #observe:not(:disabled),
 .actions #resume:not(:disabled),
 .actions #clock-report:not(:disabled),
-.actions #review-apply:not(:disabled) {
+.actions #review-apply:not(:disabled),
+.actions #apply-start-proposal:not(:disabled) {
 	color: var(--accent-ink);
 	background: var(--accent);
 }
@@ -445,16 +437,6 @@ input[aria-invalid="true"] {
 	main:has(#match-panel:not([hidden])) {
 		max-width: 68rem;
 	}
-	.match-leading {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		align-items: start;
-	}
-	.lineup-space {
-		display: grid;
-		grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-		align-items: start;
-		gap: 1rem;
-	}
 }
 
 #attack-roles {
@@ -487,20 +469,6 @@ input[aria-invalid="true"] {
 	clip-path: inset(50%);
 	white-space: nowrap;
 	border: 0;
-}
-/* A match needs the height for the court, so the banner shrinks. */
-main:has(#match-panel:not([hidden])) .header-title {
-	padding-block: 0.25rem;
-
-	h1 {
-		font-size: 1.15rem;
-	}
-	.eyebrow {
-		display: none;
-	}
-}
-main:has(#match-panel:not([hidden])) .header-heading {
-	grid-template-columns: minmax(0, 1fr) 3.5rem;
 }
 .view-title {
 	font-size: 1.65rem;
@@ -1017,21 +985,6 @@ main:has(#match-panel:not([hidden])) .header-heading {
 	font-size: 0.75em;
 }
 
-.bench-group {
-	display: block;
-	margin-top: 1rem;
-}
-.bench-group legend {
-	font-size: 1.1rem;
-	font-weight: 700;
-	line-height: 1.2;
-	margin-bottom: 0.4rem;
-	padding: 0;
-}
-#waiting-zone {
-	border-top: 1px solid var(--accent);
-	margin-top: 0.75rem;
-}
 #availability-context-slot #availability-panel {
 	margin-block: 0.5rem;
 	border: 1px solid var(--accent);
@@ -1061,51 +1014,15 @@ main:has(#match-panel:not([hidden])) .header-heading {
 	background: var(--warn);
 }
 
-/* Court first on phones: one compact row of secondary clock facts. */
-@media (max-width: 899px) {
-	.clock-grid {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-	.clock-grid .clock-primary {
-		grid-column: 1 / -1;
-	}
-}
-
-/* Wide screens keep the estimate on its own row. */
-@media (min-width: 900px) {
-	.clock-estimate {
-		grid-column: 1 / -1;
-	}
-}
-
 /*
- * One-court match view. It only removes explanatory text and roomy spacing:
- * warnings, the goalkeeper and every match action stay available.
+ * Match: a compact clock, the court with its bench, then the next action.
+ * The page heading is still announced; the court needs the height.
  */
-#one-court-toggle {
-	width: 100%;
-	margin-bottom: 0.75rem;
-}
-#match-panel[data-unselected] #one-court-toggle {
-	display: none;
-}
-main[data-one-court]:has(#match-panel:not([hidden])) {
-	padding-top: 0.25rem;
+main:has(#match-panel:not([hidden])) {
+	padding: 0.5rem 0.5rem calc(var(--bar-space, 5rem) + 0.5rem);
 
-	#clock-progress,
-	#lineup-title,
-	.lineup-panel > .hint,
-	.availability-help,
-	#attack-direction,
-	#attack-unassigned,
-	.court figcaption {
-		display: none;
-	}
-	/* Still announced and focusable as the view's heading. */
 	> header,
-	#match-title,
-	#on-court-title,
-	.clock-panel > h2 {
+	#match-title {
 		position: absolute;
 		width: 1px;
 		height: 1px;
@@ -1113,104 +1030,306 @@ main[data-one-court]:has(#match-panel:not([hidden])) {
 		clip-path: inset(50%);
 		white-space: nowrap;
 	}
+}
+#match-panel {
 	.clock-panel,
 	.lineup-panel {
 		padding: 0.5rem;
-		margin-bottom: 0.5rem;
+		margin: 0 0 0.5rem;
+	}
+	.clock-panel > h2 {
+		position: absolute;
+		clip-path: inset(50%);
+		height: 1px;
+		overflow: hidden;
+	}
+	#clock-progress {
+		height: 0.3rem;
+		margin-block: 0.3rem 0;
 	}
 	.clock-grid {
-		grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr));
-
-		strong {
-			font-size: 1.05rem;
-		}
-		.clock-primary {
-			grid-column: auto;
-			padding: 0.25rem;
-
-			strong {
-				font-size: 1.6rem;
-			}
-		}
-		.clock-estimate {
-			grid-column: auto;
-		}
-		> div {
-			padding: 0.25rem;
-		}
-		span {
-			font-size: 0.7rem;
-		}
+		grid-template-columns: 1.3fr repeat(3, minmax(0, 1fr));
+		gap: 0.25rem;
 	}
-	#status,
-	#clock-note,
-	#keeper-status {
-		margin: 0.2rem 0;
-		font-size: 0.8rem;
+	.clock-grid > div {
+		grid-column: auto;
+		padding: 0.25rem;
 	}
-	#official-controls:not([hidden]) {
-		label {
-			display: inline-block;
-			margin-right: 0.5rem;
-			font-size: 0.85rem;
-		}
-		input {
-			width: 6rem;
-		}
+	.clock-grid span {
+		font-size: 0.75rem;
+		line-height: 1.15;
 	}
-	.clock-actions {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-
-		:is(#start, #observe, #stop, #resume, #end, #availability-shortcut) {
-			padding-inline: 0.25rem;
-			font-size: 0.85rem;
-			overflow-wrap: anywhere;
-		}
-
-		#start,
-		#observe,
-		#resume,
-		#clock-report {
-			grid-column: auto;
-		}
+	.clock-grid strong {
+		font-size: 1.15rem;
 	}
-	#bench-title {
-		font-size: 0.85rem;
+	.clock-grid .clock-primary strong {
+		font-size: 1.75rem;
+		line-height: 1.1;
 	}
-	#bench {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+	#status {
+		margin: 0.1rem 0;
+		font-size: 0.875rem;
+		line-height: 1.3;
+		border: 0;
+	}
+	/* Time entry and the clock buttons share one row while there is room. */
+	.clock-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		align-items: center;
+	}
+	.clock-row .clock-actions {
+		display: flex;
+		flex: 1 1 10.5rem;
+		gap: 0.4rem;
+		margin: 0;
+	}
+	.clock-row .clock-actions button {
+		flex: 1;
+		font-size: 0.875rem;
+	}
+	#official-time {
+		width: 5.5rem;
 	}
 	.court {
-		margin: 0.25rem auto;
+		margin: 0;
 	}
-	#on-court {
-		position: relative;
+	#practice-clock:not([hidden]) {
+		display: flex;
+		flex: 1 0 100%;
+		gap: 0.4rem;
+		order: 1;
 	}
-	/* Names of players without a role, who otherwise show only a number. */
-	#unassigned-players button[data-name]::after {
-		content: attr(data-name);
-		display: block;
+	#practice-clock button {
+		flex: 1;
+		font-size: 0.8rem;
+	}
+	/* The steps are explained under Matchplan; here the label is enough. */
+	#practice-notice:not([hidden]) {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0.25rem 0.5rem;
+		margin: 0 0 0.5rem;
+		font-size: 0.8rem;
+	}
+	#practice-notice p:not(:first-child) {
+		display: none;
+	}
+	#practice-notice button {
+		flex: none;
+		font-size: 0.8rem;
+	}
+	&:has(#practice-clock:not([hidden])) .stage {
+		--stage-reserve: 32rem;
+	}
+}
+.stage-rail {
+	.players {
+		grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr));
+		gap: 0.3rem;
+		margin-top: 0.3rem;
+	}
+	.players button {
+		min-width: 0;
+		padding: 0.25rem 0.1rem;
+		font-size: 0.8rem;
+		line-height: 1.15;
+	}
+	legend,
+	#waiting-title {
+		margin: 0;
+		padding: 0;
 		font-size: 0.75rem;
+		font-weight: 700;
+		line-height: 1.2;
 		overflow-wrap: anywhere;
 	}
-	/*
-	 * While no outfield role is taken, unassigned players sit on the court,
-	 * labelled as such. Once roles exist they move below, so nobody is covered.
-	 */
+	.bench-group {
+		display: block;
+	}
+}
+/* Beside a full court, the bench stays quieter than the next action. */
+.stage-rail .players button:not(:disabled, [aria-pressed="true"]) {
+	color: var(--accent);
+	background: var(--panel);
+}
+#waiting-zone {
+	margin: 0.5rem 0 0;
+	padding: 0;
+	border: 0;
+	background: none;
+}
+#availability-setup-slot #availability-panel {
+	margin: 0;
+	padding: 0.5rem;
+}
+#availability-setup-slot #availability-title {
+	position: absolute;
+	clip-path: inset(50%);
+	height: 1px;
+	overflow: hidden;
+}
+#availability-bulk,
+#propose-start {
+	width: 100%;
+}
+#starting-proposal {
+	margin: 0;
+	padding: 0.5rem;
+}
+#starting-proposal .field {
+	margin: 0 0 0.5rem;
+}
+#starting-proposal:has(#start-proposal-draft:not([hidden]))
+	> :is(.field, #propose-start) {
+	display: none;
+}
+#selection-actions:not(:has(button:not([hidden]))) {
+	display: none;
+}
+#start-proposal-draft:not([hidden]) {
+	display: grid;
+}
+#start-proposal-draft .actions {
+	order: -1;
+	margin: 0;
+}
+#review-reminder {
+	padding: 0.5rem 0.75rem;
+}
+/* A due check needs its pair and its two buttons, not a heading. */
+#review-reminder[data-review-state="soon"] #review-title,
+#review-reminder[data-review-state="due"] #review-title {
+	position: absolute;
+	clip-path: inset(50%);
+	height: 1px;
+	overflow: hidden;
+}
+#review-proposal:not([hidden]) {
+	display: grid;
+}
+#review-proposal .actions {
+	order: -1;
+	margin: 0.25rem 0 0;
+}
+.stage-dock .actions button {
+	font-size: 0.875rem;
+	line-height: 1.2;
+}
+#review-status #review-message {
+	flex: 1;
+	font-size: 1rem;
+}
+#review-status #review-time {
+	font-size: 1.45rem;
+	line-height: 1.35;
+}
+#review-caption {
+	position: absolute;
+	clip-path: inset(50%);
+	height: 1px;
+	overflow: hidden;
+}
+#review-pair {
+	margin: 0.25rem 0 0;
+}
+#review-pair > div {
+	display: flex;
+	gap: 0.5rem;
+	padding: 0.25rem 0.5rem;
+}
+#review-toggle {
+	margin-top: 0.5rem;
+}
+#review-status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.25rem 1rem;
+	text-align: start;
+}
+#review-status p {
+	margin: 0;
+}
+#on-court {
+	container-type: inline-size;
+}
+#unassigned-players button {
+	position: relative;
+}
+/* Names of players without a role, who otherwise show only a number. */
+#unassigned-players button[data-name]::after {
+	content: attr(data-name);
+	display: block;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.75rem;
+}
+/*
+ * While no outfield role is taken, unassigned players stand on the court,
+ * labelled as such, clear of the goalkeeper. Once roles exist they move below.
+ */
+#on-court:not(
+		:has(#court-players [data-position]:not([data-position="keeper"]))
+	)
+	#unassigned-zone {
+	position: absolute;
+	inset: 12% 6% auto;
+	margin: 0;
+	padding: 0.3rem;
+	background: #fffdf7e6;
+}
+@container (min-width: 421px) {
 	#on-court:not(
 			:has(#court-players [data-position]:not([data-position="keeper"]))
 		)
 		#unassigned-zone {
-		position: absolute;
-		inset-inline: 16% 4%;
-		top: 30%;
-		margin: 0;
-		padding: 0.3rem;
-		background: #fffdf7e6;
+		inset: 15% 4% auto 20%;
 	}
 }
-@media (max-width: 899px) and (orientation: portrait) {
-	main[data-one-court]:has(#match-panel:not([hidden])) .court {
-		width: min(100%, max(12.5rem, calc((100dvh - 22rem) / 2)));
+@container (max-width: 420px) {
+	#attack-direction {
+		display: none;
+	}
+}
+/* The narrowest phones keep the four clock values on one row. */
+@media (max-width: 22.5rem) {
+	#match-panel .clock-grid {
+		grid-template-columns: 1.2fr 1.15fr 0.75fr 1.15fr;
+	}
+	#match-panel .clock-grid strong {
+		font-size: 1rem;
+		white-space: nowrap;
+	}
+	#match-panel .clock-grid .clock-primary strong {
+		font-size: 1.5rem;
+	}
+	#match-panel .clock-grid span {
+		font-size: 0.6875rem;
+		letter-spacing: -0.02em;
+	}
+	#match-panel #official-time {
+		width: 4.5rem;
+	}
+	#match-panel .clock-row .clock-actions button {
+		padding-inline: 0.15rem;
+		font-size: 0.8rem;
+	}
+}
+/* Large text on a phone: two clock values a row instead of four. */
+.clock-panel {
+	container: clock / inline-size;
+}
+@container clock (width < 15rem) {
+	#match-panel .clock-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	#match-panel .clock-grid .clock-primary {
+		grid-column: 1 / -1;
 	}
 }

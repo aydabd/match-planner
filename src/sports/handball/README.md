@@ -6,7 +6,7 @@ are supported.
 It is not publicly released. Follow the [local launch instructions](ARCHITECTURE.md#local-workflow)
 to explore it with fictional players only.
 
-1. On **Planera**, choose the match profile explicitly and
+1. On **Matchplan**, choose the match profile explicitly and
    numbered or named roster. Confirm with **Skapa lag**; changing a confirmed
    roster resets the lineup. In **Match**, confirm who is available and who has
    not arrived or is unavailable. You can confirm the remaining unknown players
@@ -42,11 +42,11 @@ to explore it with fictional players only.
    A compatible last edit can be reversed under **Fler positionsval**, recording
    a linked correction. Deactivation clears the roles, not the lineup or
    accepted history.
-   **Visa allt på planen** switches Match to the clock, court and bench: tap the
-   player going out, then the player coming in. Warnings, the goalkeeper and
-   match actions stay available.
+   Match keeps the clock, court, bench and next action together: tap the player
+   going out, then the player coming in. A due reminder marks both players with
+   Ut and In. Less frequent controls follow below.
 
-4. Open **Efter** to review recorded events, measured playing and
+4. Open **Matchanalys** to review recorded events, measured playing and
    goalkeeper time, separate measured time outside the court by availability,
    and whether measurement is incomplete. History retains only total measured
    nonplaying time, not an availability assessment. The report
@@ -54,11 +54,11 @@ to explore it with fictional players only.
    evidence; it does not grade rule compliance. Planned revisions and unknown
    earlier history are shown separately, without creating observed time or
    positional facts. Switching views keeps the current match.
-5. Open **Regler och råd** for scoped match rules, sources and coaching guidance.
+5. Open **Regler och riktlinjer** for scoped match rules, sources and coaching guidance.
    **Om** describes the product.
 
 The official timekeeper and referee determine time and rules. Only registered
-observations count as match facts. Local match saving is optional under Planera;
+observations count as match facts. Local match saving is optional under Matchplan;
 it retains the bounded plan history and accepted observations for the same match
 without retaining names. After reopening a live match, verify current availability
 again; previously measured intervals are not relabelled.

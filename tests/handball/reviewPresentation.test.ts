@@ -15,8 +15,8 @@ it("places the registered review timer in a separate labeled card after the matc
 	);
 });
 
-it("places a historical recorded change ahead of the court, separate from a fresh announcement", () => {
+it("places a historical recorded change below the court, separate from a fresh announcement", () => {
 	expect(html).toMatch(
-		/<div id="last-event" class="notice" hidden>[\s\S]*?<dl id="last-event-pair" class="swap-pair" aria-label="Registrerat byte" hidden>[\s\S]*?<p id="last-event-announcement" role="status" class="visually-hidden"><\/p>[\s\S]*?<div id="court-surface">/,
+		/<div id="court-surface">[\s\S]*?<div id="last-event" class="notice" hidden>[\s\S]*?<dl id="last-event-pair" class="swap-pair" aria-label="Registrerat byte" hidden>[\s\S]*?<p id="last-event-announcement" role="status" class="visually-hidden"><\/p>/,
 	);
 });

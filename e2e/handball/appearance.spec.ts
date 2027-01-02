@@ -91,11 +91,11 @@ for (const colorScheme of ["light", "dark"] as const)
 			await readable();
 			await button(page, "Mer").click();
 			for (const view of [
-				"Efter",
+				"Matchanalys",
 				"Statistik",
-				"Data",
-				"Regler och råd",
-				"Om",
+				"Matcharkiv",
+				"Regler och riktlinjer",
+				"Om appen",
 			]) {
 				await openView(page, view);
 				await readable();

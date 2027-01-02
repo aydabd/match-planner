@@ -74,6 +74,7 @@ through reviewed issues rather than keeping a second implementation plan here.
 ## Shared one-court frame
 
 `src/shared/board/` owns the sport-neutral parts of the one-court interface,
-starting with surface tokens, the bottom bar and its secondary menu. Sports set
+starting with surface tokens, the bottom bar with its secondary menu, and the
+stage that places a playing area, its bench and the next action. Sports set
 their own colour tokens and supply their own labels; the shared parts hold no
 rules, state or text of any sport. The delivery order is tracked in issue #426.
