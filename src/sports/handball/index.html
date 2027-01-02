@@ -43,7 +43,6 @@
       <div id="official-controls">
         <label for="official-time">Aktuell officiell tid (mm:ss)</label>
         <input id="official-time" type="text" value="00:00" autocomplete="off" spellcheck="false" aria-describedby="clock-note" />
-        <p id="clock-note" class="hint">Ange tidtagarens tid före varje händelse. Registrera tid för att synka klockan.</p>
       </div>
       <div class="actions"><button id="observe" type="button">Registrera tid</button></div>
       </div>
@@ -80,19 +79,11 @@
       </div>
       <p id="roster-notice" role="status"></p>
 
-      <p class="hint">Lägg till från bänken. Välj en spelare på plan för att byta position eller spelare.</p>
-      <p id="lineup-time" class="notice" role="status"></p>
-      <button id="availability-shortcut" type="button" aria-controls="on-court bench waiting-zone" hidden disabled>Ändra tillgänglighet</button>
-      <h3 id="on-court-title">På plan</h3>
-      <p class="keeper-status" id="keeper-status" role="status"></p>
-      <div class="actions">
-        <button id="attack-toggle" type="button" aria-expanded="false" aria-controls="attack-plan">Aktivera anfallsplan</button>
-        <button id="attack-suggest" type="button" hidden>Föreslå positioner</button>
-        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
+      <div id="planning-confirm" class="actions" hidden>
+        <button id="plan-apply" type="button">Tillämpa plan</button>
+        <button id="plan-cancel" type="button">Avbryt ändringar</button>
       </div>
-      <p id="attack-message" role="status"></p>
-      <p id="tactical-edit-status" hidden></p>
-      <button id="tactical-restart" type="button" hidden></button>
+      <div class="actions"><button id="start" type="button">Starta matchen</button></div>
       <div id="last-event" class="notice" hidden>
         <p id="last-event-summary"></p>
         <dl id="last-event-pair" class="swap-pair" aria-label="Registrerat byte" hidden>
@@ -103,11 +94,6 @@
         <p id="last-event-eligibility"></p>
       </div>
       <p id="last-event-announcement" role="status" class="visually-hidden"></p>
-      <div id="planning-confirm" class="actions" hidden>
-        <button id="plan-apply" type="button">Tillämpa plan</button>
-        <button id="plan-cancel" type="button">Avbryt ändringar</button>
-      </div>
-      <div class="actions"><button id="start" type="button">Starta matchen</button></div>
       <div id="board-review" hidden>    <section id="review-reminder" aria-labelledby="review-title">
         <h3 id="review-title">Bytespåminnelser</h3>
         <button id="review-toggle" type="button" aria-expanded="false" aria-controls="review-panel">Aktivera bytespåminnelser</button>
@@ -125,8 +111,8 @@
               <div><dt>Ut</dt><dd id="review-outgoing"></dd></div>
               <div><dt>In</dt><dd id="review-incoming"></dd></div>
             </dl>
-            <p class="hint" id="review-reason">Mest mätt speltid bland utespelare, minst bland bekräftat tillgängliga utanför plan.</p>
-            <p class="hint">Kontrollera att spelare kan byta. Registrera först när bytet faktiskt sker; tid och regler avgörs inte av förslaget.</p>
+            <details><summary>Om förslaget</summary><p class="hint" id="review-reason">Mest mätt speltid bland utespelare, minst bland bekräftat tillgängliga utanför plan.</p>
+            <p class="hint">Kontrollera att spelare kan byta. Registrera först när bytet faktiskt sker; tid och regler avgörs inte av förslaget.</p></details>
             <div class="actions">
               <button id="review-apply" type="button">Registrera föreslaget byte</button>
               <button id="review-ignore" type="button">Hoppa över förslaget</button>
@@ -179,12 +165,14 @@
         </div>
         <details class="availability-help"><summary>Om spelarstatus</summary><p class="hint">Bekräfta faktiskt observerad tillgänglighet. Detta är inte ett beslut om spelbehörighet. Återkomst ändrar inte laguppställningen automatiskt.</p></details>
       </section>
+      <div class="actions" id="board-selection-actions">
+        <button id="cancel-selection" type="button" hidden>Avbryt val</button>
+      </div>
       <p id="selection" role="status"></p>
       </section>
       <section class="court-column" aria-label="Plan och positioner">
       <div id="on-court">
       <figure class="court">
-        <p id="attack-direction">Eget lag · Anfallsriktning mot andra målet <span aria-hidden="true" class="direction-arrow"></span></p>
         <div id="court-surface">
         <div class="court-art">
         <svg data-testid="court-schematic" viewBox="-1 -0.5 42 21" aria-hidden="true" focusable="false">
@@ -205,6 +193,7 @@
         </div>
         <div id="court-players"></div>
         </div>
+        <p id="attack-direction">Eget lag · Anfallsriktning mot andra målet <span aria-hidden="true" class="direction-arrow"></span></p>
         <figcaption>Schematisk plan. Visar inte observerade positioner. <span id="participation-key">P: planerat · O: observerat · ✓ tillgänglig · ? okänd · ~ osäker · + väntad · − går tidigare · × ej tillgänglig.</span></figcaption>
       </figure>
       <section id="unassigned-zone" aria-labelledby="unassigned-title">
@@ -219,6 +208,19 @@
       </div>
       </section>
       </div>
+      <p class="hint">Lägg till från bänken. Välj en spelare på plan för att byta position eller spelare.</p>
+      <p id="lineup-time" class="notice" role="status"></p>
+      <button id="availability-shortcut" type="button" aria-controls="on-court bench waiting-zone" hidden disabled>Ändra tillgänglighet</button>
+      <h3 id="on-court-title">På plan</h3>
+      <p class="keeper-status" id="keeper-status" role="status"></p>
+      <div class="actions">
+        <button id="attack-toggle" type="button" aria-expanded="false" aria-controls="attack-plan">Aktivera anfallsplan</button>
+        <button id="attack-suggest" type="button" hidden>Föreslå positioner</button>
+      </div>
+      <p id="attack-message" role="status"></p>
+      <p id="tactical-edit-status" hidden></p>
+      <button id="tactical-restart" type="button" hidden></button>
+      <details id="clock-help"><summary>Om registrerad matchtid</summary><p id="clock-note" class="hint">Ange tidtagarens tid före varje händelse. Registrera tid för att synka klockan.</p></details>
       <p id="availability-oncourt"></p>
       <div class="field"><label for="keeper">Målvakt</label><select id="keeper"></select></div>
       <details id="observation-options">

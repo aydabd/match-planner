@@ -283,9 +283,10 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	const lastEvent = page
 		.getByRole("status")
 		.and(page.locator("#last-event-announcement"));
-	await expect(lineupTime).toBeEmpty();
-	await expect(selection).toBeEmpty();
-	await expect(lastEvent).toBeEmpty();
+	await expect(page.locator(".lineup-panel")).toBeHidden();
+	await expect(lineupTime).toHaveCount(0);
+	await expect(selection).toHaveCount(0);
+	await expect(lastEvent).toHaveCount(0);
 	await expect(page.locator("#start")).toBeDisabled();
 	await page.keyboard.press("End");
 	const aboutTab = page.getByRole("tab", { name: "Om", exact: true });
@@ -316,6 +317,9 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	await expectReflow(page);
 	await setupLineup(page);
 	await expect(startTab).toHaveAttribute("aria-selected", "true");
+	await expect(lineupTime).toBeEmpty();
+	await expect(selection).toBeEmpty();
+	await expect(lastEvent).toBeEmpty();
 	await page.locator("#start").click();
 	await expect(matchTab).toHaveAttribute("aria-selected", "true");
 	await expect(startTab).toHaveCount(0);
@@ -859,8 +863,10 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 		await desktop
 			.getByLabel("Matchprofil", { exact: true })
 			.selectOption({ label: "U11" });
-		await show(desktop, "Match");
 		const court = desktop.getByTestId("court-schematic");
+		await expect(court).toBeHidden();
+		await expect(desktop.locator("#start")).toBeDisabled();
+		await setupLineup(desktop);
 		await expect(court).toBeVisible();
 		const throwOff = court.locator("circle");
 		await expect(throwOff).toHaveAttribute("cx", "20");
@@ -871,7 +877,6 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 				exact: false,
 			}),
 		).toBeVisible();
-		await setupLineup(desktop);
 		await expect(desktop.locator("#keeper-status")).toBeHidden();
 		const hoverKeeper = desktop.getByRole("button", {
 			name: "Spelare 1 MV planerad uppställning",
@@ -1533,6 +1538,7 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	await click(page, "Skapa lag");
 	await planCurrentRoster(page);
 	await expect(page.getByRole("alert")).toBeHidden();
+	await openRosterSettings(page);
 	await mode.selectOption("numbered");
 	await expect(start).toBeDisabled();
 	await expect(
@@ -2671,7 +2677,7 @@ test("Rules distinguish proposed and confirmed match rules without changing reco
 	await expect(
 		rulesPanel.locator("#rules-profiles section").first(),
 	).toContainText("lika mycket speltid");
-	await show(page, "Planera");
+	await openRosterSettings(page);
 	await page
 		.getByLabel("Matchprofil")
 		.selectOption("handball.hf-syd-u12-2026-27.v1");
@@ -3160,9 +3166,15 @@ test("late arrival and withdrawal affect confirmed eligibility without inventing
 	});
 	const selector = page.getByLabel("Spelare för tillgänglighet");
 	const shortcut = page.getByRole("button", { name: "Ändra tillgänglighet" });
-	await expect(availability).toBeVisible();
+	await expect(page.locator("#court-surface")).toBeVisible();
+	await expect(
+		page.getByRole("region", { name: "Spelaråtgärder" }),
+	).toBeVisible();
+	await expect(availability).toHaveCount(0);
 	await expect(selector).toBeHidden();
 	await expect(shortcut).toBeHidden();
+	await selectRosterPlayer(page, 8);
+	await expect(availability).toBeVisible();
 	await observeReadyAvailability(page, 8, "expected");
 	await expect(page.locator("#availability-current")).toContainText(
 		"Inte anlänt",
@@ -3680,9 +3692,17 @@ test("selecting a waiting player keeps the court board and context stable", {
 		await page.locator("#cancel-selection").click();
 		await onCourt.focus();
 		await page.keyboard.press("Enter");
-		await expect(
-			page.locator("#availability-panel .actions button:focus"),
-		).toHaveCount(1);
+		await expect(onCourt).toBeFocused();
+		await expect(onCourt).toHaveAttribute("aria-pressed", "true");
+		const contextAction = page.locator("#availability-unavailable");
+		for (let step = 0; step < 50; step++) {
+			await page.keyboard.press("Shift+Tab");
+			if (
+				await contextAction.evaluate((node) => node === document.activeElement)
+			)
+				break;
+		}
+		await expect(contextAction).toBeFocused();
 		await expectVisibleFocus();
 	}
 });

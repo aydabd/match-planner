@@ -245,9 +245,8 @@ test("fictional practice records official time and history without changing ordi
 	await expect(page.getByTestId("elapsed")).toHaveText("20:00");
 	await expect(page.getByTestId("remaining")).toHaveText("00:00");
 	await click(page, "Avsluta halvlek");
-	await expect(
-		page.getByRole("button", { name: "Spola fram 30 s" }),
-	).toBeDisabled();
+	await expect(advance).toBeHidden();
+	await expect(advance).toBeDisabled();
 	await page.locator("#start").click();
 	await click(page, "Till halvleksslut");
 	await click(page, "Avsluta halvlek");

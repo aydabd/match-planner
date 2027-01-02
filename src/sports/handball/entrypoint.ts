@@ -2625,7 +2625,7 @@ function mount() {
 			!liveContext &&
 			cancelSelection.parentElement === availabilityEntry.parentElement
 		)
-			element("attack-suggest").after(cancelSelection);
+			element("board-selection-actions").append(cancelSelection);
 		keeper.disabled = !view.canEdit;
 		const senior = profile.substitutions === "exit-order";
 		exitOrder.disabled = !view.canObserve;
@@ -3297,8 +3297,6 @@ function mount() {
 					outgoing = outgoing === id ? undefined : id;
 					availabilitySelected = state.phase === "ready" ? undefined : outgoing;
 					render(id);
-					if (availabilitySelected !== undefined && event.detail === 0)
-						focusFirstAvailabilityAction();
 				} else if (
 					state.phase !== "ready" &&
 					(outgoing === undefined || currentPlayer.availability !== "available")
@@ -4236,6 +4234,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 				profileChoice.value,
 			).applicability;
 			scenario.textContent = `Övningsscenario: ${ageClass} · ${validCount() ? count.valueAsNumber : "—"} spelare`;
+			buttons.hidden = !currentView().canObserve;
 			advance.disabled = boundary.disabled =
 				practiceTime(state, 30) === undefined;
 			checkpoint.disabled = nextReviewTime() === undefined;
@@ -4282,7 +4281,6 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			practice.active = true;
 			enter.hidden = true;
 			if (practiceNotice) practiceNotice.hidden = false;
-			buttons.hidden = false;
 			rosterMode.disabled = true;
 			element("recovery-controls").hidden = true;
 			history.enablePractice?.();
