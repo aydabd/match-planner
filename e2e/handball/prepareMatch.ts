@@ -38,7 +38,7 @@ export async function planCurrentRoster(
 		actual = "all-unknown",
 		suggest = false,
 	} = options;
-	await expect(page.locator("#planning-board-slot #on-court")).toBeVisible();
+	await expect(page.locator("#coach-workspace #on-court")).toBeVisible();
 	await page.locator("#plan-bulk").click();
 	if (actual === "all-unknown")
 		await page.locator("#availability-bulk").click();

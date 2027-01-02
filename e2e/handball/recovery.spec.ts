@@ -169,6 +169,8 @@ test("explicit numeric recovery resumes official observations without inventing 
 	);
 	await page.locator("#recovery-resume").click();
 	await expect(page.locator("#recovery-sync")).toBeVisible();
+	await expect(page.locator("#recovery-half")).toBeFocused();
+	await expect(page.locator("#recovery-half")).toBeInViewport({ ratio: 1 });
 	await expect(page.locator("#review-countdown")).toBeHidden();
 	await expect(page.locator("#review-proposal")).toBeHidden();
 	await expect(page.locator("#review-announcement")).not.toContainText(
@@ -217,7 +219,7 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await expect(page.locator("#measured")).toHaveText("00:30");
 	await expect(page.locator("#quality")).toHaveText("Delvis mätt");
 	await expect(page.locator("#tactical-count")).toHaveText("1");
-	await page.locator("#match-tab").click();
+	await page.locator("#start-tab").click();
 	await page.locator("#official-time").fill("01:15");
 	await page.locator("#observe").click();
 	await expect(page.locator("#elapsed")).toHaveText("01:15");
@@ -260,7 +262,7 @@ test("explicit numeric recovery resumes official observations without inventing 
 	await expect(page.locator("#tactical-coverage")).toContainText(
 		"Tidigare planändringar är okända",
 	);
-	await page.locator("#match-tab").click();
+	await page.locator("#start-tab").click();
 	await page.locator("#official-time").fill("01:30");
 	await page.locator("#observe").click();
 	await expect(page.locator("#elapsed")).toHaveText("01:30");
@@ -402,7 +404,7 @@ test("a failed official observation save remains visible after a persisted retur
 		Object.entries(sessionStorage).find(([key]) => key.includes(":recovery:")),
 	);
 	if (!checkpoint) throw new Error("Missing saved match");
-	await page.locator("#match-tab").click();
+	await page.locator("#start-tab").click();
 	await page.evaluate(() => {
 		const native = Storage.prototype.setItem;
 		Storage.prototype.setItem = function (key, value) {
@@ -466,6 +468,12 @@ test("changing a saved ready roster requires pausing or deleting recovery first"
 	);
 	if (!saved) throw new Error("Missing test checkpoint");
 	const oldId = confirmedMatchId(saved[1]);
+	if (
+		!(await page
+			.locator("#setup-disclosure")
+			.evaluate((node: HTMLDetailsElement) => node.open))
+	)
+		await page.locator("#setup-disclosure summary").first().click();
 	await page.locator("#count").fill("9");
 	await page.locator("#confirm-roster").click();
 	await expect(page.locator("#roster-error")).toContainText(
@@ -579,6 +587,12 @@ test("canonical production persists after closing the page and preview commits c
 
 	await reopened.goto(origin + previewA);
 	await reopened.locator("#match-profile").selectOption({ label: "U11" });
+	if (
+		!(await reopened
+			.locator("#setup-disclosure")
+			.evaluate((node: HTMLDetailsElement) => node.open))
+	)
+		await reopened.locator("#setup-disclosure summary").first().click();
 	await reopened.locator("#count").fill("9");
 	await reopened.locator("#confirm-roster").click();
 	await reopened.locator("#start-tab").click();
@@ -601,6 +615,12 @@ test("canonical production persists after closing the page and preview commits c
 
 	await reopened.goto(origin + previewB);
 	await reopened.locator("#match-profile").selectOption({ label: "U11" });
+	if (
+		!(await reopened
+			.locator("#setup-disclosure")
+			.evaluate((node: HTMLDetailsElement) => node.open))
+	)
+		await reopened.locator("#setup-disclosure summary").first().click();
 	await reopened.locator("#count").fill("10");
 	await reopened.locator("#confirm-roster").click();
 	await reopened.locator("#start-tab").click();
@@ -818,7 +838,7 @@ test("ignored recovery deletion cannot recreate the record on further match acti
 	expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
 		raw,
 	);
-	await page.locator("#match-tab").click();
+	await page.locator("#start-tab").click();
 	await page.locator("#official-time").fill("00:30");
 	await page.locator("#observe").click();
 	await expect(page.locator("#elapsed")).toHaveText("00:30");
@@ -914,7 +934,7 @@ test("full and damaged plan audit preserve ordinary facts and require explicit r
 	await page.locator("#report-tab").click();
 	await expect(page.locator("#measured")).toHaveText("00:30");
 	await expect(page.locator("#tactical-count")).toHaveText("—");
-	await page.locator("#match-tab").click();
+	await page.locator("#start-tab").click();
 	await expect(page.locator("#attack-suggest")).toBeDisabled();
 	await page.locator("#tactical-restart").click();
 	expect(
@@ -973,7 +993,7 @@ test("near-cap damaged audit blocks autosave visibly but permits actual time and
 	await page.locator("#report-tab").click();
 	await expect(page.locator("#measured")).toHaveText("00:00");
 	await expect(page.locator("#tactical-count")).toHaveText("—");
-	await page.locator("#match-tab").click();
+	await page.locator("#start-tab").click();
 	expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
 		persisted,
 	);
@@ -989,7 +1009,7 @@ test("near-cap damaged audit blocks autosave visibly but permits actual time and
 	await page.locator("#report-tab").click();
 	await expect(page.locator("#measured")).toHaveText("00:30");
 	await expect(page.locator("#tactical-count")).toHaveText("—");
-	await page.locator("#match-tab").click();
+	await page.locator("#start-tab").click();
 	await page.locator("#tactical-restart").click();
 	await expect(page.locator("#recovery-match-status")).toContainText(
 		"Match sparad på enheten",
@@ -1019,7 +1039,7 @@ test("verified legacy ready match promotes only after an explicit applied plan",
 	await page.reload();
 	await page.locator("#recovery-open").click();
 	await page.locator("#recovery-resume").click();
-	await expect(page.locator("#planning-board-slot #on-court")).toBeVisible();
+	await expect(page.locator("#coach-workspace #on-court")).toBeVisible();
 	await expect(page.locator("#start")).toBeDisabled();
 	expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
 		raw,

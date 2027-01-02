@@ -6,7 +6,10 @@ import { planCurrentRoster } from "./prepareMatch.js";
 const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
 const tab = (page: Page, name: string) =>
-	page.getByRole("tab", { name, exact: true }).click();
+	(name === "Planera" || name === "Match"
+		? page.locator("#start-tab")
+		: page.getByRole("tab", { name, exact: true })
+	).click();
 const stored = (page: Page) =>
 	page.evaluate(() => ({
 		local: Object.entries(localStorage).sort(([a], [b]) => a.localeCompare(b)),
@@ -161,7 +164,17 @@ test("fictional practice records official time and history without changing ordi
 	await expect(advance).toBeDisabled();
 	await expect(checkpoint).toBeHidden();
 	await expect(checkpoint).toBeDisabled();
+	const boardParent = await page
+		.locator(".lineup-panel")
+		.evaluateHandle((board) => board.parentElement);
 	await page.locator("#start").click();
+	expect(
+		await page
+			.locator(".lineup-panel")
+			.evaluate((board, parent) => board.parentElement === parent, boardParent),
+	).toBe(true);
+	await expect(page.locator("#court-surface")).toBeInViewport();
+	await expect(page.locator("#elapsed")).toBeInViewport();
 	await expect(advance).toBeVisible();
 	await expect(advance).toBeEnabled();
 	await expect(checkpoint).toBeVisible();

@@ -9,7 +9,10 @@ import { planCurrentRoster } from "./prepareMatch.js";
 const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
 const tab = (page: Page, name: string) =>
-	page.getByRole("tab", { name, exact: true }).click();
+	(name === "Planera" || name === "Match"
+		? page.locator("#start-tab")
+		: page.getByRole("tab", { name, exact: true })
+	).click();
 const select = (page: Page, name: string, index: number) =>
 	page.getByLabel(name, { exact: true }).selectOption({ index });
 async function open(page: Page) {

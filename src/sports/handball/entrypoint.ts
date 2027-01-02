@@ -973,7 +973,6 @@ function mount() {
 	}
 	const tabs = [
 		"start",
-		"match",
 		"report",
 		"statistics",
 		"data",
@@ -984,32 +983,66 @@ function mount() {
 		const announcement = element("last-event-announcement");
 		if (announcement.textContent) announcement.textContent = "";
 	}
+	function focusVisible(target: HTMLElement) {
+		const rect = target.getBoundingClientRect();
+		const visible =
+			rect.top >= 0 &&
+			rect.left >= 0 &&
+			rect.bottom <= window.innerHeight &&
+			rect.right <= window.innerWidth &&
+			target.contains(
+				document.elementFromPoint(
+					rect.x + rect.width / 2,
+					rect.y + rect.height / 2,
+				),
+			);
+		if (!visible) target.scrollIntoView({ block: "center", inline: "nearest" });
+		target.focus({ preventScroll: true });
+	}
 	function selectView(
-		view: (typeof tabs)[number],
+		view: (typeof tabs)[number] | "match",
 		focus: "tab" | "heading" = "tab",
 	) {
+		const workspace = element("coach-workspace");
+		const coachView = view === "start" || view === "match";
+		const wasVisible = !workspace.hidden;
+		const selectedView = coachView ? "start" : view;
+		workspace.hidden = !coachView;
 		for (const name of tabs) {
-			const selected = name === view;
+			const selected = name === selectedView;
 			const tab = element<HTMLButtonElement>(`${name}-tab`);
 			tab.setAttribute("aria-selected", String(selected));
 			tab.tabIndex = selected ? 0 : -1;
-			element(`${name}-panel`).hidden = !selected;
+			if (name !== "start") element(`${name}-panel`).hidden = !selected;
 		}
 		if (__HANDBALL_PREVIEW_MOUNT__ && practiceNotice)
-			element(`${view}-panel`).prepend(practiceNotice);
-		if (view !== "match") {
+			(coachView ? workspace : element(`${view}-panel`)).prepend(
+				practiceNotice,
+			);
+		if (!coachView) {
 			clearEventAnnouncement();
 			estimateSyncedAt = undefined;
 			clearReviewPulse();
 		}
 		renderEstimate();
 		if (view === "statistics" || view === "data") history.refresh();
+		refreshWorkspace();
+		if (coachView && confirmed && focus === "heading") {
+			if (!wasVisible || state.phase === "ready")
+				workspace.scrollIntoView({ block: "start" });
+			const target = element(
+				state.recoveryPending ? "recovery-half" : "lineup-title",
+			);
+			focusVisible(target);
+			return;
+		}
+		if (!coachView || !wasVisible) window.scrollTo(0, 0);
 		const heading = view === "report" ? "report-view-title" : `${view}-title`;
-		window.scrollTo(0, 0);
-		element(focus === "tab" ? `${view}-tab` : heading).focus({
+		element(focus === "tab" ? `${selectedView}-tab` : heading).focus({
 			preventScroll: true,
 		});
 	}
+
 	for (const [index, name] of tabs.entries()) {
 		const tab = element<HTMLButtonElement>(`${name}-tab`);
 		tab.addEventListener("click", () => selectView(name));
@@ -2194,7 +2227,11 @@ function mount() {
 	function renderEstimate() {
 		estimateToggle.setAttribute("aria-pressed", String(estimateEnabled));
 		element("review-estimate-panel").hidden = !estimateEnabled;
-		if (!estimateEnabled || document.hidden || element("match-panel").hidden) {
+		if (
+			!estimateEnabled ||
+			document.hidden ||
+			element("coach-workspace").hidden
+		) {
 			estimateSyncedAt = undefined;
 			stopEstimateTimer();
 			return;
@@ -2271,7 +2308,7 @@ function mount() {
 				active &&
 				reviewMotion.matches &&
 				!document.hidden &&
-				!element("match-panel").hidden
+				!element("coach-workspace").hidden
 			)
 				reviewCard.dataset.reviewPulse =
 					decision.status === "soon"
@@ -2377,8 +2414,8 @@ function mount() {
 	function renderAvailability(view: ReturnType<typeof handballView>) {
 		const ready = state.phase === "ready";
 		availabilityPanel.hidden =
-			!confirmed ||
-			(!ready && (!view.canEdit || availabilitySelected === undefined));
+			!confirmed || !view.canEdit || availabilitySelected === undefined;
+		element("context-placeholder").hidden = !availabilityPanel.hidden;
 		element("availability-ready-title").hidden = !ready;
 		element("availability-live-title").hidden = ready;
 		const entrant = selectedEntry();
@@ -2429,6 +2466,12 @@ function mount() {
 			: "";
 		if (availabilityCurrent.textContent !== message)
 			availabilityCurrent.textContent = message;
+	}
+	function focusFirstAvailabilityAction() {
+		const target = availabilityPanel.querySelector<HTMLButtonElement>(
+			".actions button:not(:disabled):not([hidden])",
+		);
+		if (target) focusVisible(target);
 	}
 	function registerAvailability(
 		ids: readonly number[],
@@ -2564,13 +2607,15 @@ function mount() {
 			control.hidden = control.disabled;
 		}
 		element("clock-options").hidden = !view.canAbandon;
-		remove.disabled = !view.canEdit || outgoing === undefined;
+		remove.disabled =
+			!view.canEdit ||
+			outgoing === undefined ||
+			outgoing !== availabilitySelected;
 		cancelSelection.disabled =
 			!view.canEdit ||
 			(outgoing === undefined && availabilitySelected === undefined);
 		cancelSelection.hidden = cancelSelection.disabled;
-		const liveContext =
-			state.phase !== "ready" && availabilitySelected !== undefined;
+		const liveContext = availabilitySelected !== undefined;
 		if (
 			liveContext &&
 			cancelSelection.parentElement !== availabilityEntry.parentElement
@@ -2689,7 +2734,7 @@ function mount() {
 				state.events[state.events.length - 1]?.type === "lineup" ||
 				state.events[state.events.length - 1]?.type === "substitution") &&
 			!document.hidden &&
-			!element("match-panel").hidden
+			!element("coach-workspace").hidden
 		) {
 			element("last-event-announcement").textContent =
 				actual && state.events[state.events.length - 1]?.type === "substitution"
@@ -2740,22 +2785,28 @@ function mount() {
 			showError("Kontrollera planerad tillgänglighet och lediga platser.");
 		}
 	}
+	function refreshWorkspace() {
+		const board = element("lineup-title").closest<HTMLElement>(".lineup-panel");
+		if (!board) throw new Error("Missing court board");
+		const live = confirmed && state.phase !== "ready";
+		const tab = element("start-tab");
+		tab.textContent = live ? "Match" : "Planera";
+		board.hidden = !confirmed;
+		element("board-clock").hidden = !confirmed;
+		element("match-panel").hidden = !confirmed;
+		element("match-title").hidden = true;
+		element("start-title").hidden = confirmed;
+		element("board-review").hidden = !confirmed;
+		element("coach-workspace").toggleAttribute("data-confirmed", confirmed);
+		element("coach-workspace").toggleAttribute("data-live", live);
+	}
+
 	function renderPlanning() {
 		const ready = state.phase === "ready" && confirmed;
-		const section = element("lineup-title").closest(".lineup-panel");
-		if (!section) throw new Error("Missing court board");
-		const slot = element(ready ? "planning-board-slot" : "live-board-slot");
-		if (section.parentElement !== slot) slot.append(section);
-		const startSlot = element(
-			ready ? "planning-start-slot" : "live-start-slot",
-		);
-		if (start.parentElement !== startSlot) startSlot.append(start);
-		const errorSlot = ready
-			? element("planning-actions")
-			: element("clock-options").parentElement;
-		if (errorSlot && error.parentElement !== errorSlot) errorSlot.append(error);
+		refreshWorkspace();
 		element("observation-options").hidden = ready;
-		element("remove").hidden = ready;
+		element("remove").hidden =
+			ready || outgoing === undefined || outgoing !== availabilitySelected;
 		for (const id of ["planning-actions", "planning-confirm"])
 			element(id).hidden = !ready;
 		element("plan-player-context").hidden =
@@ -3099,6 +3150,7 @@ function mount() {
 			: "Tillgänglig bänk";
 		const board = element("on-court");
 		board.toggleAttribute("data-planned", planned !== undefined);
+		element("participation-key").hidden = planned === undefined;
 		const bench = element("bench");
 		const waiting = element("waiting");
 		function playerButton(id: number, onCourt: boolean) {
@@ -3127,6 +3179,40 @@ function mount() {
 				"aria-label",
 				`${button.textContent} ${onCourt ? boardLocation : planningReady() && plannedForLineup(matchDraft?.participation[id]) ? "planerad bänk" : planned && player?.availability === "available" ? "föreslagen bänk" : "utanför plan"}`,
 			);
+			if (planned && player) {
+				const plannedStatus = planned.participation[id];
+				const observedStatus = state.recoveryPending
+					? "unknown"
+					: player.availability;
+				const observedLabel = AVAILABILITY_LABELS[observedStatus];
+				const plannedLabel =
+					plannedStatus === undefined
+						? plannedLabels.unknown
+						: plannedLabels[plannedStatus];
+				button.setAttribute(
+					"aria-description",
+					`Planerat: ${plannedLabel}. Observerat: ${observedLabel}`,
+				);
+				button.title = `Planerat: ${plannedLabel}. Observerat: ${observedLabel}`;
+				if (onCourt) {
+					const symbol = {
+						unknown: "?",
+						available: "✓",
+						uncertain: "~",
+						"expected-later": "+",
+						"leaving-early": "−",
+						unavailable: "×",
+						expected: "+",
+					} as const;
+					button.dataset.participation = `P:${symbol[plannedStatus ?? "unknown"]} O:${symbol[observedStatus]}`;
+				} else {
+					const observed = document.createElement("small");
+					observed.className = "availability-badge";
+					observed.textContent = `Observerat: ${observedLabel}`;
+					button.append(observed);
+				}
+			}
+
 			const ready = state.phase === "ready";
 			const eligible =
 				!state.recoveryPending && player?.availability === "available";
@@ -3187,6 +3273,8 @@ function mount() {
 					} else {
 						availabilitySelected = selected === id ? undefined : id;
 						render(id);
+						if (availabilitySelected !== undefined && event.detail === 0)
+							focusVisible(element("plan-participation"));
 					}
 					return;
 				}
@@ -3209,6 +3297,8 @@ function mount() {
 					outgoing = outgoing === id ? undefined : id;
 					availabilitySelected = state.phase === "ready" ? undefined : outgoing;
 					render(id);
+					if (availabilitySelected !== undefined && event.detail === 0)
+						focusFirstAvailabilityAction();
 				} else if (
 					state.phase !== "ready" &&
 					(outgoing === undefined || currentPlayer.availability !== "available")
@@ -3216,11 +3306,7 @@ function mount() {
 					availabilitySelected = availabilitySelected === id ? undefined : id;
 					render(id);
 					if (availabilitySelected !== undefined && event.detail === 0)
-						availabilityPanel
-							.querySelector<HTMLButtonElement>(
-								".actions button:not(:disabled):not([hidden])",
-							)
-							?.focus();
+						focusFirstAvailabilityAction();
 				} else {
 					const lineup = state.lineup.filter((player) => player !== outgoing);
 					updateLineup([...lineup, id], state.goalkeeper, id);
@@ -3396,10 +3482,10 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 				!cancelSelection.hidden
 			)
 				cancelSelection.focus({ preventScroll: true });
-			else if (focused.closest("#planning-board-slot")) {
+			else if (focused.closest(".lineup-panel")) {
 				const target = !start.disabled
 					? start
-					: element("planning-board-slot").querySelector<HTMLButtonElement>(
+					: element("coach-workspace").querySelector<HTMLButtonElement>(
 							"button[data-player-id]:not(:disabled)",
 						);
 				target?.focus({ preventScroll: true });
@@ -3554,7 +3640,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 				state.phase === "active-half" &&
 				state.clock === "running" &&
 				!document.hidden &&
-				!element("match-panel").hidden
+				!element("coach-workspace").hidden
 					? performance.now()
 					: undefined;
 		showError();
@@ -3966,6 +4052,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 					if (name !== undefined) nameById.set(id, name);
 				});
 				confirmed = true;
+				element<HTMLDetailsElement>("setup-disclosure").open = false;
 				draft = [...names];
 				newName.value = "";
 				renderNameFields();
@@ -4063,7 +4150,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		render(previous);
 	});
 	remove.addEventListener("click", () => {
-		if (outgoing !== undefined)
+		if (outgoing !== undefined && outgoing === availabilitySelected)
 			updateLineup(
 				state.lineup.filter((id) => id !== outgoing),
 				state.goalkeeper,
@@ -4098,7 +4185,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		practiceNotice.setAttribute("aria-label", "Fiktiv övning");
 		practiceNotice.hidden = true;
 		practiceNotice.append(marker, scenario, steps, exit);
-		element("start-panel").prepend(practiceNotice);
+		element("coach-workspace").prepend(practiceNotice);
 		const buttons = document.createElement("div");
 		buttons.hidden = true;
 		const advance = document.createElement("button");
