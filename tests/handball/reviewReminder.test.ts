@@ -328,3 +328,99 @@ it("offers optional outfield review with an explicit empty goal in U16", () => {
 		reviewReminder(observe(state, 60), createReviewSchedule(state, 1)),
 	).toMatchObject({ status: "due", outgoing: 1, incoming: 8 });
 });
+
+const suggestion = (state: HandballSession) => {
+	const reminder = reviewReminder(state, createReviewSchedule(kickoff(), 3));
+	if (reminder.status !== "due" && reminder.status !== "soon")
+		throw new Error(`No suggestion: ${reminder.status}`);
+	return { outgoing: reminder.outgoing, incoming: reminder.incoming };
+};
+
+it("never proposes to reverse the latest substitution while others can swap", () => {
+	const first = swap(observe(kickoff(), 180), 8, 2, 180);
+	const proposal = suggestion(observe(first, 360));
+	expect(proposal.outgoing).not.toBe(2);
+	expect(proposal.incoming).not.toBe(8);
+});
+
+it("still proposes the only possible exchange on a one-player bench", () => {
+	const state = kickoff(ready([9, 8, 7, 6, 5, 4, 3, 2]));
+	const first = swap(observe(state, 180), 8, 2, 180);
+	expect(suggestion(observe(first, 360)).incoming).toBe(8);
+});
+
+it("ranks by share of measured presence so a late arrival is not owed time", () => {
+	const roster = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+	const initial = createHandballSession(
+		roster,
+		roster.slice(0, 7),
+		10,
+		profile,
+	);
+	const early = applyHandballAction(
+		initial,
+		availabilityObservation(
+			initial,
+			roster.filter((id) => id !== 1),
+			"unknown",
+			"available",
+			0,
+			false,
+		),
+	);
+	const first = observe(swap(observe(kickoff(early), 100), 9, 3, 100), 600);
+	const arrived = applyHandballAction(
+		first,
+		availabilityObservation(first, [1], "unknown", "available", 600, false),
+	);
+	const played = swap(observe(swap(arrived, 8, 1, 600), 690), 1, 8, 690);
+	const cleared = swap(observe(played, 695), 7, 2, 695);
+	// Player 9 played 100 s of 875 present; player 1 played 90 s of 275 present.
+	expect(suggestion(observe(cleared, 875)).incoming).toBe(9);
+});
+
+it("does not propose a player at the moment of arrival over those waiting", () => {
+	const roster = [8, 9, 10, 1, 2, 3, 4, 5, 6, 7];
+	const initial = createHandballSession(roster, roster.slice(3), 7, profile);
+	const early = applyHandballAction(
+		initial,
+		availabilityObservation(
+			initial,
+			roster.filter((id) => id !== 8),
+			"unknown",
+			"available",
+			0,
+			false,
+		),
+	);
+	const later = observe(kickoff(early), 900);
+	const arrived = applyHandballAction(
+		later,
+		availabilityObservation(later, [8], "unknown", "available", 900, false),
+	);
+	expect(suggestion(arrived).incoming).toBe(9);
+});
+
+it("keeps starters ahead of a late player who has only just come on", () => {
+	const roster = [9, 8, 7, 6, 5, 4, 3, 2, 1];
+	const initial = createHandballSession(roster, roster.slice(0, 7), 9, profile);
+	const early = applyHandballAction(
+		initial,
+		availabilityObservation(
+			initial,
+			roster.filter((id) => id !== 1),
+			"unknown",
+			"available",
+			0,
+			false,
+		),
+	);
+	const later = observe(kickoff(early), 600);
+	const arrived = applyHandballAction(
+		later,
+		availabilityObservation(later, [1], "unknown", "available", 600, false),
+	);
+	const entered = swap(arrived, 8, 1, 600);
+	const again = swap(observe(entered, 610), 7, 2, 610);
+	expect(suggestion(observe(again, 790)).outgoing).not.toBe(1);
+});

@@ -2147,7 +2147,7 @@ test("optional reviews use observed time, explicit ignore, manual changes and ob
 		});
 	expect(repeatedAnnouncement).toBe(0);
 	await expect(page.locator("#review-reason")).toHaveText(
-		"Mest mätt speltid bland utespelare, minst bland bekräftat tillgängliga utanför plan.",
+		"Störst andel spelad närvarotid bland utespelare, minst bland bekräftat tillgängliga utanför plan. Det senaste bytet föreslås inte tillbaka när någon annan kan. Skicklighet vägs inte in.",
 	);
 	const recorded = page.locator("#last-event-pair");
 	const confirmation = page.locator("#last-event-announcement");
