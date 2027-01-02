@@ -301,7 +301,7 @@ input:focus-visible {
 }
 .practice-notice:not([hidden]) {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-columns: minmax(0, 1fr) auto auto;
 	align-items: center;
 	gap: 0.15rem 0.25rem;
 	margin-bottom: 0.25rem;
@@ -321,7 +321,6 @@ input:focus-visible {
 }
 .practice-controls:not([hidden]) {
 	display: flex;
-	flex: 1 1 100%;
 	gap: 0.25rem;
 }
 .practice-controls button {
@@ -1362,6 +1361,7 @@ main:has(#coach-workspace[data-confirmed]:not([hidden])) .page-nav {
 	}
 	.lineup-space {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+		grid-template-rows: max-content minmax(0, 1fr);
 	}
 	.lineup-space .court-column {
 		grid-column: 2;
@@ -1370,6 +1370,9 @@ main:has(#coach-workspace[data-confirmed]:not([hidden])) .page-nav {
 	.lineup-space .bench-panel,
 	#availability-context-slot {
 		grid-column: 1;
+	}
+	.bench-group {
+		margin-top: 0;
 	}
 	#availability-context-slot {
 		block-size: 16rem;

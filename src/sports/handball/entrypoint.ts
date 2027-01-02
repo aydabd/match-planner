@@ -1015,7 +1015,7 @@ function mount() {
 			tab.tabIndex = selected ? 0 : -1;
 			if (name !== "start") element(`${name}-panel`).hidden = !selected;
 		}
-		if (__HANDBALL_PREVIEW_MOUNT__ && practiceNotice)
+		if (__HANDBALL_PREVIEW_MOUNT__ && practice?.active && practiceNotice)
 			(coachView ? workspace : element(`${view}-panel`)).prepend(
 				practiceNotice,
 			);
@@ -4189,7 +4189,9 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		summary.textContent = "Om övningen";
 		details.append(summary, steps);
 		details.open = true;
-		practiceNotice.append(marker, exit, scenario, details);
+		const practiceStatus = document.createElement("div");
+		practiceStatus.append(marker, scenario);
+		practiceNotice.append(practiceStatus, exit, details);
 		element("coach-workspace").prepend(practiceNotice);
 		const buttons = document.createElement("div");
 		buttons.className = "practice-controls";
@@ -4204,7 +4206,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		boundary.type = "button";
 		boundary.textContent = "Till halvleksslut";
 		buttons.append(advance, checkpoint, boundary);
-		element("official-controls").after(buttons);
+		element("lineup-space").after(buttons);
 		let ordinaryAccessed = false;
 		let practiceRosterConfirmed = false;
 		const validCount = () =>

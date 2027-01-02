@@ -308,7 +308,9 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	await expect(reportTab).toBeFocused();
 	await expect(reportTab).toHaveAttribute("aria-selected", "true");
 	await page.keyboard.press("Tab");
-	await expect(page.locator("#report-panel summary")).toBeFocused();
+	await expect(
+		page.getByText("Registrerade händelser", { exact: true }),
+	).toBeFocused();
 	await page.keyboard.press("Shift+Tab");
 	await expect(reportTab).toBeFocused();
 	await page.keyboard.press("Home");
@@ -1268,7 +1270,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 				["on-court", "bench", "plan-keeper"].every((id) =>
 					Boolean(
 						(document.getElementById(id)?.compareDocumentPosition(toggle) ??
-							0) & Node.DOCUMENT_POSITION_PRECEDING,
+							0) & Node.DOCUMENT_POSITION_FOLLOWING,
 					),
 				),
 			),
