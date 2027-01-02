@@ -52,6 +52,7 @@ import {
 	profileRuleSummary,
 	teamTimeoutNote,
 } from "./matchView.js";
+import { mountOneCourtView } from "./oneCourtView.js";
 import {
 	getHandballProfile,
 	HANDBALL_PROFILES,
@@ -1012,6 +1013,9 @@ function mount() {
 			selectView(next);
 		});
 	}
+	const main = document.querySelector("main");
+	if (!main) throw new Error("Missing handball main element");
+	mountOneCourtView(element<HTMLButtonElement>("one-court-toggle"), main);
 	const count = element<HTMLInputElement>("count");
 	const rosterMode = element<HTMLSelectElement>("roster-mode");
 	const nameFieldset = element<HTMLFieldSetElement>("roster-names");
@@ -2508,6 +2512,8 @@ function mount() {
 			...layout.unassigned.map((id) => {
 				const button = playerButton(id, true);
 				button.textContent = String(id);
+				const name = playerName(id, names);
+				if (name !== undefined) button.dataset.name = name;
 				return button;
 			}),
 		);
