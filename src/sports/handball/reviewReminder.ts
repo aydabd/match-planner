@@ -38,6 +38,93 @@ export type ReviewReminder =
 			readonly incoming: number;
 	  };
 
+type Player = HandballSession["players"][number];
+
+/**
+ * Part of a player's measured presence that was spent playing.
+ *
+ * Presence is playing time plus confirmed bench time, so arriving late or being
+ * unavailable is never treated as playing time owed.
+ *
+ * @param player - Measured participation of one player.
+ * @returns A value from 0 to 1, or 0 before any presence is measured.
+ */
+function playedShare(player: Player): number {
+	const present = player.playedSeconds + player.eligibleBenchSeconds;
+	return present === 0 ? 0 : player.playedSeconds / present;
+}
+
+/** Whether enough presence is measured for a player's share to mean anything. */
+function isSettled(player: Player): boolean {
+	return (
+		player.playedSeconds + player.eligibleBenchSeconds >= REVIEW_LEAD_SECONDS
+	);
+}
+
+/**
+ * Pick the best candidate, leaving out the players who just changed places.
+ *
+ * A player who has only just arrived is considered after everyone with at least
+ * {@link REVIEW_LEAD_SECONDS} of measured presence.
+ *
+ * @param candidates - Players in roster order, which breaks ties.
+ * @param justMoved - Players to skip while anyone else is available.
+ * @param isBetter - Whether the first player should replace the current best.
+ * @returns The chosen player, or undefined without candidates.
+ */
+function pick(
+	candidates: readonly Player[],
+	justMoved: ReadonlySet<number>,
+	isBetter: (player: Player, best: Player) => boolean,
+): Player | undefined {
+	const others = candidates.filter((player) => !justMoved.has(player.id));
+	const pool = others.length ? others : candidates;
+	const settled = pool.filter(isSettled);
+	return (settled.length ? settled : pool).reduce<Player | undefined>(
+		(best, player) =>
+			best === undefined || isBetter(player, best) ? player : best,
+		undefined,
+	);
+}
+
+/**
+ * Who left and who entered in the most recent observed lineup change.
+ *
+ * Changes registered at the same time count as one, so removing a player and
+ * then adding another is the same change as substituting them, and a change that
+ * is undone at once moves nobody. Any newer change replaces an older one.
+ *
+ * @param state - Session with its observed events, in either half.
+ */
+function latestMove(state: HandballSession) {
+	const moves = new Map<number, number>();
+	const count = (ids: readonly number[], step: number) => {
+		for (const id of ids) moves.set(id, (moves.get(id) ?? 0) + step);
+	};
+	let latest: HandballSession["events"][number] | undefined;
+	for (const event of [...state.events].reverse()) {
+		if (event.type !== "substitution" && event.type !== "lineup") continue;
+		const [outgoing, incoming] =
+			event.type === "substitution"
+				? [[event.outgoing], [event.incoming]]
+				: [event.outgoing, event.incoming];
+		if (!outgoing.length && !incoming.length) continue;
+		latest ??= event;
+		if (
+			event.half !== latest.half ||
+			event.elapsedSeconds !== latest.elapsedSeconds
+		)
+			break;
+		count(outgoing, -1);
+		count(incoming, 1);
+	}
+	const moved = (direction: number) =>
+		new Set(
+			[...moves].filter(([, net]) => net === direction).map(([id]) => id),
+		);
+	return { left: moved(-1), entered: moved(1) };
+}
+
 export function createReviewSchedule(
 	state: HandballSession,
 	minutes: number,
@@ -85,23 +172,22 @@ export function reviewReminder(
 		(player) =>
 			state.lineup.includes(player.id) && player.id !== state.goalkeeper,
 	);
-	const incoming = bench
-		.filter((p) => p.availability === "available")
-		.reduce<HandballSession["players"][number] | undefined>(
-			(best, player) =>
-				best === undefined || player.playedSeconds < best.playedSeconds
-					? player
-					: best,
-			undefined,
-		);
-	const outgoing = outfield.reduce<
-		HandballSession["players"][number] | undefined
-	>(
-		(best, player) =>
-			best === undefined || player.playedSeconds > best.playedSeconds
-				? player
-				: best,
-		undefined,
+	const { left, entered } = latestMove(state);
+	const incoming = pick(
+		bench.filter((player) => player.availability === "available"),
+		left,
+		(player, best) =>
+			playedShare(player) < playedShare(best) ||
+			(playedShare(player) === playedShare(best) &&
+				player.eligibleBenchSeconds > best.eligibleBenchSeconds),
+	);
+	const outgoing = pick(
+		outfield,
+		entered,
+		(player, best) =>
+			playedShare(player) > playedShare(best) ||
+			(playedShare(player) === playedShare(best) &&
+				player.playedSeconds > best.playedSeconds),
 	);
 	if (incoming === undefined)
 		return { status: bench.length ? "no-eligible-bench" : "no-bench" };
