@@ -1067,6 +1067,9 @@ input[aria-invalid="true"] {
 #on-court[data-planned] #court-players [data-position="keeper"] .marker-number {
 	background: #8a4c13;
 }
+#on-court[data-planned] #court-players button:disabled .marker-number {
+	background: #655f59;
+}
 
 #planning-confirm {
 	grid-template-columns: repeat(2, minmax(0, 1fr));

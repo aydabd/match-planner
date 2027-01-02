@@ -149,14 +149,22 @@ test("fictional practice records official time and history without changing ordi
 	await expect(
 		page.locator("#court-players button[data-player-id]"),
 	).toHaveCount(7);
-	await expect(
-		page.getByRole("button", { name: "Spola fram 30 s" }),
-	).toBeDisabled();
+	const advance = page.getByRole("button", {
+		name: "Spola fram 30 s",
+		includeHidden: true,
+	});
 	const checkpoint = page.getByRole("button", {
 		name: "Till nästa byteskontroll",
+		includeHidden: true,
 	});
+	await expect(advance).toBeHidden();
+	await expect(advance).toBeDisabled();
+	await expect(checkpoint).toBeHidden();
 	await expect(checkpoint).toBeDisabled();
 	await page.locator("#start").click();
+	await expect(advance).toBeVisible();
+	await expect(advance).toBeEnabled();
+	await expect(checkpoint).toBeVisible();
 	await expect(checkpoint).toBeDisabled();
 	await click(page, "Spola fram 30 s");
 	await expect(page.locator("#official-time")).toHaveValue("00:30");

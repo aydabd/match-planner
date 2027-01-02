@@ -2082,8 +2082,13 @@ function mount() {
 			if (!planningRecovery) return false;
 			if (planningPending) return true;
 			if (planningReady() && matchDraft) {
-				if (operation === "tactical-edit" && target) draftAttack = target;
-				else if (operation === "tactical-toggle") {
+				if (operation === "tactical-edit" && target) {
+					element("attack-message").textContent =
+						JSON.stringify(target) === JSON.stringify(draftAttack)
+							? "Positionen är oförändrad."
+							: "Planändring väntar på tillämpning.";
+					draftAttack = target;
+				} else if (operation === "tactical-toggle") {
 					draftAttack = createPlan(!draftAttack.enabled);
 					if (draftAttack.enabled)
 						draftAttack = suggestRoles(
@@ -2111,13 +2116,21 @@ function mount() {
 				render();
 				return true;
 			}
-			void commitPlanning(
-				planningRecovery.stageTactical(
-					operation,
-					target,
-					planningRecovery.captureIntent(),
-				),
-			).then(() => render());
+			const stage = planningRecovery.stageTactical(
+				operation,
+				target,
+				planningRecovery.captureIntent(),
+			);
+			if (operation === "tactical-edit")
+				element("attack-message").textContent = "";
+			void commitPlanning(stage).then((ok) => {
+				render();
+				if (ok && operation === "tactical-edit")
+					element("attack-message").textContent =
+						stage.kind === "unchanged"
+							? "Positionen är oförändrad."
+							: "Positionsvalet är registrerat.";
+			});
 			return true;
 		},
 	);
@@ -4020,7 +4033,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 	) {
 		const elapsedSeconds = observedTime();
 		if (elapsedSeconds === undefined) return;
-		apply(
+		return apply(
 			type === "stop-clock"
 				? { type, reason, elapsedSeconds }
 				: { type, elapsedSeconds },
@@ -4140,15 +4153,15 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 				practiceTime(state, 30) === undefined;
 			checkpoint.disabled = nextReviewTime() === undefined;
 		};
-		const skip = (elapsed: number | undefined) => {
+		const skip = async (elapsed: number | undefined) => {
 			if (!practice.active || elapsed === undefined) return;
 			official.value = duration(elapsed);
-			clockAction("advance-clock");
+			await clockAction("advance-clock");
 			if (advance.disabled) controls.end.focus();
 		};
 		advance.addEventListener("click", () => skip(practiceTime(state, 30)));
-		checkpoint.addEventListener("click", () => {
-			skip(nextReviewTime());
+		checkpoint.addEventListener("click", async () => {
+			await skip(nextReviewTime());
 			if (checkpoint.disabled && !reviewApply.disabled) reviewApply.focus();
 		});
 		boundary.addEventListener("click", () =>

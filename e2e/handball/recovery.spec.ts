@@ -763,6 +763,7 @@ test("unacknowledged availability write pauses saving but not actual match timin
 			return native.call(this, name);
 		};
 	}, key);
+	page.once("dialog", (dialog) => dialog.accept());
 	await page.getByRole("button", { name: "Tillgänglig", exact: true }).click();
 	await expect(page.locator("#error")).toContainText(
 		"Status kunde inte sparas",

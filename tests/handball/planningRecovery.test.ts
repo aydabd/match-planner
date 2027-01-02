@@ -2171,6 +2171,10 @@ it("uses typed actual and atomic kickoff intents without an external journal bui
 			},
 		},
 	});
+	const sameTime = { type: "advance-clock", elapsedSeconds: 0 } as const;
+	expect(
+		coordinator.stageObserved(sameTime, coordinator.captureIntent()),
+	).toEqual({ kind: "unchanged" });
 	const clockStage = coordinator.stageObserved(
 		clock,
 		coordinator.captureIntent(),
@@ -2181,6 +2185,45 @@ it("uses typed actual and atomic kickoff intents without an external journal bui
 		kind: "local-only",
 		recovery: { session: { lineup: accepted.lineup, measuredSeconds: 30 } },
 	});
+});
+
+it("same-time clock confirmation does not write or accept a mismatched recovery scope", async () => {
+	const coordinator = createPlanningRecovery(scope, {
+		kind: "disabled",
+		raw: raw([plan()], { version: 5 }),
+	});
+	const kickoff = coordinator.stageKickoff(
+		"observed-kickoff",
+		coordinator.captureIntent(),
+	);
+	if (kickoff.kind !== "staged") throw new Error("Expected kickoff");
+	const active = await coordinator.commit(kickoff.stage);
+	if (active.kind !== "local-only") throw new Error("Expected active match");
+	const { lease, storage, records } = await fixture(active.raw);
+	const matching = createPlanningRecovery(scope, {
+		kind: "leased",
+		location,
+		lease,
+		raw: active.raw,
+	});
+	const mismatched = createPlanningRecovery(scope, {
+		kind: "leased",
+		location: {
+			...location,
+			pathname: `/match-planner/pulls/12/commits/sha-${"a".repeat(40)}/handball/`,
+		},
+		lease,
+		raw: active.raw,
+	});
+	const action = { type: "advance-clock", elapsedSeconds: 0 } as const;
+	expect(matching.stageObserved(action, matching.captureIntent())).toEqual({
+		kind: "unchanged",
+	});
+	expect(mismatched.stageObserved(action, mismatched.captureIntent())).toEqual({
+		kind: "invalid",
+	});
+	expect(storage.setItem).not.toHaveBeenCalled();
+	expect(records.get(lease.key)).toBe(active.raw);
 });
 
 it("uses typed review, tactical and membership intents while preserving the accepted plan", async () => {

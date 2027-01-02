@@ -1064,6 +1064,15 @@ export function createPlanningRecovery(scope: Scope, context: Context) {
 				action.type === "mark-recovered"
 					? markHandballSessionRecovered(base)
 					: applyHandballAction(base, action);
+			if (
+				validContext &&
+				lease?.key === key &&
+				!paused &&
+				action.type === "advance-clock" &&
+				actualAllowed(base, action) &&
+				same(base, observed)
+			)
+				return { kind: "unchanged" };
 		} catch {
 			return { kind: "invalid" };
 		}

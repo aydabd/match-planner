@@ -600,8 +600,9 @@ test("coach confirms a scoped profile before kickoff and observes its own match 
 	await expect(disabledKeeper).toBeDisabled();
 	await expect(disabledKeeper).toHaveCSS(
 		"background-color",
-		"rgba(0, 0, 0, 0)",
+		"rgb(255, 248, 233)",
 	);
+	await expect(disabledKeeper).toHaveCSS("border-top-style", "dashed");
 	await expect(disabledKeeper).toHaveCSS("cursor", "default");
 	await expect(disabledKeeper.locator(".marker-number")).toHaveCSS(
 		"background-color",
@@ -878,8 +879,12 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 			name: "Spelare 1 MV planerad uppställning",
 		});
 		await hoverKeeper.hover();
-		await expect(hoverKeeper).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-		await expect(hoverKeeper).toHaveCSS("border-top-width", "0px");
+		await expect(hoverKeeper).toHaveCSS(
+			"background-color",
+			"rgb(255, 248, 233)",
+		);
+		await expect(hoverKeeper).toHaveCSS("border-top-width", "2px");
+		await expect(hoverKeeper).toHaveCSS("border-top-style", "dashed");
 		await expect(hoverKeeper).toHaveCSS("cursor", "pointer");
 		const start = desktop.locator("#start");
 		await start.focus();
@@ -913,6 +918,13 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 			throw new Error(`Could not reach ${target} with 50 ${direction} presses`);
 		}
 		await expect(official).toBeFocused();
+		const liveKeeper = desktop.getByRole("button", {
+			name: "Spelare 1 MV på plan",
+		});
+		await liveKeeper.hover();
+		await expect(liveKeeper).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(liveKeeper).toHaveCSS("border-top-width", "0px");
+		await expect(liveKeeper).toHaveCSS("cursor", "pointer");
 		await official.fill("invalid");
 		await tabTo(stop);
 		await desktop.keyboard.press("Enter");
@@ -1050,7 +1062,11 @@ test("optional attacking plan follows committed lineup without changing match ti
 	},
 }, async ({ page }) => {
 	await setupLineup(page, 12);
-	async function verifyShirt(marker: Locator, keeper: boolean) {
+	async function verifyShirt(
+		marker: Locator,
+		keeper: boolean,
+		planned: boolean,
+	) {
 		const actual = await marker.evaluate((button) => {
 			const shirt = button.querySelector(".marker-number");
 			const role = button.querySelector(".marker-role");
@@ -1079,9 +1095,9 @@ test("optional attacking plan follows committed lineup without changing match ti
 			const jersey = getComputedStyle(shirt);
 			const plate = getComputedStyle(role);
 			return {
-				transparent:
-					control.backgroundColor === "rgba(0, 0, 0, 0)" &&
-					control.borderTopWidth === "0px",
+				background: control.backgroundColor,
+				borderWidth: control.borderTopWidth,
+				borderStyle: control.borderTopStyle,
 				silhouette: jersey.clipPath.startsWith("polygon("),
 				jerseyColor: jersey.backgroundColor,
 				numberContrast: contrast(jersey.color, jersey.backgroundColor),
@@ -1097,7 +1113,11 @@ test("optional attacking plan follows committed lineup without changing match ti
 				cursor: control.cursor,
 			};
 		});
-		expect(actual.transparent).toBe(true);
+		expect(actual.background).toBe(
+			planned ? "rgb(255, 248, 233)" : "rgba(0, 0, 0, 0)",
+		);
+		expect(actual.borderWidth).toBe(planned ? "2px" : "0px");
+		if (planned) expect(actual.borderStyle).toBe("dashed");
 		expect(actual.silhouette).toBe(true);
 		expect(actual.jerseyColor).toBe(
 			keeper ? "rgb(138, 76, 19)" : "rgb(35, 70, 109)",
@@ -1221,6 +1241,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await verifyShirt(
 		page.locator("#court-players button[data-position=keeper]"),
 		true,
+		true,
 	);
 	await expect(page.locator("#attack-direction")).toContainText(
 		"Anfallsriktning",
@@ -1293,6 +1314,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 	await verifyShirt(
 		page.locator("#court-players button[data-position=V6]"),
 		false,
+		true,
 	);
 	await player.selectOption("3");
 	await click(page, "Tilldela roll");
@@ -1309,6 +1331,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 		name: "Spelare 2 V6 på plan",
 		exact: true,
 	});
+	await verifyShirt(outgoing, false, false);
 	await outgoing.focus();
 	await page.keyboard.press("Space");
 	await expect(outgoing).toBeFocused();
