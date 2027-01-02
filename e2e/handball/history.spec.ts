@@ -4,11 +4,11 @@ import { resolveHistoryScope } from "../../src/shared/recoveryScope.js";
 import { MAX_HANDBALL_HISTORY_CHARACTERS } from "../../src/sports/handball/handballStatistics.js";
 import { parseHandballHistoryEnvelope } from "../../src/sports/handball/historyEnvelope.js";
 import { canonicalHandballFixture } from "./canonicalFixture.js";
+import { openView } from "./navigation.js";
 
 const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
-const tab = (page: Page, name: string) =>
-	page.getByRole("tab", { name, exact: true }).click();
+const tab = (page: Page, name: string) => openView(page, name);
 const select = (page: Page, name: string, index: number) =>
 	page.getByLabel(name, { exact: true }).selectOption({ index });
 async function open(page: Page) {
@@ -58,13 +58,13 @@ test("official match history preserves coverage, scoped filters and exact retrie
 	const { origin, previewA } = await canonicalHandballFixture(context);
 	await page.goto(origin + previewA);
 	await expect(
-		page.getByRole("tab", { name: "Statistik", exact: true }),
+		page.getByRole("button", { name: "Mer", exact: true }),
 	).toBeVisible();
 	await tab(page, "Data");
 	expect(await stored(page)).toBeUndefined();
 	await open(page);
 	await createScope(page);
-	await tab(page, "Start");
+	await tab(page, "Planera");
 	await page
 		.getByLabel("Matchprofil", { exact: true })
 		.selectOption({ label: "U11" });

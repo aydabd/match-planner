@@ -1,3 +1,5 @@
+import { reserveBarSpace } from "../../shared/board/barSpace.js";
+import { mountMoreMenu } from "../../shared/board/moreMenu.js";
 import {
 	type BrowserRecoveryConfig,
 	openBrowserHistory,
@@ -1016,6 +1018,14 @@ function mount() {
 	const main = document.querySelector("main");
 	if (!main) throw new Error("Missing handball main element");
 	mountOneCourtView(element<HTMLButtonElement>("one-court-toggle"), main);
+	const bar = document.querySelector<HTMLElement>(".bottom-bar");
+	if (!bar) throw new Error("Missing handball navigation");
+	mountMoreMenu(element<HTMLButtonElement>("more-tabs"), bar, [
+		...bar.querySelectorAll<HTMLButtonElement>(".secondary-tab"),
+	]);
+	reserveBarSpace(bar, document.documentElement, (listener) =>
+		new ResizeObserver(listener).observe(bar),
+	);
 	const count = element<HTMLInputElement>("count");
 	const rosterMode = element<HTMLSelectElement>("roster-mode");
 	const nameFieldset = element<HTMLFieldSetElement>("roster-names");
@@ -1179,7 +1189,7 @@ function mount() {
 			if (profiles.length === 0) {
 				target.append(
 					paragraph(
-						"Välj matchprofil under Start för att se regler och rekommendationer.",
+						"Välj matchprofil under Planera för att se regler och rekommendationer.",
 					),
 				);
 			}
@@ -1354,7 +1364,7 @@ function mount() {
 	}
 	function pauseRecovery(failure: string, focus = false) {
 		releaseRecovery();
-		recoveryInterruption = `${failure} Lokal sparning är pausad. Öppna sparningen på nytt under Start.`;
+		recoveryInterruption = `${failure} Lokal sparning är pausad. Öppna sparningen på nytt under Planera.`;
 		recoveryMessage(recoveryInterruption, focus);
 	}
 	function releaseRecovery() {
@@ -1536,7 +1546,7 @@ function mount() {
 				recordAction({ type: "mark-recovered" });
 			}
 			const status =
-				"Lokal sparning är pausad efter återgång. Anslut sparning på nytt under Start.";
+				"Lokal sparning är pausad efter återgång. Anslut sparning på nytt under Planera.";
 			recoveryInterruption = savedOnPageHide.failure
 				? `${savedOnPageHide.failure} ${status}`
 				: status;
@@ -2119,7 +2129,7 @@ function mount() {
 			element(`${select.id}-field`).hidden = senior;
 		}
 		element("roster-notice").textContent = view.rosterPending
-			? "Bekräfta matchprofil och antal spelare med Skapa lag under Start."
+			? "Bekräfta matchprofil och antal spelare med Skapa lag under Planera."
 			: view.canSetup && !view.canStart
 				? `${AVAILABILITY_TEXT.prepareLineup} Välj minst ${profile.minStartingPlayers} spelare och ${profile.kickoffGoalkeeper === "explicit-empty-allowed" ? "en målvakt eller tomt mål" : "en målvakt"} för matchstart.`
 				: "";

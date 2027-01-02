@@ -1,11 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { canonicalHandballFixture } from "./canonicalFixture.js";
+import { openView } from "./navigation.js";
 
 const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
-const tab = (page: Page, name: string) =>
-	page.getByRole("tab", { name, exact: true }).click();
+const tab = (page: Page, name: string) => openView(page, name);
 const stored = (page: Page) =>
 	page.evaluate(() => ({
 		local: Object.entries(localStorage).sort(([a], [b]) => a.localeCompare(b)),
@@ -23,13 +23,13 @@ async function seed(page: Page) {
 	);
 	await click(page, "Skapa arkivlag");
 	await click(page, "Stäng lokal historik");
-	await tab(page, "Start");
+	await tab(page, "Planera");
 	await page
 		.getByLabel("Matchprofil", { exact: true })
 		.selectOption({ label: "U11" });
 	await page.getByLabel("Antal spelare").fill("8");
 	await click(page, "Skapa lag");
-	await tab(page, "Start");
+	await tab(page, "Planera");
 	await click(page, "Hantera sparad match");
 	await click(page, "Aktivera lokal sparning");
 	await click(page, "Pausa sparning (behåll sparad match)");
@@ -131,7 +131,7 @@ test("fictional practice records official time and history without changing ordi
 			exact: true,
 		}),
 	).toBeVisible();
-	await tab(page, "Start");
+	await tab(page, "Planera");
 	await expect(profile.locator("option:checked")).toHaveText("U12");
 	await profile.selectOption({ label: "U11" });
 	await expect(
@@ -229,7 +229,7 @@ test("fictional practice records official time and history without changing ordi
 	await page.locator("#start").click();
 	await click(page, "Till halvleksslut");
 	await click(page, "Avsluta halvlek");
-	await tab(page, "Matchrapport");
+	await tab(page, "Efter");
 	await expect(page.locator("#report-phase")).toContainText("Avslutad");
 	await expect(page.locator("#nominal-time")).toHaveText("40:00");
 	await expect(page.getByTestId("measured")).toHaveText("40:00");

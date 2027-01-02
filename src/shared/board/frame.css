@@ -1,0 +1,87 @@
+/*
+ * Common frame of the one-court interface: surface tokens and the bottom bar.
+ * It knows no sport. Each sport sets --accent, --accent-ink, --accent-selected,
+ * --accent-soft and --focus to its own colours.
+ */
+:root {
+	color-scheme: dark;
+	--surface: #0e141c;
+	--panel: #172030;
+	--raised: #223047;
+	--ink: #eef2f6;
+	--muted: #a7b4c6;
+	--line: #3a4a63;
+	--warn: #f0a23c;
+	--warn-soft: #3a2a0e;
+	--warn-ink: #ffd99a;
+	--danger: #f08177;
+	--danger-soft: #3f1d1c;
+	--danger-ink: #ffc2bc;
+	--ok: #6fd191;
+	--ok-soft: #123222;
+	font-family: system-ui, sans-serif;
+	color: var(--ink);
+	background: var(--surface);
+	font-size: 16px;
+	line-height: 1.5;
+}
+.bottom-bar {
+	position: fixed;
+	inset: auto 0 0;
+	z-index: 4;
+	display: flex;
+	align-items: flex-end;
+	gap: 0.25rem;
+	max-width: 46rem;
+	margin-inline: auto;
+	padding: 0.35rem 0.35rem max(0.35rem, env(safe-area-inset-bottom));
+	background: var(--panel);
+	border-top: 1px solid var(--line);
+}
+.page-nav {
+	display: flex;
+	flex: 3;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	min-width: 0;
+}
+/* One row while closed, so the bar keeps the height that pages reserve. */
+.bottom-bar:not([data-more]) .page-nav {
+	flex-wrap: nowrap;
+}
+.bottom-bar button {
+	min-width: 0;
+	min-height: 3rem;
+	overflow-wrap: anywhere;
+	padding: 0.4rem 0.15rem;
+	font-size: 0.875rem;
+	color: var(--muted);
+	background: transparent;
+	border-color: transparent;
+}
+.page-nav button[role="tab"] {
+	flex: 1 1 28%;
+}
+/* Less frequent destinations wait behind "Mer" unless one of them is open. */
+.bottom-bar:not([data-more]) .secondary-tab:not([aria-selected="true"]) {
+	display: none;
+}
+.bottom-bar[data-more] .secondary-tab {
+	order: -1;
+	flex-basis: 40%;
+}
+#more-tabs {
+	flex: 1;
+}
+.bottom-bar button[aria-selected="true"],
+.bottom-bar button[aria-expanded="true"] {
+	background: var(--accent);
+	color: var(--accent-ink);
+	border-color: var(--accent);
+}
+/* With very large text the bar would fill the screen, so it joins the page. */
+@media (max-width: 18em) {
+	.bottom-bar {
+		position: static;
+	}
+}

@@ -134,8 +134,8 @@ test(
 		await expect(
 			page.locator('#unassigned-players button[data-name="Bo"]'),
 		).toBeVisible();
-		await tab(page, "Start").click();
-		await tab(page, "Start").press("ArrowRight");
+		await tab(page, "Planera").click();
+		await tab(page, "Planera").press("ArrowRight");
 		await expect(tab(page, "Match")).toBeFocused();
 		await expect(tab(page, "Match")).toBeVisible();
 	},

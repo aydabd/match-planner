@@ -20,14 +20,17 @@
         </div>
       </div>
     </header>
-    <div class="page-nav" aria-label="Sidor" role="tablist">
-      <button id="start-tab" type="button" role="tab" aria-selected="true" aria-controls="start-panel">Start</button>
-      <button id="match-tab" type="button" role="tab" aria-selected="false" aria-controls="match-panel" tabindex="-1">Match</button>
-      <button id="report-tab" type="button" role="tab" aria-selected="false" aria-controls="report-panel" tabindex="-1">Matchrapport</button>
-      <button id="statistics-tab" type="button" role="tab" aria-selected="false" aria-controls="statistics-panel" tabindex="-1">Statistik</button>
-      <button id="data-tab" type="button" role="tab" aria-selected="false" aria-controls="data-panel" tabindex="-1">Data</button>
-      <button id="rules-tab" type="button" role="tab" aria-selected="false" aria-controls="rules-panel" tabindex="-1">Regler och råd</button>
-      <button id="about-tab" type="button" role="tab" aria-selected="false" aria-controls="about-panel" tabindex="-1">Om</button>
+    <div class="bottom-bar">
+      <div class="page-nav" id="page-tabs" aria-label="Sidor" role="tablist">
+        <button id="start-tab" type="button" role="tab" aria-selected="true" aria-controls="start-panel">Planera</button>
+        <button id="match-tab" type="button" role="tab" aria-selected="false" aria-controls="match-panel" tabindex="-1">Match</button>
+        <button id="report-tab" type="button" role="tab" aria-selected="false" aria-controls="report-panel" tabindex="-1">Efter</button>
+        <button id="statistics-tab" class="secondary-tab" type="button" role="tab" aria-selected="false" aria-controls="statistics-panel" tabindex="-1">Statistik</button>
+        <button id="data-tab" class="secondary-tab" type="button" role="tab" aria-selected="false" aria-controls="data-panel" tabindex="-1">Data</button>
+        <button id="rules-tab" class="secondary-tab" type="button" role="tab" aria-selected="false" aria-controls="rules-panel" tabindex="-1">Regler och råd</button>
+        <button id="about-tab" class="secondary-tab" type="button" role="tab" aria-selected="false" aria-controls="about-panel" tabindex="-1">Om</button>
+      </div>
+      <button id="more-tabs" type="button" aria-expanded="false" aria-controls="page-tabs">Mer</button>
     </div>
     <div id="start-panel" role="tabpanel" aria-labelledby="start-tab">
       <h2 class="view-title" id="start-title" tabindex="-1">Ny match</h2>
@@ -95,7 +98,7 @@
     <div id="match-panel" role="tabpanel" aria-labelledby="match-tab" hidden>
       <h2 class="view-title" id="match-title" tabindex="-1">Match</h2>
       <button id="one-court-toggle" type="button"></button>
-      <p class="setup-required" id="match-setup-required">Välj matchprofil och skapa lag under Start.</p>
+      <p class="setup-required" id="match-setup-required">Välj matchprofil och skapa lag under Planera.</p>
     <div class="match-leading">
     <section class="clock-panel" aria-labelledby="clock-title">
       <h2 id="clock-title">Matchklocka</h2>
@@ -317,7 +320,7 @@
     </div>
     <div id="report-panel" role="tabpanel" aria-labelledby="report-tab" hidden>
       <h2 class="view-title" id="report-view-title" tabindex="-1">Matchrapport</h2>
-      <p class="setup-required" id="report-setup-required">Välj matchprofil och skapa lag under Start.</p>
+      <p class="setup-required" id="report-setup-required">Välj matchprofil och skapa lag under Planera.</p>
     <section class="report-panel" aria-labelledby="report-title">
       <h2 id="report-title">Deltagande i matchen</h2>
       <p class="hint">Observerad tid. Korrigeringar och avbrott kan ge omätta intervall, som inte ingår i tiderna. Okänd tillgänglighet gäller endast redan mätt tid.</p>
