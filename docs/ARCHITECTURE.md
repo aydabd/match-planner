@@ -70,3 +70,10 @@ no such hosted application service is implemented by this repository today.
 For security-critical design, prefer a small, verifiable change, minimal pinned
 dependencies and evidence-backed acceptance criteria. The architecture evolves
 through reviewed issues rather than keeping a second implementation plan here.
+
+## Shared one-court frame
+
+`src/shared/board/` owns the sport-neutral parts of the one-court interface,
+starting with surface tokens, the bottom bar and its secondary menu. Sports set
+their own colour tokens and supply their own labels; the shared parts hold no
+rules, state or text of any sport. The delivery order is tracked in issue #426.

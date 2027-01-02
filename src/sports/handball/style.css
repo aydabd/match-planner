@@ -1,18 +1,18 @@
+@import "../../shared/board/frame.css";
+
+/* Handball colours. */
 :root {
-	--accent: #23466d;
-	--accent-selected: #c6d9ef;
-	--accent-soft: #e4edf7;
-	font-family: system-ui, sans-serif;
-	color: #242323;
-	background: #f6f3ef;
-	font-size: 16px;
-	line-height: 1.5;
+	--accent: #7dd3fc;
+	--accent-ink: #08283a;
+	--accent-selected: #2f4a6b;
+	--accent-soft: #1b2b40;
+	--focus: #7dd3fc;
 }
 * {
 	box-sizing: border-box;
 }
 html {
-	scroll-padding-top: 4.5rem;
+	scroll-padding-block: 1rem calc(var(--bar-space, 5rem) + 0.5rem);
 }
 body {
 	margin: 0;
@@ -20,7 +20,7 @@ body {
 main {
 	max-width: 46rem;
 	margin: auto;
-	padding: 1rem;
+	padding: 1rem 1rem calc(var(--bar-space, 5rem) + 0.5rem);
 }
 header {
 	padding: 0.25rem 0 0.6rem;
@@ -108,8 +108,8 @@ header p {
 	font-weight: 600;
 }
 section {
-	background: white;
-	border: 1px solid #d6cec5;
+	background: var(--panel);
+	border: 1px solid var(--line);
 	border-radius: 0.75rem;
 	margin-bottom: 1rem;
 	padding: 1rem;
@@ -121,14 +121,14 @@ section {
 	text-align: center;
 }
 .clock-grid > div {
-	background: #f6f3ef;
+	background: var(--surface);
 	padding: 0.6rem 0.25rem;
 	border-radius: 0.4rem;
 }
 .clock-grid .clock-primary {
 	grid-column: 1 / -1;
 	background: var(--accent);
-	color: white;
+	color: var(--accent-ink);
 }
 .match-leading {
 	display: grid;
@@ -161,24 +161,24 @@ section {
 	display: none;
 }
 #review-reminder {
-	border: 2px solid #b5c6d6;
+	border: 2px solid var(--line);
 	border-radius: 0.65rem;
 	padding: 0.75rem;
-	background: #f0f5fa;
-	color: #173a59;
+	background: var(--raised);
+	color: var(--ink);
 }
 #review-title {
 	margin-top: 0;
 }
 #review-reminder[data-review-state="soon"] {
-	border-color: #a35400;
-	background: #fff3d4;
-	color: #633a00;
+	border-color: var(--warn);
+	background: var(--warn-soft);
+	color: var(--warn-ink);
 }
 #review-reminder[data-review-state="due"] {
-	border-color: #9c2c20;
-	background: #fce4e1;
-	color: #701e17;
+	border-color: var(--danger);
+	background: var(--danger-soft);
+	color: var(--danger-ink);
 }
 @media (prefers-reduced-motion: no-preference) {
 	#review-reminder[data-review-pulse="review-prepare-pulse"] {
@@ -220,10 +220,10 @@ section {
 	font-weight: 700;
 }
 #estimate-warning:not([hidden]) {
-	border-inline-start: 0.25rem solid #a35400;
+	border-inline-start: 0.25rem solid var(--warn);
 	padding: 0.45rem 0.65rem;
-	background: #fff3d4;
-	color: #633a00;
+	background: var(--warn-soft);
+	color: var(--warn-ink);
 	font-weight: 700;
 }
 
@@ -258,7 +258,7 @@ input {
 	border-radius: 0.4rem;
 }
 button {
-	color: white;
+	color: var(--accent-ink);
 	background: var(--accent);
 	border: 2px solid var(--accent);
 	padding: 0.4rem;
@@ -266,15 +266,15 @@ button {
 	cursor: pointer;
 }
 button:disabled {
-	color: #655f59;
-	background: #e8e4de;
-	border-color: #e8e4de;
+	color: var(--muted);
+	background: var(--raised);
+	border-color: var(--raised);
 	cursor: default;
 }
 button[aria-pressed="true"] {
-	color: #242323;
+	color: var(--ink);
 	background: var(--accent-selected);
-	border-color: #242323;
+	border-color: var(--ink);
 }
 fieldset {
 	min-inline-size: 0;
@@ -289,11 +289,11 @@ fieldset {
 input {
 	width: 5rem;
 	padding: 0.4rem;
-	border: 1px solid #655f59;
+	border: 1px solid var(--muted);
 }
 button:focus-visible,
 input:focus-visible {
-	outline: 3px solid #163b72;
+	outline: 3px solid var(--focus);
 	outline-offset: 3px;
 }
 #status,
@@ -306,7 +306,7 @@ input:focus-visible {
 	gap: 0.5rem;
 }
 .report-counts > div {
-	border: 1px solid #d6cec5;
+	border: 1px solid var(--line);
 	border-radius: 0.4rem;
 	padding: 0.5rem;
 }
@@ -323,7 +323,7 @@ th,
 td {
 	padding: 0.5rem 0.25rem;
 	text-align: left;
-	border-bottom: 1px solid #e8e4de;
+	border-bottom: 1px solid var(--raised);
 }
 li {
 	margin-bottom: 0.5rem;
@@ -335,11 +335,11 @@ select {
 	font: inherit;
 	min-height: 48px;
 	max-width: 100%;
-	border: 1px solid #655f59;
+	border: 1px solid var(--muted);
 	border-radius: 0.4rem;
 	padding: 0.4rem;
-	background: white;
-	color: #242323;
+	background: var(--panel);
+	color: var(--ink);
 }
 .field:not([hidden]) {
 	display: flex;
@@ -356,7 +356,7 @@ summary {
 }
 select:focus-visible,
 summary:focus-visible {
-	outline: 3px solid #163b72;
+	outline: 3px solid var(--focus);
 	outline-offset: 3px;
 }
 #official-time {
@@ -381,33 +381,33 @@ summary:focus-visible {
 }
 .actions button:not(:disabled) {
 	color: var(--accent);
-	background: white;
+	background: var(--panel);
 }
 .actions #start:not(:disabled),
 .actions #observe:not(:disabled),
 .actions #resume:not(:disabled),
 .actions #clock-report:not(:disabled),
 .actions #review-apply:not(:disabled) {
-	color: white;
+	color: var(--accent-ink);
 	background: var(--accent);
 }
 .actions #abandon {
 	grid-column: 1 / -1;
 }
 .actions #abandon:not(:disabled) {
-	color: #8a2929;
-	border-color: #8a2929;
+	color: var(--danger);
+	border-color: var(--danger);
 }
 #error {
-	border-color: #8a2929;
-	color: #8a2929;
+	border-color: var(--danger);
+	color: var(--danger);
 }
 input[aria-invalid="true"] {
-	border: 2px solid #8a2929;
+	border: 2px solid var(--danger);
 }
 #error:focus,
 #status:focus {
-	outline: 3px solid #163b72;
+	outline: 3px solid var(--focus);
 	outline-offset: 3px;
 }
 @media (max-width: 24rem) {
@@ -469,7 +469,7 @@ input[aria-invalid="true"] {
 	color: var(--accent);
 }
 #attack-source:focus-visible {
-	outline: 3px solid #163b72;
+	outline: 3px solid var(--focus);
 	outline-offset: 3px;
 }
 
@@ -488,32 +488,19 @@ input[aria-invalid="true"] {
 	white-space: nowrap;
 	border: 0;
 }
-.page-nav {
-	position: sticky;
-	top: 0;
-	z-index: 4;
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 0.25rem;
-	padding: 0.35rem;
-	margin-bottom: 0.5rem;
-	background: #f6f3ef;
-	border: 1px solid #d6cec5;
-	border-radius: 0.75rem;
+/* A match needs the height for the court, so the banner shrinks. */
+main:has(#match-panel:not([hidden])) .header-title {
+	padding-block: 0.25rem;
+
+	h1 {
+		font-size: 1.15rem;
+	}
+	.eyebrow {
+		display: none;
+	}
 }
-.page-nav button[role="tab"] {
-	min-width: 0;
-	overflow-wrap: anywhere;
-	padding: 0.4rem 0.15rem;
-	font-size: 0.875rem;
-	color: var(--accent);
-	background: white;
-	border-color: transparent;
-}
-.page-nav button[aria-selected="true"] {
-	background: var(--accent);
-	color: white;
-	border-color: var(--accent);
+main:has(#match-panel:not([hidden])) .header-heading {
+	grid-template-columns: minmax(0, 1fr) 3.5rem;
 }
 .view-title {
 	font-size: 1.65rem;
@@ -521,7 +508,7 @@ input[aria-invalid="true"] {
 }
 .hint {
 	font-size: 0.875rem;
-	color: #514c47;
+	color: var(--muted);
 }
 #setup {
 	display: block;
@@ -550,7 +537,7 @@ input[aria-invalid="true"] {
 	height: 1.7rem;
 	border-radius: 50%;
 	background: var(--accent);
-	color: white;
+	color: var(--accent-ink);
 	font-size: 0.85rem;
 }
 .step-head {
@@ -598,30 +585,30 @@ input[aria-invalid="true"] {
 }
 .name-row .remove-player,
 .count-control button:not(:disabled) {
-	background: white;
+	background: var(--panel);
 	color: var(--accent);
 }
 .name-row .remove-player:disabled {
-	background: #e8e4de;
-	color: #655f59;
+	background: var(--raised);
+	color: var(--muted);
 }
 #confirm-roster {
 	width: 100%;
 	margin-top: 0.5rem;
 }
 #roster-error {
-	color: #8a2929;
-	border-color: #8a2929;
+	color: var(--danger);
+	border-color: var(--danger);
 }
 .secondary-controls,
 .help {
-	border-top: 1px solid #d6cec5;
+	border-top: 1px solid var(--line);
 	margin-top: 0.6rem;
 }
 [role="tabpanel"]:focus-visible,
 .view-title:focus-visible,
 #roster-error:focus-visible {
-	outline: 3px solid #163b72;
+	outline: 3px solid var(--focus);
 	outline-offset: 3px;
 }
 
@@ -687,6 +674,20 @@ input[aria-invalid="true"] {
 	width: 100%;
 	height: 100%;
 }
+/* The floor stays light, so what is drawn on it keeps dark ink. */
+#court-surface,
+#unassigned-zone {
+	--accent: #23466d;
+	--accent-ink: #fff;
+	--ink: #242323;
+	--muted: #655f59;
+	--raised: #fff8e9;
+	--accent-selected: #c6d9ef;
+	--accent-soft: #e4edf7;
+	--warn: #8a4c13;
+	--focus: #163b72;
+	color: var(--ink);
+}
 #attack-direction {
 	font-weight: 700;
 	margin-bottom: 0.4rem;
@@ -717,7 +718,7 @@ input[aria-invalid="true"] {
 	border: 0;
 }
 #court-players button:where([aria-pressed="true"]:not(:disabled)) {
-	outline: 2px solid #242323;
+	outline: 2px solid var(--ink);
 	outline-offset: 1px;
 }
 #court-players
@@ -749,7 +750,7 @@ input[aria-invalid="true"] {
 		0 32%
 	);
 	background: var(--accent);
-	color: white;
+	color: var(--accent-ink);
 	font-size: 0.875rem;
 	font-weight: 750;
 	line-height: 1;
@@ -763,7 +764,7 @@ input[aria-invalid="true"] {
 /* Compact contrast plates below the standalone silhouette. */
 .marker-role,
 .marker-name {
-	background: #fff8e9;
+	background: var(--raised);
 	border-radius: 0.2rem;
 	padding-inline: 2px;
 }
@@ -792,18 +793,18 @@ input[aria-invalid="true"] {
 	text-overflow: ellipsis;
 }
 #court-players button[data-position="keeper"] .marker-number {
-	background: #8a4c13;
+	background: var(--warn);
 }
 #court-players button:disabled .marker-number {
-	background: #655f59;
+	background: var(--muted);
 }
 #court-players button:where(:disabled) {
-	color: #655f59;
+	color: var(--muted);
 }
 #court-players .empty-role {
-	color: #5b3b20;
-	border: 1px dashed #694324;
-	background: #fff8e9;
+	color: var(--ink);
+	border: 1px dashed var(--warn);
+	background: var(--raised);
 }
 #court-players span.empty-role {
 	pointer-events: none;
@@ -812,7 +813,7 @@ input[aria-invalid="true"] {
 #unassigned-zone {
 	margin: 0.75rem 0;
 	padding: 0.6rem;
-	border: 1px solid #655f59;
+	border: 1px solid var(--muted);
 	border-radius: 0.4rem;
 	background: #fff;
 }
@@ -876,7 +877,7 @@ input[aria-invalid="true"] {
 }
 
 #court-players button:focus-visible {
-	outline: 3px solid #163b72;
+	outline: 3px solid var(--focus);
 	outline-offset: 3px;
 }
 #court-players button:focus-visible,
@@ -899,12 +900,12 @@ input[aria-invalid="true"] {
 	padding: 0.5rem;
 }
 .swap-pair > div:first-child {
-	background: #fce4e1;
-	border-color: #9c2c20;
+	background: var(--danger-soft);
+	border-color: var(--danger);
 }
 .swap-pair > div:last-child {
-	background: #e6f1e7;
-	border-color: #316043;
+	background: var(--ok-soft);
+	border-color: var(--ok);
 }
 .swap-pair dt {
 	font-weight: 700;
@@ -935,9 +936,9 @@ input[aria-invalid="true"] {
 	display: none;
 }
 #last-event[data-deviation="true"] {
-	border-color: #a35400;
-	color: #633a00;
-	background: #fff3d4;
+	border-color: var(--warn);
+	color: var(--warn-ink);
+	background: var(--warn-soft);
 	padding-block: 0.35rem;
 }
 
@@ -983,11 +984,6 @@ input[aria-invalid="true"] {
 	gap: 0.4rem;
 }
 
-@media (min-width: 40rem) {
-	.page-nav {
-		grid-template-columns: repeat(7, minmax(0, 1fr));
-	}
-}
 .history-grid:not([hidden]) {
 	display: grid;
 	gap: 0.5rem;
@@ -1056,13 +1052,13 @@ input[aria-invalid="true"] {
 
 #on-court[data-planned] #court-players button {
 	border: 2px dashed var(--accent);
-	background: #fff8e9;
+	background: var(--raised);
 }
 #on-court[data-planned] #court-players .marker-number {
 	background: var(--accent);
 }
 #on-court[data-planned] #court-players [data-position="keeper"] .marker-number {
-	background: #8a4c13;
+	background: var(--warn);
 }
 
 /* Court first on phones: one compact row of secondary clock facts. */
@@ -1096,7 +1092,6 @@ input[aria-invalid="true"] {
 main[data-one-court]:has(#match-panel:not([hidden])) {
 	padding-top: 0.25rem;
 
-	> header,
 	#clock-progress,
 	#lineup-title,
 	.lineup-panel > .hint,
@@ -1107,6 +1102,7 @@ main[data-one-court]:has(#match-panel:not([hidden])) {
 		display: none;
 	}
 	/* Still announced and focusable as the view's heading. */
+	> header,
 	#match-title,
 	#on-court-title,
 	.clock-panel > h2 {
@@ -1116,15 +1112,6 @@ main[data-one-court]:has(#match-panel:not([hidden])) {
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
-	}
-	.page-nav {
-		display: flex;
-		overflow-x: auto;
-		margin-bottom: 0.35rem;
-
-		[role="tab"] {
-			flex: none;
-		}
 	}
 	.clock-panel,
 	.lineup-panel {
