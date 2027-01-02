@@ -42,6 +42,10 @@ to explore it with fictional players only.
    A compatible last edit can be reversed under **Fler positionsval**, recording
    a linked correction. Deactivation clears the roles, not the lineup or
    accepted history.
+   **Visa allt på planen** switches Match to the clock, court and bench: tap the
+   player going out, then the player coming in. Warnings, the goalkeeper and
+   match actions stay available.
+
 4. Open **Matchrapport** to review recorded events, measured playing and
    goalkeeper time, separate measured time outside the court by availability,
    and whether measurement is incomplete. History retains only total measured
