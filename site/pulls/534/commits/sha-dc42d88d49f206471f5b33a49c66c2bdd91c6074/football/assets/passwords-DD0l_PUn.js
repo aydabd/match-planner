@@ -1,0 +1,1 @@
+import{tt as e}from"./page-Cs8cBKlm.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
