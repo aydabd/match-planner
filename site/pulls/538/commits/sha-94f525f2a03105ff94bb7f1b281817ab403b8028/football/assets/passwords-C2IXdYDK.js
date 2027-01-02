@@ -1,0 +1,1 @@
+import{tt as e}from"./page--eZ5Exl7.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
