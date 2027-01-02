@@ -1,0 +1,1 @@
+import{tt as e}from"./page-GRek7onX.js";function t(t){return[...t].length>=e.minPasswordLength}export{t};
