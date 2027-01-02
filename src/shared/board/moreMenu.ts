@@ -31,7 +31,15 @@ export interface MoreContainer {
 	toggleAttribute(name: string, force?: boolean): boolean;
 	contains(node: never): boolean;
 	addEventListener(
-		type: "click" | "keydown" | "focusout",
+		type: "keydown" | "focusout",
+		listener: (event: MoreEvent) => void,
+	): void;
+}
+
+/** The group of destinations, where a choice closes the menu. */
+export interface MoreDestinations {
+	addEventListener(
+		type: "click" | "keydown",
 		listener: (event: MoreEvent) => void,
 	): void;
 }
@@ -45,11 +53,13 @@ export interface MoreContainer {
  *
  * @param control - Button that opens and closes the menu.
  * @param container - Element whose `data-more` attribute styling reads.
+ * @param destinations - Group holding every destination of the bar.
  * @param items - Destinations behind the button, marked with `aria-selected`.
  */
 export function mountMoreMenu(
 	control: MoreControl,
 	container: MoreContainer,
+	destinations: MoreDestinations,
 	items: readonly MoreItem[],
 ): void {
 	let open = false;
@@ -66,15 +76,14 @@ export function mountMoreMenu(
 		// Some browsers leave focus behind on a press; Escape needs it here.
 		if (open) control.focus();
 	});
-	container.addEventListener("click", (event) => {
-		if (event.target !== control) paint(false);
+	destinations.addEventListener("click", () => paint(false));
+	destinations.addEventListener("keydown", (event) => {
+		if (MOVES.has(event.key ?? "")) paint(false);
 	});
 	container.addEventListener("keydown", (event) => {
-		if (!open) return;
-		if (event.key === "Escape") {
-			paint(false);
-			control.focus();
-		} else if (MOVES.has(event.key ?? "")) paint(false);
+		if (!open || event.key !== "Escape") return;
+		paint(false);
+		control.focus();
 	});
 	container.addEventListener("focusout", ({ relatedTarget }) => {
 		// A pointer press may report no new focus; only a known outside one closes.

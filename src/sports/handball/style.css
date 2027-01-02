@@ -2,11 +2,11 @@
 
 /* Handball colours. */
 :root {
-	--accent: #7dd3fc;
-	--accent-ink: #08283a;
-	--accent-selected: #2f4a6b;
-	--accent-soft: #1b2b40;
-	--focus: #7dd3fc;
+	--accent: light-dark(#23466d, #7dd3fc);
+	--accent-ink: light-dark(#ffffff, #08283a);
+	--accent-selected: light-dark(#c6d9ef, #2f4a6b);
+	--accent-soft: light-dark(#e4edf7, #1b2b40);
+	--focus: light-dark(#163b72, #7dd3fc);
 }
 * {
 	box-sizing: border-box;
