@@ -196,7 +196,6 @@
         <details class="availability-help"><summary>Om spelarstatus</summary><p class="hint">Bekräfta faktiskt observerad tillgänglighet. Detta är inte ett beslut om spelbehörighet. Återkomst ändrar inte laguppställningen automatiskt.</p></details>
       </section>
       </div>
-      <p class="hint">Lägg till från bänken. Välj en spelare på plan för att byta position eller spelare.</p>
       <p id="lineup-time" class="notice" role="status"></p>
       <h3 id="on-court-title">På plan</h3>
       <p class="keeper-status" id="keeper-status" role="status"></p>
@@ -220,18 +219,6 @@
       <p id="last-event-announcement" role="status" class="visually-hidden"></p>
       <div class="lineup-space">
       <div class="court-column">
-      <section id="starting-proposal" aria-label="Startförslag" hidden>
-        <div class="field"><label for="proposal-keeper">Målvakt för förslag</label><select id="proposal-keeper"></select></div>
-        <button id="propose-start" type="button">Föreslå startuppställning</button>
-        <p id="starting-proposal-status" role="status"></p>
-        <div id="start-proposal-draft" hidden>
-          <p id="start-proposal-summary" role="status"></p>
-          <div class="actions">
-            <button id="apply-start-proposal" type="button">Använd förslag</button>
-            <button id="cancel-start-proposal" type="button">Behåll uppställning</button>
-          </div>
-        </div>
-      </section>
       <div id="on-court">
       <figure class="court">
         <p id="attack-direction">Eget lag · Anfallsriktning mot andra målet <span aria-hidden="true" class="direction-arrow"></span></p>
@@ -267,6 +254,18 @@
         <ul id="attack-roles" aria-label="Planerade anfallsroller"></ul>
       </div>
       </div>
+      <section id="starting-proposal" aria-label="Startförslag" hidden>
+        <div class="field"><label for="proposal-keeper">Målvakt för förslag</label><select id="proposal-keeper"></select></div>
+        <button id="propose-start" type="button">Föreslå startuppställning</button>
+        <p id="starting-proposal-status" role="status"></p>
+        <div id="start-proposal-draft" hidden>
+          <p id="start-proposal-summary" role="status"></p>
+          <div class="actions">
+            <button id="apply-start-proposal" type="button">Använd förslag</button>
+            <button id="cancel-start-proposal" type="button">Behåll uppställning</button>
+          </div>
+        </div>
+      </section>
       <div id="availability-context-slot">
       <p id="selection" role="status"></p>
       </div>
@@ -286,6 +285,7 @@
       </div>
       </div>
       <p id="availability-oncourt"></p>
+      <p class="hint">Lägg till från bänken. Välj en spelare på plan för att byta position eller spelare.</p>
       <div class="field"><label for="keeper">Målvakt</label><select id="keeper"></select></div>
       <details>
         <summary>Frivilliga observationer för nästa byte</summary>
