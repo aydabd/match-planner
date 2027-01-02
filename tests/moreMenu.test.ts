@@ -29,22 +29,27 @@ function fake() {
 			listeners.set(type, listener);
 		},
 	};
+	const destinations = {
+		addEventListener: (type: string, listener: (e: MoreEvent) => void) => {
+			listeners.set(`destinations ${type}`, listener);
+		},
+	};
 	const items = ["false", "true"].map((selected) => ({
 		tabIndex: 5,
 		getAttribute: () => selected,
 	}));
-	mountMoreMenu(control, container, items);
+	mountMoreMenu(control, container, destinations, items);
 	const emit = (name: string, event: MoreEvent) => listeners.get(name)?.(event);
 	return {
 		state: () => [open, attributes.get("aria-expanded")],
 		tabStops: () => items.map((item) => item.tabIndex),
 		focused: () => focused,
-		toggle: () => {
-			emit("control", { target: control });
-			emit("click", { target: control });
+		toggle: () => emit("control", { target: control }),
+		choose: () => emit("destinations click", { target: inside }),
+		press: (key: string) => {
+			emit("destinations keydown", { target: inside, key });
+			emit("keydown", { target: inside, key });
 		},
-		choose: () => emit("click", { target: inside }),
-		press: (key: string) => emit("keydown", { target: inside, key }),
 		focusTo: (relatedTarget: unknown) =>
 			emit("focusout", { target: inside, relatedTarget }),
 		inside,

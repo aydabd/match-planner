@@ -184,6 +184,7 @@ describe("explicit browser storage boundaries", () => {
 				directlyNamesBrowserStorage(file, readFileSync(file, "utf8")),
 			);
 		expect(adapters.sort()).toEqual([
+			join("src", "shared", "board", "appearanceStore.ts"),
 			join("src", "shared", "browserRecovery.ts"),
 			join("src", "sports", "football", "appStorage.ts"),
 		]);

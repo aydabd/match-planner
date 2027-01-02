@@ -51,7 +51,7 @@ async function kickoff(page: Page) {
 	await setupLineup(page);
 	await expect(page.locator("#start")).toHaveCSS(
 		"background-color",
-		"rgb(125, 211, 252)",
+		"rgb(35, 70, 109)",
 	);
 	await page.locator("#start").click();
 }
@@ -249,7 +249,7 @@ test("tabs isolate focused views and preserve a confirmed match and roster", asy
 	await expect(
 		page.getByRole("status").and(page.locator("#setup-message")),
 	).toBeEmpty();
-	await expect(startTab).toHaveCSS("background-color", "rgb(125, 211, 252)");
+	await expect(startTab).toHaveCSS("background-color", "rgb(35, 70, 109)");
 	await expect(page.getByRole("tabpanel")).toHaveCount(1);
 	await expect(page.getByRole("heading", { name: "Matchklocka" })).toHaveCount(
 		0,
@@ -907,16 +907,12 @@ test("court and controls reflow and remain accessible by keyboard at narrow and 
 							style: style.outlineStyle,
 							width: Number.parseFloat(style.outlineWidth),
 							color: style.outlineColor,
-							onFloor:
-								node.closest("#court-surface, #unassigned-zone") !== null,
 						};
 					});
 					expect(focus.visible).toBe(true);
 					expect(focus.style).not.toBe("none");
 					expect(focus.width).toBeGreaterThanOrEqual(2);
-					expect(focus.color).toBe(
-						focus.onFloor ? "rgb(22, 59, 114)" : "rgb(125, 211, 252)",
-					);
+					expect(focus.color).toBe("rgb(22, 59, 114)");
 					return;
 				}
 			}
@@ -1987,7 +1983,7 @@ test("the review card makes registered countdown and preparation visible beside 
 			?.dispatchEvent(new Event("input", { bubbles: true })),
 	);
 	await expect(apply).toBeFocused();
-	await expect(apply).toHaveCSS("background-color", "rgb(125, 211, 252)");
+	await expect(apply).toHaveCSS("background-color", "rgb(35, 70, 109)");
 	await expect(page.locator("#review-pair").getByRole("term")).toHaveText([
 		"Ut",
 		"In",

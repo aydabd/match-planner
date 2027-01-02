@@ -1,3 +1,8 @@
+import {
+	FORGETFUL_STORE,
+	mountAppearance,
+} from "../../shared/board/appearance.js";
+import { deviceAppearanceStore } from "../../shared/board/appearanceStore.js";
 import { reserveBarSpace } from "../../shared/board/barSpace.js";
 import { mountMoreMenu } from "../../shared/board/moreMenu.js";
 import {
@@ -108,6 +113,9 @@ import {
 	reverseTacticalRevision,
 	type TacticalHistory,
 } from "./tacticalRevisions.js";
+
+/** Holds only the colour choice, never match or player data. */
+const APPEARANCE_KEY = "matchplanner:handball:appearance";
 
 function attackingPlanControls(
 	element: <T extends HTMLElement>(id: string) => T,
@@ -1020,9 +1028,20 @@ function mount() {
 	mountOneCourtView(element<HTMLButtonElement>("one-court-toggle"), main);
 	const bar = document.querySelector<HTMLElement>(".bottom-bar");
 	if (!bar) throw new Error("Missing handball navigation");
-	mountMoreMenu(element<HTMLButtonElement>("more-tabs"), bar, [
-		...bar.querySelectorAll<HTMLButtonElement>(".secondary-tab"),
-	]);
+	mountMoreMenu(
+		element<HTMLButtonElement>("more-tabs"),
+		bar,
+		element("page-tabs"),
+		[...bar.querySelectorAll<HTMLButtonElement>(".secondary-tab")],
+	);
+	// Previews share an origin with production, so they remember nothing.
+	mountAppearance(
+		element<HTMLSelectElement>("appearance"),
+		document.documentElement,
+		__HANDBALL_PREVIEW_MOUNT__
+			? FORGETFUL_STORE
+			: deviceAppearanceStore(APPEARANCE_KEY, window),
+	);
 	reserveBarSpace(bar, document.documentElement, (listener) =>
 		new ResizeObserver(listener).observe(bar),
 	);
