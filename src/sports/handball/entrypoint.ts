@@ -59,7 +59,6 @@ import {
 	profileRuleSummary,
 	teamTimeoutNote,
 } from "./matchView.js";
-import { mountOneCourtView } from "./oneCourtView.js";
 import {
 	getHandballProfile,
 	HANDBALL_PROFILES,
@@ -571,7 +570,7 @@ function mountHandballHistory(
 		const { scope } = selected();
 		element("stat-context").textContent =
 			contextLabel() ||
-			"Öppna historik och välj lag, säsong och profil under Data.";
+			"Öppna historik och välj lag, säsong och profil under Matcharkiv.";
 		element("stat-controls").hidden = !scope;
 		const summary = element("summary");
 		summary.replaceChildren();
@@ -895,7 +894,7 @@ function mountHandballHistory(
 		statsActions.hidden = true;
 		const data = document.createElement("button");
 		data.type = "button";
-		data.textContent = "Öppna Data";
+		data.textContent = "Öppna matcharkivet";
 		data.addEventListener("click", openData);
 		const statsStatus = document.createElement("p");
 		statsStatus.setAttribute("role", "status");
@@ -1023,9 +1022,6 @@ function mount() {
 			selectView(next);
 		});
 	}
-	const main = document.querySelector("main");
-	if (!main) throw new Error("Missing handball main element");
-	mountOneCourtView(element<HTMLButtonElement>("one-court-toggle"), main);
 	const bar = document.querySelector<HTMLElement>(".bottom-bar");
 	if (!bar) throw new Error("Missing handball navigation");
 	mountMoreMenu(
@@ -1208,7 +1204,7 @@ function mount() {
 			if (profiles.length === 0) {
 				target.append(
 					paragraph(
-						"Välj matchprofil under Planera för att se regler och rekommendationer.",
+						"Välj matchprofil under Matchplan för att se regler och rekommendationer.",
 					),
 				);
 			}
@@ -1383,7 +1379,7 @@ function mount() {
 	}
 	function pauseRecovery(failure: string, focus = false) {
 		releaseRecovery();
-		recoveryInterruption = `${failure} Lokal sparning är pausad. Öppna sparningen på nytt under Planera.`;
+		recoveryInterruption = `${failure} Lokal sparning är pausad. Öppna sparningen på nytt under Matchplan.`;
 		recoveryMessage(recoveryInterruption, focus);
 	}
 	function releaseRecovery() {
@@ -1565,7 +1561,7 @@ function mount() {
 				recordAction({ type: "mark-recovered" });
 			}
 			const status =
-				"Lokal sparning är pausad efter återgång. Anslut sparning på nytt under Planera.";
+				"Lokal sparning är pausad efter återgång. Anslut sparning på nytt under Matchplan.";
 			recoveryInterruption = savedOnPageHide.failure
 				? `${savedOnPageHide.failure} ${status}`
 				: status;
@@ -1752,6 +1748,16 @@ function mount() {
 			state.elapsedSeconds
 		);
 	}
+	let shownIncoming: number | undefined;
+	/** Scroll only the bench, once, so a newly proposed player can be seen. */
+	function revealOnBench(magnet: HTMLElement) {
+		const rail = magnet.closest(".stage-rail");
+		if (!rail) return;
+		const frame = rail.getBoundingClientRect();
+		const box = magnet.getBoundingClientRect();
+		if (box.top < frame.top || box.bottom > frame.bottom)
+			rail.scrollTop += box.top - frame.top - 24;
+	}
 	function renderReview(view: ReturnType<typeof handballView>) {
 		if (reviewProfile !== state.profileId) {
 			reviewProfile = state.profileId;
@@ -1781,6 +1787,18 @@ function mount() {
 		estimateToggle.disabled = !view.canEdit || reviewSchedule === undefined;
 		renderEstimate();
 		const active = decision.status === "soon" || decision.status === "due";
+		const incoming = active ? decision.incoming : undefined;
+		for (const magnet of document.querySelectorAll<HTMLElement>(
+			".stage [data-player-id]",
+		)) {
+			const id = Number(magnet.dataset.playerId);
+			delete magnet.dataset.swap;
+			if (active && id === decision.outgoing) magnet.dataset.swap = "Ut";
+			if (id !== incoming) continue;
+			magnet.dataset.swap = "In";
+			if (shownIncoming !== incoming) revealOnBench(magnet);
+		}
+		shownIncoming = incoming;
 		if (reviewCard.dataset.reviewState !== decision.status) {
 			reviewCard.dataset.reviewState = decision.status;
 			clearReviewPulse();
@@ -1975,6 +1993,15 @@ function mount() {
 			!confirmed ||
 			proposal !== undefined ||
 			!state.players.some((p) => p.availability === "unknown");
+		// Once everyone is confirmed, choosing the lineup is the next step.
+		const setupSlot = element("availability-setup-slot");
+		const proposalCard = element("starting-proposal");
+		const proposalFirst = Boolean(
+			proposalCard.compareDocumentPosition(setupSlot) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		);
+		if (proposalFirst !== availabilityBulk.disabled)
+			setupSlot[availabilityBulk.disabled ? "before" : "after"](proposalCard);
 		const availabilityCurrent = element("availability-current");
 		const message = player
 			? `${label(player.id)}: ${AVAILABILITY_LABELS[state.recoveryPending ? "unknown" : player.availability]}`
@@ -2076,6 +2103,7 @@ function mount() {
 			"unknown",
 			"available",
 		);
+		if (!proposalKeeper.disabled) proposalKeeper.focus();
 	});
 	let outgoing: number | undefined;
 	function clearObservationInputs() {
@@ -2123,22 +2151,11 @@ function mount() {
 		}
 		element("clock-options").hidden = !view.canAbandon;
 		remove.disabled = !view.canEdit || outgoing === undefined;
+		remove.hidden = remove.disabled;
 		cancelSelection.disabled =
 			!view.canEdit ||
 			(outgoing === undefined && availabilitySelected === undefined);
 		cancelSelection.hidden = cancelSelection.disabled;
-		const liveContext =
-			state.phase !== "ready" && availabilitySelected !== undefined;
-		if (
-			liveContext &&
-			cancelSelection.parentElement !== availabilityEntry.parentElement
-		)
-			availabilityEntry.after(cancelSelection);
-		else if (
-			!liveContext &&
-			cancelSelection.parentElement === availabilityEntry.parentElement
-		)
-			element("attack-suggest").after(cancelSelection);
 		keeper.disabled = !view.canEdit || proposal !== undefined;
 		const senior = profile.substitutions === "exit-order";
 		exitOrder.disabled = !view.canObserve;
@@ -2148,7 +2165,7 @@ function mount() {
 			element(`${select.id}-field`).hidden = senior;
 		}
 		element("roster-notice").textContent = view.rosterPending
-			? "Bekräfta matchprofil och antal spelare med Skapa lag under Planera."
+			? "Bekräfta matchprofil och antal spelare med Skapa lag under Matchplan."
 			: view.canSetup && !view.canStart
 				? `${AVAILABILITY_TEXT.prepareLineup} Välj minst ${profile.minStartingPlayers} spelare och ${profile.kickoffGoalkeeper === "explicit-empty-allowed" ? "en målvakt eller tomt mål" : "en målvakt"} för matchstart.`
 				: "";
@@ -3263,17 +3280,19 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		const scenario = document.createElement("p");
 		const steps = document.createElement("p");
 		steps.textContent =
-			"Du styr alla steg själv: skapa lag, starta, spola fram, byt spelare och avsluta. Aktivera bytespåminnelser och välj intervall för nästa kontroll. Matchrapporten visar observerad speltid, vilotid och avvikelser.";
+			"Du styr alla steg själv: skapa lag, starta, spola fram, byt spelare och avsluta. Aktivera bytespåminnelser och välj intervall för nästa kontroll. Matchanalysen visar observerad speltid, vilotid och avvikelser.";
 		const exit = document.createElement("button");
 		exit.type = "button";
 		exit.textContent = "Avsluta övning";
 		exit.addEventListener("click", () => window.location.reload());
 		practiceNotice = document.createElement("section");
 		practiceNotice.setAttribute("aria-label", "Fiktiv övning");
+		practiceNotice.id = "practice-notice";
 		practiceNotice.hidden = true;
 		practiceNotice.append(marker, scenario, steps, exit);
 		element("start-panel").prepend(practiceNotice);
 		const buttons = document.createElement("div");
+		buttons.id = "practice-clock";
 		buttons.hidden = true;
 		const advance = document.createElement("button");
 		advance.type = "button";

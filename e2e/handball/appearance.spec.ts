@@ -91,14 +91,35 @@ for (const colorScheme of ["light", "dark"] as const)
 			await readable();
 			await button(page, "Mer").click();
 			for (const view of [
-				"Efter",
+				"Matchanalys",
 				"Statistik",
-				"Data",
-				"Regler och råd",
-				"Om",
+				"Matcharkiv",
+				"Regler och riktlinjer",
+				"Om appen",
 			]) {
 				await openView(page, view);
 				await readable();
+			}
+		},
+	);
+
+for (const width of [320, 360, 390])
+	test(
+		`page names stay whole in the bar at ${width}px`,
+		meta,
+		async ({ page }) => {
+			await page.setViewportSize({ width, height: 780 });
+			await page.goto("./");
+			for (const name of ["Matchplan", "Match", "Matchanalys"]) {
+				const lines = await page
+					.getByRole("tab", { name, exact: true })
+					.evaluate((node) => {
+						const range = document.createRange();
+						range.selectNodeContents(node);
+						return new Set([...range.getClientRects()].map(({ top }) => top))
+							.size;
+					});
+				expect(lines, name).toBe(1);
 			}
 		},
 	);

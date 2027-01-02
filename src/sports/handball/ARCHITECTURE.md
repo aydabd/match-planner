@@ -24,16 +24,17 @@ optional in-memory coach intent, reconciled against committed lineup and
 goalkeeper changes independently of participation and events. Native player
 buttons use existing role coordinates, rotating the schematic and the controls
 together at narrow widths. The [court display](courtLayout.ts) projects only explicitly assigned players and
-empty role labels. Unassigned players are in a separate neutral group outside the
-court drawing, not invented coordinates.
+empty role labels. Unassigned players are in a separate neutral group, not at invented
+coordinates.
 The page restricts
 network connections and workers through
 its Content Security Policy. The [build configuration](../../../vite.handball.config.ts)
 has an independent site root and no public directory. There is no service worker or remote synchronization adapter.
 
-The [one-court view](oneCourtView.ts) is a presentation choice over the same
-controls: it records nothing, is not saved and starts switched off, and
-[styling](style.css) decides what it shows.
+Match is laid out on the [shared stage](../../shared/board/stage.css): the court
+with the bench beside it, the next action below and less frequent controls last.
+Until an attacking role is taken, unassigned players stand in a labelled group
+over the court, clear of the goalkeeper.
 
 See the [coach journey sequence diagrams](flows/coach-journey.md).
 

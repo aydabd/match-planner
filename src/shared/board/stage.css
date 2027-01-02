@@ -1,0 +1,120 @@
+/*
+ * The court with its bench beside it and the next action right below.
+ * It knows no sport. A sport sets --stage-ratio to the width of its upright
+ * playing area divided by the height, and may adjust --stage-min, the smallest
+ * width where its players do not overlap, --stage-lying-min, the smallest width
+ * where the area lies down, and --stage-reserve, the height that the clock, next
+ * action and navigation need on the same screen.
+ */
+.stage-area {
+	container: stage / inline-size;
+}
+.stage {
+	--stage-ratio: 0.5;
+	--stage-min: 12.5rem;
+	--stage-reserve: 25rem;
+	--stage-rail: 4.75rem;
+	display: grid;
+	grid-template-columns:
+		min(
+			100% -
+			var(--stage-rail) -
+			0.5rem,
+			max(
+				var(--stage-min),
+				(100dvh - var(--stage-reserve)) *
+				var(--stage-ratio)
+			)
+		)
+		minmax(0, 1fr);
+	gap: 0.5rem;
+}
+.stage-surface {
+	position: relative;
+	min-width: 0;
+}
+/* The bench never makes the stage taller than the court; it scrolls instead. */
+.stage-rail {
+	position: relative;
+	height: 0;
+	min-height: 100%;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 0.25rem;
+	border-radius: 0.65rem;
+	background: var(--surface);
+}
+/* A proposed exchange is marked where the players are, in the sport's words. */
+.stage [data-swap] {
+	box-shadow: 0 0 0 3px var(--swap-mark);
+}
+.stage [data-swap]::before {
+	content: attr(data-swap);
+	position: absolute;
+	inset: -0.5rem auto auto -0.25rem;
+	z-index: 1;
+	padding: 0 0.35rem;
+	border-radius: 0.3rem;
+	font-size: 0.75rem;
+	font-weight: 750;
+	line-height: 1.35;
+	background: var(--swap-mark);
+	color: #fff;
+}
+.stage-surface [data-swap] {
+	--swap-mark: #a12a20;
+}
+.stage-rail [data-swap] {
+	--swap-mark: #1f6b3a;
+	position: relative;
+}
+.stage-dock {
+	display: grid;
+
+	> * {
+		min-width: 0;
+		margin: 0.5rem 0 0;
+	}
+	/* Empty announcements stay in place, so they are read out once filled. */
+	> :empty,
+	> div:not(:has(> :not(:empty, [hidden]))) {
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+}
+.stage-more {
+	margin-top: 1rem;
+	padding-top: 0.5rem;
+	border-top: 1px solid var(--line);
+}
+/* Lying down there is width to spare, so the playing area lies down as well. */
+@media (orientation: landscape) {
+	.stage {
+		--stage-reserve: 26rem;
+		--stage-lying-min: 27rem;
+		--stage-rail: clamp(6rem, 18%, 12rem);
+		grid-template-columns:
+			min(
+				100% -
+				var(--stage-rail) -
+				0.5rem,
+				max(
+					var(--stage-lying-min),
+					(100dvh - var(--stage-reserve)) /
+					var(--stage-ratio)
+				)
+			)
+			minmax(0, 1fr);
+	}
+}
+/* Narrow screens and large text: the bench moves below, so nobody overlaps. */
+@container stage (width < 17.75rem) {
+	.stage {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.stage-rail {
+		height: auto;
+		min-height: 0;
+	}
+}

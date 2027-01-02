@@ -12,7 +12,7 @@ const tab = (page: Page, name: string) => openView(page, name);
 const select = (page: Page, name: string, index: number) =>
 	page.getByLabel(name, { exact: true }).selectOption({ index });
 async function open(page: Page) {
-	await tab(page, "Data");
+	await tab(page, "Matcharkiv");
 	await click(page, "Öppna lokal historik");
 	await expect(
 		page.getByRole("status").and(page.locator("#history-status")),
@@ -60,11 +60,11 @@ test("official match history preserves coverage, scoped filters and exact retrie
 	await expect(
 		page.getByRole("button", { name: "Mer", exact: true }),
 	).toBeVisible();
-	await tab(page, "Data");
+	await tab(page, "Matcharkiv");
 	expect(await stored(page)).toBeUndefined();
 	await open(page);
 	await createScope(page);
-	await tab(page, "Planera");
+	await tab(page, "Matchplan");
 	await page
 		.getByLabel("Matchprofil", { exact: true })
 		.selectOption({ label: "U11" });
@@ -80,7 +80,7 @@ test("official match history preserves coverage, scoped filters and exact retrie
 	await page.locator("#start").click();
 	await page.locator("#official-time").fill("20:00");
 	await click(page, "Avsluta halvlek");
-	await tab(page, "Data");
+	await tab(page, "Matcharkiv");
 	await page.getByLabel("Matchdatum").fill("2026-12-28");
 	await page.getByLabel("Mätdata").selectOption("incomplete");
 	await click(page, "Spara avslutad match");
@@ -140,7 +140,7 @@ test("official match history preserves coverage, scoped filters and exact retrie
 	await expect(
 		page.getByText("Inga matcher i valt datumintervall."),
 	).toBeVisible();
-	await tab(page, "Data");
+	await tab(page, "Matcharkiv");
 	await select(page, "Säsong", 1);
 	await select(page, "Arkivprofil", 1);
 	await expect(
@@ -202,7 +202,7 @@ test("canonical history lease and corrupt storage never overwrite another scope"
 	const competing = await context.newPage();
 	try {
 		await competing.goto(origin + production);
-		await tab(competing, "Data");
+		await tab(competing, "Matcharkiv");
 		await click(competing, "Öppna lokal historik");
 		await expect(
 			competing.getByText("En annan flik använder historiken."),
@@ -254,7 +254,7 @@ test("canonical history lease and corrupt storage never overwrite another scope"
 			({ key, size }) => localStorage.setItem(key, "x".repeat(size)),
 			{ key, size },
 		);
-		await tab(page, "Data");
+		await tab(page, "Matcharkiv");
 		await click(page, "Öppna lokal historik");
 		await expect(
 			page.getByText(

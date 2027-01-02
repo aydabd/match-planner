@@ -15,7 +15,7 @@ sequenceDiagram
 
     C->>U: H01 Select profile and confirm roster
     alt Invalid profile, roster or pending name
-        U-->>C: Stay on Planera, show validation when applicable
+        U-->>C: Stay on Matchplan, show validation when applicable
     else Existing local saving prevents new roster
         U-->>C: Pause or delete saving first
     else Valid new roster
@@ -297,13 +297,13 @@ sequenceDiagram
     participant E as historyEnvelope.ts
     participant L as Local history lease
 
-    C->>U: H08 Open Efter
+    C->>U: H08 Open Matchanalys
     U->>R: Project recorded match observations
     R-->>U: Measured play, nonplaying buckets and coverage
     U-->>C: Show report
     Note over U,R: Planned role revisions stay separate from observed match facts
     opt Coach wants season history
-        C->>U: Open Data and local history
+        C->>U: Open Matcharkiv and local history
         U->>H: open
         H->>L: Acquire lease and read archive
         alt Unable to open valid archive
