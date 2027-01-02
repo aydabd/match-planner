@@ -424,3 +424,53 @@ it("keeps starters ahead of a late player who has only just come on", () => {
 	const again = swap(observe(entered, 610), 7, 2, 610);
 	expect(suggestion(observe(again, 790)).outgoing).not.toBe(1);
 });
+
+/** Record a whole lineup change, as removing or adding players does. */
+const change = (
+	state: HandballSession,
+	outgoing: readonly number[],
+	incoming: readonly number[],
+	elapsedSeconds: number,
+) =>
+	applyHandballAction(state, {
+		type: "set-lineup",
+		lineup: [
+			...state.lineup.filter((id) => !outgoing.includes(id)),
+			...incoming,
+		],
+		goalkeeper: state.goalkeeper,
+		elapsedSeconds,
+	});
+const proposal = (state: HandballSession, elapsedSeconds: number) =>
+	reviewReminder(
+		observe(state, elapsedSeconds),
+		createReviewSchedule(state, 3),
+	);
+
+it("lets a newer removal and addition replace an older swap", () => {
+	let state = swap(kickoff(), 8, 2, 180);
+	state = change(change(state, [7], [], 360), [], [1], 360);
+	// Player 8 has the least time; player 7 has only just left.
+	expect(proposal(state, 540)).toMatchObject({ status: "due", incoming: 8 });
+});
+
+it("does not propose back either side of a registered batch change", () => {
+	const state = change(
+		kickoff(ready([10, 9, 8, 7, 6, 5, 4, 3, 2, 1])),
+		[8, 7],
+		[3, 2],
+		180,
+	);
+	const next = proposal(state, 360);
+	expect(next).toMatchObject({ status: "due", incoming: 1 });
+	expect([3, 2]).not.toContain("outgoing" in next ? next.outgoing : undefined);
+});
+
+it("ignores a swap that is undone at the same moment", () => {
+	const mistaken = swap(kickoff(), 8, 2, 180);
+	const undone = swap(mistaken, 2, 8, 180);
+	expect(proposal(undone, 360)).toEqual(proposal(observe(kickoff(), 180), 360));
+	const later = swap(swap(swap(kickoff(), 8, 1, 180), 7, 2, 300), 2, 7, 300);
+	// Player 2 has not played at all and is still next.
+	expect(proposal(later, 480)).toMatchObject({ incoming: 2 });
+});

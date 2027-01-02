@@ -62,22 +62,22 @@ function isSettled(player: Player): boolean {
 }
 
 /**
- * Pick the best candidate, leaving out the player who just changed places.
+ * Pick the best candidate, leaving out the players who just changed places.
  *
  * A player who has only just arrived is considered after everyone with at least
  * {@link REVIEW_LEAD_SECONDS} of measured presence.
  *
  * @param candidates - Players in roster order, which breaks ties.
- * @param justSwapped - Player to skip while anyone else is available.
+ * @param justMoved - Players to skip while anyone else is available.
  * @param isBetter - Whether the first player should replace the current best.
  * @returns The chosen player, or undefined without candidates.
  */
 function pick(
 	candidates: readonly Player[],
-	justSwapped: number | undefined,
+	justMoved: ReadonlySet<number>,
 	isBetter: (player: Player, best: Player) => boolean,
 ): Player | undefined {
-	const others = candidates.filter((player) => player.id !== justSwapped);
+	const others = candidates.filter((player) => !justMoved.has(player.id));
 	const pool = others.length ? others : candidates;
 	const settled = pool.filter(isSettled);
 	return (settled.length ? settled : pool).reduce<Player | undefined>(
@@ -87,13 +87,42 @@ function pick(
 	);
 }
 
-/** The most recent observed substitution, in either half. */
-function latestSwap(state: HandballSession) {
-	for (let index = state.events.length - 1; index >= 0; index--) {
-		const event = state.events[index];
-		if (event?.type === "substitution") return event;
+/**
+ * Who left and who entered in the most recent observed lineup change.
+ *
+ * Changes registered at the same time count as one, so removing a player and
+ * then adding another is the same change as substituting them, and a change that
+ * is undone at once moves nobody. Any newer change replaces an older one.
+ *
+ * @param state - Session with its observed events, in either half.
+ */
+function latestMove(state: HandballSession) {
+	const moves = new Map<number, number>();
+	const count = (ids: readonly number[], step: number) => {
+		for (const id of ids) moves.set(id, (moves.get(id) ?? 0) + step);
+	};
+	let latest: HandballSession["events"][number] | undefined;
+	for (const event of [...state.events].reverse()) {
+		if (event.type !== "substitution" && event.type !== "lineup") continue;
+		const [outgoing, incoming] =
+			event.type === "substitution"
+				? [[event.outgoing], [event.incoming]]
+				: [event.outgoing, event.incoming];
+		if (!outgoing.length && !incoming.length) continue;
+		latest ??= event;
+		if (
+			event.half !== latest.half ||
+			event.elapsedSeconds !== latest.elapsedSeconds
+		)
+			break;
+		count(outgoing, -1);
+		count(incoming, 1);
 	}
-	return undefined;
+	const moved = (direction: number) =>
+		new Set(
+			[...moves].filter(([, net]) => net === direction).map(([id]) => id),
+		);
+	return { left: moved(-1), entered: moved(1) };
 }
 
 export function createReviewSchedule(
@@ -143,10 +172,10 @@ export function reviewReminder(
 		(player) =>
 			state.lineup.includes(player.id) && player.id !== state.goalkeeper,
 	);
-	const justSwapped = latestSwap(state);
+	const { left, entered } = latestMove(state);
 	const incoming = pick(
 		bench.filter((player) => player.availability === "available"),
-		justSwapped?.outgoing,
+		left,
 		(player, best) =>
 			playedShare(player) < playedShare(best) ||
 			(playedShare(player) === playedShare(best) &&
@@ -154,7 +183,7 @@ export function reviewReminder(
 	);
 	const outgoing = pick(
 		outfield,
-		justSwapped?.incoming,
+		entered,
 		(player, best) =>
 			playedShare(player) > playedShare(best) ||
 			(playedShare(player) === playedShare(best) &&
