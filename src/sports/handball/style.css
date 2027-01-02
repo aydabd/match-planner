@@ -130,9 +130,6 @@ section {
 	background: var(--accent);
 	color: white;
 }
-.clock-estimate {
-	grid-column: 1 / -1;
-}
 .match-leading {
 	display: grid;
 	gap: 0.75rem;
@@ -1066,4 +1063,21 @@ input[aria-invalid="true"] {
 }
 #on-court[data-planned] #court-players [data-position="keeper"] .marker-number {
 	background: #8a4c13;
+}
+
+/* Court first on phones: one compact row of secondary clock facts. */
+@media (max-width: 899px) {
+	.clock-grid {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	.clock-grid .clock-primary {
+		grid-column: 1 / -1;
+	}
+}
+
+/* Wide screens keep the estimate on its own row. */
+@media (min-width: 900px) {
+	.clock-estimate {
+		grid-column: 1 / -1;
+	}
 }
