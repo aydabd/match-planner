@@ -33,6 +33,15 @@ import {
 	isHandballIdentity,
 } from "./matchIdentity.js";
 import {
+	applyMatchPlan,
+	createMatchPlanHistory,
+	editMatchPlanDraft,
+	type MatchPlanDraft,
+	type MatchPlanHistory,
+	plannedForLineup,
+	restoreMatchPlanDraft,
+} from "./matchPlan.js";
+import {
 	type Availability,
 	applyHandballAction,
 	assessAvailability,
@@ -41,7 +50,6 @@ import {
 	type HandballAction,
 	type HandballSession,
 	markHandballSessionRecovered,
-	suggestStartingLineup,
 } from "./matchSession.js";
 import {
 	coachClock,
@@ -52,6 +60,7 @@ import {
 	profileRuleSummary,
 	teamTimeoutNote,
 } from "./matchView.js";
+import { createPlanningRecovery } from "./planningRecovery.js";
 import {
 	getHandballProfile,
 	HANDBALL_PROFILES,
@@ -77,10 +86,12 @@ import {
 import {
 	encodeHandballSnapshot,
 	type HandballRecoverySnapshot,
+	type HandballReviewSettings,
 	handballSnapshotFits,
 	handballSnapshotIdentity,
 	MAX_HANDBALL_SNAPSHOT_BYTES,
 	readHandballSnapshot,
+	readPlanningHandballSnapshot,
 	sameHandballRecoveryIdentity,
 } from "./recoverySnapshot.js";
 import {
@@ -91,12 +102,7 @@ import {
 	type ReviewSchedule,
 	reviewReminder,
 } from "./reviewReminder.js";
-import {
-	appendRosterName,
-	playerLabel,
-	playerName,
-	rosterNames,
-} from "./rosterLabels.js";
+import { appendRosterName, rosterNames } from "./rosterLabels.js";
 
 import { TACTICAL_TEXT, tacticalReport } from "./tacticalMessages.js";
 import {
@@ -114,6 +120,12 @@ function attackingPlanControls(
 	placementsChanged: () => void,
 	getActionIndex: () => number | undefined,
 	fits: (plan: AttackPlan, history: TacticalHistory) => boolean,
+	transaction: (
+		operation: Parameters<
+			ReturnType<typeof createPlanningRecovery>["stageTactical"]
+		>[0],
+		target?: AttackPlan,
+	) => boolean,
 ) {
 	let plan = createPlan(false);
 	let history: TacticalHistory | undefined = newTacticalHistory("complete");
@@ -133,6 +145,7 @@ function attackingPlanControls(
 		return canEdit() && history !== undefined && getActionIndex() !== undefined;
 	}
 	function accept(next: AttackPlan, success: string): boolean {
+		if (transaction("tactical-edit", next)) return true;
 		const actionIndex = getActionIndex();
 		if (!history || actionIndex === undefined || !canEdit()) return false;
 		const result = commitTacticalRevision(
@@ -182,6 +195,7 @@ function attackingPlanControls(
 	}
 	restart.addEventListener("click", () => {
 		if (restart.disabled || history || getActionIndex() === undefined) return;
+		if (transaction("tactical-restart")) return;
 		const next = newTacticalHistory("unknown-prefix");
 		if (!fits(plan, next)) {
 			message.textContent = TACTICAL_TEXT.storageFull;
@@ -194,6 +208,7 @@ function attackingPlanControls(
 		placementsChanged();
 	});
 	reverse.addEventListener("click", () => {
+		if (transaction("tactical-reverse")) return;
 		const result = reversal();
 		if (result?.kind !== "accepted") return;
 		if (!fits(result.plan, result.history)) {
@@ -306,6 +321,7 @@ function attackingPlanControls(
 	}
 	toggle.addEventListener("click", () => {
 		if (!canEdit()) return;
+		if (transaction("tactical-toggle")) return;
 		plan = createPlan(!plan.enabled);
 		if (
 			plan.enabled &&
@@ -373,16 +389,20 @@ function attackingPlanControls(
 	});
 	return {
 		getPlan: () => plan,
+		projectDraft(value: AttackPlan) {
+			plan = value;
+		},
 		restore(
 			value: typeof plan,
 			restored: TacticalHistory | undefined,
 			field?: { tacticalHistory?: unknown },
+			resetContext = true,
 		) {
 			plan = value;
 			history = restored;
 			legacy = field === undefined;
 			damagedField = field ?? {};
-			signature = "";
+			if (resetContext) signature = "";
 		},
 		auditDamaged: () => history === undefined,
 		recoveryAudit(): { tacticalHistory?: unknown } | undefined {
@@ -403,9 +423,6 @@ function attackingPlanControls(
 		},
 		reconcile(previous?: HandballSession) {
 			plan = reconcilePlan(plan, getState(), previous, allowKnownEmpty());
-		},
-		acceptStartingProposal() {
-			plan = startingAttackPlan(getState());
 		},
 		handleExchange(first: number, second: number): boolean {
 			if (!canRecord()) return false;
@@ -1024,7 +1041,11 @@ function mount() {
 	let names: readonly string[] = [];
 	let draft: string[] = [];
 	let confirmed = false;
-	const label = (id: number) => playerLabel(id, names);
+	const nameById = new Map<number, string>();
+	const label = (id: number) => {
+		const name = nameById.get(id);
+		return name === undefined ? `Spelare ${id}` : `Spelare ${id} · ${name}`;
+	};
 	const named = () => rosterMode.value === "named";
 	const rosterSize = () => (named() ? draft.length : count.valueAsNumber);
 	function showRosterError(message = "") {
@@ -1175,7 +1196,7 @@ function mount() {
 			if (profiles.length === 0) {
 				target.append(
 					paragraph(
-						"Välj matchprofil under Start för att se regler och rekommendationer.",
+						"Välj matchprofil under Planera för att se regler och rekommendationer.",
 					),
 				);
 			}
@@ -1262,7 +1283,184 @@ function mount() {
 	let savedOnPageHide: { failure: string | undefined } | undefined;
 	let recovered: ReturnType<typeof readHandballSnapshot> | undefined;
 	let recoveredRaw: string | undefined;
+	let recoveredPlanning: PlanningRecord | undefined;
 	let lastSavedRaw: string | undefined;
+	type PlanningRecovery = ReturnType<typeof createPlanningRecovery>;
+	type PlanningRecord = Extract<
+		ReturnType<typeof readPlanningHandballSnapshot>,
+		{ currentAttack: unknown }
+	>;
+	let planningRecovery: PlanningRecovery | undefined;
+	let planningRecord: PlanningRecord | undefined;
+	let legacyPlanning:
+		| { history: MatchPlanHistory; attack: AttackPlan }
+		| undefined;
+	let matchDraft: MatchPlanDraft | undefined;
+	let matchDraftIntent:
+		| ReturnType<PlanningRecovery["captureIntent"]>
+		| undefined;
+	let draftAttack: AttackPlan = createPlan(false);
+	let planningPending = false;
+	const recoveryLocation = {
+		...storageConfig,
+		origin: window.location.origin,
+		pathname: window.location.pathname,
+	};
+	function planningReady() {
+		return state.phase === "ready" && matchDraft !== undefined;
+	}
+	function currentPlanHistory() {
+		return planningRecord?.planning.status === "valid"
+			? planningRecord.planning.history
+			: legacyPlanning?.history;
+	}
+	function restorePlanningDraft() {
+		const history = currentPlanHistory();
+		matchDraft =
+			history && state.phase === "ready"
+				? restoreMatchPlanDraft(history)
+				: undefined;
+		matchDraftIntent = matchDraft && planningRecovery?.captureIntent();
+		draftAttack =
+			planningRecord?.currentAttack.status === "valid"
+				? planningRecord.currentAttack.plan
+				: legacyPlanning && matchDraft
+					? reconcilePlan(legacyPlanning.attack, matchDraft, state)
+					: createPlan(false);
+	}
+	function draftIsDirty() {
+		const history = currentPlanHistory();
+		if (!matchDraft || !history) return false;
+		const baseline =
+			planningRecord?.currentAttack.status === "valid"
+				? planningRecord.currentAttack.plan
+				: reconcilePlan(
+						legacyPlanning?.attack ?? createPlan(false),
+						restoreMatchPlanDraft(history),
+						state,
+					);
+		return (
+			JSON.stringify(matchDraft) !==
+				JSON.stringify(restoreMatchPlanDraft(history)) ||
+			JSON.stringify(draftAttack) !== JSON.stringify(baseline)
+		);
+	}
+	function allowDraftReset() {
+		return (
+			!draftIsDirty() ||
+			window.confirm(
+				"Avbryt ej tillämpade planändringar innan sparningen ändras?",
+			)
+		);
+	}
+	function isPlanApplied() {
+		if (
+			!matchDraft ||
+			planningRecord?.planning.status !== "valid" ||
+			planningRecord.currentAttack.status !== "valid"
+		)
+			return false;
+		const revisions = planningRecord.planning.history.revisions;
+		const last = revisions[revisions.length - 1];
+		return (
+			last !== undefined &&
+			last.scope.rosterRevision === matchDraft.scope.rosterRevision &&
+			applyMatchPlan(
+				planningRecord.planning.history,
+				matchDraft.scope.matchId,
+				state,
+				matchDraft,
+			).kind === "unchanged" &&
+			JSON.stringify(draftAttack) ===
+				JSON.stringify(planningRecord.currentAttack.plan)
+		);
+	}
+	function publishPlanning(record: PlanningRecord) {
+		const newMatch =
+			planningRecord?.snapshot.journal.matchId !==
+			record.snapshot.journal.matchId;
+		planningRecord = record;
+		legacyPlanning = undefined;
+		state = record.session;
+		identity = { version: 2, matchId: record.snapshot.journal.matchId };
+		journal = undefined;
+		attack.restore(
+			record.currentAttack.status === "valid"
+				? record.currentAttack.plan
+				: createPlan(false),
+			record.tactical.status === "valid" ? record.tactical.history : undefined,
+			{},
+			newMatch,
+		);
+	}
+	async function commitPlanning(
+		result: ReturnType<PlanningRecovery["stagePlan"]>,
+	): Promise<boolean> {
+		const owner = planningRecovery;
+		if (!owner || planningPending) return false;
+		if (result.kind === "unchanged") return true;
+		planningPending = true;
+		const currentGeneration = generation;
+		try {
+			const committed =
+				result.kind === "staged" ? await owner.commit(result.stage) : result;
+			if (owner !== planningRecovery || currentGeneration !== generation)
+				return false;
+			if (
+				(committed.kind === "written" || committed.kind === "local-only") &&
+				committed.recovery.status === "valid" &&
+				"currentAttack" in committed.recovery &&
+				committed.recovery.snapshot.version === 5
+			) {
+				publishPlanning(committed.recovery);
+				if (committed.kind === "written") {
+					lastSavedRaw = committed.raw;
+					recoveryMessage("Match sparad på enheten.");
+				}
+				return true;
+			}
+			if (committed.kind === "actual-incomplete") {
+				const previous = state;
+				state = committed.session;
+				attack.reconcile(previous);
+				if (
+					committed.reason === "unavailable" ||
+					committed.reason === "released"
+				)
+					releaseRecovery();
+				recoveryInterruption = `Matchdata är ofullständig (${committed.reason}). Tidigare sparad data kan vara inaktuell.${saving ? "" : " Lokal sparning är pausad."}`;
+				recoveryMessage(recoveryInterruption);
+				return true;
+			}
+			if (
+				saving &&
+				(committed.kind === "unavailable" || committed.kind === "released")
+			) {
+				releaseRecovery();
+				recoveryInterruption = `Sparning är pausad (${committed.kind}). Tidigare sparad data kan vara inaktuell.`;
+				recoveryMessage(recoveryInterruption);
+			}
+			showError(`Ändringen kunde inte tillämpas (${committed.kind}).`);
+			return false;
+		} finally {
+			if (owner === planningRecovery) planningPending = false;
+		}
+	}
+	async function seedPlanning(next: HandballSession, matchId: string) {
+		const owner = createPlanningRecovery(
+			{ matchId, profileId: next.profileId },
+			{ kind: "disabled", raw: null, location: recoveryLocation },
+		);
+		const staged = owner.stageSeed(next);
+		if (staged.kind !== "staged") return undefined;
+		const result = await owner.commit(staged.stage);
+		return result.kind === "local-only" &&
+			result.recovery.status === "valid" &&
+			"currentAttack" in result.recovery &&
+			result.recovery.snapshot.version === 5
+			? { owner, record: result.recovery }
+			: undefined;
+	}
 	function recordAction(action: Parameters<typeof appendHandballJournal>[1]) {
 		if (!journal) return;
 		if (journal.actions.length >= MAX_HANDBALL_JOURNAL_ACTIONS)
@@ -1285,14 +1483,22 @@ function mount() {
 		open.hidden = lease !== undefined;
 		open.disabled = opening;
 		element<HTMLButtonElement>("recovery-enable").hidden =
-			!lease || saving || recovered !== undefined;
+			!lease ||
+			saving ||
+			recovered !== undefined ||
+			recoveredPlanning !== undefined;
 		element<HTMLButtonElement>("recovery-enable").disabled =
-			!confirmed || !journal;
+			!confirmed || (!journal && !planningRecord) || planningPending;
 		element<HTMLButtonElement>("recovery-resume").hidden =
-			recovered?.status !== "valid" || saving;
+			(recovered?.status !== "valid" && !recoveredPlanning) ||
+			saving ||
+			planningPending;
 		element<HTMLButtonElement>("recovery-discard").hidden =
-			!lease || (!saving && recovered === undefined);
+			!lease ||
+			(!saving && recovered === undefined && recoveredPlanning === undefined) ||
+			planningPending;
 		element<HTMLButtonElement>("recovery-close").hidden = !lease;
+		element<HTMLButtonElement>("recovery-close").disabled = planningPending;
 	}
 	function recoverySnapshot(
 		plan: AttackPlan,
@@ -1316,7 +1522,7 @@ function mount() {
 		};
 	}
 	function saveRecovery(focus = false) {
-		if (!saving || !lease) return;
+		if (planningRecovery || !saving || !lease) return;
 		try {
 			const snapshot = recoverySnapshot(
 				attack.getPlan(),
@@ -1350,7 +1556,7 @@ function mount() {
 	}
 	function pauseRecovery(failure: string, focus = false) {
 		releaseRecovery();
-		recoveryInterruption = `${failure} Lokal sparning är pausad. Öppna sparningen på nytt under Start.`;
+		recoveryInterruption = `${failure} Lokal sparning är pausad. Öppna sparningen på nytt under Planera.`;
 		recoveryMessage(recoveryInterruption, focus);
 	}
 	function releaseRecovery() {
@@ -1360,12 +1566,18 @@ function mount() {
 		lease = undefined;
 		saving = false;
 		recovered = undefined;
+		recoveredPlanning = undefined;
 		recoveredRaw = undefined;
 		if (previous) void previous.release();
 		recoveryButtons();
 	}
 	element("recovery-open").addEventListener("click", async () => {
-		if ((__HANDBALL_PREVIEW_MOUNT__ && practice?.active) || opening || lease)
+		if (
+			(__HANDBALL_PREVIEW_MOUNT__ && practice?.active) ||
+			opening ||
+			lease ||
+			planningPending
+		)
 			return;
 		opening = true;
 		const token = ++generation;
@@ -1393,12 +1605,29 @@ function mount() {
 		lease = opened;
 		const record = lease.read();
 		if (record.kind === "record") {
-			recovered = readHandballSnapshot(record.raw);
-			recoveredRaw = recovered.status === "valid" ? record.raw : undefined;
+			const decoded = readPlanningHandballSnapshot(record.raw);
+			if (
+				decoded.status === "valid" &&
+				"currentAttack" in decoded &&
+				decoded.snapshot.version === 5
+			) {
+				recoveredPlanning = decoded;
+				recovered = undefined;
+			} else {
+				const legacy = readHandballSnapshot(record.raw);
+				recovered =
+					legacy.status === "unsupported" && decoded.status === "invalid"
+						? decoded
+						: legacy;
+			}
+			recoveredRaw =
+				recoveredPlanning || recovered?.status === "valid"
+					? record.raw
+					: undefined;
 			recoveryMessage(
-				recovered.status === "valid"
+				recoveredPlanning || recovered?.status === "valid"
 					? "En sparad match finns. Om du återupptar den ersätts matchen som visas nu. Återuppta eller radera den sparade matchen."
-					: `Sparad match kan inte läsas (${recovered.status}). Radera den för att börja om.`,
+					: `Sparad match kan inte läsas (${recovered?.status ?? "invalid"}). Radera den för att börja om.`,
 				true,
 			);
 		} else if (record.kind === "empty")
@@ -1418,15 +1647,153 @@ function mount() {
 		}
 		recoveryButtons();
 	});
-	element("recovery-enable").addEventListener("click", () => {
-		if (!lease || saving || recovered || !journal || !confirmed) return;
+	element("recovery-enable").addEventListener("click", async () => {
+		if (
+			!lease ||
+			saving ||
+			recovered ||
+			recoveredPlanning ||
+			!confirmed ||
+			planningPending
+		)
+			return;
+		if (planningRecovery) {
+			if (!allowDraftReset() || legacyPlanning) return;
+			const owner = planningRecovery;
+			planningPending = true;
+			const currentGeneration = generation;
+			try {
+				const result = await owner.enableSaving(lease, recoveryLocation);
+				if (owner !== planningRecovery || generation !== currentGeneration)
+					return;
+				if (result.kind === "written") {
+					lastSavedRaw = result.raw;
+					saving = true;
+					recoveryInterruption = undefined;
+					restorePlanningDraft();
+					outgoing = availabilitySelected = undefined;
+					clearObservationInputs();
+					recoveryMessage("Match sparad på enheten.", true);
+				} else {
+					releaseRecovery();
+					recoveryMessage(`Matchen kunde inte sparas (${result.kind}).`, true);
+				}
+			} finally {
+				planningPending = false;
+				render();
+			}
+			return;
+		}
+		if (!journal) return;
 		saving = true;
 		recoveryInterruption = undefined;
 		saveRecovery(true);
 		recoveryButtons();
 	});
-	element("recovery-discard").addEventListener("click", () => {
-		if (!lease) return;
+	element("recovery-discard").addEventListener("click", async () => {
+		if (!lease || planningPending) return;
+		if (planningRecovery && saving) {
+			const owner = planningRecovery;
+			const staged = owner.stageDelete();
+			if (staged.kind !== "staged") {
+				recoveryMessage("Kunde inte radera sparad match.", true);
+				return;
+			}
+			planningPending = true;
+			try {
+				const result = await owner.commit(staged.stage);
+				if (owner !== planningRecovery) return;
+				if (result.kind !== "deleted") {
+					if (result.kind === "unavailable" || result.kind === "released") {
+						releaseRecovery();
+						recoveryInterruption =
+							"Lokal sparning är pausad. Öppna sparningen på nytt.";
+					}
+					recoveryMessage(
+						`Kunde inte radera sparad match (${result.kind}).`,
+						true,
+					);
+					return;
+				}
+				lastSavedRaw = undefined;
+				await owner.disableSaving();
+				attack.discardHistory();
+				planningRecord = undefined;
+				legacyPlanning = undefined;
+				matchDraft = undefined;
+				if (state.phase === "ready") {
+					planningRecovery = undefined;
+					confirmed = false;
+					journal = undefined;
+				}
+				recoveryInterruption =
+					"Sparad match raderad. Skapa ett nytt lag för fortsatt planering.";
+				releaseRecovery();
+				recoveryMessage(recoveryInterruption, true);
+			} finally {
+				planningPending = false;
+				render();
+			}
+			return;
+		}
+		if (recoveredPlanning && recoveredRaw) {
+			const sameMatch =
+				identity.version === 2 &&
+				identity.matchId === recoveredPlanning.snapshot.journal.matchId;
+			const scoped = createPlanningRecovery(
+				{
+					matchId: recoveredPlanning.snapshot.journal.matchId,
+					profileId: recoveredPlanning.session.profileId,
+				},
+				{
+					kind: "leased",
+					lease,
+					location: recoveryLocation,
+					raw: recoveredRaw,
+				},
+			);
+			const staged = scoped.stageDelete();
+			if (staged.kind !== "staged") {
+				recoveryMessage("Kunde inte radera sparad match.", true);
+				return;
+			}
+			planningPending = true;
+			try {
+				const result = await scoped.commit(staged.stage);
+				if (result.kind !== "deleted") {
+					recoveryMessage(
+						`Kunde inte radera sparad match (${result.kind}).`,
+						true,
+					);
+					return;
+				}
+				if (sameMatch && planningRecovery) {
+					const local = planningRecovery.stageDelete();
+					if (local.kind === "staged")
+						await planningRecovery.commit(local.stage);
+					attack.discardHistory();
+					planningRecord = undefined;
+					legacyPlanning = undefined;
+					matchDraft = undefined;
+					lastSavedRaw = undefined;
+					if (state.phase === "ready") {
+						planningRecovery = undefined;
+						confirmed = false;
+						journal = undefined;
+					}
+				}
+				recoveredPlanning = undefined;
+				recoveredRaw = undefined;
+				recoveryMessage(
+					"Sparad match raderad. Lokal sparning är avstängd.",
+					true,
+				);
+			} finally {
+				planningPending = false;
+				render();
+			}
+			return;
+		}
 		const result = lease.remove();
 		if (result.kind !== "deleted") {
 			const failure = `Kunde inte radera sparad match (${result.kind}).`;
@@ -1452,16 +1819,87 @@ function mount() {
 		recoveryMessage("Sparad match raderad. Lokal sparning är avstängd.", true);
 		recoveryButtons();
 	});
-	element("recovery-close").addEventListener("click", () => {
+	element("recovery-close").addEventListener("click", async () => {
+		if (planningPending) return;
+		if (planningRecovery && saving) {
+			if (!allowDraftReset()) return;
+			planningPending = true;
+			try {
+				const result = await planningRecovery.disableSaving();
+				if (result.kind !== "disabled") {
+					recoveryMessage("Sparning kunde inte stängas av.", true);
+					return;
+				}
+				restorePlanningDraft();
+				outgoing = availabilitySelected = undefined;
+				clearObservationInputs();
+			} finally {
+				planningPending = false;
+			}
+		}
 		releaseRecovery();
 		recoveryInterruption = undefined;
+		render();
 		recoveryMessage(
 			"Lokal sparning avstängd. En tidigare sparad match kan finnas kvar.",
 			true,
 		);
 	});
-	element("recovery-resume").addEventListener("click", () => {
-		if (!lease || recovered?.status !== "valid" || saving) return;
+	element("recovery-resume").addEventListener("click", async () => {
+		if (!lease || saving || planningPending || !recoveredRaw) return;
+		const observed = lease.read();
+		if (observed.kind !== "record" || observed.raw !== recoveredRaw) {
+			releaseRecovery();
+			recoveryMessage(
+				"Sparad match har ändrats eller kunde inte läsas. Öppna sparningen på nytt.",
+				true,
+			);
+			return;
+		}
+		if (recoveredPlanning) {
+			const record = recoveredPlanning;
+			planningRecovery = createPlanningRecovery(
+				{
+					matchId: record.snapshot.journal.matchId,
+					profileId: record.session.profileId,
+				},
+				{
+					kind: "leased",
+					lease,
+					location: recoveryLocation,
+					raw: recoveredRaw,
+				},
+			);
+			publishPlanning(record);
+			lastSavedRaw = recoveredRaw;
+			saving = true;
+			recoveryInterruption = undefined;
+			let recoveryMarkerFailed = false;
+			if (markHandballSessionRecovered(state) !== state)
+				recoveryMarkerFailed = !(await commitPlanning(
+					planningRecovery.stageObserved(
+						{ type: "mark-recovered" },
+						planningRecovery.captureIntent(),
+					),
+				));
+			if (recoveryMarkerFailed) {
+				state = markHandballSessionRecovered(state);
+				releaseRecovery();
+				recoveryInterruption =
+					"Kunde inte bekräfta återupptagning. Anslut sparningen på nytt.";
+			}
+			restorePlanningDraft();
+			finishResume(
+				record.snapshot.review,
+				!recoveryInterruption && !recoveryMarkerFailed,
+			);
+			return;
+		}
+		if (recovered?.status !== "valid") return;
+		planningRecovery = undefined;
+		planningRecord = undefined;
+		legacyPlanning = undefined;
+		matchDraft = undefined;
 		const { snapshot, session } = recovered;
 		state = markHandballSessionRecovered(session);
 		journal = snapshot.journal;
@@ -1469,15 +1907,6 @@ function mount() {
 		lastSavedRaw = recoveredRaw;
 		recoveredRaw = undefined;
 		if (state !== session) recordAction({ type: "mark-recovered" });
-		profileChoice.value = state.profileId;
-		setRosterBounds(getHandballProfile(state.profileId));
-		count.value = String(state.players.length);
-		confirmed = true;
-		rosterMode.value = "numbered";
-		names = [];
-		draft = [];
-		newName.value = "";
-		renderNameFields();
 		if ("tactical" in recovered) {
 			attack.restore(
 				snapshot.attackPlan,
@@ -1490,49 +1919,116 @@ function mount() {
 			);
 		} else
 			attack.restore(snapshot.attackPlan, newTacticalHistory("unknown-prefix"));
-		proposal = undefined;
-		proposalRoster = undefined;
-		availabilityPlayer.value = "";
+		if (
+			session.phase === "ready" &&
+			identity.version === 2 &&
+			identity.matchId &&
+			lastSavedRaw &&
+			(!("tactical" in recovered) || recovered.tactical.status === "valid")
+		) {
+			planningRecovery = createPlanningRecovery(
+				{ matchId: identity.matchId, profileId: session.profileId },
+				{
+					kind: "leased",
+					lease,
+					location: recoveryLocation,
+					raw: lastSavedRaw,
+				},
+			);
+			legacyPlanning = {
+				history: createMatchPlanHistory(identity.matchId, session),
+				attack: snapshot.attackPlan,
+			};
+			restorePlanningDraft();
+		}
+		finishResume(snapshot.review);
+	});
+	function finishResume(review: HandballReviewSettings, complete = true) {
+		profileChoice.value = state.profileId;
+		setRosterBounds(getHandballProfile(state.profileId));
+		count.value = String(state.players.length);
+		confirmed = true;
+		rosterMode.value = "numbered";
+		names = [];
+		nameById.clear();
+		draft = [];
+		newName.value = "";
+		renderNameFields();
+
 		availabilitySelected = undefined;
-		availabilitySignature = "";
+
 		outgoing = undefined;
 		coachSyncedAt = estimateSyncedAt = undefined;
 		official.value = duration(state.elapsedSeconds);
 		reviewProfile = undefined;
 		renderReview(currentView());
-		reviewEnabled = snapshot.review.enabled;
+		reviewEnabled = review.enabled;
 		reviewSchedule =
-			snapshot.review.intervalMinutes === null
+			review.intervalMinutes === null
 				? undefined
-				: createReviewSchedule(state, snapshot.review.intervalMinutes);
+				: createReviewSchedule(state, review.intervalMinutes);
 		reviewInterval.value =
-			snapshot.review.intervalMinutes === null
-				? ""
-				: String(snapshot.review.intervalMinutes);
-		estimateEnabled = snapshot.review.estimateEnabled;
+			review.intervalMinutes === null ? "" : String(review.intervalMinutes);
+		estimateEnabled = review.estimateEnabled;
 		recovered = undefined;
-		saving = true;
-		recoveryInterruption = undefined;
+		recoveredPlanning = undefined;
+		recoveredRaw = undefined;
+		saving = lease !== undefined;
+		if (complete) recoveryInterruption = undefined;
 		render();
+		if (!complete && recoveryInterruption)
+			recoveryMessage(recoveryInterruption);
 		saveRecovery();
-		selectView("match", "heading");
-	});
+		selectView(state.phase === "ready" ? "start" : "match", "heading");
+	}
+	let pageHideDetach: ReturnType<PlanningRecovery["disableSaving"]> | undefined;
 	window.addEventListener("pagehide", () => {
 		clearEventAnnouncement();
-		savedOnPageHide = saving && lease ? { failure: saveRecovery() } : undefined;
-		releaseRecovery();
+		savedOnPageHide =
+			saving && lease
+				? { failure: planningRecovery ? recoveryInterruption : saveRecovery() }
+				: undefined;
+		if (planningRecovery && saving) {
+			generation++;
+			pageHideDetach = planningRecovery.disableSaving();
+			lease = undefined;
+			saving = false;
+		} else releaseRecovery();
 	});
-	window.addEventListener("pageshow", (event) => {
+	window.addEventListener("pageshow", async (event) => {
 		if (!event.persisted) return;
+		const detached = await pageHideDetach;
+		pageHideDetach = undefined;
+		if (detached && detached.kind !== "disabled") {
+			recoveryInterruption =
+				"Sparningen kunde inte stängas. Öppna sparningen på nytt.";
+			if (state.phase !== "ready") state = markHandballSessionRecovered(state);
+			recoveryMessage(recoveryInterruption);
+			render();
+			return;
+		}
+		if (detached && matchDraft) {
+			if (draftIsDirty()) matchDraftIntent = undefined;
+			else restorePlanningDraft();
+		}
 		coachSyncedAt = estimateSyncedAt = undefined;
 		if (savedOnPageHide) {
 			const next = markHandballSessionRecovered(state);
 			if (next !== state) {
-				state = next;
-				recordAction({ type: "mark-recovered" });
+				if (planningRecovery)
+					await commitPlanning(
+						planningRecovery.stageObserved(
+							{ type: "mark-recovered" },
+							planningRecovery.captureIntent(),
+						),
+					);
+				else {
+					state = next;
+					recordAction({ type: "mark-recovered" });
+				}
 			}
 			const status =
-				"Lokal sparning är pausad efter återgång. Anslut sparning på nytt under Start.";
+				"Lokal sparning är pausad efter återgång. Anslut sparning på nytt under Planera.";
 			recoveryInterruption = savedOnPageHide.failure
 				? `${savedOnPageHide.failure} ${status}`
 				: status;
@@ -1542,83 +2038,90 @@ function mount() {
 		render();
 	});
 	function currentView() {
-		return handballView(
+		const view = handballView(
 			state,
 			!confirmed || namesPending() ? Number.NaN : rosterSize(),
 			profileChoice.value,
 		);
+		if (
+			planningPending ||
+			(confirmed && state.phase === "ready" && !planningReady())
+		)
+			return { ...view, canEdit: false, canStart: false };
+		return view;
 	}
-	let proposal:
-		| { base: HandballSession; draft: ReturnType<typeof suggestStartingLineup> }
-		| undefined;
+
 	const attack = attackingPlanControls(
 		element,
-		() => state,
-		() => currentView().canEdit && proposal === undefined,
+		() =>
+			planningReady() && matchDraft
+				? {
+						...state,
+						lineup: matchDraft.lineup,
+						goalkeeper: matchDraft.goalkeeper,
+					}
+				: state,
+		() => !planningPending && currentView().canEdit,
 		label,
 		() => {
 			render();
 			saveRecovery();
 		},
-		() => journal?.actions.length,
+		() =>
+			planningRecord
+				? planningRecord.snapshot.journal.legacy.actions.length +
+					planningRecord.snapshot.journal.actions.length
+				: journal?.actions.length,
 		(plan, history) =>
 			journal !== undefined &&
 			confirmed &&
 			handballSnapshotFits(
 				JSON.stringify(recoverySnapshot(plan, { tacticalHistory: history })),
 			),
+		(operation, target) => {
+			if (!planningRecovery) return false;
+			if (planningPending) return true;
+			if (planningReady() && matchDraft) {
+				if (operation === "tactical-edit" && target) draftAttack = target;
+				else if (operation === "tactical-toggle") {
+					draftAttack = createPlan(!draftAttack.enabled);
+					if (draftAttack.enabled)
+						draftAttack = suggestRoles(
+							draftAttack,
+							matchDraft,
+							getHandballProfile(state.profileId).kickoffGoalkeeper ===
+								"explicit-empty-allowed",
+						);
+				} else if (operation === "tactical-reverse" && !isPlanApplied()) {
+					showError("Tillämpa eller avbryt ändringar först.");
+					return true;
+				} else {
+					void commitPlanning(
+						planningRecovery.stageTactical(
+							operation,
+							target,
+							planningRecovery.captureIntent(),
+						),
+					).then((ok) => {
+						if (ok) restorePlanningDraft();
+						render();
+					});
+					return true;
+				}
+				render();
+				return true;
+			}
+			void commitPlanning(
+				planningRecovery.stageTactical(
+					operation,
+					target,
+					planningRecovery.captureIntent(),
+				),
+			).then(() => render());
+			return true;
+		},
 	);
-	const proposalKeeper = element<HTMLSelectElement>("proposal-keeper");
-	const proposeStart = element<HTMLButtonElement>("propose-start");
-	const applyStartProposal = element<HTMLButtonElement>("apply-start-proposal");
-	const cancelStartProposal = element<HTMLButtonElement>(
-		"cancel-start-proposal",
-	);
-	let proposalRoster: string | undefined;
-	function renderStartingProposal(view: ReturnType<typeof handballView>) {
-		const enabled = state.phase === "ready" && view.canEdit;
-		element("starting-proposal").hidden = !enabled;
-		const signature = JSON.stringify(
-			state.players
-				.filter((p) => p.availability === "available")
-				.map(({ id }) => [id, label(id)]),
-		);
-		if (proposalRoster !== signature) {
-			proposalRoster = signature;
-			proposalKeeper.replaceChildren(
-				new Option("Välj målvakt", ""),
-				...state.players
-					.filter((p) => p.availability === "available")
-					.map(({ id }) => new Option(label(id), String(id))),
-			);
-			proposal = undefined;
-		}
-		if (
-			!enabled ||
-			proposal?.base !== state ||
-			proposal.draft.goalkeeper !== Number(proposalKeeper.value)
-		)
-			proposal = undefined;
-		proposeStart.disabled =
-			!enabled ||
-			proposalKeeper.value === "" ||
-			state.players.filter((p) => p.availability === "available").length <
-				getHandballProfile(state.profileId).minStartingPlayers;
-		element("starting-proposal-status").textContent =
-			enabled &&
-			state.players.filter((p) => p.availability === "available").length <
-				getHandballProfile(state.profileId).minStartingPlayers
-				? AVAILABILITY_TEXT.tooFew
-				: "";
-		element("start-proposal-draft").hidden = proposal === undefined;
-		if (proposal !== undefined) {
-			element("start-proposal-summary").textContent =
-				`Förslag (${proposal.draft.lineup.length}/${getHandballProfile(state.profileId).onCourt} spelare): ${proposal.draft.lineup.map(label).join(", ")} · Målvakt: ${label(proposal.draft.goalkeeper)} · Föreslagna anfallspositioner ingår.`;
-			applyStartProposal.textContent = state.lineup.length
-				? "Ersätt uppställning"
-				: "Använd förslag";
-		}
-	}
+
 	let coachSyncedAt: number | undefined;
 	let coachTimer: number | undefined;
 	function renderCoachClock() {
@@ -1828,7 +2331,6 @@ function mount() {
 			announcement.textContent = announced;
 		if (__HANDBALL_PREVIEW_MOUNT__) paintPractice();
 	}
-	const availabilityPlayer = element<HTMLSelectElement>("availability-player");
 	const availabilityButtons = {
 		available: element<HTMLButtonElement>("availability-available"),
 		expected: element<HTMLButtonElement>("availability-expected"),
@@ -1845,7 +2347,6 @@ function mount() {
 	const availabilityPanel = element("availability-panel");
 	const availabilityEntry = element<HTMLButtonElement>("availability-entry");
 	let availabilitySelected: number | undefined;
-	let availabilitySignature = "";
 	function selectedEntry() {
 		if (state.phase === "ready" || !currentView().canEdit) return;
 		const participant = state.players.find(
@@ -1862,21 +2363,11 @@ function mount() {
 	}
 	function renderAvailability(view: ReturnType<typeof handballView>) {
 		const ready = state.phase === "ready";
-		if (ready) {
-			if (
-				availabilityPanel.parentElement === element("availability-context-slot")
-			)
-				element("availability-setup-slot").append(availabilityPanel);
-		} else if (
-			availabilityPanel.parentElement !== element("availability-context-slot")
-		)
-			element("availability-context-slot").append(availabilityPanel);
 		availabilityPanel.hidden =
 			!confirmed ||
 			(!ready && (!view.canEdit || availabilitySelected === undefined));
 		element("availability-ready-title").hidden = !ready;
 		element("availability-live-title").hidden = ready;
-		element("availability-picker").hidden = !ready;
 		const entrant = selectedEntry();
 		availabilityEntry.hidden = entrant === undefined;
 		availabilityEntry.disabled = availabilityEntry.hidden;
@@ -1889,9 +2380,6 @@ function mount() {
 			!view.canEdit ||
 			(state.phase !== "active-half" && state.phase !== "half-pause");
 		availabilityShortcut.disabled = availabilityShortcut.hidden;
-		const selected = ready
-			? availabilityPlayer.value
-			: String(availabilitySelected ?? "");
 		const oncourt = state.players
 			.filter(
 				(p) =>
@@ -1906,33 +2394,14 @@ function mount() {
 		const oncourtStatus = element("availability-oncourt");
 		if (oncourtStatus.textContent !== oncourt)
 			oncourtStatus.textContent = oncourt;
-		const signature = JSON.stringify(
-			state.players.map((p) => [p.id, label(p.id), p.availability]),
-		);
-		if (signature !== availabilitySignature) {
-			availabilitySignature = signature;
-			availabilityPlayer.replaceChildren(
-				new Option("Välj spelare", ""),
-				...state.players.map(
-					(p) =>
-						new Option(
-							`${label(p.id)} · ${AVAILABILITY_LABELS[state.recoveryPending ? "unknown" : p.availability]}`,
-							String(p.id),
-						),
-				),
-			);
-			if (ready) availabilityPlayer.value = selected;
-		}
-		const player = state.players.find((p) => String(p.id) === selected);
-		availabilityPlayer.disabled =
-			!ready || !view.canEdit || !confirmed || proposal !== undefined;
+		const player = state.players.find((p) => p.id === availabilitySelected);
 		for (const to of ["available", "expected", "unavailable"] as const) {
 			const button = availabilityButtons[to];
 			button.hidden = to === "expected" && state.phase !== "ready";
 			button.disabled =
+				planningPending ||
 				!view.canEdit ||
 				!confirmed ||
-				proposal !== undefined ||
 				player === undefined ||
 				player.availability === to;
 		}
@@ -1940,7 +2409,6 @@ function mount() {
 		availabilityBulk.disabled =
 			!view.canEdit ||
 			!confirmed ||
-			proposal !== undefined ||
 			!state.players.some((p) => p.availability === "unknown");
 		const availabilityCurrent = element("availability-current");
 		const message = player
@@ -1956,7 +2424,6 @@ function mount() {
 	) {
 		if (
 			!currentView().canEdit ||
-			proposal !== undefined ||
 			!ids.length ||
 			from === to ||
 			(to === "expected" && state.phase !== "ready")
@@ -1990,7 +2457,9 @@ function mount() {
 			return;
 		apply(
 			availabilityObservation(state, ids, from, to, elapsedSeconds, remove),
-			state.phase !== "ready" && ids.length === 1 ? ids[0] : undefined,
+			(state.phase !== "ready" || planningReady()) && ids.length === 1
+				? ids[0]
+				: undefined,
 		);
 	}
 	availabilityShortcut.addEventListener("click", () => {
@@ -2022,16 +2491,9 @@ function mount() {
 			entrant.id,
 		);
 	});
-	availabilityPlayer.addEventListener("change", () =>
-		renderAvailability(currentView()),
-	);
 	for (const to of ["available", "expected", "unavailable"] as const)
 		availabilityButtons[to].addEventListener("click", () => {
-			const player = state.players.find((p) =>
-				state.phase === "ready"
-					? String(p.id) === availabilityPlayer.value
-					: p.id === availabilitySelected,
-			);
+			const player = state.players.find((p) => p.id === availabilitySelected);
 			if (player) registerAvailability([player.id], player.availability, to);
 		});
 	availabilityBulk.addEventListener("click", () => {
@@ -2065,7 +2527,7 @@ function mount() {
 		profile: HandballProfile,
 	) {
 		start.textContent = view.startLabel;
-		start.disabled = !view.canStart || proposal !== undefined;
+		start.disabled = !view.canStart;
 		start.hidden = view.primaryClockAction !== "start";
 		clockReport.hidden = view.primaryClockAction !== "report";
 		clockReport.disabled = clockReport.hidden;
@@ -2106,7 +2568,7 @@ function mount() {
 			cancelSelection.parentElement === availabilityEntry.parentElement
 		)
 			element("attack-suggest").after(cancelSelection);
-		keeper.disabled = !view.canEdit || proposal !== undefined;
+		keeper.disabled = !view.canEdit;
 		const senior = profile.substitutions === "exit-order";
 		exitOrder.disabled = !view.canObserve;
 		for (const select of [possession, exception]) {
@@ -2115,7 +2577,7 @@ function mount() {
 			element(`${select.id}-field`).hidden = senior;
 		}
 		element("roster-notice").textContent = view.rosterPending
-			? "Bekräfta matchprofil och antal spelare med Skapa lag under Start."
+			? "Bekräfta matchprofil och antal spelare med Skapa lag under Planera."
 			: view.canSetup && !view.canStart
 				? `${AVAILABILITY_TEXT.prepareLineup} Välj minst ${profile.minStartingPlayers} spelare och ${profile.kickoffGoalkeeper === "explicit-empty-allowed" ? "en målvakt eller tomt mål" : "en målvakt"} för matchstart.`
 				: "";
@@ -2222,6 +2684,285 @@ function mount() {
 					: last;
 		}
 	}
+	const plannedLabels = {
+		unknown: "Okänd",
+		available: "Tillgänglig",
+		uncertain: "Osäker",
+		"expected-later": "Kommer senare",
+		"leaving-early": "Går tidigare",
+		unavailable: "Ej tillgänglig",
+	} as const;
+	const planParticipation = element<HTMLSelectElement>("plan-participation");
+	planParticipation.replaceChildren(
+		...Object.entries(plannedLabels).map(
+			([id, value]) => new Option(value, id),
+		),
+	);
+	const planSelected = () => availabilitySelected;
+	function editDraft(
+		edit: Parameters<typeof editMatchPlanDraft>[1],
+		focusId?: number,
+	) {
+		if (
+			!matchDraft ||
+			!planningReady() ||
+			planningPending ||
+			!currentView().canEdit
+		)
+			return;
+		try {
+			const previous = matchDraft;
+			matchDraft = editMatchPlanDraft(previous, edit);
+			draftAttack = reconcilePlan(
+				draftAttack,
+				matchDraft,
+				previous,
+				getHandballProfile(state.profileId).kickoffGoalkeeper ===
+					"explicit-empty-allowed",
+			);
+			if (edit.type === "suggest") draftAttack = startingAttackPlan(matchDraft);
+			showError();
+			render(focusId);
+		} catch {
+			showError("Kontrollera planerad tillgänglighet och lediga platser.");
+		}
+	}
+	function renderPlanning() {
+		const ready = state.phase === "ready" && confirmed;
+		const section = element("lineup-title").closest(".lineup-panel");
+		if (!section) throw new Error("Missing court board");
+		const slot = element(ready ? "planning-board-slot" : "live-board-slot");
+		if (section.parentElement !== slot) slot.append(section);
+		const startSlot = element(
+			ready ? "planning-start-slot" : "live-start-slot",
+		);
+		if (start.parentElement !== startSlot) startSlot.append(start);
+		const errorSlot = ready
+			? element("planning-actions")
+			: element("clock-options").parentElement;
+		if (errorSlot && error.parentElement !== errorSlot) errorSlot.append(error);
+		element("observation-options").hidden = ready;
+		element("remove").hidden = ready;
+		for (const id of ["planning-actions", "planning-confirm"])
+			element(id).hidden = !ready;
+		element("plan-player-context").hidden =
+			!ready || planSelected() === undefined;
+		if (!ready || !matchDraft) {
+			const field = keeper.closest<HTMLElement>(".field");
+			if (field) field.hidden = ready;
+			if (ready) {
+				for (const id of [
+					"plan-bulk",
+					"plan-suggest",
+					"plan-empty-keeper",
+					"plan-apply",
+					"plan-cancel",
+				])
+					element<HTMLButtonElement>(id).disabled = true;
+				start.disabled = true;
+				element("planning-status").textContent =
+					"Planering är inte tillgänglig för denna sparade match. Skapa ett nytt lag.";
+			}
+			return;
+		}
+		const selected = planSelected();
+		if (selected !== undefined) {
+			element("plan-player-name").textContent = label(selected);
+			const participation = matchDraft.participation[selected];
+			if (participation === undefined)
+				throw new Error("Missing planned participant");
+			planParticipation.value = participation;
+			element<HTMLButtonElement>("plan-keeper").disabled =
+				planningPending ||
+				!plannedForLineup(matchDraft.participation[selected]);
+			const move = element<HTMLButtonElement>("plan-move");
+			move.textContent = matchDraft.lineup.includes(selected)
+				? "Flytta till bänken"
+				: "Placera på plan";
+			move.disabled =
+				planningPending ||
+				!plannedForLineup(matchDraft.participation[selected]);
+		}
+		const applied = isPlanApplied();
+		const history = currentPlanHistory();
+		const valid =
+			history !== undefined &&
+			["accepted", "unchanged"].includes(
+				applyMatchPlan(history, matchDraft.scope.matchId, state, matchDraft)
+					.kind,
+			);
+		element("planning-status").textContent = applied
+			? "Tillämpad plan"
+			: "Planerad uppställning · Ej tillämpad";
+		const apply = element<HTMLButtonElement>("plan-apply");
+		apply.disabled =
+			planningPending ||
+			applied ||
+			!valid ||
+			!matchDraftIntent ||
+			!currentView().canEdit;
+		apply.textContent =
+			matchDraft.prior === 0 ? "Tillämpa plan" : "Tillämpa ändringar";
+		element<HTMLButtonElement>("plan-cancel").disabled =
+			applied || planningPending;
+		element<HTMLButtonElement>("plan-bulk").disabled =
+			planningPending ||
+			!matchDraft.scope.roster.some(
+				(id) => matchDraft?.participation[id] === "unknown",
+			);
+		element<HTMLButtonElement>("plan-suggest").disabled =
+			planningPending ||
+			!hasObservedStartingKeeper(
+				getHandballProfile(state.profileId),
+				matchDraft.goalkeeper,
+			);
+		start.disabled = planningPending || !applied || !currentView().canEdit;
+		start.hidden = false;
+		if (currentView().canEdit) element("roster-notice").textContent = "";
+
+		element("availability-ready-title").textContent =
+			"Observerad tillgänglighet";
+
+		const field = keeper.closest<HTMLElement>(".field");
+		if (field) field.hidden = true;
+		element<HTMLButtonElement>("plan-empty-keeper").hidden =
+			getHandballProfile(state.profileId).kickoffGoalkeeper !==
+			"explicit-empty-allowed";
+		element<HTMLButtonElement>("plan-empty-keeper").disabled = planningPending;
+		const status = element("planning-status");
+		status.textContent = `${applied ? "Tillämpad plan" : "Planerad uppställning · Ej tillämpad"} · ${matchDraft.lineup.length}/${getHandballProfile(state.profileId).onCourt}`;
+		const replace = element<HTMLButtonElement>("plan-replace-member");
+		replace.disabled =
+			planningPending || !isPlanApplied() || selected === undefined;
+		element("plan-replacement-name-field").hidden = !named();
+		if (legacyPlanning) {
+			element<HTMLButtonElement>("availability-bulk").disabled = true;
+			for (const button of Object.values(availabilityButtons))
+				button.disabled = true;
+			status.textContent +=
+				" · Tillämpa plan innan du registrerar ny tillgänglighet";
+		}
+	}
+	element("plan-bulk").addEventListener("click", () => {
+		if (!matchDraft || planningPending || !currentView().canEdit) return;
+		for (const id of matchDraft.scope.roster)
+			if (matchDraft.participation[id] === "unknown")
+				matchDraft = editMatchPlanDraft(matchDraft, {
+					type: "participation",
+					player: id,
+					status: "available",
+				});
+		render();
+	});
+	planParticipation.addEventListener("change", () => {
+		const player = planSelected();
+		if (
+			player === undefined ||
+			!Object.keys(plannedLabels).includes(planParticipation.value)
+		)
+			return;
+		editDraft(
+			{
+				type: "participation",
+				player,
+				status: planParticipation.value as keyof typeof plannedLabels,
+			},
+			player,
+		);
+	});
+	element("plan-keeper").addEventListener("click", () => {
+		const player = planSelected();
+		if (player !== undefined) editDraft({ type: "keeper", player }, player);
+	});
+	element("plan-move").addEventListener("click", () => {
+		const player = planSelected();
+		if (player !== undefined && matchDraft)
+			editDraft(
+				matchDraft.lineup.includes(player)
+					? { type: "lineup", outgoing: player }
+					: { type: "lineup", incoming: player },
+				player,
+			);
+	});
+	element("plan-empty-keeper").addEventListener("click", () =>
+		editDraft({ type: "keeper", player: "empty" }),
+	);
+	element("plan-suggest").addEventListener("click", () =>
+		editDraft({ type: "suggest" }),
+	);
+	element("plan-cancel").addEventListener("click", () => {
+		if (!planningPending) {
+			restorePlanningDraft();
+			render();
+		}
+	});
+	element("plan-replace-member").addEventListener("click", async () => {
+		const selected = planSelected();
+		if (
+			selected === undefined ||
+			!planningRecovery ||
+			planningRecord?.planning.status !== "valid" ||
+			planningPending ||
+			!isPlanApplied()
+		)
+			return;
+		const history = planningRecord.planning.history;
+		const incoming =
+			Math.max(
+				...history.initialRoster,
+				...history.amendments.map((fact) => fact.incoming),
+			) + 1;
+		const nameField = element<HTMLInputElement>("plan-replacement-name");
+		const name = nameField.value.trim();
+		if (named() && (name.length === 0 || name.length > 40)) {
+			showError("Ange ett namn för ersättaren (1–40 tecken).");
+			return;
+		}
+		const token = planningRecovery.captureIntent();
+		if (
+			!window.confirm(
+				`Ersätt ${label(selected)} med spelare ${incoming}? Planen måste tillämpas igen.`,
+			)
+		)
+			return;
+		if (
+			await commitPlanning(
+				planningRecovery.stageAmend(selected, incoming, token),
+			)
+		) {
+			if (named()) {
+				nameById.set(incoming, name);
+				names = state.players.map(({ id }) => {
+					const current = nameById.get(id);
+					if (current === undefined) throw new Error("Missing name");
+					return current;
+				});
+				draft = [...names];
+				renderNameFields();
+			}
+			nameField.value = "";
+			availabilitySelected = incoming;
+			restorePlanningDraft();
+			render(incoming);
+		}
+	});
+	element("plan-apply").addEventListener("click", async () => {
+		if (
+			!planningRecovery ||
+			!matchDraft ||
+			!matchDraftIntent ||
+			planningPending ||
+			!currentView().canEdit
+		)
+			return;
+		if (
+			await commitPlanning(
+				planningRecovery.stagePlan(matchDraft, draftAttack, matchDraftIntent),
+			)
+		)
+			restorePlanningDraft();
+		render();
+	});
 	function render(focusId?: number, announceEvent = false) {
 		recoveryButtons();
 		renderRecoverySync();
@@ -2286,6 +3027,10 @@ function mount() {
 		element("deviation-label").textContent = senior
 			? "Avvikelse (utträdesordning)"
 			: "Avvikelse";
+		element("accepted-plan-count").textContent =
+			planningRecord?.planning.status === "valid"
+				? String(planningRecord.planning.history.revisions.length)
+				: "—";
 		element("measured").textContent = view.measured;
 		element("unknown-keeper").textContent = view.unknownGoalkeeper;
 		element("quality").textContent = view.reportQuality;
@@ -2327,17 +3072,17 @@ function mount() {
 		);
 		keeper.value = String(state.goalkeeper);
 		element("keeper-status").textContent =
-			`Målvakt: ${view.goalkeeperLabel}${typeof state.goalkeeper === "number" && names.length ? ` · ${names[state.goalkeeper - 1]}` : ""}`;
-		renderStartingProposal(view);
-		const planned = proposal?.draft;
+			`Målvakt: ${view.goalkeeperLabel}${typeof state.goalkeeper === "number" && nameById.has(state.goalkeeper) ? ` · ${nameById.get(state.goalkeeper)}` : ""}`;
+		const planned = planningReady() ? matchDraft : undefined;
+		if (planned) attack.projectDraft(draftAttack);
 		const displayedLineup = planned?.lineup ?? state.lineup;
-		const boardLocation = planned ? "föreslagen startuppställning" : "på plan";
+		const boardLocation = planned ? "planerad uppställning" : "på plan";
 		element("on-court-title").textContent = planned
-			? "Föreslagen startuppställning"
+			? "Planerad uppställning"
 			: "På plan";
 		element("keeper-status").hidden = planned !== undefined;
 		element("bench-title").textContent = planned
-			? "Föreslagen bänk"
+			? "Planerad bänk"
 			: "Tillgänglig bänk";
 		const board = element("on-court");
 		board.toggleAttribute("data-planned", planned !== undefined);
@@ -2350,10 +3095,13 @@ function mount() {
 			button.dataset.playerId = String(id);
 			const player = state.players.find((p) => p.id === id);
 			if (player) {
+				const plannedStatus = matchDraft?.participation[id];
 				const availability =
-					AVAILABILITY_LABELS[
-						state.recoveryPending ? "unknown" : player.availability
-					];
+					planningReady() && plannedStatus !== undefined
+						? plannedLabels[plannedStatus]
+						: AVAILABILITY_LABELS[
+								state.recoveryPending ? "unknown" : player.availability
+							];
 				if (onCourt) button.setAttribute("aria-description", availability);
 				else {
 					const badge = document.createElement("small");
@@ -2364,7 +3112,7 @@ function mount() {
 			}
 			button.setAttribute(
 				"aria-label",
-				`${button.textContent} ${onCourt ? boardLocation : planned && player?.availability === "available" ? "föreslagen bänk" : "utanför plan"}`,
+				`${button.textContent} ${onCourt ? boardLocation : planningReady() && plannedForLineup(matchDraft?.participation[id]) ? "planerad bänk" : planned && player?.availability === "available" ? "föreslagen bänk" : "utanför plan"}`,
 			);
 			const ready = state.phase === "ready";
 			const eligible =
@@ -2375,7 +3123,7 @@ function mount() {
 					String(outgoing === id || availabilitySelected === id),
 				);
 			else {
-				if (!ready)
+				if (!ready || planningReady())
 					button.setAttribute(
 						"aria-pressed",
 						String(availabilitySelected === id),
@@ -2384,16 +3132,53 @@ function mount() {
 					button.dataset.incomingChoice = "true";
 			}
 			button.disabled =
+				planningPending ||
 				!view.canEdit ||
-				planned !== undefined ||
-				(ready &&
-					!onCourt &&
-					outgoing === undefined &&
-					state.lineup.length >= profile.onCourt);
+				(!planningReady() &&
+					(planned !== undefined ||
+						(ready &&
+							!onCourt &&
+							outgoing === undefined &&
+							state.lineup.length >= profile.onCourt)));
 			button.addEventListener("click", (event) => {
 				if (
+					planningReady() &&
+					matchDraft &&
+					!planningPending &&
+					button.isConnected
+				) {
+					const selected = planSelected();
+					if (
+						selected !== undefined &&
+						selected !== id &&
+						matchDraft.lineup.includes(selected) &&
+						!onCourt &&
+						plannedForLineup(matchDraft.participation[id])
+					) {
+						availabilitySelected = id;
+						editDraft({ type: "lineup", outgoing: selected, incoming: id }, id);
+					} else if (
+						selected !== undefined &&
+						selected !== id &&
+						onCourt &&
+						matchDraft.lineup.includes(selected)
+					) {
+						draftAttack = exchangePlayers(
+							draftAttack,
+							matchDraft,
+							selected,
+							id,
+						);
+						availabilitySelected = undefined;
+						render(id);
+					} else {
+						availabilitySelected = selected === id ? undefined : id;
+						render(id);
+					}
+					return;
+				}
+				if (
 					!button.isConnected ||
-					proposal !== undefined ||
 					!currentView().canEdit ||
 					state.lineup.includes(id) !== onCourt
 				)
@@ -2431,7 +3216,7 @@ function mount() {
 			return button;
 		}
 		const layout = planned
-			? courtDisplay(planned, startingAttackPlan(planned))
+			? courtDisplay(planned, draftAttack)
 			: attack.layout();
 		function place(
 			marker: HTMLElement,
@@ -2459,7 +3244,7 @@ function mount() {
 				roleBadge.textContent = role;
 				// Keep text tokens separated for accessible label matching, even in a grid.
 				button.replaceChildren(number, " ", roleBadge);
-				const name = playerName(id, names);
+				const name = nameById.get(id);
 				button.setAttribute(
 					"aria-label",
 					`Spelare ${id} ${role}${name === undefined ? "" : ` ${name}`} ${boardLocation}`,
@@ -2474,9 +3259,9 @@ function mount() {
 				return place(button, position);
 			}),
 			...layout.emptyRoles.map((position) => {
-				const selectedPlayer = outgoing;
+				const selectedPlayer = planningReady() ? planSelected() : outgoing;
 				const editable =
-					planned === undefined &&
+					(planned === undefined || planningReady()) &&
 					selectedPlayer !== undefined &&
 					attack.canMove(selectedPlayer);
 				const marker = document.createElement(editable ? "button" : "span");
@@ -2491,7 +3276,8 @@ function mount() {
 					marker.addEventListener("click", () => {
 						if (
 							selectedPlayer === undefined ||
-							outgoing !== selectedPlayer ||
+							(planningReady() ? planSelected() : outgoing) !==
+								selectedPlayer ||
 							!attack.move(selectedPlayer, position)
 						)
 							return;
@@ -2516,8 +3302,10 @@ function mount() {
 		const outside = (confirmed ? state.players : []).filter(
 			({ id }) => !displayedLineup.includes(id),
 		);
-		const eligible = outside.filter(
-			(p) => !state.recoveryPending && p.availability === "available",
+		const eligible = outside.filter((p) =>
+			planningReady() && matchDraft
+				? plannedForLineup(matchDraft.participation[p.id])
+				: !state.recoveryPending && p.availability === "available",
 		);
 		const notEligible = outside.filter((p) => !eligible.includes(p));
 		bench.replaceChildren(...eligible.map(({ id }) => playerButton(id, false)));
@@ -2571,15 +3359,10 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		renderAvailability(view);
 		renderReview(view);
 		attack.render();
-		element("attack-message").hidden = planned !== undefined;
-		element("attack-toggle").hidden = planned !== undefined;
-		if (planned) {
-			element<HTMLButtonElement>("tactical-restart").disabled = true;
-			element("attack-suggest").hidden = true;
-			element("attack-legend").hidden = true;
-			element("attack-plan").hidden = true;
-		}
+		element("attack-message").hidden = false;
+		element("attack-toggle").hidden = false;
 		renderLineupTime();
+		renderPlanning();
 		if (focusId !== undefined) {
 			const button = [
 				...board.querySelectorAll("button"),
@@ -2600,12 +3383,14 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 				!cancelSelection.hidden
 			)
 				cancelSelection.focus({ preventScroll: true });
-			else if (
-				focused.closest("#availability-panel") &&
-				!availabilityPlayer.disabled
-			)
-				availabilityPlayer.focus();
-			else if (focused.closest("#start-panel")) {
+			else if (focused.closest("#planning-board-slot")) {
+				const target = !start.disabled
+					? start
+					: element("planning-board-slot").querySelector<HTMLButtonElement>(
+							"button[data-player-id]:not(:disabled)",
+						);
+				target?.focus({ preventScroll: true });
+			} else if (focused.closest("#start-panel")) {
 				if (named() && !newName.disabled) newName.focus();
 				else if (!count.disabled) count.focus();
 				else element("start-tab").focus();
@@ -2628,71 +3413,95 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			);
 		return elapsed;
 	}
-	function apply(
+	async function apply(
 		action: HandballAction,
 		focusId?: number,
-		startingProposal = false,
+		kickoff?: "kickoff" | "observed-kickoff",
 	) {
+		if (
+			planningPending ||
+			(state.phase === "ready" && (!planningReady() || legacyPlanning))
+		)
+			return;
 		const previous = state;
 		const previousElapsed = state.elapsedSeconds;
 		let savedAvailability = false;
-		try {
-			const next = applyHandballAction(state, action);
-			const changedLineup =
-				next.goalkeeper !== state.goalkeeper ||
-				next.lineup.length !== state.lineup.length ||
-				next.lineup.some((id, i) => id !== state.lineup[i]);
-			if (action.type === "observe-availability" && saving) {
-				try {
-					if (!journal || !lease) throw new Error("Missing journal");
-					const prospectiveJournal = appendHandballJournal(journal, action);
-					const plan = changedLineup
-						? reconcilePlan(
-								attack.getPlan(),
-								next,
-								previous,
-								getHandballProfile(state.profileId).kickoffGoalkeeper ===
-									"explicit-empty-allowed",
-							)
-						: attack.getPlan();
-					const raw = encodeHandballSnapshot(
-						recoverySnapshot(plan, attack.recoveryAudit(), prospectiveJournal),
-						next,
-					);
-					const result = lease.write(raw);
-					if (result.kind !== "written") {
-						if (result.kind === "unavailable")
-							pauseRecovery(AVAILABILITY_TEXT.storageFailure);
-						showError(AVAILABILITY_TEXT.storageFailure);
+		if (planningRecovery) {
+			const intent = planningRecovery.captureIntent();
+			const result = kickoff
+				? planningRecovery.stageKickoff(kickoff, intent)
+				: planningRecovery.stageObserved(action, intent);
+			if (!(await commitPlanning(result))) {
+				if (action.type === "observe-availability")
+					showError(AVAILABILITY_TEXT.storageFailure);
+				render();
+				return;
+			}
+			if (kickoff) {
+				matchDraft = undefined;
+				matchDraftIntent = undefined;
+				selectView("match", "heading");
+			}
+		} else
+			try {
+				const next = applyHandballAction(state, action);
+				const changedLineup =
+					next.goalkeeper !== state.goalkeeper ||
+					next.lineup.length !== state.lineup.length ||
+					next.lineup.some((id, i) => id !== state.lineup[i]);
+				if (action.type === "observe-availability" && saving) {
+					try {
+						if (!journal || !lease) throw new Error("Missing journal");
+						const prospectiveJournal = appendHandballJournal(journal, action);
+						const plan = changedLineup
+							? reconcilePlan(
+									attack.getPlan(),
+									next,
+									previous,
+									getHandballProfile(state.profileId).kickoffGoalkeeper ===
+										"explicit-empty-allowed",
+								)
+							: attack.getPlan();
+						const raw = encodeHandballSnapshot(
+							recoverySnapshot(
+								plan,
+								attack.recoveryAudit(),
+								prospectiveJournal,
+							),
+							next,
+						);
+						const result = lease.write(raw);
+						if (result.kind !== "written") {
+							if (result.kind === "unavailable")
+								pauseRecovery(AVAILABILITY_TEXT.storageFailure);
+							showError(AVAILABILITY_TEXT.storageFailure);
+							return;
+						}
+						savedAvailability = true;
+						lastSavedRaw = raw;
+					} catch {
+						showError(AVAILABILITY_TEXT.capacity);
 						return;
 					}
-					savedAvailability = true;
-					lastSavedRaw = raw;
-				} catch {
-					showError(AVAILABILITY_TEXT.capacity);
-					return;
 				}
-			}
-			state = next;
-			recordAction(action);
-			if (startingProposal) {
-				attack.acceptStartingProposal();
-				proposal = undefined;
-			} else if (action.type !== "observe-availability" || changedLineup)
-				attack.reconcile(
-					action.type === "set-lineup" || action.type === "observe-availability"
-						? previous
-						: undefined,
+				state = next;
+				recordAction(action);
+				if (action.type !== "observe-availability" || changedLineup)
+					attack.reconcile(
+						action.type === "set-lineup" ||
+							action.type === "observe-availability"
+							? previous
+							: undefined,
+					);
+			} catch {
+				showError(
+					action.type === "observe-availability"
+						? AVAILABILITY_TEXT.unavailable
+						: "Händelsen kunde inte registreras. Kontrollera aktuell tid, laguppställning och klockstatus. Använd Korrigera klockan vid en avvikande tid.",
 				);
-		} catch {
-			showError(
-				action.type === "observe-availability"
-					? AVAILABILITY_TEXT.unavailable
-					: "Händelsen kunde inte registreras. Kontrollera aktuell tid, laguppställning och klockstatus. Använd Korrigera klockan vid en avvikande tid.",
-			);
-			keeper.value = String(state.goalkeeper);
-			return;
-		}
+				keeper.value = String(state.goalkeeper);
+				return;
+			}
 		if (
 			action.type !== "observe-availability" ||
 			action.remove ||
@@ -2702,9 +3511,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			clearObservationInputs();
 		}
 		const keepContext =
-			action.type === "observe-availability" &&
-			state.phase !== "ready" &&
-			focusId !== undefined;
+			action.type === "observe-availability" && focusId !== undefined;
 		availabilitySelected = keepContext ? focusId : undefined;
 		if (
 			state.phase !== "active-half" ||
@@ -2748,6 +3555,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		);
 		if (keepContext && !cancelSelection.disabled)
 			cancelSelection.focus({ preventScroll: true });
+		if (kickoff) official.focus({ preventScroll: true });
 		if (savedAvailability) recoveryMessage("Match sparad på enheten.");
 		else saveRecovery();
 	}
@@ -2799,7 +3607,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			}),
 		);
 	}
-	element("recovery-sync-apply").addEventListener("click", () => {
+	element("recovery-sync-apply").addEventListener("click", async () => {
 		if (!state.recoveryPending) return;
 		const elapsedSeconds = parseOfficialTime(
 			element<HTMLInputElement>("recovery-time").value,
@@ -2830,7 +3638,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 			);
 			return;
 		}
-		apply({
+		await apply({
 			type: "recover-sync",
 			elapsedSeconds,
 			half,
@@ -2858,10 +3666,8 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		lineup: readonly number[],
 		requestedKeeper: HandballSession["goalkeeper"],
 		focusId?: number,
-		startingProposal = false,
 	) {
-		if (!currentView().canEdit || (proposal !== undefined && !startingProposal))
-			return;
+		if (planningPending || planningReady() || !currentView().canEdit) return;
 		const elapsedSeconds = observedTime();
 		if (elapsedSeconds === undefined) {
 			keeper.value = String(state.goalkeeper);
@@ -2901,72 +3707,62 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		apply(
 			{ type: "set-lineup", lineup, goalkeeper, elapsedSeconds, observation },
 			focusId,
-			startingProposal,
 		);
 	}
-	proposalKeeper.addEventListener("change", () => render());
-	proposeStart.addEventListener("click", () => {
-		if (
-			proposeStart.disabled ||
-			state.phase !== "ready" ||
-			!currentView().canEdit
-		)
-			return;
-		proposal = {
-			base: state,
-			draft: suggestStartingLineup(state, Number(proposalKeeper.value)),
-		};
-		outgoing = undefined;
-		availabilitySelected = undefined;
+	async function changeReview(settings: HandballReviewSettings) {
+		if (planningPending) return;
+		outgoing = availabilitySelected = undefined;
 		clearObservationInputs();
-		render();
-		applyStartProposal.focus({ preventScroll: true });
-	});
-	cancelStartProposal.addEventListener("click", () => {
-		proposal = undefined;
-		render();
-		proposeStart.focus({ preventScroll: true });
-	});
-	applyStartProposal.addEventListener("click", () => {
 		if (
-			proposal === undefined ||
-			proposal.base !== state ||
-			state.phase !== "ready" ||
-			!currentView().canEdit
-		)
+			planningRecovery &&
+			!(await commitPlanning(
+				planningRecovery.stageReview(
+					settings,
+					planningRecovery.captureIntent(),
+				),
+			))
+		) {
+			render();
 			return;
-		const draft = proposal.draft;
-		updateLineup(draft.lineup, draft.goalkeeper, undefined, true);
-		if (proposal === undefined) proposeStart.focus({ preventScroll: true });
-	});
-	reviewToggle.addEventListener("click", () => {
-		if (reviewToggle.disabled) return;
-		reviewEnabled = !reviewEnabled;
-		reviewInterval.value = "";
-		reviewSchedule = undefined;
-		estimateEnabled = false;
+		}
+		reviewEnabled = settings.enabled;
+		reviewSchedule =
+			settings.intervalMinutes === null
+				? undefined
+				: createReviewSchedule(state, settings.intervalMinutes);
+		reviewInterval.value =
+			settings.intervalMinutes === null ? "" : String(settings.intervalMinutes);
+		estimateEnabled = settings.estimateEnabled;
 		estimateSyncedAt = undefined;
-		renderReview(currentView());
+		render();
 		saveRecovery();
+	}
+	reviewToggle.addEventListener("click", async () => {
+		if (reviewToggle.disabled) return;
+		await changeReview({
+			enabled: !reviewEnabled,
+			intervalMinutes: null,
+			estimateEnabled: false,
+		});
 		if (reviewEnabled) reviewInterval.focus();
 	});
 	reviewInterval.addEventListener("change", () => {
 		if (!reviewEnabled || reviewInterval.disabled) return;
-		reviewSchedule =
-			reviewInterval.value === ""
-				? undefined
-				: createReviewSchedule(state, Number(reviewInterval.value));
-		estimateSyncedAt = undefined;
-		if (reviewSchedule === undefined) estimateEnabled = false;
-		renderReview(currentView());
-		saveRecovery();
+		const intervalMinutes =
+			reviewInterval.value === "" ? null : Number(reviewInterval.value);
+		void changeReview({
+			enabled: true,
+			intervalMinutes,
+			estimateEnabled: intervalMinutes !== null && estimateEnabled,
+		});
 	});
 	estimateToggle.addEventListener("click", () => {
-		if (estimateToggle.disabled) return;
-		estimateEnabled = !estimateEnabled;
-		estimateSyncedAt = undefined;
-		renderEstimate();
-		saveRecovery();
+		if (estimateToggle.disabled || !reviewSchedule) return;
+		void changeReview({
+			enabled: reviewEnabled,
+			intervalMinutes: reviewSchedule.intervalSeconds / 60,
+			estimateEnabled: !estimateEnabled,
+		});
 	});
 	document.addEventListener("visibilitychange", () => {
 		clearEventAnnouncement();
@@ -3090,67 +3886,119 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		}
 		render();
 	});
-	element<HTMLFormElement>("roster").addEventListener("submit", (event) => {
-		event.preventDefault();
-		if (state.phase !== "ready" || !profileChoice.checkValidity()) return;
-		if (named() && newName.value !== "") {
-			showRosterError(
-				"Lägg till spelaren eller töm namnfältet innan du skapar laget.",
-			);
-			return;
-		}
-		if (!currentView().rosterPending) {
-			selectView("match", "heading");
-			return;
-		}
-		if (saving) {
-			showRosterError(
-				"Pausa sparning eller radera den sparade matchen innan du skapar ett nytt lag.",
-			);
-			return;
-		}
-		try {
-			const profile = getHandballProfile(profileChoice.value);
-			const nextNames = proposedNames();
-			state = newSession(rosterSize(), profile.id);
-			lastSavedRaw = undefined;
-			journal = beginHandballJournal(state);
-			let matchId: string | null = null;
-			try {
-				const candidate = globalThis.crypto?.randomUUID?.();
-				if (isHandballIdentity(candidate)) matchId = candidate;
-			} catch {
-				// Secure identity is optional; do not fabricate one.
+	element<HTMLFormElement>("roster").addEventListener(
+		"submit",
+		async (event) => {
+			event.preventDefault();
+			if (
+				planningPending ||
+				state.phase !== "ready" ||
+				!profileChoice.checkValidity()
+			)
+				return;
+			if (named() && newName.value !== "") {
+				showRosterError(
+					"Lägg till spelaren eller töm namnfältet innan du skapar laget.",
+				);
+				return;
 			}
-			identity = { version: 2, matchId };
-			names = nextNames;
-			confirmed = true;
-			draft = [...names];
-			newName.value = "";
-			renderNameFields();
-			attack.reset();
-			proposalRoster = undefined;
-			availabilityPlayer.value = "";
-			availabilitySelected = undefined;
-			availabilitySignature = "";
-			proposal = undefined;
-			reviewProfile = undefined;
-		} catch {
-			showRosterError(
-				"Välj en giltig matchprofil, antal spelare och giltiga namn (1–40 tecken).",
-			);
-			return;
-		}
-		outgoing = undefined;
-		showError();
-		showRosterError();
-		render();
-		saveRecovery();
-		selectView("match", "heading");
-	});
+			if (!currentView().rosterPending) {
+				selectView(planningReady() ? "start" : "match", "heading");
+				return;
+			}
+			if (saving) {
+				showRosterError(
+					"Pausa sparning eller radera den sparade matchen innan du skapar ett nytt lag.",
+				);
+				return;
+			}
+			try {
+				const profile = getHandballProfile(profileChoice.value);
+				const nextNames = proposedNames();
+				const next = newSession(rosterSize(), profile.id);
+				let matchId: string | null = null;
+				try {
+					const candidate = globalThis.crypto?.randomUUID?.();
+					if (isHandballIdentity(candidate)) matchId = candidate;
+				} catch {
+					// Secure identity is optional; do not fabricate one.
+				}
+				let seeded: Awaited<ReturnType<typeof seedPlanning>>;
+				if (matchId) {
+					planningPending = true;
+					try {
+						seeded = await seedPlanning(next, matchId);
+					} finally {
+						planningPending = false;
+					}
+					if (!seeded) {
+						showRosterError(
+							"Kunde inte skapa en verifierad matchplan. Försök igen.",
+						);
+						return;
+					}
+				}
+				state = next;
+				lastSavedRaw = undefined;
+				journal = beginHandballJournal(next);
+				planningRecovery = seeded?.owner;
+				planningRecord = undefined;
+				legacyPlanning = undefined;
+				matchDraft = undefined;
+				identity = { version: 2, matchId };
+				names = nextNames;
+				nameById.clear();
+				state.players.forEach(({ id }, index) => {
+					const name = nextNames[index];
+					if (name !== undefined) nameById.set(id, name);
+				});
+				confirmed = true;
+				draft = [...names];
+				newName.value = "";
+				renderNameFields();
+				attack.reset();
+
+				availabilitySelected = undefined;
+
+				reviewProfile = undefined;
+				if (seeded) {
+					publishPlanning(seeded.record);
+					restorePlanningDraft();
+				}
+			} catch {
+				showRosterError(
+					"Välj en giltig matchprofil, antal spelare och giltiga namn (1–40 tecken).",
+				);
+				return;
+			}
+			outgoing = undefined;
+			showError();
+			showRosterError();
+			render();
+			saveRecovery();
+			selectView("start", "heading");
+		},
+	);
 	clockReport.addEventListener("click", () => selectView("report", "heading"));
 	start.addEventListener("click", () => {
-		if (!currentView().canStart || proposal !== undefined) return;
+		if (planningReady() && matchDraft) {
+			if (planningPending || !isPlanApplied() || !currentView().canEdit) return;
+			const assessment = assessAvailability(state, matchDraft.lineup);
+			if (
+				assessment !== "confirmed-at-time" &&
+				!window.confirm(
+					`${ELIGIBILITY_LABELS[assessment]}. ${AVAILABILITY_TEXT.kickoff}`,
+				)
+			)
+				return;
+			void apply(
+				{ type: "start-half", elapsedSeconds: 0 },
+				undefined,
+				assessment === "confirmed-at-time" ? "kickoff" : "observed-kickoff",
+			);
+			return;
+		}
+		if (state.phase === "ready" || !currentView().canStart) return;
 		const assessment = assessAvailability(state, state.lineup);
 		if (
 			assessment !== "confirmed-at-time" &&

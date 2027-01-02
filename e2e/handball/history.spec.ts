@@ -4,6 +4,7 @@ import { resolveHistoryScope } from "../../src/shared/recoveryScope.js";
 import { MAX_HANDBALL_HISTORY_CHARACTERS } from "../../src/sports/handball/handballStatistics.js";
 import { parseHandballHistoryEnvelope } from "../../src/sports/handball/historyEnvelope.js";
 import { canonicalHandballFixture } from "./canonicalFixture.js";
+import { planCurrentRoster } from "./prepareMatch.js";
 
 const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
@@ -64,16 +65,13 @@ test("official match history preserves coverage, scoped filters and exact retrie
 	expect(await stored(page)).toBeUndefined();
 	await open(page);
 	await createScope(page);
-	await tab(page, "Start");
+	await tab(page, "Planera");
 	await page
 		.getByLabel("Matchprofil", { exact: true })
 		.selectOption({ label: "U11" });
 	await page.getByLabel("Antal spelare").fill("8");
 	await click(page, "Skapa lag");
-	await page.locator("#availability-bulk").click();
-	for (let id = 1; id <= 7; id++)
-		await click(page, `Spelare ${id} Tillgänglig utanför plan`);
-	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
+	await planCurrentRoster(page);
 	await page.locator("#start").click();
 	await page.locator("#official-time").fill("20:00");
 	await click(page, "Avsluta halvlek");

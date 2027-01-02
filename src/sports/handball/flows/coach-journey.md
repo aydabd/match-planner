@@ -11,57 +11,62 @@ sequenceDiagram
     actor C as Coach
     participant U as Match UI (entrypoint.ts)
     participant D as matchSession.ts
-    participant J as Recovery journal
+    participant P as matchPlan.ts
+    participant R as planningRecovery.ts
+    participant L as Local recovery lease
 
     C->>U: H01 Select profile and confirm roster
-    alt Invalid profile, roster or pending name
-        U-->>C: Stay on Start, show validation when applicable
-    else Existing local saving prevents new roster
-        U-->>C: Pause or delete saving first
-    else Valid new roster
-        U->>D: createHandballSession with numeric player slots
-        D-->>U: Ready session, unknown availability
-        U->>J: beginHandballJournal
-        U-->>C: Match view, confirm availability
-    else Roster unchanged
-        U-->>C: Match view preserves existing preparation
+    alt Invalid profile, roster or active saving
+        U-->>C: Stay on Planera and show validation
+    else Verified new roster
+        U->>D: createHandballSession
+        U->>R: stageSeed and commit, local only
+        R-->>U: Acknowledged numeric match, unknown attendance
+        U-->>C: Show empty planning board
+    else Unchanged roster
+        U-->>C: Preserve preparation
     end
-    C->>U: H02 Confirm player status or remaining unknown players
-    U->>D: availabilityObservation
-    D-->>U: Captured action
-    U->>U: Apply and render availability (H05)
-    alt Coach requests starting proposal (optional)
-        C->>U: Select available keeper and request proposal
-        U->>D: suggestStartingLineup
-        D-->>U: Proposed players and keeper
-        U->>U: Project startingAttackPlan and courtDisplay without writes
-        U-->>C: Show planned board, lock actual lineup edits and kickoff until apply or cancel
-        alt Coach accepts current proposal
-            U->>D: applyHandballAction(set-lineup)
-            D-->>U: Committed ready lineup, no match event
-        else Cancelled or stale proposal
-            U-->>C: Restore current board, no proposal applied
+    C->>U: H02 Select player magnets, planned status, keeper and lineup
+    U->>P: editMatchPlanDraft
+    P-->>U: Draft only, no observed time or availability change
+    opt Suggest lineup or edit planned attacking roles
+        U->>P: Update draft
+        U-->>C: Project draft on same court
+    end
+    alt Cancel
+        U->>P: restoreMatchPlanDraft
+        U-->>C: Last accepted plan or empty draft
+    else Apply current draft
+        U->>R: stagePlan then commit
+        opt Local saving explicitly enabled
+            R->>L: Verify predecessor and write candidate
+            L-->>R: Acknowledgment or failure
         end
-    else Coach chooses or edits lineup manually
-        C->>U: Select players and keeper
-        U->>D: applyHandballAction(set-lineup)
-        D-->>U: Accepted ready lineup or rejected input
+        R-->>U: One accepted revision, no-op or rejection
+        U-->>C: Applied plan or unchanged facts with error
     end
-    C->>U: Start half
-    U->>D: assessAvailability of actual lineup
-    alt Unknown or conflicting availability
+    opt Replace roster member before kickoff
+        C->>U: Select member and confirm replacement
+        U->>R: stageAmend then commit
+        R-->>U: New stable ID and unknown status, prior revision retained
+        U-->>C: Explicit reapply required
+    end
+    C->>U: Record actual attendance separately (H05)
+    C->>U: Start match from applied plan
+    alt Draft pending or stale
+        U-->>C: Apply current plan first
+    else Unknown or conflicting actual availability
         U-->>C: Request factual acknowledgement
-        alt Coach confirms
-            U->>D: applyHandballAction(start-half)
-            D-->>U: Accepted start or rejected observation
+        alt Coach confirms observation
+            U->>R: stageKickoff observed-kickoff then commit
         else Coach cancels
             U-->>C: Stay ready
         end
-    else Confirmed availability
-        U->>D: applyHandballAction(start-half)
-        D-->>U: Accepted start or rejected observation
+    else Confirmed actual availability
+        U->>R: stageKickoff kickoff then commit
     end
-    U-->>C: Show actual state and lock confirmed profile and roster after kickoff
+    R-->>U: Atomic actual lineup and start acknowledgment or rejection
+    U-->>C: Move same board to Match only after acknowledged kickoff
 ```
 
 ## Record official time and substitutions
@@ -166,7 +171,7 @@ sequenceDiagram
     actor C as Coach
     participant U as Match UI (entrypoint.ts)
     participant D as matchSession.ts
-    participant J as recoveryJournal.ts
+    participant R as planningRecovery.ts
     participant S as recoverySnapshot.ts
     participant L as Local recovery lease
 
@@ -188,39 +193,28 @@ sequenceDiagram
     alt Cancelled or invalid time
         U-->>C: No accepted action
     else Accepted input
-        U->>D: applyHandballAction(observe-availability)
+        U->>R: stageObserved with actual attendance intent
+        R->>D: applyHandballAction(observe-availability)
         alt Stale or invalid observation
-            D-->>U: Refusal
-            U-->>C: Error, existing facts retained
+            R-->>U: Refusal
+            U-->>C: Existing facts retained
         else Valid candidate
-            D-->>U: Prospective actual state
+            R->>R: Commit ordered action and exact snapshot
             opt Local saving enabled
-                U->>J: appendHandballJournal (prospective)
-                U->>S: encodeHandballSnapshot with reconciled plan
-                S-->>U: Candidate bytes or failure
-                alt Encoding succeeds
-                    U->>L: write candidate bytes
-                    L-->>U: Written or failure result
-                end
+                R->>L: Compare predecessor and write candidate
+                L-->>R: Acknowledgment or failure
             end
-            alt Write unacknowledged (unavailable)
-                U->>L: Release lease
-                U-->>C: Saving paused, explicitly reopen to reconcile uncertain stored result
-                Note over U,D: Existing status and lineup retained in memory
-            else Encoding or other write failure
-                U-->>C: Error, existing status and lineup retained
-            else Saving inactive or candidate acknowledged
-                U->>U: Commit state, record action and reconcile plan
-                opt Active half or half pause
-                    U->>U: Clear pending pair and observation controls, keep selected player ID
-                    U-->>C: Focus cancel in the updated player context without jumping to another group
-                end
-                U-->>C: Updated actual status and measured participation
+            alt Unacknowledged or rejected
+                R-->>U: No accepted availability change
+                U-->>C: Show error, preserve existing status and lineup
+            else Acknowledged or explicitly local only
+                R-->>U: Accepted current state
+                U->>U: Clear stale pair and observed inputs
+                U-->>C: Updated actual status, no implicit entry
             end
         end
     end
-    Note over C,U: Returning player does not enter court automatically
-    Note over U,L: Ordinary actual clock and lineup actions commit in memory before optional saveRecovery. Unavailable saving pauses saving, not actual action. Other save failures remain visible.
+    Note over U,R: Other observed match facts may continue with explicit incomplete audit after a failed save. Legacy in-progress matches retain their historical recovery path.
     C->>U: H06 Open local saving explicitly
     U->>L: openBrowserRecovery
     alt Lease unavailable or contended
@@ -230,8 +224,8 @@ sequenceDiagram
         alt Empty
             U-->>C: Enable saving after confirmed roster
             C->>U: Enable local saving
-            U->>S: Encode confirmed snapshot
-            U->>L: write if encoding succeeds
+            U->>R: enableSaving with verified current snapshot
+            R->>L: write if scope and empty predecessor match
             U-->>C: Show save result
         else Oversized record
             U-->>C: Explicit discard required before new save
@@ -239,16 +233,17 @@ sequenceDiagram
             U->>L: release
             U-->>C: Saving could not be read
         else Saved record
-            U->>S: readHandballSnapshot (journal replay)
+            U->>S: readPlanningHandballSnapshot (versioned replay)
             alt Invalid or unsupported snapshot
                 U-->>C: Preserve record until explicit discard
             else Valid snapshot
                 U-->>C: Resume or discard, no automatic replacement
                 C->>U: Resume
-                U->>D: markHandballSessionRecovered
-                D-->>U: Restore facts, mark live availability unknown and sync pending
-                U->>U: Restore numeric roster, plan and review preferences
-                U->>L: Save restored snapshot if encoded
+                U->>R: Restore verified numeric facts and plan
+                R-->>U: Ready plan or live state requiring synchronization
+                opt Live v5 recovery
+                    U->>R: stageObserved mark-recovered then commit
+                end
                 U-->>C: Show save result
                 alt Restored active half or half pause
                     U-->>C: Confirm time, half, phase, clock, keeper and lineup
@@ -276,7 +271,7 @@ sequenceDiagram
         end
     end
     opt H07 Page hide and persisted return
-        U->>L: Save if enabled, then release lease
+        U->>R: Disable saving and release lease (v5 has no pagehide write)
         U->>U: On return, clear estimated clock anchors
         opt Saving was enabled before departure
             U->>D: markHandballSessionRecovered

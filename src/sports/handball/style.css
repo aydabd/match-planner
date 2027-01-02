@@ -1067,3 +1067,31 @@ input[aria-invalid="true"] {
 #on-court[data-planned] #court-players [data-position="keeper"] .marker-number {
 	background: #8a4c13;
 }
+
+#planning-confirm {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#planning-start-slot {
+	grid-column: 1 / -1;
+}
+#planning-start-slot #start {
+	width: 100%;
+}
+#plan-player-context {
+	border: 1px solid var(--accent);
+	border-radius: 0.6rem;
+	padding: 0.75rem;
+	overflow-wrap: anywhere;
+}
+#plan-participation,
+#plan-replacement-name {
+	width: 100%;
+	min-width: 0;
+}
+#plan-replacement-name-field {
+	grid-column: 1 / -1;
+}
+#plan-apply:not(:disabled) {
+	color: white;
+	background: var(--accent);
+}

@@ -760,3 +760,190 @@ it.each([
 		).toThrow("Invalid planning handball snapshot");
 	},
 );
+
+it("recovers v5 named ready tactical roles against the accepted plan without changing actual lineup", () => {
+	const plan = accepted(0, snapshot.journal.roster, [2, 3, 4, 5, 6, 7, 8], 2);
+	const tactic = {
+		coverage: "complete",
+		revisions: [
+			{
+				sequence: 1,
+				prior: 0,
+				actionIndex: 0,
+				planSequence: 1,
+				provenance: "planned",
+				before: {},
+				after: { V6: 8 },
+			},
+		],
+	};
+	const input = {
+		...v4(readyOrdered(), {
+			acceptedPlans: [plan],
+			attackPlan: { enabled: true, placements: { V6: 8 } },
+			tacticalHistory: tactic,
+		}),
+		version: 5,
+	};
+	const result = readPlanningHandballSnapshot(JSON.stringify(input));
+	if (result.status !== "valid" || !("currentAttack" in result))
+		throw new Error("Expected v5 recovery");
+	expect(result.session).toEqual(setup());
+	expect(result.currentAttack).toEqual({
+		status: "valid",
+		plan: input.attackPlan,
+	});
+	expect(result.tactical).toEqual({ status: "valid", history: tactic });
+	expect(
+		readPlanningHandballSnapshot(
+			encodePlanningHandballSnapshot(result.snapshot, result.session),
+		),
+	).toEqual(result);
+	expect(readHandballSnapshot(JSON.stringify(input))).toEqual({
+		status: "unsupported",
+	});
+	const old = readPlanningHandballSnapshot(
+		JSON.stringify({ ...input, version: 4 }),
+	);
+	expect(old).toMatchObject({
+		status: "valid",
+		currentAttack: { status: "damaged" },
+		tactical: { status: "damaged" },
+	});
+});
+
+it("retains historical ready tactics across roster replacement and rejects a stale later plan anchor", () => {
+	const first = accepted(0, snapshot.journal.roster, [2, 3, 4, 5, 6, 7, 8], 2);
+	const raw = appendPlanning(readyOrdered(), {
+		type: "roster-amendment",
+		outgoing: 8,
+		incoming: 9,
+	});
+	const second = accepted(
+		1,
+		[1, 2, 3, 4, 5, 6, 7, 9],
+		[2, 3, 4, 5, 6, 7, 9],
+		2,
+	);
+	const revision = {
+		sequence: 1,
+		prior: 0,
+		actionIndex: 0,
+		planSequence: 1,
+		provenance: "planned",
+		before: {},
+		after: { V6: 8 },
+	};
+	const historical = { coverage: "complete", revisions: [revision] };
+	const input = {
+		...v4(raw, {
+			acceptedPlans: [first, second],
+			attackPlan: { enabled: true, placements: { V6: 9 } },
+			tacticalHistory: historical,
+		}),
+		version: 5,
+	};
+	expect(readPlanningHandballSnapshot(JSON.stringify(input))).toMatchObject({
+		status: "valid",
+		currentAttack: { status: "valid", plan: input.attackPlan },
+		tactical: { status: "valid", history: historical },
+	});
+	for (const invalid of [
+		{ ...revision, actionIndex: 1 },
+		{ ...revision, planSequence: 3 },
+		{ ...revision, planSequence: 2 },
+	]) {
+		const malformed = {
+			...input,
+			tacticalHistory: { coverage: "complete", revisions: [invalid] },
+		};
+		expect(
+			readPlanningHandballSnapshot(JSON.stringify(malformed)),
+		).toMatchObject({
+			status: "valid",
+			tactical: { status: "damaged" },
+			currentAttack: { status: "valid" },
+		});
+	}
+});
+
+it("distinguishes successive accepted plans at the same actual anchor without restamping tactical history", () => {
+	const first = accepted();
+	const second = accepted(0, snapshot.journal.roster, [2, 3, 4, 5, 6, 7, 8], 2);
+	const firstEdit = {
+		sequence: 1,
+		prior: 0,
+		actionIndex: 0,
+		planSequence: 1,
+		provenance: "planned",
+		before: {},
+		after: { V6: 2 },
+	};
+	const secondEdit = {
+		sequence: 2,
+		prior: 1,
+		actionIndex: 0,
+		planSequence: 2,
+		provenance: "planned",
+		before: {},
+		after: { V6: 8 },
+	};
+	const input = {
+		...v4(readyOrdered(), {
+			acceptedPlans: [first, second],
+			attackPlan: { enabled: true, placements: { V6: 8 } },
+			tacticalHistory: {
+				coverage: "complete",
+				revisions: [firstEdit, secondEdit],
+			},
+		}),
+		version: 5,
+	};
+	expect(readPlanningHandballSnapshot(JSON.stringify(input))).toMatchObject({
+		status: "valid",
+		tactical: {
+			status: "valid",
+			history: { coverage: "complete", revisions: [firstEdit, secondEdit] },
+		},
+	});
+	const reversedAnchor = {
+		...input,
+		tacticalHistory: {
+			coverage: "complete",
+			revisions: [
+				{ ...firstEdit, planSequence: 2, after: { V6: 8 } },
+				{ ...secondEdit, planSequence: 1, after: { V6: 2 } },
+			],
+		},
+	};
+	expect(
+		readPlanningHandballSnapshot(JSON.stringify(reversedAnchor)),
+	).toMatchObject({ status: "valid", tactical: { status: "damaged" } });
+});
+
+it("does not reinterpret a live actual action as a pre-match plan tactical anchor", () => {
+	const raw = appendPlanning(readyOrdered(), start);
+	const revision = {
+		sequence: 1,
+		prior: 0,
+		actionIndex: 1,
+		planSequence: 1,
+		provenance: "planned",
+		before: {},
+		after: { V6: 2 },
+	};
+	const input = {
+		...v4(raw, {
+			acceptedPlans: [accepted()],
+			attackPlan: { enabled: true, placements: { V6: 2 } },
+			tacticalHistory: { coverage: "complete", revisions: [revision] },
+		}),
+		version: 5,
+	};
+	expect(readPlanningHandballSnapshot(JSON.stringify(input))).toMatchObject({
+		status: "valid",
+		session: { phase: "active-half", measuredSeconds: 0 },
+		currentAttack: { status: "valid" },
+		tactical: { status: "damaged" },
+	});
+});

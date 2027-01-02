@@ -132,6 +132,11 @@ function plannedStatus(value: unknown): value is PlannedParticipation {
 		value === "unavailable"
 	);
 }
+export function plannedForLineup(
+	value: PlannedParticipation | undefined,
+): boolean {
+	return value === "available" || value === "leaving-early";
+}
 function readDraft(scope: Scope, value: unknown): MatchPlanDraft | undefined {
 	if (
 		!record(value) ||
@@ -169,13 +174,7 @@ function readDraft(scope: Scope, value: unknown): MatchPlanDraft | undefined {
 	)
 		return undefined;
 	validateLineup(profile, scope.roster, lineup, goalkeeper);
-	if (
-		lineup.some(
-			(id) =>
-				participation[id] !== "available" &&
-				participation[id] !== "leaving-early",
-		)
-	)
+	if (lineup.some((id) => !plannedForLineup(participation[id])))
 		return undefined;
 	return Object.freeze({
 		scope,
@@ -255,6 +254,94 @@ export function restoreMatchPlanDraft(
 				: (last?.goalkeeper ?? "unknown"),
 	});
 }
+type DraftEdit =
+	| { type: "participation"; player: number; status: PlannedParticipation }
+	| { type: "lineup"; incoming?: number; outgoing?: number }
+	| { type: "keeper"; player: MatchPlanDraft["goalkeeper"] }
+	| { type: "suggest" };
+
+export function editMatchPlanDraft(
+	draft: MatchPlanDraft,
+	edit: DraftEdit,
+): MatchPlanDraft {
+	const profile = getHandballProfile(draft.scope.profileId);
+	const roster = draft.scope.roster;
+	const participation = { ...draft.participation };
+	let lineup = [...draft.lineup];
+	let goalkeeper = draft.goalkeeper;
+	const eligible = (id: number) =>
+		roster.includes(id) && plannedForLineup(participation[id]);
+	switch (edit.type) {
+		case "participation":
+			if (!roster.includes(edit.player) || !plannedStatus(edit.status))
+				throw new Error("Invalid planned participant");
+			participation[edit.player] = edit.status;
+			if (!eligible(edit.player)) {
+				lineup = lineup.filter((id) => id !== edit.player);
+				if (goalkeeper === edit.player) goalkeeper = "unknown";
+			}
+			break;
+		case "lineup":
+			if (edit.outgoing !== undefined) {
+				if (!lineup.includes(edit.outgoing))
+					throw new Error("Invalid outgoing player");
+				lineup = lineup.filter((id) => id !== edit.outgoing);
+				if (goalkeeper === edit.outgoing) goalkeeper = "unknown";
+			}
+			if (edit.incoming !== undefined) {
+				if (
+					!eligible(edit.incoming) ||
+					lineup.includes(edit.incoming) ||
+					lineup.length >= profile.onCourt
+				)
+					throw new Error("Invalid incoming player");
+				lineup.push(edit.incoming);
+			}
+			break;
+		case "keeper":
+			if (typeof edit.player === "number") {
+				if (!eligible(edit.player))
+					throw new Error("Invalid planned goalkeeper");
+				if (!lineup.includes(edit.player)) {
+					if (lineup.length >= profile.onCourt) throw new Error("Full lineup");
+					lineup.push(edit.player);
+				}
+			} else if (
+				edit.player !== "unknown" &&
+				!hasObservedStartingKeeper(profile, edit.player)
+			)
+				throw new Error("Invalid goalkeeper");
+			goalkeeper = edit.player;
+			break;
+		case "suggest": {
+			if (
+				!hasObservedStartingKeeper(profile, goalkeeper) ||
+				(typeof goalkeeper === "number" && !eligible(goalkeeper))
+			)
+				throw new Error("Choose planned goalkeeper");
+			const available = roster.filter(eligible);
+			if (available.length < profile.minStartingPlayers)
+				throw new Error("Insufficient planned participants");
+			lineup =
+				typeof goalkeeper === "number"
+					? [
+							goalkeeper,
+							...available
+								.filter((id) => id !== goalkeeper)
+								.slice(0, profile.onCourt - 1),
+						]
+					: available.slice(0, profile.onCourt);
+			break;
+		}
+	}
+	return {
+		...draft,
+		participation,
+		lineup: roster.filter((id) => lineup.includes(id)),
+		goalkeeper,
+	};
+}
+
 export function applyMatchPlan(
 	history: MatchPlanHistory,
 	matchId: string,
