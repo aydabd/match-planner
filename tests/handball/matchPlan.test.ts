@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
 	applyMatchPlan,
 	createMatchPlanHistory,
+	editMatchPlanDraft,
 	type MatchPlanDraft,
 	restoreMatchPlanDraft,
 } from "../../src/sports/handball/matchPlan.js";
@@ -395,4 +396,49 @@ it("rejects a new history without an explicit valid match identity or ready actu
 		elapsedSeconds: 0,
 	});
 	expect(() => createMatchPlanHistory(matchId, live)).toThrow();
+});
+
+it("edits planned participation and replacements without changing actual attendance or accepted history", () => {
+	const accepted = commit().history;
+	const original = restoreMatchPlanDraft(accepted);
+	const unavailable = editMatchPlanDraft(original, {
+		type: "participation",
+		player: 101,
+		status: "unavailable",
+	});
+	expect(unavailable.lineup).not.toContain(101);
+	expect(unavailable.goalkeeper).toBe("unknown");
+	const present = editMatchPlanDraft(unavailable, {
+		type: "participation",
+		player: 83,
+		status: "available",
+	});
+	const replaced = editMatchPlanDraft(present, {
+		type: "lineup",
+		incoming: 83,
+		outgoing: 9,
+	});
+	expect(replaced.lineup).toEqual([21, 6, 4, 83]);
+	const goalkeeper = editMatchPlanDraft(replaced, {
+		type: "keeper",
+		player: 83,
+	});
+	expect(goalkeeper.goalkeeper).toBe(83);
+	expect(restoreMatchPlanDraft(accepted)).toEqual(original);
+	expect(state.lineup).toEqual([]);
+	expect(
+		state.players.every((player) => player.availability === "unknown"),
+	).toBe(true);
+});
+
+it("suggests only explicitly planned participants and preserves the chosen goalkeeper", () => {
+	const suggested = editMatchPlanDraft(draft, { type: "suggest" });
+	expect(suggested.lineup).toEqual([101, 9, 21, 6, 4]);
+	expect(suggested.goalkeeper).toBe(101);
+	expect(() =>
+		editMatchPlanDraft(draft, { type: "lineup", incoming: 7 }),
+	).toThrow();
+	expect(() =>
+		editMatchPlanDraft(draft, { type: "keeper", player: 99 }),
+	).toThrow();
 });

@@ -1,11 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { canonicalHandballFixture } from "./canonicalFixture.js";
+import { planCurrentRoster } from "./prepareMatch.js";
 
 const click = (page: Page, name: string) =>
 	page.getByRole("button", { name, exact: true }).click();
 const tab = (page: Page, name: string) =>
-	page.getByRole("tab", { name, exact: true }).click();
+	(name === "Planera" || name === "Match"
+		? page.locator("#start-tab")
+		: page.getByRole("tab", { name, exact: true })
+	).click();
 const stored = (page: Page) =>
 	page.evaluate(() => ({
 		local: Object.entries(localStorage).sort(([a], [b]) => a.localeCompare(b)),
@@ -23,13 +27,13 @@ async function seed(page: Page) {
 	);
 	await click(page, "Skapa arkivlag");
 	await click(page, "Stäng lokal historik");
-	await tab(page, "Start");
+	await tab(page, "Planera");
 	await page
 		.getByLabel("Matchprofil", { exact: true })
 		.selectOption({ label: "U11" });
 	await page.getByLabel("Antal spelare").fill("8");
 	await click(page, "Skapa lag");
-	await tab(page, "Start");
+	await tab(page, "Planera");
 	await click(page, "Hantera sparad match");
 	await click(page, "Aktivera lokal sparning");
 	await click(page, "Pausa sparning (behåll sparad match)");
@@ -131,7 +135,7 @@ test("fictional practice records official time and history without changing ordi
 			exact: true,
 		}),
 	).toBeVisible();
-	await tab(page, "Start");
+	await tab(page, "Planera");
 	await expect(profile.locator("option:checked")).toHaveText("U12");
 	await profile.selectOption({ label: "U11" });
 	await expect(
@@ -142,20 +146,46 @@ test("fictional practice records official time and history without changing ordi
 		page.getByText("Fiktiv övning · inga data sparas på enheten"),
 	).toBeVisible();
 	await click(page, "Skapa lag");
-	await page.locator("#availability-bulk").click();
-	for (let id = 1; id <= 7; id++)
-		await click(page, `Spelare ${id} Tillgänglig utanför plan`);
-	await page.getByLabel("Målvakt", { exact: true }).selectOption("1");
-	await click(page, "Aktivera anfallsplan");
-	await expect(page.locator("#court-players button")).toHaveCount(7);
 	await expect(
-		page.getByRole("button", { name: "Spola fram 30 s" }),
-	).toBeDisabled();
+		page.getByText("Du styr alla steg själv", { exact: false }),
+	).toBeHidden();
+	await page.getByText("Om övningen", { exact: true }).click();
+	await expect(
+		page.getByText("Du styr alla steg själv", { exact: false }),
+	).toBeVisible();
+	await page.getByText("Om övningen", { exact: true }).click();
+	await planCurrentRoster(page);
+	await click(page, "Aktivera anfallsplan");
+	await page.locator("#plan-apply").click();
+	await expect(
+		page.locator("#court-players button[data-player-id]"),
+	).toHaveCount(7);
+	const advance = page.getByRole("button", {
+		name: "Spola fram 30 s",
+		includeHidden: true,
+	});
 	const checkpoint = page.getByRole("button", {
 		name: "Till nästa byteskontroll",
+		includeHidden: true,
 	});
+	await expect(advance).toBeHidden();
+	await expect(advance).toBeDisabled();
+	await expect(checkpoint).toBeHidden();
 	await expect(checkpoint).toBeDisabled();
+	const boardParent = await page
+		.locator(".lineup-panel")
+		.evaluateHandle((board) => board.parentElement);
 	await page.locator("#start").click();
+	expect(
+		await page
+			.locator(".lineup-panel")
+			.evaluate((board, parent) => board.parentElement === parent, boardParent),
+	).toBe(true);
+	await expect(page.locator("#court-surface")).toBeInViewport();
+	await expect(page.locator("#elapsed")).toBeInViewport();
+	await expect(advance).toBeVisible();
+	await expect(advance).toBeEnabled();
+	await expect(checkpoint).toBeVisible();
 	await expect(checkpoint).toBeDisabled();
 	await click(page, "Spola fram 30 s");
 	await expect(page.locator("#official-time")).toHaveValue("00:30");
@@ -223,9 +253,8 @@ test("fictional practice records official time and history without changing ordi
 	await expect(page.getByTestId("elapsed")).toHaveText("20:00");
 	await expect(page.getByTestId("remaining")).toHaveText("00:00");
 	await click(page, "Avsluta halvlek");
-	await expect(
-		page.getByRole("button", { name: "Spola fram 30 s" }),
-	).toBeDisabled();
+	await expect(advance).toBeHidden();
+	await expect(advance).toBeDisabled();
 	await page.locator("#start").click();
 	await click(page, "Till halvleksslut");
 	await click(page, "Avsluta halvlek");

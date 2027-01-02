@@ -44,8 +44,8 @@ export function assignRole(
 ): AttackPlan {
 	if (!plan.enabled || !eligiblePlayers(state).includes(player))
 		throw new Error("Player not eligible");
-	if (plan.placements[role] !== undefined && plan.placements[role] !== player)
-		throw new Error("Role occupied");
+	if (plan.placements[role] === player) return plan;
+	if (plan.placements[role] !== undefined) throw new Error("Role occupied");
 	return {
 		...plan,
 		placements: { ...clearRole(plan, player).placements, [role]: player },

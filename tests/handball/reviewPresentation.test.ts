@@ -6,9 +6,12 @@ const html = readFileSync(
 	"utf8",
 );
 
-it("places the registered review timer in a separate labeled card after the match clock", () => {
-	expect(html).toMatch(
-		/class="clock-panel" aria-labelledby="clock-title">[\s\S]*?id="clock-progress"[^>]*><\/progress>[\s\S]*?<\/section>\s*<section id="review-reminder" aria-labelledby="review-title">/,
+it("labels the official and review timers separately", () => {
+	expect(html).toContain(
+		'role="timer" aria-label="Senast registrerad officiell tid"',
+	);
+	expect(html).toContain(
+		'<section id="review-reminder" aria-labelledby="review-title">',
 	);
 	expect(html).toContain(
 		'role="timer" aria-label="Tid till byteskontroll (registrerad tid)"',

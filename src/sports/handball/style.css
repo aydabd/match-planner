@@ -299,6 +299,38 @@ input:focus-visible {
 	outline: 3px solid #163b72;
 	outline-offset: 3px;
 }
+.practice-notice:not([hidden]) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	align-items: center;
+	gap: 0.15rem 0.25rem;
+	margin-bottom: 0.25rem;
+	padding: 0.25rem;
+	font-size: 0.8rem;
+}
+.practice-notice p {
+	margin: 0;
+}
+.practice-notice button {
+	min-height: 44px;
+	padding: 0.2rem;
+	font-size: 0.8rem;
+}
+.practice-notice details[open] {
+	grid-column: 1 / -1;
+}
+.practice-controls:not([hidden]) {
+	display: flex;
+	gap: 0.25rem;
+}
+.practice-controls button {
+	flex: 1 1 0;
+	min-width: 0;
+	padding: 0.2rem;
+	font-size: 0.8rem;
+	line-height: 1.15;
+}
+
 #status,
 #selection {
 	font-weight: 650;
@@ -840,6 +872,8 @@ input[aria-invalid="true"] {
 }
 @container (max-width: 420px) {
 	#court-surface {
+		width: min(100%, 220px);
+		margin-inline: auto;
 		aspect-ratio: 1 / 2;
 	}
 	#court-surface svg {
@@ -1005,10 +1039,6 @@ input[aria-invalid="true"] {
 #history-records li {
 	margin-block: 0.5rem;
 }
-#data-panel #history-records button {
-	display: block;
-	margin-top: 0.25rem;
-}
 
 :is(#match-panel, #report-panel)[data-unselected]
 	> :not(.view-title, .setup-required, [aria-label="Fiktiv övning"]) {
@@ -1057,13 +1087,404 @@ input[aria-invalid="true"] {
 	font-size: 0.875rem;
 }
 
+#planning-confirm {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#plan-player-context {
+	border: 1px solid var(--accent);
+	border-radius: 0.6rem;
+	padding: 0.75rem;
+	overflow-wrap: anywhere;
+}
+#plan-participation,
+#plan-replacement-name {
+	width: 100%;
+	min-width: 0;
+}
+#plan-replacement-name-field {
+	grid-column: 1 / -1;
+}
+#plan-apply:not(:disabled) {
+	color: white;
+	background: var(--accent);
+}
+
+#coach-workspace[data-confirmed] .lineup-panel {
+	padding: 0.6rem;
+}
+#coach-workspace[data-confirmed] .lineup-panel > h2 {
+	margin-bottom: 0.25rem;
+}
+main:has(#coach-workspace[data-confirmed]:not([hidden])) .page-nav {
+	position: static;
+}
+#board-clock:not([hidden]) {
+	position: static;
+	background: #f6f3ef;
+	border: 1px solid #d6cec5;
+	border-radius: 0.6rem;
+	padding: 0.25rem;
+}
+#coach-workspace[data-live] #board-clock:not([hidden]) {
+	display: contents;
+}
+#board-clock .clock-grid {
+	grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr));
+	gap: 0.25rem;
+	align-items: stretch;
+}
+#coach-workspace[data-live] #board-clock .clock-grid {
+	position: sticky;
+	top: 0;
+	z-index: 3;
+	background: #f6f3ef;
+}
+#board-clock .clock-grid > div {
+	grid-column: auto;
+	padding: 0.15rem;
+}
+#board-clock .clock-grid strong {
+	font-size: clamp(0.9rem, 3.5vw, 1.4rem);
+}
+#board-clock .clock-grid .clock-primary strong {
+	font-size: clamp(1.7rem, 5vw, 2.8rem);
+}
+#board-clock .clock-grid span {
+	font-size: 0.7rem;
+	line-height: 1.1;
+}
+#planning-actions .actions,
+#planning-confirm {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	margin: 0.25rem 0;
+}
+#planning-actions .actions button,
+#planning-confirm.actions > button {
+	flex: 1 1 7rem;
+	font-size: 0.8rem;
+	line-height: 1.15;
+	padding: 0.2rem;
+	min-height: 48px;
+}
+#planning-status {
+	margin: 0;
+	font-size: 0.85rem;
+}
+#availability-context-slot .actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	margin-block: 0.25rem;
+}
+#board-clock .clock-actions,
+#board-clock .official-strip > .actions {
+	display: flex;
+	flex-wrap: wrap;
+	margin-top: 0.15rem;
+	gap: 0.25rem;
+}
+#board-clock .actions button {
+	flex: 1 1 4rem;
+	min-height: 48px;
+	font-size: 0.8rem;
+	line-height: 1.1;
+	padding: 0.2rem;
+}
+#board-clock .official-strip {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	align-items: end;
+}
+#board-clock #official-controls:not([hidden]) {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	flex: 1 1 9rem;
+}
+#board-clock #official-controls label {
+	font-size: 0.75rem;
+	line-height: 1.15;
+}
+#board-clock #official-time {
+	width: 5rem;
+	min-height: 48px;
+}
+#board-clock #status,
+#board-clock #recovery-match-status {
+	font-size: 0.8rem;
+	margin: 0;
+}
+#board-clock #status:empty,
+#board-clock #recovery-match-status:empty {
+	display: none;
+}
+#board-clock #clock-progress {
+	margin: 0.15rem 0;
+	height: 0.35rem;
+}
+#board-review #review-reminder {
+	margin: 0.2rem 0;
+	padding: 0.2rem 0.35rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.2rem;
+}
+#board-review #review-title {
+	font-size: 0.9rem;
+	margin: 0;
+}
+#board-review #review-time {
+	font-size: 1.65rem;
+}
+#board-review #review-panel:not([hidden]) {
+	grid-column: 1 / -1;
+}
+#board-review #review-status {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.25rem;
+}
+#board-review #review-message {
+	font-size: 0.9rem;
+	margin: 0;
+}
+#board-review #review-interval {
+	min-width: 0;
+}
+#availability-context-slot #plan-player-context,
+#availability-context-slot #availability-panel {
+	padding: 0.25rem;
+	margin: 0;
+}
+#plan-player-context h4 {
+	margin: 0;
+}
+#setup-disclosure {
+	margin-block: 0.5rem;
+}
+.lineup-space {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+	gap: 0.25rem;
+	align-items: start;
+}
+.lineup-space .court-column {
+	background: transparent;
+	border: 0;
+	margin: 0;
+	padding: 0;
+	grid-column: 1;
+	grid-row: 2;
+}
+.lineup-space .bench-panel {
+	grid-column: 2;
+	grid-row: 2;
+	min-width: 0;
+}
+#availability-context-slot {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-content: start;
+	gap: 0.15rem;
+	grid-column: 1 / -1;
+	grid-row: 1;
+	margin: 0;
+	border: 1px solid var(--accent);
+	border-radius: 0.4rem;
+	padding: 0.25rem;
+	background: white;
+	min-width: 0;
+	block-size: 16rem;
+	overflow-y: auto;
+}
+#coach-workspace[data-live] #availability-context-slot {
+	grid-template-columns: minmax(0, 1fr);
+	block-size: 12rem;
+}
+#coach-workspace[data-live] #availability-context-slot .actions {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.15rem;
+}
+
+#availability-context-slot section {
+	margin: 0;
+}
+#availability-context-slot #selection {
+	margin: 0.15rem 0;
+}
+#context-placeholder,
+#board-selection-actions,
+#availability-context-slot #selection {
+	grid-column: 1 / -1;
+}
+#context-placeholder {
+	margin: 0.25rem;
+}
+#availability-context-slot #plan-player-context,
+#availability-context-slot #availability-panel {
+	display: grid;
+	align-content: start;
+	gap: 0.15rem;
+}
+#availability-context-slot
+	:is(#plan-player-context, #availability-panel)[hidden],
+#planning-confirm[hidden],
+#board-selection-actions:not(:has(button:not([hidden]))) {
+	display: none;
+}
+#availability-context-slot .actions :is(button, select) {
+	min-height: 44px;
+	flex: 1 1 auto;
+	font-size: 0.8rem;
+	line-height: 1.15;
+	padding: 0.2rem;
+}
+#availability-context-slot #plan-player-name,
+#availability-context-slot #plan-player-context label,
+#availability-context-slot #availability-current {
+	font-size: 0.85rem;
+	margin: 0;
+}
+#availability-context-slot summary {
+	font-size: 0.8rem;
+}
+@media (min-width: 700px) {
+	#coach-workspace,
+	#coach-workspace #start-panel {
+		max-width: 68rem;
+	}
+	.lineup-space {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+		grid-template-rows: max-content minmax(0, 1fr);
+	}
+	.lineup-space .court-column {
+		grid-column: 2;
+		grid-row: 1 / span 2;
+	}
+	.lineup-space .bench-panel,
+	#availability-context-slot {
+		grid-column: 1;
+	}
+	.bench-group {
+		margin-top: 0;
+	}
+	#waiting-zone {
+		margin-top: 0.25rem;
+		padding: 0.25rem;
+	}
+	#waiting-title {
+		margin: 0;
+	}
+	#availability-context-slot {
+		block-size: 14rem;
+	}
+}
+#data-panel #history-records button {
+	display: block;
+	margin-top: 0.25rem;
+}
 #on-court[data-planned] #court-players button {
 	border: 2px dashed var(--accent);
 	background: #fff8e9;
+}
+#court-players button[data-participation] .marker-number {
+	height: 17px;
 }
 #on-court[data-planned] #court-players .marker-number {
 	background: var(--accent);
 }
 #on-court[data-planned] #court-players [data-position="keeper"] .marker-number {
 	background: #8a4c13;
+}
+#on-court[data-planned] #court-players button:disabled .marker-number {
+	background: #655f59;
+}
+
+@media (max-width: 699px) {
+	main:has(#coach-workspace[data-confirmed]:not([hidden])) {
+		padding-inline: 0.25rem;
+	}
+	#coach-workspace[data-confirmed] .lineup-panel {
+		padding-inline: 0.25rem;
+	}
+	.lineup-space {
+		grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+	}
+	.lineup-space .bench-panel {
+		position: sticky;
+		top: 16rem;
+		max-block-size: 46dvh;
+		overflow-y: auto;
+		padding: 2px;
+		scroll-padding: 2px;
+	}
+	#bench,
+	#waiting {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.2rem;
+	}
+	#bench button,
+	#waiting button {
+		min-width: 44px;
+		min-height: 48px;
+		padding: 0.15rem;
+		font-size: 0.75rem;
+		line-height: 1.1;
+		overflow-wrap: anywhere;
+	}
+	#waiting-zone {
+		padding: 0.1rem;
+	}
+	.bench-group {
+		margin-top: 0;
+		padding: 0.1rem;
+	}
+	.bench-group legend,
+	#waiting-title {
+		font-size: 0.75rem;
+		overflow-wrap: anywhere;
+	}
+	#availability-context-slot {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+	}
+	#coach-workspace[data-live] #availability-context-slot {
+		top: 5rem;
+	}
+	#coach-workspace[data-live] .lineup-space .bench-panel {
+		top: 17rem;
+	}
+	.lineup-space .court {
+		margin: 0.2rem 0;
+	}
+}
+#court-players [data-participation]::after,
+#unassigned-players [data-participation]::after {
+	content: attr(data-participation);
+	font-size: 0.65rem;
+	font-weight: 700;
+	line-height: 1;
+	background: #fff8e9;
+	color: #242323;
+	border-radius: 0.2rem;
+	padding-inline: 1px;
+}
+#court-players button[data-participation] {
+	height: 48px;
+	gap: 0;
+}
+#court-players [data-participation]::after {
+	position: static;
+	font-size: 0.6rem;
+}
+#participation-key {
+	font-size: 0.75rem;
 }

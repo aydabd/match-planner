@@ -279,3 +279,35 @@ it("rejects malformed or oversized history and a fabricated reversal after a val
 		expect(read(candidate)).toBeUndefined();
 	expect(readTacticalHistory(history, [1, 2, 3], -1)).toBeUndefined();
 });
+
+it("accepts legacy revisions before a plan anchor but never a return to planning after observed tactical history", () => {
+	const first = commit().history.revisions[0];
+	if (!first) throw new Error("Missing first revision");
+	const planned = {
+		...first,
+		sequence: 2,
+		prior: 1,
+		actionIndex: 1,
+		planSequence: 1,
+	};
+	const later = { ...first, sequence: 3, prior: 2, actionIndex: 2 };
+	const invalid = {
+		...first,
+		sequence: 4,
+		prior: 3,
+		actionIndex: 2,
+		planSequence: 2,
+	};
+	const eligible = [1, 2, 3, 4, 5, 6, 7, 8];
+	const read = (revisions: readonly unknown[]) =>
+		readTacticalHistory(
+			{ coverage: "complete", revisions },
+			eligible,
+			2,
+			() => eligible,
+		);
+	expect(read([first, planned])?.revisions).toHaveLength(2);
+	expect(read([first, planned, later])?.revisions).toHaveLength(3);
+	expect(read([first, planned, later, invalid])).toBeUndefined();
+	expect(read([first, planned, { ...later, actionIndex: 1 }])).toBeUndefined();
+});

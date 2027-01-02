@@ -6,13 +6,15 @@ are supported.
 It is not publicly released. Follow the [local launch instructions](ARCHITECTURE.md#local-workflow)
 to explore it with fictional players only.
 
-1. On **Start**, choose the match profile explicitly and
-   numbered or named roster. Confirm with **Skapa lag**; changing a confirmed
-   roster resets the lineup. In **Match**, confirm who is available and who has
-   not arrived or is unavailable. You can confirm the remaining unknown players
-   together. Choose a confirmed available goalkeeper for a starting proposal,
-   then preview the proposed players on the court. Apply the proposal or keep
-   the current lineup before editing players manually. The profile and roster are locked after kickoff.
+1. In **Planera**, choose the match profile and numbered or named roster explicitly.
+   Confirm with **Skapa lag**. Select players directly on the court or bench to
+   plan who will attend and choose a keeper. Suggest a lineup or place players
+   manually, then **Tillämpa plan** to accept it. Planned attendance is not the
+   observed attendance: confirm actual player status separately, including the
+   remaining unknown players together. Cancel unaccepted edits without changing
+   history. To replace a member before kickoff, select their number and **Ersätt i truppen**;
+   the replacement receives a new number and unknown status. Apply the revised plan
+   before starting. The profile and roster are locked after kickoff.
 2. Start a half to run the estimated match clock. If availability is uncertain
    or conflicts with the lineup, acknowledge the actual observation before start.
    Enter the timekeeper’s elapsed
@@ -38,7 +40,8 @@ to explore it with fictional players only.
    unassigned group, then select a player outside the court to substitute. The role code and
    adjacent role list identify planned positions. Names, when enabled, are shown
    on the shirt badge and in full in the role list or goalkeeper status.
-   Completed position edits and explicit suggestions create planned revisions.
+   Before kickoff, Apply accepts the draft roles together with the lineup. During play,
+   completed position edits create planned tactical revisions.
    A compatible last edit can be reversed under **Fler positionsval**, recording
    a linked correction. Deactivation clears the roles, not the lineup or
    accepted history.
@@ -54,10 +57,13 @@ to explore it with fictional players only.
    **Om** describes the product.
 
 The official timekeeper and referee determine time and rules. Only registered
-observations count as match facts. Local match saving is optional under Start;
+observations count as match facts. Local match saving is optional under Planera;
 it retains the bounded plan history and accepted observations for the same match
 without retaining names. After reopening a live match, verify current availability
-again; previously measured intervals are not relabelled.
+again; previously measured intervals are not relabelled. Saved ready matches with a
+verified legacy identity require an explicit applied plan before kickoff. Deleting a
+saved active match leaves current in-memory observations incomplete, and does not
+recreate the deleted record.
 
 Player numbers are the default. To use names, choose **Namn och spelarnummer**
 and add one player at a time (1–40 characters per name) before **Skapa lag**. Duplicate names

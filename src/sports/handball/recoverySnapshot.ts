@@ -113,7 +113,7 @@ function exactRecord(
 
 function readAttackPlan(
 	value: unknown,
-	session: HandballSession,
+	session: Pick<HandballSession, "lineup" | "goalkeeper">,
 ): AttackPlan | undefined {
 	if (
 		!exactRecord(value, ["enabled", "placements"]) ||
@@ -302,7 +302,7 @@ type AcceptedPlanRecord = Pick<
 	"participation" | "lineup" | "goalkeeper"
 > & { readonly actionIndex: number };
 type PlanningSnapshotCore = Omit<SnapshotCore, "journal" | "attackPlan"> & {
-	readonly version: 4;
+	readonly version: 4 | 5;
 	readonly journal: OrderedHandballJournal;
 	readonly acceptedPlans?: readonly AcceptedPlanRecord[];
 	readonly tacticalHistory?: TacticalHistory;
@@ -424,7 +424,7 @@ function readAcceptedPlans(
 
 function readCurrentAttack(
 	value: unknown,
-	session: HandballSession,
+	session: Pick<HandballSession, "lineup" | "goalkeeper">,
 ): CurrentAttackResult {
 	if (value === undefined) return { status: "unknown" };
 	const damaged = { status: "damaged", raw: JSON.stringify(value) } as const;
@@ -446,7 +446,7 @@ export function readPlanningHandballSnapshot(raw: string): PlanningReadResult {
 			!Number.isSafeInteger(value.version)
 		)
 			return { status: "invalid" };
-		if (value.version !== 4) {
+		if (value.version !== 4 && value.version !== 5) {
 			const legacy = readHandballSnapshot(raw);
 			return legacy.status === "valid"
 				? {
@@ -476,7 +476,27 @@ export function readPlanningHandballSnapshot(raw: string): PlanningReadResult {
 			anchors,
 		);
 		if (replay.status !== "valid") return replay;
-		const currentAttack = readCurrentAttack(value.attackPlan, replay.session);
+		const planning = readAcceptedPlans(value.acceptedPlans, replay);
+		const planAnchored =
+			value.version === 5 && replay.session.phase === "ready";
+		const applied =
+			planning.status === "valid"
+				? planning.history.revisions[planning.history.revisions.length - 1]
+				: undefined;
+		const basis = planAnchored
+			? (applied ?? { lineup: [], goalkeeper: "unknown" as const })
+			: replay.session;
+		const parsedAttack = readCurrentAttack(value.attackPlan, basis);
+		const currentAttack =
+			planAnchored &&
+			!applied &&
+			parsedAttack.status === "valid" &&
+			parsedAttack.plan.enabled
+				? ({
+						status: "damaged",
+						raw: JSON.stringify(value.attackPlan),
+					} as const)
+				: parsedAttack;
 		const review = readReviewSettings(value.review, replay.session);
 		if (!review) return { status: "invalid" };
 		const tactical = readTacticalHistory(
@@ -484,6 +504,13 @@ export function readPlanningHandballSnapshot(raw: string): PlanningReadResult {
 			(index) => {
 				const state = replay.checkpoints.get(index);
 				return state &&
+					(value.version !== 5 ||
+						state.phase !== "ready" ||
+						(index <= replay.journal.legacy.actions.length &&
+							(planning.status !== "valid" ||
+								index <=
+									(planning.anchors[0] ??
+										replay.journal.legacy.actions.length)))) &&
 					!state.recoveryPending &&
 					state.phase !== "complete" &&
 					state.phase !== "incomplete"
@@ -491,8 +518,28 @@ export function readPlanningHandballSnapshot(raw: string): PlanningReadResult {
 					: undefined;
 			},
 			replay.journal.legacy.actions.length + replay.journal.actions.length,
+			value.version === 5
+				? (index, sequence) => {
+						if (planning.status !== "valid") return undefined;
+						const plan = planning.history.revisions[sequence - 1];
+						const at = planning.anchors[sequence - 1];
+						const later = planning.anchors[sequence];
+						const state = replay.checkpoints.get(index);
+						return plan &&
+							at !== undefined &&
+							at <= index &&
+							(later === undefined || later >= index) &&
+							state?.phase === "ready" &&
+							!state.recoveryPending &&
+							state.players.length === plan.scope.roster.length &&
+							state.players.every(
+								(player, i) => player.id === plan.scope.roster[i],
+							)
+							? eligiblePlayers(plan)
+							: undefined;
+					}
+				: undefined,
 		);
-		const planning = readAcceptedPlans(value.acceptedPlans, replay);
 		const tacticalResult = tactical
 			? ({ status: "valid", history: tactical } as const)
 			: value.tacticalHistory === undefined
@@ -511,7 +558,7 @@ export function readPlanningHandballSnapshot(raw: string): PlanningReadResult {
 				: {}),
 		};
 		const core: PlanningSnapshotCore = {
-			version: 4,
+			version: value.version,
 			confirmed: true,
 			journal: replay.journal,
 			review,
@@ -560,7 +607,7 @@ export function encodePlanningHandballSnapshot(
 	const replay = readPlanningHandballSnapshot(raw);
 	if (
 		replay.status !== "valid" ||
-		replay.snapshot.version !== 4 ||
+		(replay.snapshot.version !== 4 && replay.snapshot.version !== 5) ||
 		replay.snapshot.quarantine !== undefined ||
 		JSON.stringify(replay.session) !== JSON.stringify(session)
 	)

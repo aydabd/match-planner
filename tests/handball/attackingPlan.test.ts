@@ -27,6 +27,17 @@ it("requires explicit opt-in, eligible player and vacant role", () => {
 	expect(createPlan(false).placements).toEqual({});
 });
 
+it("keeps an existing eligible role assignment exactly unchanged", () => {
+	const lineup = { lineup: [1, 2, 3, 4], goalkeeper: 1 } as const;
+	const plan = assignRole(
+		assignRole(createPlan(true), lineup, 2, "V6"),
+		lineup,
+		3,
+		"M6",
+	);
+	expect(assignRole(plan, lineup, 2, "V6")).toBe(plan);
+});
+
 it("retains only continuously eligible assignments, without inferring keeper or filling slots", () => {
 	const lineup = {
 		lineup: [1, 2, 3, 4, 5, 6, 7],
