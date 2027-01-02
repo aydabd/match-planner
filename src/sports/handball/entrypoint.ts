@@ -3175,10 +3175,7 @@ function mount() {
 					button.append(" ", badge);
 				}
 			}
-			button.setAttribute(
-				"aria-label",
-				`${button.textContent} ${onCourt ? boardLocation : planningReady() && plannedForLineup(matchDraft?.participation[id]) ? "planerad bänk" : planned && player?.availability === "available" ? "föreslagen bänk" : "utanför plan"}`,
-			);
+
 			if (planned && player) {
 				const plannedStatus = planned.participation[id];
 				const observedStatus = state.recoveryPending
@@ -3209,10 +3206,14 @@ function mount() {
 					const observed = document.createElement("small");
 					observed.className = "availability-badge";
 					observed.textContent = `Observerat: ${observedLabel}`;
-					button.append(observed);
+					button.append(" ", observed);
 				}
 			}
 
+			button.setAttribute(
+				"aria-label",
+				`${button.textContent} ${onCourt ? boardLocation : planningReady() && plannedForLineup(matchDraft?.participation[id]) ? "planerad bänk" : planned && player?.availability === "available" ? "föreslagen bänk" : "utanför plan"}`,
+			);
 			const ready = state.phase === "ready";
 			const eligible =
 				!state.recoveryPending && player?.availability === "available";
@@ -3652,7 +3653,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		);
 		if (keepContext && !cancelSelection.disabled)
 			cancelSelection.focus({ preventScroll: true });
-		if (kickoff) official.focus({ preventScroll: true });
+		if (action.type === "start-half") official.focus({ preventScroll: true });
 		if (savedAvailability) recoveryMessage("Match sparad på enheten.");
 		else saveRecovery();
 	}
@@ -4182,9 +4183,16 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		practiceNotice = document.createElement("section");
 		practiceNotice.setAttribute("aria-label", "Fiktiv övning");
 		practiceNotice.hidden = true;
-		practiceNotice.append(marker, scenario, steps, exit);
+		practiceNotice.className = "practice-notice";
+		const details = document.createElement("details");
+		const summary = document.createElement("summary");
+		summary.textContent = "Om övningen";
+		details.append(summary, steps);
+		details.open = true;
+		practiceNotice.append(marker, exit, scenario, details);
 		element("coach-workspace").prepend(practiceNotice);
 		const buttons = document.createElement("div");
+		buttons.className = "practice-controls";
 		buttons.hidden = true;
 		const advance = document.createElement("button");
 		advance.type = "button";
@@ -4198,6 +4206,7 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 		buttons.append(advance, checkpoint, boundary);
 		element("official-controls").after(buttons);
 		let ordinaryAccessed = false;
+		let practiceRosterConfirmed = false;
 		const validCount = () =>
 			Number.isInteger(count.valueAsNumber) &&
 			count.valueAsNumber >= Number(count.min) &&
@@ -4225,6 +4234,10 @@ ${AVAILABILITY_TEXT.unknownTime}: ${player.unknownAvailability}`,
 					!validCount() ||
 					!profileChoice.checkValidity();
 				return;
+			}
+			if (confirmed && !practiceRosterConfirmed) {
+				practiceRosterConfirmed = true;
+				details.open = false;
 			}
 			if (!profileChoice.value) {
 				scenario.textContent = "Välj matchprofil.";

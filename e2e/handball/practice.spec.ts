@@ -146,6 +146,14 @@ test("fictional practice records official time and history without changing ordi
 		page.getByText("Fiktiv övning · inga data sparas på enheten"),
 	).toBeVisible();
 	await click(page, "Skapa lag");
+	await expect(
+		page.getByText("Du styr alla steg själv", { exact: false }),
+	).toBeHidden();
+	await page.getByText("Om övningen", { exact: true }).click();
+	await expect(
+		page.getByText("Du styr alla steg själv", { exact: false }),
+	).toBeVisible();
+	await page.getByText("Om övningen", { exact: true }).click();
 	await planCurrentRoster(page);
 	await click(page, "Aktivera anfallsplan");
 	await page.locator("#plan-apply").click();

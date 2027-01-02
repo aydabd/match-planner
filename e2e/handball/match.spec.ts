@@ -1265,7 +1265,7 @@ test("optional attacking plan follows committed lineup without changing match ti
 		await page
 			.locator("#attack-toggle")
 			.evaluate((toggle) =>
-				["on-court", "bench", "keeper"].every((id) =>
+				["on-court", "bench", "plan-keeper"].every((id) =>
 					Boolean(
 						(document.getElementById(id)?.compareDocumentPosition(toggle) ??
 							0) & Node.DOCUMENT_POSITION_PRECEDING,
@@ -1685,18 +1685,30 @@ test("named roster uses explicit local labels and numeric identity", async ({
 	expect(
 		await namedMarker.evaluate((node) => node.getBoundingClientRect().top),
 	).toBe(beforeMarker);
+	await expect(page.locator(".lineup-space #availability-panel")).toBeVisible();
 	const contextAdjacent = await page
 		.locator("#availability-panel")
 		.evaluate((panel) => {
-			const court = document.querySelector("#on-court");
-			const bench = document.querySelector("#bench");
-			return Boolean(
-				court &&
-					bench &&
-					court.compareDocumentPosition(panel) &
-						Node.DOCUMENT_POSITION_FOLLOWING &&
-					panel.compareDocumentPosition(bench) &
-						Node.DOCUMENT_POSITION_FOLLOWING,
+			const workspace = panel.closest(".lineup-space");
+			const court = workspace?.querySelector("#on-court");
+			const bench = workspace?.querySelector(".bench-panel");
+			const action = panel.querySelector("#availability-available");
+			if (!court || !bench || !action || !workspace) return false;
+			const courtBox = court.getBoundingClientRect();
+			const benchBox = bench.getBoundingClientRect();
+			const panelBox = panel.getBoundingClientRect();
+			const workspaceBox = workspace.getBoundingClientRect();
+			const actionBox = action.getBoundingClientRect();
+			return (
+				courtBox.right <= benchBox.left &&
+				panelBox.left >= workspaceBox.left &&
+				panelBox.right <= workspaceBox.right &&
+				action.contains(
+					document.elementFromPoint(
+						actionBox.x + actionBox.width / 2,
+						actionBox.y + actionBox.height / 2,
+					),
+				)
 			);
 		});
 	expect(contextAdjacent).toBe(true);
@@ -3189,6 +3201,16 @@ test("late arrival and withdrawal affect confirmed eligibility without inventing
 	await expect(page.getByTestId("measured")).toHaveText("00:00");
 	await expect(page.locator("#substitution-count")).toHaveText("0");
 	await show(page, "Planera");
+	await expect(
+		page.locator('#bench button[data-player-id="8"]'),
+	).toHaveAccessibleName(
+		"Spelare 8 Tillgänglig Observerat: Inte anlänt planerad bänk",
+	);
+	await expect(
+		page.locator('#bench button[data-player-id="9"]'),
+	).toHaveAccessibleName(
+		"Spelare 9 Tillgänglig Observerat: Ej tillgänglig planerad bänk",
+	);
 	await expectReflow(page);
 	await expect((await new AxeBuilder({ page }).analyze()).violations).toEqual(
 		[],
