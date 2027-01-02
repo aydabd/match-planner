@@ -68,3 +68,6 @@ and add one player at a time (1–40 characters per name) before **Skapa lag**. 
 are allowed; the number always identifies the player. The app does not persist or
 transmit names; reloading discards them. Device keyboards and browser
 extensions may handle entered text separately.
+
+Colours follow the device. **Utseende** under **Mer** switches to light or dark;
+only that choice is remembered on the device, and previews remember nothing.
