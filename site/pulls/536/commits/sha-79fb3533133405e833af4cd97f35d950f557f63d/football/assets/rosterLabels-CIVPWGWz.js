@@ -1,0 +1,1 @@
+function e(e){let t=new Map;for(let{name:n}of e){let e=n.normalize(`NFC`);t.set(e,(t.get(e)??0)+1)}let n=new Set(t.keys()),r=new Map;for(let[i,{id:a,name:o}]of e.entries()){let e=o;if((t.get(o.normalize(`NFC`))??0)>1){let t=` (${i+1})`;do e+=t;while(n.has(e.normalize(`NFC`)));n.add(e.normalize(`NFC`))}r.set(a,e)}return r}export{e as t};
