@@ -48,7 +48,7 @@
 }
 .page-nav {
 	display: flex;
-	flex: 3;
+	flex: 1 1 0;
 	flex-wrap: wrap;
 	gap: 0.25rem;
 	min-width: 0;
@@ -60,7 +60,7 @@
 .bottom-bar button {
 	min-width: 0;
 	min-height: 3rem;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
 	padding: 0.4rem 0.15rem;
 	font-size: 0.875rem;
 	color: var(--muted);
@@ -68,7 +68,7 @@
 	border-color: transparent;
 }
 .page-nav button[role="tab"] {
-	flex: 1 1 28%;
+	flex: 1 1 auto;
 }
 /* Less frequent destinations wait behind "Mer" unless one of them is open. */
 .bottom-bar:not([data-more]) .secondary-tab:not([aria-selected="true"]) {
@@ -94,7 +94,7 @@
 	display: none;
 }
 #more-tabs {
-	flex: 1;
+	flex: 0 0 4rem;
 }
 .bottom-bar button[aria-selected="true"],
 .bottom-bar button[aria-expanded="true"] {

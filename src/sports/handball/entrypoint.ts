@@ -894,7 +894,7 @@ function mountHandballHistory(
 		statsActions.hidden = true;
 		const data = document.createElement("button");
 		data.type = "button";
-		data.textContent = "Öppna Data";
+		data.textContent = "Öppna matcharkivet";
 		data.addEventListener("click", openData);
 		const statsStatus = document.createElement("p");
 		statsStatus.setAttribute("role", "status");

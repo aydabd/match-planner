@@ -106,7 +106,7 @@ test("fictional practice records official time and history without changing ordi
 		),
 	).toBeVisible();
 	await statisticsPanel
-		.getByRole("button", { name: "Öppna Data", exact: true })
+		.getByRole("button", { name: "Öppna matcharkivet", exact: true })
 		.click();
 	await expect(dataPanel.locator("#data-title")).toBeFocused();
 	await click(page, "Öppna fiktiv historik");
@@ -261,7 +261,7 @@ test("fictional practice records official time and history without changing ordi
 		statisticsPanel.getByText("2 matcher helt observerade", { exact: true }),
 	).toBeVisible();
 	await statisticsPanel
-		.getByRole("button", { name: "Öppna Data", exact: true })
+		.getByRole("button", { name: "Öppna matcharkivet", exact: true })
 		.click();
 	await expect(dataPanel.locator("#data-title")).toBeFocused();
 	await expect(page.getByRole("tab", { name: "Matcharkiv" })).toHaveAttribute(
@@ -337,7 +337,7 @@ test("practice invitation never appears at production or another preview mount",
 		).toHaveCount(0);
 		await expect(
 			page.getByRole("button", {
-				name: "Öppna Data",
+				name: "Öppna matcharkivet",
 				exact: true,
 				includeHidden: true,
 			}),

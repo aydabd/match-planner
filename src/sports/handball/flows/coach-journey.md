@@ -303,7 +303,7 @@ sequenceDiagram
     U-->>C: Show report
     Note over U,R: Planned role revisions stay separate from observed match facts
     opt Coach wants season history
-        C->>U: Open Data and local history
+        C->>U: Open Matcharkiv and local history
         U->>H: open
         H->>L: Acquire lease and read archive
         alt Unable to open valid archive

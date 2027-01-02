@@ -55,7 +55,7 @@ to explore it with fictional players only.
    earlier history are shown separately, without creating observed time or
    positional facts. Switching views keeps the current match.
 5. Open **Regler och riktlinjer** for scoped match rules, sources and coaching guidance.
-   **Om** describes the product.
+   **Om appen** describes the product.
 
 The official timekeeper and referee determine time and rules. Only registered
 observations count as match facts. Local match saving is optional under Matchplan;
