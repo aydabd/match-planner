@@ -769,8 +769,8 @@ test("unacknowledged availability write pauses saving but not actual match timin
 		"Status kunde inte sparas",
 	);
 	await expect(page.locator("#availability-current")).toContainText("Okänd");
-	await expect(page.locator("#recovery-match-status")).toContainText(
-		"sparning är pausad",
+	await expect(page.locator("#recovery-match-status")).toHaveText(
+		"Sparning är pausad (unavailable). Tidigare sparad data kan vara inaktuell.",
 	);
 	const uncertain = await page.evaluate(
 		(key) => sessionStorage.getItem(key),
