@@ -1081,3 +1081,149 @@ input[aria-invalid="true"] {
 		grid-column: 1 / -1;
 	}
 }
+
+/*
+ * One-court match view. It only removes explanatory text and roomy spacing:
+ * warnings, the goalkeeper and every match action stay available.
+ */
+#one-court-toggle {
+	width: 100%;
+	margin-bottom: 0.75rem;
+}
+#match-panel[data-unselected] #one-court-toggle {
+	display: none;
+}
+main[data-one-court]:has(#match-panel:not([hidden])) {
+	padding-top: 0.25rem;
+
+	> header,
+	#clock-progress,
+	#lineup-title,
+	.lineup-panel > .hint,
+	.availability-help,
+	#attack-direction,
+	#attack-unassigned,
+	.court figcaption {
+		display: none;
+	}
+	/* Still announced and focusable as the view's heading. */
+	#match-title,
+	#on-court-title,
+	.clock-panel > h2 {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.page-nav {
+		display: flex;
+		overflow-x: auto;
+		margin-bottom: 0.35rem;
+
+		[role="tab"] {
+			flex: none;
+		}
+	}
+	.clock-panel,
+	.lineup-panel {
+		padding: 0.5rem;
+		margin-bottom: 0.5rem;
+	}
+	.clock-grid {
+		grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr));
+
+		strong {
+			font-size: 1.05rem;
+		}
+		.clock-primary {
+			grid-column: auto;
+			padding: 0.25rem;
+
+			strong {
+				font-size: 1.6rem;
+			}
+		}
+		.clock-estimate {
+			grid-column: auto;
+		}
+		> div {
+			padding: 0.25rem;
+		}
+		span {
+			font-size: 0.7rem;
+		}
+	}
+	#status,
+	#clock-note,
+	#keeper-status {
+		margin: 0.2rem 0;
+		font-size: 0.8rem;
+	}
+	#official-controls:not([hidden]) {
+		label {
+			display: inline-block;
+			margin-right: 0.5rem;
+			font-size: 0.85rem;
+		}
+		input {
+			width: 6rem;
+		}
+	}
+	.clock-actions {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+
+		:is(#start, #observe, #stop, #resume, #end, #availability-shortcut) {
+			padding-inline: 0.25rem;
+			font-size: 0.85rem;
+			overflow-wrap: anywhere;
+		}
+
+		#start,
+		#observe,
+		#resume,
+		#clock-report {
+			grid-column: auto;
+		}
+	}
+	#bench-title {
+		font-size: 0.85rem;
+	}
+	#bench {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	.court {
+		margin: 0.25rem auto;
+	}
+	#on-court {
+		position: relative;
+	}
+	/* Names of players without a role, who otherwise show only a number. */
+	#unassigned-players button[data-name]::after {
+		content: attr(data-name);
+		display: block;
+		font-size: 0.75rem;
+		overflow-wrap: anywhere;
+	}
+	/*
+	 * While no outfield role is taken, unassigned players sit on the court,
+	 * labelled as such. Once roles exist they move below, so nobody is covered.
+	 */
+	#on-court:not(
+			:has(#court-players [data-position]:not([data-position="keeper"]))
+		)
+		#unassigned-zone {
+		position: absolute;
+		inset-inline: 16% 4%;
+		top: 30%;
+		margin: 0;
+		padding: 0.3rem;
+		background: #fffdf7e6;
+	}
+}
+@media (max-width: 899px) and (orientation: portrait) {
+	main[data-one-court]:has(#match-panel:not([hidden])) .court {
+		width: min(100%, max(12.5rem, calc((100dvh - 22rem) / 2)));
+	}
+}
