@@ -1374,8 +1374,15 @@ main:has(#coach-workspace[data-confirmed]:not([hidden])) .page-nav {
 	.bench-group {
 		margin-top: 0;
 	}
+	#waiting-zone {
+		margin-top: 0.25rem;
+		padding: 0.25rem;
+	}
+	#waiting-title {
+		margin: 0;
+	}
 	#availability-context-slot {
-		block-size: 16rem;
+		block-size: 14rem;
 	}
 }
 #data-panel #history-records button {
